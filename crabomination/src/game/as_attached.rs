@@ -5,10 +5,19 @@
 //! between attach and choice, as an "as" replacement requires.
 
 use super::{GameState, TempCopy};
-use crate::card::CardId;
+use crate::card::{CardId, CardInstance};
 use super::types::GameEvent;
 use crate::effect::{Effect, StaticEffect};
 use crate::game::effects::EffectContext;
+
+/// A creature card that is no creature just now by what became of it: bestowed (CR 702.103b), attached with reconfigure (CR 702.151b),
+/// impending (CR 702.176a). For a read made while the layers that say so are being gathered.
+pub(crate) fn set_aside_as_creature(c: &CardInstance) -> bool {
+    use crate::card::{CounterType, Keyword};
+    c.bestowed
+        || c.attached_to.is_some() && c.definition.has_reconfigure().is_some()
+        || c.counter_count(CounterType::Time) > 0 && c.definition.keywords.iter().any(|k| matches!(k, Keyword::Impending(_)))
+}
 
 impl GameState {
     /// Does `attachment` make an "as attached" choice ([`apply_as_attached_choices`](Self::apply_as_attached_choices))?

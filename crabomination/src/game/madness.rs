@@ -52,6 +52,10 @@ impl GameState {
     /// it adds.
     pub(crate) fn madness_offer(&self, p: usize, card: &crate::card::CardInstance) -> Option<(ManaCost, u32)> {
         match card.definition.madness_cost() {
+            // Two madness costs: the cheaper, where its own is mana alone.
+            Some(own) if card.definition.madness_life_cost == 0 => {
+                Some((self.cheaper_payable(p, own.clone(), self.granted_madness(p, card)), 0))
+            }
             Some(cost) => Some((cost.clone(), card.definition.madness_life_cost)),
             None => self.granted_madness(p, card).map(|cost| (cost, 0)),
         }

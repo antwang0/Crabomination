@@ -56,6 +56,9 @@ impl GameState {
         if self.scratch.or_pay.is_some() {
             self.scratch.or_pay = None;
         }
+        if self.scratch.granted_alt.is_some() {
+            self.scratch.granted_alt = None;
+        }
         let open = self.scratch.rehearsal.take().and_then(|r| r.open);
         let Some((player, decision)) = open else {
             if out.is_ok() {

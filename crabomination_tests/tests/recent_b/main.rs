@@ -305,6 +305,7 @@ mod thin_ice_b;
 mod thin_ice_c;
 mod thin_ice_d;
 mod thin_ice_e;
+mod thin_ice_f;
 mod together_a;
 mod playtest_r;
 mod unsets_b;

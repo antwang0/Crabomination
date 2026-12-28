@@ -7075,9 +7075,13 @@ pub enum Effect {
     /// "Exile those creatures at the beginning of your next upkeep" (Rally the
     /// Ancestors) — the exile twin of `SacrificeAtNextUpkeep`.
     ExileAtYourNextUpkeep { what: Selector },
+    /// **Runtime-only** — what one delayed trigger does to all of its objects
+    /// ("sacrifice them at the beginning of the next end step", CR 603.7):
+    /// `body`, written for target 0, to each `(object, entry stamp)` still the
+    /// object it was (CR 400.7).
+    ToThoseStillThere { objects: Vec<(crate::card::CardId, u64)>, body: Box<Effect> },
     /// "Sacrifice them at the beginning of the next end step" (Pull). The
-    /// selector is resolved now; each hit gets its own CR 603.7a delayed
-    /// trigger.
+    /// selector is resolved now; one CR 603.7a delayed trigger for them all.
     SacrificeAtNextEndStep { what: Selector },
     /// "Destroy it at the beginning of the next end step" (Old Hob, Alleycat
     /// Blues' Mutant) — the destroy twin of `SacrificeAtNextEndStep`, so an
@@ -7088,8 +7092,7 @@ pub enum Effect {
     /// Recruiter), the hand-bound sibling of `SacrificeAtNextEndStep`.
     ReturnToOwnersHandAtNextEndStep { what: Selector },
     /// "Exile it at the beginning of the next end step" (Shallow Grave) — the
-    /// exile twin of [`Effect::SacrificeAtNextEndStep`]. The selector is
-    /// resolved now; each hit gets its own CR 603.7a delayed trigger.
+    /// exile twin of [`Effect::SacrificeAtNextEndStep`].
     ExileAtNextEndStep { what: Selector },
     /// [`Effect::ExileAtNextEndStep`] with an intervening "unless": `unless`
     /// is read as each delayed trigger resolves (Tilonalli's Summoner's
@@ -10432,8 +10435,8 @@ pub enum Effect {
     /// controller (Redirect). Unlike `CopySpellMayChooseTargets`, mutates the
     /// original.
     ChooseNewTargetsForSpell { what: Selector },
-    /// CR 115.7a — change the targets of a spell: each to another legal one, or
-    /// none of them (Goblin Flectomancer).
+    /// CR 115.7a — "you may change the targets" of a spell: each to another
+    /// legal one, or none of them (Goblin Flectomancer).
     ChangeTargetsOfSpell { what: Selector },
     /// "You may choose new targets for any number of other spells and/or
     /// abilities" (Boltbender, CR 115.7d): untargeted, so the controller's

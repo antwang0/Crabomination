@@ -217,6 +217,8 @@ Claimed: pod seeds 37700-37799; tests `recent_b::{desk_a..,playtest_z}`, `core_r
 - ✅ **CR 608.2c: one verb is one event.** "Destroy X and Y", "exile / return .. and .." were two steps, so the first of the two never saw the second go (a Blood Artist dying with another creature), and "one or
   more" heard two batches: 47 cards say it with `shortcut::both`, the frozen ones in `commander_texts` (`one_verb`). "Destroy up to three target creatures" (every `ApplyToTargets` that only moves its target, some
   260 cards) was one after the other too: `effects/at_once.rs`, in Commander games as `ForEach` is.
+- ✅ **CR 603.7: "sacrifice / exile / return them at the beginning of the next end step" is one delayed trigger** for all of them (some 180 cards), not one each: one batch to "one or more", one thing to respond to,
+  and what a mass flicker returns enters together (Eerie Interlude's Soul Wardens). `effects/at_once.rs`: `join_delayed`, `delay_return_from_exile`, in Commander games. Left: Semester's End (its counters are one each).
 - ✅ **CR 115.7: a later target slot is repointed among its own candidates**; "target player and target creature" offered slot 1 the players of slot 0, so Redirect moved only the first.
 - ✅ **CR 615.8, 614.9: "the next time damage would be dealt" is all of one event**, a combat damage step or one sentence: Glarecaster, Awe Strike, Mirrorwood Treefolk, Kill-Suit Cultist, a Circle of Protection
   and Desperate Gambit were spent by the first of two simultaneous hits (`drop_spent_one_shots`). Glarecaster's two halves are one charge.
@@ -232,7 +234,7 @@ Claimed: pod seeds 37700-37799; tests `recent_b::{desk_a..,playtest_z}`, `core_r
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-sixty-first, `01WRuXc5hp` routine) — the same card by another door, and abilities lent out
 
-Claimed: pod seeds 37600-37699; tests `recent_b::{thin_ice_a..e,playtest_y}`. The fewest-tested mechanics (forecast, epic, ripple, gravestorm, offering ..) were asked first:
+Claimed: pod seeds 37600-37699; tests `recent_b::{thin_ice_a..f,playtest_y}`. The fewest-tested mechanics (forecast, epic, ripple, gravestorm, offering ..) were asked first:
 **one question found the class** (a Clone of an Etched Oracle caught no sun), and the relations written after it found the rest. `meta_sweep_parts/{copies,nought}.rs`:
 `mimicked`, `homecoming`, `faced`, `doorway`, `struck`, `conferred`, `baked`, `armed`, `emblemed`, `spelled`, `nought`.
 
@@ -249,9 +251,12 @@ Claimed: pod seeds 37600-37699; tests `recent_b::{thin_ice_a..e,playtest_y}`. Th
 - ✅ **CR 114.4: an emblem hears an opponent's step** (Sorin, Solemn Visitor's never did a thing); `thin_ice_e` asks every kind of emblem trigger, 52 rows.
 - ✅ **CR 400.7a: a permanent keeps until end of turn what its spell gained** (Tyvar Kell's haste); a grant to a spell that was countered no longer waits for its next cast.
 - ✅ **An Aura or Equipment that lends "whenever a permanent (artifact or creature, ..) dies"** hears its bearer die, and one that lends "another creature" or "an opponent's" doesn't (`hears_its_bearer_die`).
+- ✅ **CR 603.3d: a lent cast trigger that "triggers only once each turn"** (Folk Hero) drew for every spell. `thin_ice_f` asks 56 cards that lend an unusual trigger.
+- ✅ `gen_factory_lists.py` keeps a card on the list it was moved to by hand: a rerun made Pizza Parlor legal and Penance Stare a test card.
 - ✅ Five promo cards, `decks::playtest_y`.
-- 💡 **OPEN, no card needs it today:** an emblem hears `Attacks` only by event (`OpponentControl` and a filter), not the defender-side scopes (`ControllerAttackedByOpponent`, `AnyPlayerAttacks`).
-- 🔎 Dry over the catalog: `nought` (0 rows of 38,000), `struck`, `doorway` and `homecoming` once the above was in. Sampled only: `conferred` 1/40, `baked` 2/40, `armed` 1/40, `emblemed` and `spelled` 6/40.
+- 💡 **OPEN, no card needs it today:** an emblem or a static's grant hears no `Attacks` scope but its bearer's and `OpponentControl` (`ControllerAttackedByOpponent`, `AnyPlayerAttacks`, `YouAttackedPlayer`);
+  an Equipment's "when this creature leaves the battlefield" is silent on a bounce or an exile; "one or more" and the colours of mana spent aren't told to an emblem.
+- 🔎 Dry over the catalog: `nought` (0 rows of 38,000), `struck`, `doorway` and `homecoming` once the above was in. `conferred`, `baked`, `armed`, `emblemed` and `spelled` over the catalog too: what is left is the OPEN row, or the card's (a Licid, a card that hears from the graveyard).
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-sixtieth, `01WRuXc5yS` routine) — a spell on its way to the stack, and the engine cut where it was one piece
 
@@ -283,7 +288,18 @@ way of casting, combat damage against the rest, a land from the hand against one
 - ✅ **Tallies off the events**: a counter put on something this turn (Wakka, by proliferate), oil activity (anyone's oiled permanent), "destroyed by an opponent" (Cobra Trap, Karmic Justice, by any verb that destroys).
 - ✅ Tempt with Mayhem's caster's copies resolve first; the foes of a friend-or-foe spell sacrifice at once.
 - 🔧 **`run_effect_body` is 47 functions** behind `effect_arms::arm_group`, and **the pod's deck lists are the crate `crabomination_decks`** (PERF, "the effect match cut in 47").
-- 🔎 Dry: statics behind a "while" wrapper (66 variants, every reader peels), emblem statics (27), a direct `tapped = true`, a shuffle or a counter that goes round its door, a seat that defaults to 0.
+- ✅ **CR 113.2c: what a card has and was given too is two abilities, and its player uses either** (`two_costs.rs`, `escape_extra.rs`): Snapcaster Mage on a Faithless Looting ({R}), Tectonic Reformation on a cycling
+  land, Lorehold's miracle, unearth, mayhem, sneak, madness, two escapes (Uro under Underworld Breach), two alternative costs it was given (Henzie, Fist of Suns), both landcyclings of Igneous Pouncer. The cheaper payable
+  one unasked; a person is asked where more than mana tells them apart. For good, a keyword whose instances each work is another instance (`Keyword::join`): annihilator, prowess, toxic.
+- ✅ **CR 607.2: what a lent escape exiles isn't "exiled with" the spell** (Abdel Adrian made a Soldier of each, Lumbering Battlement +2/+2). A buried card with several things to do has a row for each (`keyword_ways`).
+- ✅ **One road out of the graveyard** (`cast_out_of_graveyard`, nine copies of it before): refused, or stopped to ask, the card lies where it lay. An alternative cost, a modal back, mutate and a lent Adventure left it in hand.
+- ✅ **CR 702.103b: a bestowed permanent is an Aura to whatever asks** (Siona, Kor Spiritdancer, Bruna, Consecrate Land), and it, an attached reconfigure Equipment and an impending Overlord are no creatures to a static
+  read while the layers are gathered (`set_aside_as_creature`: Overwhelming Splendor, Blazethorn Scarecrow).
+- ✅ **A land tapped for mana is what it is now**: Crypt Ghast under Urborg, Nissa under Yavimaya. ⚠ `requirement_matches_card` reads the *printed* card: for one on the battlefield ask `evaluate_requirement_static_on`.
+- ✅ CR 120.1: nothing deals damage to a permanent that is no creature, planeswalker or battle. "Or pay {3}{B}", strive's asking and a graveyard counting itself, on a flashback. A sleeping play permission
+  (`MAY_PLAY_DORMANT`) crashed every view of the table.
+- 💡 New sweeps: `meta_sweep doubled | second | guised`, `ASK=2` (a person who pays by hand), and `burnt | shrunk | given | raised | flickered`.
+- 🔎 Dry: statics behind a "while" wrapper (66 variants, every reader peels), emblem statics (27), a direct `tapped = true`, a shuffle or a counter that goes round its door, a seat that defaults to 0, a second copy of each static (`second`), a push into a zone round its door.
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-fifty-ninth, `01WRuXc3oC` routine) — the same thing done another way, and what a label says it costs
 

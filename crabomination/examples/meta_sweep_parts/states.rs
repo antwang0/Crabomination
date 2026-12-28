@@ -397,3 +397,43 @@ pub fn permits(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     }
     (!out.is_empty()).then_some(out)
 }
+
+/// A creature that isn't one just now is what it is to everything that asks: beside `def`, a bestowed Boon Satyr (CR 702.103b), an
+/// impending Overlord (CR 702.176a) and an attached Lizard Blades (CR 702.151b) are as cards printed so.
+pub fn guised(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |real: bool| {
+        let mut b = with(def, ev);
+        let host = b.g.battlefield.iter().find(|c| c.controller == b.me && c.definition.name == "Grizzly Bears")?.id;
+        let mut there = vec![];
+        for (n, d) in [catalog::boon_satyr(), catalog::overlord_of_the_hauntwoods(), catalog::lizard_blades()].into_iter().enumerate() {
+            let mut d = d;
+            if !real {
+                d.card_types.retain(|t| *t != CardType::Creature);
+                d.subtypes.creature_types.clear();
+                if n == 0 { d.subtypes.enchantment_subtypes.push(crabomination::card::EnchantmentSubtype::Aura); }
+            }
+            for seat in [b.me, b.seat[1]] {
+                let id = b.g.add_card_to_battlefield(seat, d.clone());
+                b.g.clear_sickness(id);
+                let c = b.g.battlefield_find_mut(id)?;
+                if n != 1 { c.attached_to = Some(host); }
+                if real { c.bestowed = n == 0; }
+                if n == 1 { c.add_counters(CounterType::Time, 3); }
+                there.push(id);
+            }
+        }
+        b.g.check_state_based_actions();
+        let done = after(&mut b, ev);
+        if !drain(&mut b.g) { return Some(vec!["stuck".into()]); }
+        let mut out = digest(&b.g, &b.seat, &there);
+        // How each of them fared.
+        for id in &there {
+            let c = b.g.battlefield_find(*id);
+            out.push(c.map_or("gone".into(), |c| format!("{} p{} t{} {:?} {}", c.definition.name, c.controller, c.tapped as u8, c.counters, c.attached_to.is_some())));
+        }
+        out.push(portrait(&b.g, b.src));
+        out.push(format!("done {}", done.is_some()));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}

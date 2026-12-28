@@ -77,3 +77,40 @@ pub fn overtime(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     };
     diff(run(false)?, run(true)?)
 }
+
+/// One verb is one event (CR 608.2c): how many batches a "one or more" watcher heard die, leave and arrive, of how many. A row is more
+/// than one batch of something: to be read beside how often the text says so.
+pub fn witnessed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    use crabomination::card::{EventKind, EventScope, EventSpec, SelectionRequirement as R, TriggeredAbility};
+    use crabomination::effect::Predicate;
+    const KINDS: [(EventKind, CounterType, CounterType); 3] = [
+        (EventKind::CreatureDied, CounterType::Wreck, CounterType::Story),
+        (EventKind::PermanentLeavesBattlefield, CounterType::Study, CounterType::Page),
+        (EventKind::EntersBattlefield, CounterType::Brick, CounterType::Oil),
+    ];
+    let stranger = Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::HasName(def.name.into()).negate() };
+    let mut triggered_abilities = vec![];
+    for (kind, batch, each) in &KINDS {
+        for (counter, batched) in [(batch, true), (each, false)] {
+            let event = EventSpec::new(kind.clone(), EventScope::AnyPlayer).with_filter(stranger.clone());
+            triggered_abilities.push(TriggeredAbility {
+                event: if batched { event.once_per_batch() } else { event },
+                effect: Effect::AddCounter { what: Selector::This, kind: *counter, amount: Value::ONE },
+            });
+        }
+    }
+    let witness = CardDefinition { triggered_abilities, ..blank_of(&catalog::glorious_anthem()) };
+    let mut b = with(def, if ev == "self" { "etb" } else { ev });
+    let eye = b.g.add_card_to_battlefield(b.seat[3], witness);
+    if ev == "self" { cast_me(&mut b)?; } else { after(&mut b, ev)?; }
+    if !drain(&mut b.g) { return None; }
+    let c = b.g.battlefield_find(eye)?;
+    let rows: Vec<String> = KINDS
+        .iter()
+        .zip(["died", "left", "came"])
+        .map(|((_, batch, each), what)| (what, c.counter_count(*batch), c.counter_count(*each)))
+        .filter(|(_, batches, _)| *batches > 1)
+        .map(|(what, batches, all)| format!("{what} {batches} of {all}"))
+        .collect();
+    (!rows.is_empty()).then_some(rows)
+}

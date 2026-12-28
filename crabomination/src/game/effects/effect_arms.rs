@@ -509,7 +509,7 @@ pub(super) fn arm_group(effect: &Effect) -> u8 {
         | E::YourLandsEnterTappedThisTurn { .. } | E::CastHandSpellsFreeThisTurn { .. }
         | E::OpponentsCreaturesEnterTappedUntilYourNextTurn { .. } | E::KnowledgePool { .. } | E::PossibilityStorm { .. }
         | E::ReanimateAurasExileEot { .. } | E::ExileLastCreatedTokensAtNextEndStep { .. }
-        | E::ExileLastCreatedTokensAtNextCleanup { .. } | E::SacrificeLastCreatedTokensAtNextEndStep { .. }
+        | E::ExileLastCreatedTokensAtNextCleanup { .. } | E::ToThoseStillThere { .. } | E::SacrificeLastCreatedTokensAtNextEndStep { .. }
         | E::OnYourNextNamedSpellThisTurn { .. } | E::PayOrLoseGame { .. } | E::GrantSorceriesAsFlash { .. }
         | E::RevealUntilFind { .. } | E::ExileUntilDuplicateName { .. } | E::BecomeCopyKeepingColorAndThisAbility { .. }
         | E::BecomeCopyKeepingIdentity { .. } | E::BecomeCopyOf { .. } | E::AmendCopy { .. }

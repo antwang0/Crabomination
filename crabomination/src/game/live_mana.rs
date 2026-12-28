@@ -335,7 +335,7 @@ impl GameState {
                     .iter()
                     .filter(|l| {
                         (!*enchanted_only || src.attached_to == Some(l.id))
-                            && super::layers::requirement_matches_card(filter, l, src.controller)
+                            && self.evaluate_requirement_static_on(filter, l, src.controller, Some(src.id))
                     })
                     .count() as u32;
                 extra += each * hits;

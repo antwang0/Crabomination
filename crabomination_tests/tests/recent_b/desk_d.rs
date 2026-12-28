@@ -45,7 +45,6 @@ fn cr_115_7a_all_the_targets_or_none() {
         let was = vec![Target::Player(0), perm(bear)];
         let spell = announce(&mut g, 1, two_aims(), &was);
         g.priority.player_with_priority = 0;
-        script(&mut g, [yes()]);
         g.perform_action(crabomination::game::types::GameAction::ActivateAbility {
             card_id: goblin,
             ability_index: 0,
@@ -146,7 +145,7 @@ fn cr_608_2c_two_returned_by_one_verb() {
 /// CR 101.4 — "each player" does it at once: each one's Blood Artist hears the other's go.
 #[test]
 fn cr_101_4_each_player_at_once() {
-    for verb in [catalog::innocent_blood, catalog::fleshbag_marauder, catalog::pox] {
+    for verb in [catalog::innocent_blood, catalog::fleshbag_marauder, catalog::pox, catalog::plaguecrafter] {
         let mut g = pod(2);
         for p in 0..2 {
             g.players[p].life = 3000;
@@ -209,4 +208,134 @@ fn cr_601_2h_two_sacrificed_as_a_cost() {
         settle(&mut g);
         assert_eq!(was - life(&g, 1), 4, "spell {spell}");
     }
+}
+
+/// CR 603.7 — "sacrifice those tokens at the beginning of the next end step" is one delayed trigger, one batch to "one or more"; one of
+/// them that left and came back is another object (CR 400.7).
+#[test]
+fn cr_603_7_one_delayed_trigger_for_them_all() {
+    use crabomination::effect::PlayerRef;
+    let token = std::sync::Arc::new(crabomination::card::TokenDefinition {
+        name: "Loan".into(),
+        power: 1,
+        toughness: 1,
+        card_types: vec![CardType::Creature],
+        ..Default::default()
+    });
+    let loan = Effect::Seq(vec![
+        Effect::CreateToken { who: PlayerRef::You, count: Value::Const(3), definition: token },
+        Effect::SacrificeLastCreatedTokensAtNextEndStep,
+    ]);
+    let spell = CardDefinition { name: "On Loan", cost: cost(&[r()]), card_types: vec![CardType::Sorcery], effect: loan, ..Default::default() };
+    let mut g = pod(2);
+    let folk = ready(&mut g, 0, catalog::vengeful_townsfolk());
+    cast(&mut g, spell, &[]);
+    assert_eq!((tokens(&g, 0).len(), g.delayed_triggers.len()), (3, 1));
+    until(&mut g, 1, crabomination::game::types::TurnStep::Upkeep);
+    assert_eq!((tokens(&g, 0).len(), count(&g, folk, CounterType::PlusOnePlusOne)), (0, 1));
+}
+
+/// "Return those cards at the beginning of the next end step": together, so two Soul Wardens hear each other.
+#[test]
+fn cr_603_7_flickered_together_back_together() {
+    let mut g = pod(2);
+    let wardens = [ready(&mut g, 0, catalog::soul_warden()), ready(&mut g, 0, catalog::soul_warden())];
+    cast(&mut g, catalog::eerie_interlude(), &wardens.map(perm));
+    assert_eq!((g.battlefield.iter().filter(|c| c.definition.is_creature()).count(), g.delayed_triggers.len()), (0, 1));
+    let was = life(&g, 0);
+    until(&mut g, 1, crabomination::game::types::TurnStep::Upkeep);
+    assert!(wardens.iter().all(|&id| on_board(&g, id)));
+    assert_eq!(life(&g, 0) - was, 2);
+}
+
+/// CR 701.19 — what one search puts onto the battlefield enters together, and so does what an exiler gives back.
+#[test]
+fn cr_603_6a_found_or_given_back_together() {
+    let found = |g: &mut GameState| {
+        for _ in 0..2 {
+            on_top(g, 0, catalog::soul_warden());
+        }
+    };
+    for name in ["Protean Hulk", "Defense of the Heart", "Detention Sphere", "Planar Guide"] {
+        let mut g = pod(2);
+        let was = life(&g, 0);
+        match name {
+            "Protean Hulk" => {
+                found(&mut g);
+                let hulk = ready(&mut g, 0, catalog::protean_hulk());
+                destroy(&mut g, hulk);
+            }
+            "Defense of the Heart" => {
+                found(&mut g);
+                ready(&mut g, 0, catalog::defense_of_the_heart());
+                for _ in 0..3 {
+                    ready(&mut g, 1, catalog::grizzly_bears());
+                }
+                upkeep(&mut g, 0);
+            }
+            _ => {
+                let wardens = [ready(&mut g, 0, catalog::soul_warden()), ready(&mut g, 0, catalog::soul_warden())];
+                if name == "Planar Guide" {
+                    let guide = ready(&mut g, 0, catalog::planar_guide());
+                    assert!(activate(&mut g, guide, 0, &[]));
+                    until(&mut g, 1, crabomination::game::types::TurnStep::Upkeep);
+                } else {
+                    let ball = ready(&mut g, 1, catalog::detention_sphere());
+                    script(&mut g, [yes()]);
+                    let ev = g.resolve_effect(&catalog::detention_sphere().triggered_abilities[0].effect, &crabomination::game::effects::EffectContext::for_ability(ball, 1, Some(perm(wardens[0])))).unwrap();
+                    g.dispatch_triggers_for_events(&ev);
+                    settle(&mut g);
+                    assert!(wardens.iter().all(|&id| exiled(&g, id)));
+                    destroy(&mut g, ball);
+                }
+                assert!(wardens.iter().all(|&id| on_board(&g, id)), "{name}");
+            }
+        }
+        settle(&mut g);
+        assert_eq!((named(&g, "Soul Warden"), life(&g, 0) - was), (2, 2), "{name}");
+    }
+}
+
+/// "Return up to two target creature cards .. Put a +1/+1 counter on each of them": they enter together, then each gets its own.
+#[test]
+fn cr_608_2c_returned_together_then_each() {
+    let mut g = pod(2);
+    let back = [bury(&mut g, 0, catalog::soul_warden()), bury(&mut g, 0, catalog::soul_warden())];
+    let was = life(&g, 0);
+    cast(&mut g, catalog::scout_for_survivors(), &back.map(perm));
+    assert_eq!(back.map(|id| count(&g, id, CounterType::PlusOnePlusOne)), [1, 1]);
+    assert_eq!(life(&g, 0) - was, 2);
+}
+
+/// A Food Chain that is a creature just now is fed another one.
+#[test]
+fn an_animated_food_chain_eats_the_bear() {
+    let mut g = pod(2);
+    let chain = ready(&mut g, 0, catalog::food_chain());
+    let bear = ready(&mut g, 0, catalog::craw_wurm());
+    let wake = Effect::BecomeCreature {
+        what: Selector::This,
+        power: Value::ZERO,
+        toughness: Value::Const(9),
+        creature_types: vec![],
+        keywords: vec![],
+        duration: crabomination::effect::Duration::Permanent,
+    };
+    resolve(&mut g, &wake, chain, 0);
+    assert!(activate(&mut g, chain, 0, &[]));
+    assert!(exiled(&g, bear) && on_board(&g, chain));
+}
+
+/// "Each player who can't discards a card": the one with nothing to give up, and nobody else.
+#[test]
+fn a_plaguecrafter_and_the_one_who_cannot() {
+    let mut g = pod(3);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    for p in 0..3 {
+        hand(&mut g, p, catalog::forest());
+    }
+    let had = [cards(&g, 0), cards(&g, 1), cards(&g, 2)];
+    enters(&mut g, 0, catalog::plaguecrafter());
+    assert!(in_graveyard(&g, 1, bear));
+    assert_eq!([cards(&g, 0), cards(&g, 1), cards(&g, 2)], [had[0], had[1], had[2] - 1]);
 }

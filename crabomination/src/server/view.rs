@@ -474,8 +474,10 @@ fn exile_entry(
     // CR 406.3 — a face-down exiled card is hidden from everyone but whoever may
     // look: the holder of a may-play grant on it (Gonti, Intet), else its owner,
     // if they saw it go (hideaway, foretell; not Necropotence's top card).
-    let looker = match card.may_play_until.as_ref().map(|p| p.player).filter(|&p| p < state.players.len()) {
-        Some(holder) => Some(holder),
+    // One that sleeps till a later turn is nobody's (`MAY_PLAY_DORMANT`).
+    let live_perm = card.may_play_until.filter(|m| m.player < state.players.len());
+    let looker = match live_perm {
+        Some(m) => Some(m.player),
         None => Some(card.controller).filter(|&p| card.known_to & crate::card::seat_bit(p) != 0),
     };
     let hidden = card.face_down
@@ -485,19 +487,14 @@ fn exile_entry(
         id: card.id,
         name: if hidden { "Face-down card".to_string() } else { card.definition.name.to_string() },
         owner: card.owner,
-        may_play_recipient: card.may_play_until.as_ref().map(|p| p.player),
+        may_play_recipient: live_perm.map(|p| p.player),
         // Surface the alt-cast cost only while a may-play grant is live, so
         // "play for {2}" can't leak from a stale cost on a plain exile card.
-        may_play_alt_cost: card
-            .may_play_until
-            .as_ref()
-            .and(card.granted_alt_cast_cost_eot.as_ref())
+        may_play_alt_cost: live_perm
+            .zip(card.granted_alt_cast_cost_eot.as_ref())
             // It names a hidden card's mana value.
             .filter(|_| !hidden)
-            .map(|c| {
-                let holder = card.may_play_until.map_or(card.owner, |m| m.player);
-                state.cast_price(holder, card, crate::card::Zone::Exile, c).cmc()
-            }),
+            .map(|(m, c)| state.cast_price(m.player, card, crate::card::Zone::Exile, c).cmc()),
         mana_value: if hidden { 0 } else { card.definition.cost.cmc() },
         // Valgavoth — the card is playable from exile for life equal to its
         // mana value while its claiming source is on the battlefield.
@@ -1165,16 +1162,18 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
         Some(st) => st.cycling_price(card.owner, card.id, &c),
         None => c,
     };
-    let cycling_cost = card
-        .definition
-        .keywords
-        .iter()
-        .find_map(|kw| {
-            if let crate::card::Keyword::Cycling(c) = kw { Some(c.clone()) } else { None }
+    let printed = || {
+        card.definition.keywords.iter().find_map(|kw| match kw {
+            crate::card::Keyword::Cycling(c) => Some(c.clone()),
+            _ => None,
         })
-        // Rhet-Tomb Mystic — a granted cycling cost shows too.
-        .or_else(|| state.and_then(|st| st.granted_cycling_for(card.owner, card)))
-        .map(discounted);
+    };
+    // Rhet-Tomb Mystic — a granted cycling cost shows too.
+    let cycling_cost = match state {
+        Some(st) => st.cycling_cost_of(card.owner, card).and_then(|c| c.mana),
+        None => printed(),
+    }
+    .map(discounted);
     let cycling_life = card.definition.keywords.iter().find_map(|kw| {
         if let crate::card::Keyword::CyclingLife(n) = kw { Some(*n) } else { None }
     });
@@ -1464,7 +1463,7 @@ fn format_mana_cost_for_label(c: &crate::mana::ManaCost) -> String {
 /// `format_alt_cost_label` led by the mechanic the cost belongs to, where
 /// the cost says ("Dash {2}{R}", "Blitz {3}{R}"): what tells two alternative
 /// costs of one card apart (`KnownCard::alt_cost_choice`).
-fn named_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
+pub(crate) fn named_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
     let mechanic = if a.dash {
         "Dash"
     } else if a.blitz {
@@ -1552,9 +1551,9 @@ fn graveyard_entry(
         // own cost (+ discard at cast time); Lier grants flashback (= mana
         // cost) to instants/sorceries in the graveyard. Catalyst Stone shifts
         // what is paid, so surface the adjusted cost.
-        flashback_cost: card
-            .effective_flashback()
-            .cloned()
+        flashback_cost: state
+            .flashback_as_given(seat, card)
+            .or_else(|| card.effective_flashback().cloned())
             .or_else(|| {
                 (state.effective_jump_start(card, seat)
                     || card.definition.keywords.contains(&crate::card::Keyword::GraveyardCast))

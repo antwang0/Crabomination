@@ -2249,14 +2249,26 @@ impl GameState {
             } else if def.keywords.iter().any(|k| matches!(k, Keyword::Disturb(_))) {
                 GameAction::CastDisturb { card_id: id, target, additional_targets }
             } else if let Some((_, n)) = self.effective_escape(card, seat) {
-                let Some(exile_cards) = self.auto_escape_cards(seat, card, n) else { continue };
+                let own = self.auto_escape_cards(seat, card, n);
+                let Some(exile_cards) = own.or_else(|| self.lent_escape_cards(seat, card)) else { continue };
                 GameAction::CastEscape { card_id: id, exile_cards, target, additional_targets, mode: None, x_value: None }
             } else if self.effective_retrace(card, seat) {
                 GameAction::CastRetrace { card_id: id, target, additional_targets, mode: None, x_value: None }
             } else {
                 continue;
             };
-            if Self::would_accept_on(template, action) {
+            // Its own escape, or one it was given.
+            let lent = matches!(action, GameAction::CastEscape { .. })
+                .then(|| self.lent_escape_cards(seat, card))
+                .flatten()
+                .map(|exile_cards| {
+                    let mut lent = action.clone();
+                    if let GameAction::CastEscape { exile_cards: slot, .. } = &mut lent {
+                        *slot = exile_cards;
+                    }
+                    lent
+                });
+            if Self::would_accept_on(template, action) || lent.is_some_and(|a| Self::would_accept_on(template, a)) {
                 out.push(id);
             }
         }
@@ -2662,7 +2674,7 @@ impl GameState {
 
 /// True if `effect` is a pure mana ability (CR 605.1a) — it only adds mana
 /// and has no other rider. Excluded from `activatable_permanents`.
-fn is_mana_ability_effect(effect: &Effect) -> bool {
+pub(crate) fn is_mana_ability_effect(effect: &Effect) -> bool {
     match effect {
         Effect::AddMana { .. } => true,
         // CR 605.1a/603.7 — a reflexive "when you do" rider doesn't stop

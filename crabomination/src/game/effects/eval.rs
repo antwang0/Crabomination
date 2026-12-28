@@ -8778,7 +8778,11 @@ impl GameState {
                     if !gathered {
                         // CR 611.3a — off the battlefield, a static's grant
                         // (Biotransference) beside the printed line.
-                        return card.definition.card_types.contains(&t)
+                        let aside = t == crate::card::CardType::Creature
+                            && bf_card.is_some()
+                            && self.layer_reads_are_printed()
+                            && crate::game::as_attached::set_aside_as_creature(card);
+                        return card.definition.card_types.contains(&t) && !aside
                             || (bf_card.is_none() && self.card_off_battlefield_gains_card_type(card, t));
                     }
                     match computed() {

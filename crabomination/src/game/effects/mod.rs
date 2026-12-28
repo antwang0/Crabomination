@@ -3084,8 +3084,8 @@ impl GameState {
                 // "Except it has vanishing 3 if that creature doesn't have
                 // vanishing" (Flesh Duplicate): a copied vanishing stands.
                 let vanishing = |k: &Keyword| matches!(k, Keyword::Vanishing(_));
-                if !(def.keywords.contains(kw) || vanishing(kw) && def.keywords.iter().any(vanishing)) {
-                    def.keywords.push(kw.clone());
+                if !(vanishing(kw) && def.keywords.iter().any(vanishing)) {
+                    kw.join(&mut def.keywords);
                 }
             }
             for t in &spec.extra_card_types {
@@ -4773,8 +4773,12 @@ impl GameState {
             }
         }
         let opened = self.open_entry_group(effect);
+        let delays = at_once::delays_for_each(effect).then(|| self.delayed_triggers.len());
         let r = self.run_effect_body(effect, ctx, events);
         self.judge_arrivals(opened);
+        if let Some(before) = delays {
+            self.join_delayed(before, ctx);
+        }
         r
     }
 
@@ -6606,6 +6610,12 @@ impl GameState {
                 {
                     return self.run_effect(&all, ctx, events);
                 }
+                if self.commander_game()
+                    && let Selector::Player(who) = selector
+                    && let Some(all) = at_once::each_sacrifices(who, body, &Selector::Player(PlayerRef::Triggerer))
+                {
+                    return self.run_effect(&all, ctx, events);
+                }
                 let mut entities = self.resolve_selector(selector, ctx);
                 // CR 614.13 — "choose any number of tokens with different
                 // names; copy each" skips a copy that compounds (a token or
@@ -6668,6 +6678,11 @@ impl GameState {
             }
 
             Effect::EachPlayerDoes { who, body } => {
+                if self.commander_game()
+                    && let Some(all) = at_once::each_sacrifices(who, body, &Selector::You)
+                {
+                    return self.run_effect(&all, ctx, events);
+                }
                 let seats = self.apnap_sort(self.resolve_players(who, ctx));
                 if let Some(losses) = self.shared_life_losses(&seats, body, ctx) {
                     for (p, loss) in losses {
@@ -10291,6 +10306,19 @@ impl GameState {
                     && let Some(group) = at_once::over_all(inner, targets.iter().map(|(_, t)| t))
                 {
                     return self.run_effect(&group, ctx, events);
+                }
+                if targets.len() > 1
+                    && self.commander_game()
+                    && let Some((first, then)) = at_once::move_then(inner, targets.iter().map(|(_, t)| t))
+                {
+                    let mut sub = ctx.clone();
+                    sub.targets = targets.into_iter().map(|(_, t)| t).collect();
+                    self.run_effect(&first, &sub, events)?;
+                    if !splice_after_suspend(&mut self.suspend_signal, || then.clone()) {
+                        self.run_effect(&then, &sub, events)?;
+                    }
+                    self.pin_parked_targets(&sub.targets);
+                    return Ok(());
                 }
                 for (k, (slot, t)) in targets.iter().cloned().enumerate() {
                     let mut sub = ctx.clone();
@@ -16639,6 +16667,10 @@ impl GameState {
                             }
                             _ => unreachable!(),
                         };
+                        // Two miracles are open at once, its own beside Lorehold's: the cheaper.
+                        let open = card.may_play_until.is_some_and(|m| m.miracle && m.player == granter && m.granted_turn == granted_turn);
+                        let had = card.granted_alt_cast_cost_eot.clone().filter(|c| open && c.cmc() < cost.cmc());
+                        let cost = had.unwrap_or(cost);
                         card.may_play_until = Some(crate::card::MayPlayPermission { cast_only: false, locks_further_casts: false, one_cast_group: None,
                             player: granter,
                             granted_turn,
@@ -16665,7 +16697,9 @@ impl GameState {
                     if let Some(cid) = ent.as_card_id()
                         && let Some(card) = self.find_card_anywhere_mut(cid)
                     {
-                        card.granted_flashback_eot = Some(cost.clone());
+                        // Beside one it was given before: the cheaper.
+                        let had = card.granted_flashback_eot.take().filter(|c| c.cmc() < cost.cmc());
+                        card.granted_flashback_eot = Some(had.unwrap_or_else(|| cost.clone()));
                     }
                 }
                 Ok(())
@@ -16683,7 +16717,8 @@ impl GameState {
                         && let Some(card) = self.find_card_anywhere_mut(cid)
                     {
                         let fb_cost = card.definition.cost.clone();
-                        card.granted_flashback_eot = Some(fb_cost);
+                        let had = card.granted_flashback_eot.take().filter(|c| c.cmc() < fb_cost.cmc());
+                        card.granted_flashback_eot = Some(had.unwrap_or(fb_cost));
                     }
                 }
                 Ok(())
@@ -16942,12 +16977,18 @@ impl GameState {
                 let source = ctx.source.unwrap_or(CardId(0));
                 let ents = self.resolve_selector(what, ctx);
                 let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
+                let together = ents.len() > 1 && self.commander_game();
+                let mut those = Vec::new();
                 for ent in ents {
                     let EntityRef::Permanent(cid) = ent else { continue };
                     self.remove_from_battlefield_to_exile(cid);
                     self.players[ctx.controller].cards_exiled_this_turn =
                         self.players[ctx.controller].cards_exiled_this_turn.saturating_add(1);
                     self.push_exiled_off_field(cid, events);
+                    if together {
+                        those.push(cid);
+                        continue;
+                    }
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source,
@@ -16967,6 +17008,9 @@ impl GameState {
                     });
                 }
                 self.close_exile_batch(batch);
+                if !those.is_empty() {
+                    self.delay_return_from_exile(those, false, DelayedKind::YourNextUpkeep, ctx);
+                }
                 Ok(())
             }
 
@@ -16981,6 +17025,9 @@ impl GameState {
                 let source = ctx.source.unwrap_or(CardId(0));
                 let ents = self.resolve_selector(what, ctx);
                 let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
+                // "Return those cards": one delayed trigger, one entry (CR 603.7).
+                let together = !owners && ents.len() > 1 && self.commander_game();
+                let mut those = Vec::new();
                 for ent in ents {
                     let EntityRef::Permanent(cid) = ent else { continue; };
                     // A selector naming one object twice (a `LastMoved` that
@@ -16994,6 +17041,10 @@ impl GameState {
                             self.players[ctx.controller].cards_exiled_this_turn.saturating_add(1);
                     }
                     self.push_exiled_off_field(cid, events);
+                    if together {
+                        those.push(cid);
+                        continue;
+                    }
                     let kind = match self.exile.iter().find(|c| c.id == cid).map(|c| c.owner) {
                         Some(player) if owners => {
                             DelayedKind::PlayersNextEndStep { player, after_turn: self.turn_number.saturating_sub(1) }
@@ -17019,6 +17070,9 @@ impl GameState {
                     });
                 }
                 self.close_exile_batch(batch);
+                if !those.is_empty() {
+                    self.delay_return_from_exile(those, tapped, DelayedKind::NextEndStep, ctx);
+                }
                 Ok(())
             }
 
@@ -17981,7 +18035,7 @@ impl GameState {
                     .iter()
                     .filter(|c| c.controller == seat && !c.tapped)
                     .filter(|c| {
-                        crate::game::layers::requirement_matches_card(filter, c, seat)
+                        self.evaluate_requirement_static_on(filter, c, seat, ctx.source)
                     })
                     .map(|c| {
                         let class = if c.definition.is_land() {
@@ -18402,7 +18456,7 @@ impl GameState {
                     .battlefield
                     .iter()
                     .filter(|c| c.controller == seat)
-                    .filter(|c| crate::game::layers::requirement_matches_card(filter, c, seat))
+                    .filter(|c| self.evaluate_requirement_static_on(filter, c, seat, ctx.source))
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
                 if candidates.is_empty() {
@@ -26460,9 +26514,7 @@ impl GameState {
                     def.supertypes.push(crate::card::Supertype::Legendary);
                 }
                 for kw in extra_keywords.iter() {
-                    if !def.keywords.contains(kw) {
-                        def.keywords.push(kw.clone());
-                    }
+                    kw.join(&mut def.keywords);
                 }
                 if !remove_keywords.is_empty() {
                     def.keywords.retain(|k| !remove_keywords.contains(k));
@@ -40523,6 +40575,7 @@ impl GameState {
                 if let Some(c) = self.battlefield_find_mut(src) {
                     c.attached_to = host;
                     c.attached_to_player = host_seat.filter(|_| host.is_none());
+                    events.push(GameEvent::AttachmentMoved { attachment: src, attached_to: host });
                 }
                 Ok(())
             }
@@ -41324,6 +41377,8 @@ impl GameState {
                 }
                 Ok(())
             }
+
+            Effect::ToThoseStillThere { objects, body } => self.to_those_still_there(objects, body, ctx, events),
 
             Effect::ExileLastCreatedTokensAtNextCleanup => {
                 for tok in self.scratch.last_created_tokens.clone() {
@@ -42598,8 +42653,8 @@ impl GameState {
 
             Effect::ChooseNewTargetsForAnyNumber => self.choose_new_targets_for_any_number(ctx, events),
             Effect::ChooseNewTargetsForSpell { what } | Effect::ChangeTargetsOfSpell { what } => {
-                // CR 115.7a — "change the targets": all of them, or none.
-                let keep = matches!(effect, Effect::ChooseNewTargetsForSpell { .. });
+                // CR 115.7a — "you may change the targets": all of them, or none.
+                let all = matches!(effect, Effect::ChangeTargetsOfSpell { .. });
                 // CR 115.7d — repoint *every* declared target slot of the
                 // spell in place, each against its own printed filter. The
                 // controller of this effect (Redirect's caster) chooses.
@@ -42642,7 +42697,7 @@ impl GameState {
                         continue;
                     }
                     let new_target =
-                        self.retarget_spell(&def.effect, def.name, chooser, owner, &orig_target, keep);
+                        self.retarget_spell(&def.effect, def.name, chooser, owner, &orig_target, true);
                     let mut taken: Vec<Target> = new_target.iter().cloned().collect();
                     for (i, t) in orig_extra.iter().enumerate() {
                         let pick = self
@@ -42654,13 +42709,13 @@ impl GameState {
                                 (i + 1) as u8,
                                 &Some(t.clone()),
                                 &taken,
-                                keep,
+                                true,
                             )
                             .unwrap_or_else(|| t.clone());
                         taken.push(pick);
                     }
                     let was = orig_target.iter().chain(&orig_extra);
-                    if !keep && taken.iter().zip(was).any(|(new, old)| new == old) {
+                    if all && taken.iter().zip(was).any(|(new, old)| new == old) {
                         continue;
                     }
                     let new_extra: Vec<Target> = taken.split_off(new_target.iter().len());

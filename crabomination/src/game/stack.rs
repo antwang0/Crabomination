@@ -9597,6 +9597,13 @@ impl GameState {
                         || c.definition.aura_enchant_filter().is_some_and(|f| {
                             !self.evaluate_requirement(f, &Target::Permanent(host), c.controller)
                         })
+                        // "Can't be enchanted by other Auras" (Consecrate Land).
+                        || self.battlefield.iter().any(|a| {
+                            a.id != c.id
+                                && a.attached_to == Some(host)
+                                && a.definition.equipped_bonus.as_ref().is_some_and(|b| b.no_other_auras)
+                                && !self.lost_all_abilities(a.id)
+                        })
                 }
             })
             .map(|c| c.id)

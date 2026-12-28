@@ -169,6 +169,7 @@ mod object_locks;
 mod linked_exile_counter_cast;
 mod loyalty_twice_turn;
 mod or_pay;
+mod two_costs;
 mod pay_now;
 mod stack_borne;
 mod play_ways;
@@ -342,6 +343,7 @@ mod offspring;
 mod stickers;
 // "As this becomes attached, choose …" (Sanctuary Blade).
 mod as_attached;
+use as_attached::set_aside_as_creature;
 // CR 613 layer 6 — "[filter] have '[static]'" (a Background's grant).
 mod shared_turn;
 mod static_grant;
@@ -396,6 +398,9 @@ pub fn two_player_game() -> GameState {
 /// spends (`Effect::MarkDoneThisTurn`); `usize::MAX` is the Glasskite
 /// cycle's, and no printed trigger index reaches either.
 pub(crate) const DONE_THIS_TURN_SLOT: usize = usize::MAX - 1;
+
+/// Where the slots of cast triggers granted to a permanent start (Folk Hero).
+pub(crate) const GRANTED_CAST_SLOTS: usize = 1 << 16;
 
 pub fn multi_player_game(n: usize) -> GameState {
     let players: Vec<_> = (0..n)
@@ -2845,6 +2850,9 @@ pub struct ResolutionScratch {
     /// Which half of "sacrifice a creature or pay {3}" the person casting now pays (`or_pay.rs`).
     #[serde(skip)]
     pub(crate) or_pay: Option<bool>,
+    /// Which of several granted alternative costs the person casting now picked.
+    #[serde(skip)]
+    pub(crate) granted_alt: Option<usize>,
     /// How deep the resolving search itself says it goes (`Effect::SearchTopThird`).
     #[serde(skip)]
     pub(crate) search_depth: Option<usize>,
@@ -12152,10 +12160,19 @@ impl GameState {
         card: &crate::card::CardInstance,
         p: usize,
     ) -> Option<(crate::mana::ManaCost, u32, Option<CardId>)> {
-        use crate::effect::StaticEffect;
-        if let Some((c, n)) = card.definition.has_escape() {
-            return Some((c.clone(), n, None));
+        match card.definition.has_escape() {
+            Some((c, n)) => Some((c.clone(), n, None)),
+            None => self.lent_escape(card, p),
         }
+    }
+
+    /// The escape something gives `card`, whether or not it has one of its own.
+    pub(crate) fn lent_escape(
+        &self,
+        card: &crate::card::CardInstance,
+        p: usize,
+    ) -> Option<(crate::mana::ManaCost, u32, Option<CardId>)> {
+        use crate::effect::StaticEffect;
         if let Some((_, n, fixed)) = self.granted_escape_eot.iter().find(|(id, ..)| *id == card.id) {
             // CR 118.6 — a granted escape cost "equal to its mana cost" is
             // unpayable on a card with none (Underworld Breach, 2020-01-24).
@@ -12203,7 +12220,7 @@ impl GameState {
     }
 
     /// CR 702.190 — the sneak `p` may cast the graveyard card `card_id` with
-    /// under a `GraveyardCreaturesHaveSneak` grant: its printed sneak, else the
+    /// under a `GraveyardCreaturesHaveSneak` grant: its printed sneak or the
     /// granted one. `None` for a noncreature card or with no grant.
     pub(crate) fn graveyard_sneak_alt(&self, p: usize, card_id: CardId) -> Option<crate::card::AlternativeCost> {
         let card = self.players.get(p)?.graveyard.iter().find(|c| c.id == card_id)?;
@@ -12211,10 +12228,7 @@ impl GameState {
             return None;
         }
         let cost = self.graveyard_sneak_cost(p)?;
-        match &card.definition.alternative_cost {
-            Some(alt) if alt.sneak => Some(alt.clone()),
-            _ => Some(crate::effect::shortcut::sneak(cost)),
-        }
+        Some(self.either_sneak(p, card.definition.alternative_cost.as_ref(), cost))
     }
 
     /// "Spells you cast with jump-start aren't exiled" (Jiffy, Vehicle Repairer).
@@ -17895,8 +17909,8 @@ impl GameState {
                     };
                     let set = match applies_to {
                         Sel::EachPermanent(req) if layer != Layer::L4Type => Some((req, None)),
-                        // Curse of Conformity's seat, for its base P/T.
-                        Sel::ControlledBy { who, filter } if layer == Layer::L7PowerTough => {
+                        // Curse of Conformity's seat, Overwhelming Splendor's.
+                        Sel::ControlledBy { who, filter } if layer != Layer::L4Type => {
                             let ctx = crate::game::effects::EffectContext::for_ability(card.id, card.controller, None);
                             self.resolve_player(who, &ctx).map(|seat| (filter, Some(seat)))
                         }
@@ -20376,7 +20390,7 @@ impl GameState {
                 && (c.definition.keywords.has_kw(&Keyword::UmbraArmor)
                     || (c.definition.keywords.has_kw(&Keyword::UmbraArmorWhileHostIsYours)
                         && host_controller == Some(c.controller))
-                    || (granted && c.definition.is_aura()))
+                    || (granted && c.is_aura_now()))
                 // CR 113.10b.
                 && !self.lost_all_abilities(c.id)
         };
@@ -20534,7 +20548,7 @@ impl GameState {
             // the printed list would not (Hellcat, Undying Vigilante): in as a later-timestamped layer-6 effect.
             Duration::Permanent => {
                 if let Some(c) = self.battlefield_find_mut(cid)
-                    && !c.definition.keywords.contains(&kw)
+                    && (kw.instances_add() || !c.definition.keywords.contains(&kw))
                 {
                     c.bake_grant().keywords.push(kw.clone());
                 }
@@ -20603,6 +20617,12 @@ impl GameState {
                 && from.contains(ts)
             {
                 *ts = to;
+                continue;
+            }
+            if let Effect::ToThoseStillThere { objects, .. } = &mut d.effect {
+                for (_, ts) in objects.iter_mut().filter(|(id, ts)| *id == card && from.contains(ts)) {
+                    *ts = to;
+                }
                 continue;
             }
             let bound = match &mut d.effect {
@@ -23680,29 +23700,17 @@ impl GameState {
         card_id: crate::card::CardId,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
-        use crate::card::Keyword;
         let seat = self.player_with_priority();
         if self.cycling_is_shut_off() {
             return Err(GameError::CardNotInHand(card_id));
         }
         // Locate the card in `seat`'s hand and clone the cycling cost —
         // mana (`Cycling`) or life ("Cycling—Pay 2 life", `CyclingLife`).
-        let (cycling_cost, life_cost, sac) = self.players[seat]
+        let two_costs::CyclingCost { mana: cycling_cost, life: life_cost, sacrifice: sac } = self.players[seat]
             .hand
             .iter()
             .find(|c| c.id == card_id)
-            .and_then(|c| {
-                c.definition
-                    .keywords
-                    .iter()
-                    .find_map(|kw| match kw {
-                        Keyword::Cycling(mc) => Some((Some(mc.clone()), 0, None)),
-                        Keyword::CyclingLife(n) => Some((None, *n, None)),
-                        Keyword::CyclingSacrifice(f) => Some((None, 0, Some((**f).clone()))),
-                        _ => None,
-                    })
-                    .or_else(|| self.granted_cycling_for(seat, c).map(|mc| (Some(mc), 0, None)))
-            })
+            .and_then(|c| self.cycling_cost_of(seat, c))
             .ok_or(GameError::CardNotInHand(card_id))?;
         if !self.cost_life_payable(seat, life_cost) {
             return Err(GameError::InsufficientLife);
@@ -23873,33 +23881,11 @@ impl GameState {
     /// and discard triggers — typecycling *is* cycling); on the stack, a search
     /// for a card of the keyword's type.
     fn landcycle_card(&mut self, card_id: crate::card::CardId) -> Result<Vec<GameEvent>, GameError> {
-        use crate::card::Keyword;
         let seat = self.player_with_priority();
         if self.cycling_is_shut_off() {
             return Err(GameError::CardNotInHand(card_id));
         }
-        let (cycling_cost, filter) = self.players[seat]
-            .hand
-            .iter()
-            .find(|c| c.id == card_id)
-            .and_then(|c| {
-                c.definition
-                    .keywords
-                    .iter()
-                    .find_map(|kw| match kw {
-                        Keyword::Landcycling(mc, lt) => Some((
-                            mc.clone(),
-                            crate::card::SelectionRequirement::Land
-                                .and(crate::card::SelectionRequirement::HasLandType(*lt)),
-                        )),
-                        Keyword::Typecycling(spec) => {
-                            Some(((**spec).0.clone(), (**spec).1.clone()))
-                        }
-                        _ => None,
-                    })
-                    .or_else(|| self.granted_typecycling_for(c))
-            })
-            .ok_or(GameError::CardNotInHand(card_id))?;
+        let (cycling_cost, filter) = self.typecycling_picked(seat, card_id).ok_or(GameError::CardNotInHand(card_id))?;
         // CR 602.2a / 702.29a — the search is the ability, on the stack; the
         // discard is its cost. `Effect::Search` asks the library locks,
         // Leonin Arbiter's tax, Opposition Agent and a prompting seat's pick
@@ -26456,9 +26442,9 @@ impl GameState {
         } else {
             None
         };
-        match (own, granted) {
-            (Some(a), Some(b)) => Some(if b.cmc() < a.cmc() { b } else { a }),
-            (a, b) => a.or(b),
+        match own {
+            Some(own) => Some(self.cheaper_payable(p, own, granted)),
+            None => granted,
         }
     }
 
@@ -27188,10 +27174,7 @@ impl GameState {
                 && !countered.contains(card_id)
             {
                 countered.push(*card_id);
-            }
-        }
-        for e in events {
-            if let GameEvent::CounterRemoved { card_id, counter_type: crate::card::CounterType::Oil, count } = e
+            } else if let GameEvent::CounterRemoved { card_id, counter_type: crate::card::CounterType::Oil, count } = e
                 && *count > 0
                 && let Some(p) = self.battlefield_find(*card_id).or_else(|| self.died_card_snapshots.get(card_id)).map(|c| c.controller)
                 && !self.players[p].oil_activity_this_turn
@@ -35905,7 +35888,7 @@ impl GameState {
         if self.layer_reads_are_printed()
             || (!card.bestowed && !self.card_type_change_in_scope())
         {
-            let printed = card.definition.is_creature();
+            let printed = card.definition.is_creature() && !(self.layer_reads_are_printed() && set_aside_as_creature(card));
             // Grist is a creature card anywhere but the battlefield (CR 604.3).
             return printed
                 || card.definition.creature_off_battlefield && self.battlefield.find_by_id(card.id).is_none();

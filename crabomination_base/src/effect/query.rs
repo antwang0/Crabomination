@@ -1028,6 +1028,7 @@ impl Effect {
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
+            | Effect::ToThoseStillThere { body, .. }
             | Effect::OverTriggerBatch { body, .. }
             | Effect::BindScratch { body, .. }
             | Effect::PickLetterThen { then: body, .. }
@@ -2978,6 +2979,7 @@ impl Effect {
             | Effect::ChooseBlocksThisCombat
             | Effect::OnlyTargetsCanAttackNextCombat
             | Effect::CantAttackThisCombatExcept { .. }
+            | Effect::ToThoseStillThere { .. }
             | Effect::SearchAndCastFree { .. }
             | Effect::FlickerHostWithAuras
             | Effect::ReturnLinkedExilesToBattlefieldAttached { .. }

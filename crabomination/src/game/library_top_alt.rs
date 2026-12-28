@@ -38,9 +38,8 @@ impl GameState {
             AltCastZone::Hand, card_id, pitch_card, target, additional_targets, mode, x_value,
         );
         self.casting_hop = None;
-        if r.is_err()
-            && let Some(card) = Self::take_card(&mut self.players[p].hand, card_id)
-        {
+        // Refused, or stopped to ask, it is back on top.
+        if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
             self.players[p].library.insert(0, card);
         }
         r

@@ -5,7 +5,7 @@
 
 use super::GameState;
 use super::types::{GameAction, GameError, PendingDecision, ResumeContext};
-use crate::card::{CardId, Keyword};
+use crate::card::CardId;
 use crate::decision::{AmountKind, Decision};
 use crate::effect::ActivatedAbility;
 use crate::mana::{ManaCost, ManaError, ManaSymbol};
@@ -52,10 +52,7 @@ impl GameState {
         let card = self.find_card_anywhere(id)?;
         let def = &card.definition;
         Some(match action {
-            A::Cycle { .. } => def.keywords.iter().find_map(|k| match k {
-                Keyword::Cycling(m) => Some(m.clone()),
-                _ => None,
-            })?,
+            A::Cycle { .. } => self.cycling_cost_of(p, card)?.mana?,
             A::CastForetold { .. } => def.foretell_cost.clone()?,
             A::CastAftermath { .. } | A::CastSplitRight { .. } => def.split.as_ref()?.right.cost.clone(),
             A::CastSplitFused { .. } => {
@@ -65,7 +62,10 @@ impl GameState {
             }
             A::CastHarmonize { .. } => card.effective_harmonize()?.clone(),
             A::CastMayhem { .. } => self.effective_mayhem_cost(p, card)?,
-            A::CastEscape { .. } => self.effective_escape(card, p)?.0,
+            A::CastEscape { exile_cards, .. } => match self.escape_paid_with(p, card, exile_cards) {
+                Ok(paid) => paid.cost,
+                Err(_) => self.effective_escape(card, p)?.0,
+            },
             A::CastAdventure { .. } => def.has_adventure()?.cost.clone(),
             A::CastOmen { .. } => def.has_omen()?.cost.clone(),
             A::CastSpellBack { .. } => def.back_face.as_ref()?.cost.clone(),

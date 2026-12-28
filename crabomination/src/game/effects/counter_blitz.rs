@@ -44,9 +44,7 @@ impl GameState {
                 let def = c.definition_make_mut();
                 def.name = name;
                 for k in keywords {
-                    if !def.keywords.contains(k) {
-                        def.keywords.push(k.clone());
-                    }
+                    k.join(&mut def.keywords);
                 }
             }
         }

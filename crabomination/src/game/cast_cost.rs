@@ -62,7 +62,7 @@ impl<'a> From<(Option<&'a Target>, &'a Vec<Target>)> for Aims<'a> {
 
 impl GameState {
     /// Add the generic and colored taxes (Thalia, Sphere of Resistance, the
-    /// Invasion Leeches, strive, Hinata) a cast of `card` by `p` pays, before
+    /// Invasion Leeches, strive, Hinata, "or pay {3}{B}") a cast of `card` by `p` pays, before
     /// its reductions.
     pub(crate) fn add_spell_taxes(
         &self,
@@ -74,6 +74,7 @@ impl GameState {
     ) {
         cost.add_generic(super::actions::extra_cost_for_spell_targets(self, p, card, target, additional));
         cost.symbols.extend(super::actions::colored_spell_tax_for_spell(self, p, card).symbols);
+        cost.symbols.extend(super::actions::or_pay_cost_symbols(self, p, card));
         if !additional.is_empty() {
             cost.symbols.extend(super::actions::strive_cost_for_spell(card, additional.len()).symbols);
         }
