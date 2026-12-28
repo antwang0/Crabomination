@@ -10670,43 +10670,38 @@ impl GameState {
         Ok(events)
     }
 
-    /// CR 702.170 — plot a card from hand: pay its plot cost and exile it
-    /// face-up. Special action; main phase + empty stack only (sorcery speed).
-    pub(crate) fn plot_card(&mut self, card_id: CardId) -> Result<Vec<GameEvent>, GameError> {
-        let p = self.priority.player_with_priority;
-        // CR 702.170 — Fblthp, Lost on the Range grants the top card of your
-        // library plot for its mana cost; that card is plotted from the
-        // library rather than from hand.
-        let from_library_top = self.may_plot_from_library_top(p)
-            && self.players[p].library.first().is_some_and(|c| {
-                c.id == card_id && !c.definition.card_types.contains(&CardType::Land)
-            });
-        let mut cost = if from_library_top {
-            self.players[p].library[0].definition.cost.clone()
-        } else {
-            self.players[p]
-                .hand
-                .iter()
-                .find(|c| c.id == card_id)
-                .and_then(|c| c.definition.plot_cost.clone())
-                .ok_or(GameError::CardNotInHand(card_id))?
-        };
-        if !self.can_cast_sorcery_speed(p) {
-            return Err(GameError::SorcerySpeedOnly);
+    /// Fblthp, Lost on the Range — "the top card of your library has plot": is `card_id` that card of `p`'s?
+    fn plots_off_library_top(&self, p: usize, card_id: CardId) -> bool {
+        self.may_plot_from_library_top(p)
+            && self.players[p].library.first().is_some_and(|c| c.id == card_id && !c.definition.is_land())
+    }
+
+    /// CR 702.170a — what `p` pays to plot `card_id`; `None` if they can't.
+    pub(crate) fn plot_total(&self, p: usize, card_id: CardId) -> Option<crate::mana::ManaCost> {
+        if self.plots_off_library_top(p, card_id) {
+            return Some(self.players[p].library[0].definition.cost.clone());
         }
+        let mut cost = self.players[p].hand.iter().find(|c| c.id == card_id)?.definition.plot_cost.clone()?;
         // Doc Aurlock — "Plotting cards from your hand costs {2} less."
-        let plot_reduction: u32 = self
+        let less: u32 = self
             .battlefield
             .iter()
             .filter(|s| s.controller == p)
             .flat_map(|s| self.live_statics(s))
-            .filter_map(|sa| match sa.effect {
-                crate::effect::StaticEffect::PlotCostReduction { amount } => Some(amount),
-                _ => None,
-            })
+            .map(|sa| if let crate::effect::StaticEffect::PlotCostReduction { amount } = sa.effect { amount } else { 0 })
             .sum();
-        if plot_reduction > 0 {
-            cost.reduce_generic(plot_reduction);
+        cost.reduce_generic(less);
+        Some(cost)
+    }
+
+    /// CR 702.170 — plot a card from hand: pay its plot cost and exile it
+    /// face-up. Special action; main phase + empty stack only (sorcery speed).
+    pub(crate) fn plot_card(&mut self, card_id: CardId) -> Result<Vec<GameEvent>, GameError> {
+        let p = self.priority.player_with_priority;
+        let from_library_top = self.plots_off_library_top(p, card_id);
+        let cost = self.plot_total(p, card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        if !self.can_cast_sorcery_speed(p) {
+            return Err(GameError::SorcerySpeedOnly);
         }
         let forced_only = self.players[p].manual_mana;
         let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;

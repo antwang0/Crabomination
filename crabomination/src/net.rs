@@ -2238,6 +2238,9 @@ pub struct WayPrices {
     pub bestow: Option<ManaCost>,
     pub prototype: Option<ManaCost>,
     pub adventure: Option<ManaCost>,
+    /// Exiling it foretold, not casting it afterwards.
+    pub foretell: Option<ManaCost>,
+    pub plot: Option<ManaCost>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

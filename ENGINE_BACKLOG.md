@@ -218,6 +218,8 @@ those about what a permanent has been through were dry.**
 - ✅ **The price offered is the price taken.** `cast_price`, `priced_ability` (`game/ability_cost.rs`, the total `activate_ability` pays) and `equip_price` write every label: ways to cast,
   flashback, disturb, harmonize, mayhem, evoke, split halves, activated abilities, equip. `KnownCard::price` puts a gold chip on a hand card that costs other than it prints, and the
   command-zone badge knows more than the commander tax. `labelled` and `tagged` hold it over the catalog; their rows left are X, emerge and a target's own discount.
+  The hand menu's morph, bestow, prototype, Adventure, foretell and plot rows are `KnownCard::way_prices`; a loyalty cost shows Carth's [+1] (`loyalty_cost_paid`).
+- ✅ Doc Aurlock's plots cost less from the hand, not off the library as Fblthp has it (CR 702.170a, `plot_total`).
 - ✅ Eleven cards, `decks::playtest_w`. Statics for them: `NoAlternativeCosts` (Htbr; CR 118.9), `ControllerIsFlagbearer`, `ControllerBargainsAnyPermanent`; `R::{Bargained,ExiledByWarp}`.
 - ⚠ An Aura or a "creature you don't control" Aura the sweep hangs on your own creature falls off at the first state-based check: `ways` rows of an Aura going are that.
 - 💡 What `preview_gaps.py --all` has left is acorn and playtest text that needs a mana symbol ({Z}, {L}, {C/P}), a guild, a booster or a real-world fact.

@@ -92,6 +92,11 @@ fn price_now(cv: &ClientView, option: HandPlayOption, k: &KnownCard) -> Option<S
     match option {
         HandPlayOption::Cast => of(&k.price),
         HandPlayOption::Morph => Some(format!("{{{}}}", cv.face_down_cast_cost)),
+        HandPlayOption::Foretell => {
+            let then = crate::systems::inspector::printed_face(&k.name)?.foretell_cost.as_ref()?.summary();
+            Some(format!("{}, then {then}", of(&k.way_prices.foretell)?))
+        }
+        HandPlayOption::Plot => of(&k.way_prices.plot),
         HandPlayOption::Variant(HandCastVariant::Bestow) => of(&k.way_prices.bestow),
         HandPlayOption::Variant(HandCastVariant::Prototype) => {
             let def = crate::systems::inspector::printed_face(&k.name)?;
@@ -113,8 +118,6 @@ fn printed_cost(option: HandPlayOption, name: &str) -> Option<String> {
     let of = |f: fn(&K) -> Option<String>| def.keywords.iter().find_map(f);
     match option {
         HandPlayOption::Kicked => def.has_kicker().map(|c| format!("{} more", c.summary())),
-        HandPlayOption::Foretell => def.foretell_cost.as_ref().map(|c| format!("{{2}}, then {}", c.summary())),
-        HandPlayOption::Plot => def.plot_cost.as_ref().map(|c| c.summary()),
         HandPlayOption::Suspend => of(|k| match k {
             K::Suspend(n, c) => Some(format!("{}, {n} time counter{}", c.summary(), if *n == 1 { "" } else { "s" })),
             _ => None,
@@ -635,7 +638,6 @@ mod tests {
     fn options_name_their_cost() {
         for (option, name, says) in [
             (HandPlayOption::Kicked, "Burst Lightning", "{4} more"),
-            (HandPlayOption::Foretell, "Behold the Multiverse", "{2}, then {1}{U}"),
             (HandPlayOption::Suspend, "Rift Bolt", "{R}, 1 time counter"),
             (HandPlayOption::Variant(HandCastVariant::Buyback), "Capsize", "{3} more"),
         ] {
@@ -654,6 +656,7 @@ mod tests {
             });
             option_label(&cv, option, &k.unwrap())
         };
+        assert!(label(HandPlayOption::Foretell, crabomination::catalog::behold_the_multiverse(), true).ends_with(": {2}, then {1}{U}"));
         let stomp = HandPlayOption::Variant(HandCastVariant::Adventure);
         let giant = crabomination::catalog::bonecrusher_giant;
         assert!(label(stomp, giant(), false).ends_with("Stomp {1}{R}") && label(stomp, giant(), true).ends_with("Stomp {2}{R}"));
