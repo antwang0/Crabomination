@@ -4643,7 +4643,7 @@ pub fn gideon_blackblade() -> CardDefinition {
             },
             StaticAbility {
                 description: "During your turn, Gideon Blackblade has indestructible.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Indestructible,
                     condition: your_turn,
                 },

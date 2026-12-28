@@ -311,11 +311,11 @@ pub fn kefnet_the_mindful() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Kefnet can't attack unless you have seven or more cards in hand.",
-                effect: StaticEffect::SelfHasKeywordIf { keyword: Keyword::CantAttack, condition: short_handed() },
+                effect: StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::CantAttack, condition: short_handed() },
             },
             StaticAbility {
                 description: "Kefnet can't block unless you have seven or more cards in hand.",
-                effect: StaticEffect::SelfHasKeywordIf { keyword: Keyword::CantBlock, condition: short_handed() },
+                effect: StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::CantBlock, condition: short_handed() },
             },
         ],
         activated_abilities: vec![ActivatedAbility {

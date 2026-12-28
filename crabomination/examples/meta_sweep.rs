@@ -113,6 +113,9 @@
 //!   meta_sweep keyed, abled  ... and so does one whose creatures were given eight
 //!                       keywords, or an activated and a triggered ability
 //!   meta_sweep shifted  to a card that names a creature type, a changeling is one (CR 702.73a)
+//!   meta_sweep animated  an artifact that became a creature is one, as if printed so (CR 205.1b); in a graveyard it isn't
+//!   meta_sweep deeds     what each event changes, a listing for `scripts/audit_same_text.py`
+//!   meta_sweep stilled   ... and one that stopped being a creature is none
 //!   meta_sweep sized, grown, hueless, grounded  ... every creature 5/5, or 4 bigger, or without flying; everything colorless
 //!   meta_sweep turned   a permanent that transformed is one printed as its back (CR 712.8d)
 //!   meta_sweep anew, nextday  what was used or triggered on an earlier turn is there again on this one (CR 602.5b)
@@ -1598,6 +1601,9 @@ const EVERY_CARD: &[&str] = &[
     "aimed",
     "ally",
     "anew",
+    "animated",
+    "deeds",
+    "stilled",
     "annulled",
     "arted",
     "asked",
@@ -1847,6 +1853,9 @@ fn main() {
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
                     "shifted" => bench_types::shifted(&def, ev),
+                    "animated" => bench_types::animated(&def, ev, true),
+                    "deeds" => bench_types::deeds(&def, ev),
+                    "stilled" => bench_types::animated(&def, ev, false),
                     "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "sized" | "grown" | "hueless" | "grounded" => printed::given(&def, ev, &mode),
                     "turned" => if ev == "self" { None } else { states::turned(&def, ev) },
                     "anew" | "nextday" => if matches!(ev, "etb" | "self") { None } else { states::anew(&def, ev, &mode) },

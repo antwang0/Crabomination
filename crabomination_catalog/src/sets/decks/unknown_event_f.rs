@@ -74,7 +74,7 @@ pub fn the_underworld_fantasy_queen() -> CardDefinition {
         else_: None,
     };
     let fall = seq(vec![lose(tgt(R::OpponentPlayer), 1), gain(1)]);
-    let winter = |keyword| stat("Winter \u{2014} Her Majesty can't attack or block.", StaticEffect::SelfHasKeywordIf { keyword, condition: season(4) });
+    let winter = |keyword| stat("Winter \u{2014} Her Majesty can't attack or block.", StaticEffect::SelfHasKeywordWhilePredicate { keyword, condition: season(4) });
     legend(CardDefinition {
         as_enters_effect: Some(Effect::SetSourceChosenNumber(1)),
         triggered_abilities: vec![

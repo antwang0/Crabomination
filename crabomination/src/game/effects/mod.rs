@@ -7509,7 +7509,7 @@ impl GameState {
                 let filter = if filter.mentions_target_card_types() {
                     let types: Vec<crate::card::CardType> = match ctx.targets.first() {
                         Some(crate::game::Target::Permanent(id)) => {
-                            self.find_card_anywhere(*id).map(|c| c.definition.card_types.clone()).unwrap_or_default()
+                            self.card_types_as_it_was(*id)
                         }
                         _ => Vec::new(),
                     };
@@ -9572,7 +9572,7 @@ impl GameState {
                 // (Spirit-Sister's Call) reads the target's types.
                 let types: Vec<crate::card::CardType> = match ctx.targets.first() {
                     Some(crate::game::Target::Permanent(id)) => {
-                        self.find_card_anywhere(*id).map(|c| c.definition.card_types.clone()).unwrap_or_default()
+                        self.card_types_as_it_was(*id)
                     }
                     _ => Vec::new(),
                 };
@@ -41532,7 +41532,7 @@ impl GameState {
                     // its last known card after the destroy.
                     let types: Vec<crate::card::CardType> = match ctx.targets.first() {
                         Some(crate::game::Target::Permanent(id)) => {
-                            self.find_card_anywhere(*id).map(|c| c.definition.card_types.clone()).unwrap_or_default()
+                            self.card_types_as_it_was(*id)
                         }
                         _ => Vec::new(),
                     };
@@ -51051,9 +51051,13 @@ impl GameState {
                 .scratch
                 .cards_sacrificed_this_resolution
                 .iter()
-                // Sacrificed is sacrificed, though Rest in Peace exiled it.
+                // Sacrificed is sacrificed, though Rest in Peace exiled it; CR
+                // 608.2h — as it last existed, so a crewed Vehicle is a creature.
                 .filter(|&&id| {
-                    self.find_card_in_zones(id)
+                    self.died_card_snapshots
+                        .get(&id)
+                        .filter(|_| self.battlefield_find(id).is_none())
+                        .or_else(|| self.find_card_in_zones(id))
                         .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
                 })
                 .map(|&id| EntityRef::Card(id))

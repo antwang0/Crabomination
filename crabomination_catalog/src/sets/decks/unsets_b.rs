@@ -41,7 +41,7 @@ pub fn togglodyte() -> CardDefinition {
     let off = [Keyword::CantAttack, Keyword::CantBlock, Keyword::DealsNoDamage].map(|keyword| {
         stat(
             "As long as this is turned off, it can't attack or block, and prevent all damage it would deal.",
-            StaticEffect::SelfHasKeywordIf { keyword, condition: not(on_now()) },
+            StaticEffect::SelfHasKeywordWhilePredicate { keyword, condition: not(on_now()) },
         )
     });
     also(
@@ -60,7 +60,7 @@ pub fn the_fallen_apart() -> CardDefinition {
     let (arm, leg) = (CounterType::Arm, CounterType::Leg);
     let lacks = |limb, keyword, text| {
         let condition = not(Predicate::SourceHasCountersAtLeast { counter: limb, n: 1 });
-        stat(text, StaticEffect::SelfHasKeywordIf { keyword, condition })
+        stat(text, StaticEffect::SelfHasKeywordWhilePredicate { keyword, condition })
     };
     let has = |limb| Predicate::SourceHasCountersAtLeast { counter: limb, n: 1 };
     let either = choose_among(vec![("A leg", shed(Selector::This, leg, 1)), ("An arm", shed(Selector::This, arm, 1))]);

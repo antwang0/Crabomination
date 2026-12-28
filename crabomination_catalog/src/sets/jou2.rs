@@ -1161,7 +1161,7 @@ pub fn swarmborn_giant() -> CardDefinition {
         }],
         static_abilities: vec![StaticAbility {
             description: "As long as this creature is monstrous, it has reach.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Reach,
                 condition: Predicate::SourceIsMonstrous,
             },

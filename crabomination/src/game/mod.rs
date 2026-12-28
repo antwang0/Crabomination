@@ -5810,6 +5810,39 @@ impl GameState {
         }
     }
 
+    /// `card`'s static over `applies_to`, for phase two of the gather (CR 613.8); `None` where the set is no filter.
+    fn late_static(
+        &self,
+        card: &CardInstance,
+        applies_to: &crate::effect::Selector,
+        condition: Option<&crate::effect::Predicate>,
+        does: Vec<(crate::game::layers::Layer, Option<crate::game::layers::PtSublayer>, crate::game::layers::Modification)>,
+    ) -> Option<LateStatic> {
+        use crate::effect::Selector as Sel;
+        let of_this = |inner: &Sel| matches!(inner, Sel::This);
+        let (filter, only) = match applies_to {
+            Sel::This => (SelectionRequirement::IsSource, None),
+            Sel::EachPermanent(req) => (req.clone(), None),
+            Sel::AttachedTo(inner) if of_this(inner) => (SelectionRequirement::IsObject(card.attached_to?), None),
+            Sel::MatchingAmong { inner, filter } if of_this(inner) => (SelectionRequirement::IsSource.and(filter.clone()), None),
+            Sel::ControlledBy { who, filter } => {
+                let ctx = crate::game::effects::EffectContext::for_ability(card.id, card.controller, None);
+                (filter.clone(), Some(self.resolve_player(who, &ctx)?))
+            }
+            _ => return None,
+        };
+        Some(LateStatic {
+            source: card.id,
+            timestamp: card.object_timestamp(),
+            viewer: card.controller,
+            only,
+            filter,
+            condition: condition.map(|c| (card.controller, c.clone())),
+            does,
+            duration: crate::game::layers::EffectDuration::WhileSourceOnBattlefield,
+        })
+    }
+
     /// The union of printed colors among the cards exiled with `source`
     /// (`exiled_with` — a craft's "exiled cards used to craft it").
     pub(crate) fn colors_exiled_with(&self, source: CardId) -> crate::mana::ColorSet {
@@ -15615,6 +15648,18 @@ impl GameState {
         // allocation is gone (PERF `(-163)`'s census).
         let mut all_effects: Vec<ContinuousEffect> = buf;
         let mut whiles: SmallVec<[Gated<'_>; 4]> = SmallVec::new();
+        // CR 613.8 — a live filter that may read a type or colour an effect changes
+        // waits for phase two, which sees the layers below it.
+        let mut late: Vec<LateStatic> = Vec::new();
+        let characteristics_change = || {
+            self.card_type_change_in_scope()
+                || self.creature_type_change_in_scope()
+                || self.land_type_change_in_scope()
+                || self.card_color_change_unscoped()
+                || self.supertype_change_in_scope()
+        };
+        let modify = |power, toughness| (Layer::L7PowerTough, Some(PtSublayer::Modify), Modification::ModifyPowerToughness(power, toughness));
+        let gives = |keyword: &Keyword| (Layer::L6Ability, None, Modification::AddKeyword(keyword.clone()));
         all_effects.reserve(base.len() + sa_cards.len());
         all_effects.extend_from_slice(base);
         // Bludgeon Brawl's pass calls `granted_equipment` per card, which re-scans
@@ -16086,6 +16131,10 @@ impl GameState {
             if let Some((cp, ct, condition)) = &bonus.conditional_pt
                 && (*cp != 0 || *ct != 0)
             {
+                if characteristics_change() {
+                    let host = crate::effect::Selector::AttachedTo(std::sync::Arc::new(crate::effect::Selector::This));
+                    late.extend(self.late_static(card, &host, Some(condition), vec![modify(*cp, *ct)]));
+                } else {
                 let ctx = crate::game::effects::EffectContext::for_ability(
                     card.id,
                     card.controller,
@@ -16101,6 +16150,7 @@ impl GameState {
                         duration: EffectDuration::WhileSourceOnBattlefield,
                         modification: Modification::ModifyPowerToughness(*cp, *ct),
                     });
+                }
                 }
             }
             // Characteristic-overriding Auras (Ichthyomorphosis,
@@ -16129,12 +16179,29 @@ impl GameState {
                 push_mod(&mut all_effects, Layer::L7PowerTough, Some(PtSublayer::SetValue),
                     Modification::SetPowerToughness(x, x));
             }
-            if bonus.animate_noncreature_mv
-                && self.battlefield_find(target).is_some_and(crate::game::layers::printed_noncreature)
-            {
-                push_mod(&mut all_effects, Layer::L4Type, None, Modification::AddCardType(CardType::Creature));
-                push_mod(&mut all_effects, Layer::L7PowerTough, Some(PtSublayer::SetValue),
-                    Modification::SetPowerToughnessToManaValue);
+            // "As long as enchanted artifact isn't a creature": the layer pass
+            // asks, so what else animates it is heard first (CR 613.8).
+            if bonus.animate_noncreature_mv {
+                use crate::card::SelectionRequirement as R;
+                let asleep = R::IsObject(target).and(R::Not(std::sync::Arc::new(R::Creature)));
+                let affected = AffectedPermanents::CardMatch {
+                    source_controller: card.controller,
+                    requirement: std::sync::Arc::new(asleep),
+                };
+                for (layer, sublayer, modification) in [
+                    (Layer::L4Type, None, Modification::AddCardType(CardType::Creature)),
+                    (Layer::L7PowerTough, Some(PtSublayer::SetValue), Modification::SetPowerToughnessToManaValue),
+                ] {
+                    all_effects.push(ContinuousEffect {
+                        timestamp: card.object_timestamp(),
+                        source: card.id,
+                        affected: affected.clone(),
+                        layer,
+                        sublayer,
+                        duration: EffectDuration::WhileSourceOnBattlefield,
+                        modification,
+                    });
+                }
             }
             if let Some(types) = &bonus.set_card_types {
                 push_mod(&mut all_effects, Layer::L4Type, None,
@@ -16295,6 +16362,12 @@ impl GameState {
                         continue;
                     };
                     let Some(ids) = self.eager_static_targets(card, applies_to) else { continue };
+                    if characteristics_change()
+                        && let Some(l) = self.late_static(card, applies_to, None, vec![gives(keyword)])
+                    {
+                        late.push(l);
+                        continue;
+                    }
                     if ids.is_empty() {
                         continue;
                     }
@@ -16351,6 +16424,12 @@ impl GameState {
                     // player controls get -1/-1", Curse of Death's Hold) resolves
                     // here too: the seat is live `attached_to_player` state.
                     let Some(ids) = self.eager_static_targets(card, applies_to) else { continue };
+                    if characteristics_change()
+                        && let Some(l) = self.late_static(card, applies_to, None, vec![modify(power, toughness)])
+                    {
+                        late.push(l);
+                        continue;
+                    }
                     if ids.is_empty() {
                         continue;
                     }
@@ -16418,6 +16497,10 @@ impl GameState {
                     else {
                         continue;
                     };
+                    if characteristics_change() {
+                        late.extend(self.late_static(card, &crate::effect::Selector::This, Some(condition), vec![gives(keyword)]));
+                        continue;
+                    }
                     // CR 109.5 — "you" is the permanent's controller.
                     let ctx = crate::game::effects::EffectContext::for_ability(card.id, card.controller, None);
                     if !self.evaluate_predicate(condition, &ctx) {
@@ -17347,6 +17430,16 @@ impl GameState {
                     else {
                         continue;
                     };
+                    let does = || {
+                        let size = (*power != 0 || *toughness != 0).then(|| modify(*power, *toughness));
+                        size.into_iter().chain(keywords.iter().map(gives)).collect::<Vec<_>>()
+                    };
+                    if characteristics_change()
+                        && let Some(l) = self.late_static(card, applies_to, Some(condition), does())
+                    {
+                        late.push(l);
+                        continue;
+                    }
                     let ctx = crate::game::effects::EffectContext::for_ability(
                         card.id,
                         card.controller,
@@ -17610,16 +17703,6 @@ impl GameState {
             .any(|p| !p.emblems.is_empty() || !p.command.is_empty());
         let anthem_open =
             sa_mask & gs::ANTHEM_FILTER != 0 || zone_anthem || cfg!(debug_assertions);
-        // CR 613.8 — a live filter that may read a type or colour an effect changes
-        // waits for phase two, which sees the layers below it.
-        let mut late: Vec<LateStatic> = Vec::new();
-        let characteristics_change = || {
-            self.card_type_change_in_scope()
-                || self.creature_type_change_in_scope()
-                || self.land_type_change_in_scope()
-                || self.card_color_change_unscoped()
-                || self.supertype_change_in_scope()
-        };
         let before = all_effects.len();
         // CR 114 — emblems have no battlefield object, so synthesize one per anthem
         // emblem (Gideon, Ally of Zendikar's −4) and walk them with the real
@@ -17999,41 +18082,6 @@ impl GameState {
             }
         }
         sa_audit(sa_mask, gs::SET_BASE_PT_FOR_FILTER | gs::GRANT_KEYWORD, before, all_effects.len());
-        // Predicate-gated self keyword (`StaticEffect::SelfHasKeywordIf`) —
-        // Freya Crescent's "During your turn, Freya has flying".
-        let before = all_effects.len();
-        if sa_open(sa_mask, gs::SELF_HAS_KEYWORD_IF) {
-            for &(card, bits) in &sa_cards {
-                if !sa_open(bits, gs::SELF_HAS_KEYWORD_IF) {
-                    continue;
-                }
-                for sa in &card.definition.static_abilities {
-                    let crate::effect::StaticEffect::SelfHasKeywordIf { keyword, condition } =
-                        &sa.effect
-                    else {
-                        continue;
-                    };
-                    let ctx = crate::game::effects::EffectContext::for_ability(
-                        card.id,
-                        card.controller,
-                        None,
-                    );
-                    if !self.evaluate_predicate(condition, &ctx) {
-                        continue;
-                    }
-                    all_effects.push(ContinuousEffect {
-                        timestamp: card.object_timestamp(),
-                        source: card.id,
-                        affected: AffectedPermanents::Source,
-                        layer: Layer::L6Ability,
-                        sublayer: None,
-                        duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification: Modification::AddKeyword(keyword.clone()),
-                    });
-                }
-            }
-        }
-        sa_audit(sa_mask, gs::SELF_HAS_KEYWORD_IF, before, all_effects.len());
         // CR 905.2b draft-noted keywords (`StaticEffect::SelfHasDraftNotedKeywords`)
         // — Animus of Predation wears whatever it removed from the draft.
         let before = all_effects.len();
@@ -38753,7 +38801,7 @@ fn static_effect_to_effects(
             // type; resolved in `gather_continuous_effects`.
             | StaticEffect::AnthemForChosenType { .. }
             | StaticEffect::AnthemForChosenColor { .. }
-            // AnthemForFilter / SelfHasKeywordIf — need live game state
+            // AnthemForFilter — need live game state
             // (opponents / predicate eval); resolved in `gather_continuous_effects`.
             | StaticEffect::AnthemForFilter { .. }
             | StaticEffect::AnthemForFilterIf { .. }
@@ -38762,7 +38810,6 @@ fn static_effect_to_effects(
             | StaticEffect::CountersWorkBackwards
             | StaticEffect::SelfBasePtFromValue { .. }
             | StaticEffect::SetBasePtForFilterFromValue { .. }
-            | StaticEffect::SelfHasKeywordIf { .. }
             | StaticEffect::SelfHasDraftNotedKeywords
             | StaticEffect::SelfIsCreatureIf { .. }
             // GrantKeywordToChosenType — reads the source's live chosen type;

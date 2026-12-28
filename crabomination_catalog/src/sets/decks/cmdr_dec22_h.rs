@@ -1662,7 +1662,7 @@ pub fn river_serpent() -> CardDefinition {
         keywords: vec![Keyword::Cycling(cost(&[u()]))],
         static_abilities: vec![static_ab(
             "This creature can't attack unless there are five or more cards in your graveyard.",
-            StaticEffect::SelfHasKeywordIf {
+            StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::CantAttack,
                 condition: Predicate::ValueAtMost(Value::GraveyardSizeOf(PlayerRef::You), Value::Const(4)),
             },

@@ -188,7 +188,7 @@ pub fn feisty_spikeling() -> CardDefinition {
         keywords: vec![Keyword::Changeling],
         static_abilities: vec![StaticAbility {
             description: "During your turn, this creature has first strike.",
-            effect: StaticEffect::SelfHasKeywordIf { keyword: Keyword::FirstStrike, condition: Predicate::IsTurnOf(PlayerRef::You) },
+            effect: StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::FirstStrike, condition: Predicate::IsTurnOf(PlayerRef::You) },
         }],
         ..creature(
             "Feisty Spikeling",

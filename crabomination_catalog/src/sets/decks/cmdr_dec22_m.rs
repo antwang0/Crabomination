@@ -1145,7 +1145,7 @@ pub fn thornwatch_scarecrow() -> CardDefinition {
     let while_you_have = |description, color, keyword| {
         static_ab(
             description,
-            StaticEffect::SelfHasKeywordIf {
+            StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword,
                 condition: Predicate::SelectorExists(each(yours(R::Creature.and(R::HasColor(color))))),
             },

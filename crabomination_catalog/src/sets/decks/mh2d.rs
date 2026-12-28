@@ -489,7 +489,7 @@ pub fn necromancers_familiar() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
             description: "Hellbent — This creature has lifelink as long as you have no cards in hand.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Lifelink,
                 condition: Predicate::HellbentActive {
                     who: PlayerRef::You,

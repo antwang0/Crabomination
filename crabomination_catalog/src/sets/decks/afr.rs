@@ -149,7 +149,7 @@ pub fn gloom_stalker() -> CardDefinition {
         toughness: 3,
         static_abilities: vec![StaticAbility {
             description: "As long as you've completed a dungeon, this creature has double strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::DoubleStrike,
                 condition: completed_a_dungeon(),
             },
@@ -243,7 +243,7 @@ pub fn triumphant_adventurer() -> CardDefinition {
         keywords: vec![Keyword::Deathtouch],
         static_abilities: vec![StaticAbility {
             description: "During your turn, this creature has first strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::FirstStrike,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },

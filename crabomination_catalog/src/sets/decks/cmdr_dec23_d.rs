@@ -2500,7 +2500,7 @@ pub fn ereboss_titan() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![stat(
             "As long as your opponents control no creatures, this creature has indestructible.",
-            StaticEffect::SelfHasKeywordIf {
+            StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Indestructible,
                 condition: not(Predicate::SelectorExists(each(theirs(R::Creature)))),
             },

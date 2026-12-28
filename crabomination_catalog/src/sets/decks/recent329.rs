@@ -447,7 +447,7 @@ pub fn kaito_bane_of_nightmares() -> CardDefinition {
             },
             StaticAbility {
                 description: "…and has hexproof.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Hexproof,
                     condition: live,
                 },

@@ -568,7 +568,7 @@ pub fn radha_heart_of_keld() -> CardDefinition {
         static_abilities: vec![
             static_ab(
                 "During your turn, Radha has first strike.",
-                StaticEffect::SelfHasKeywordIf { keyword: Keyword::FirstStrike, condition: Predicate::IsTurnOf(PlayerRef::You) },
+                StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::FirstStrike, condition: Predicate::IsTurnOf(PlayerRef::You) },
             ),
             static_ab("You may look at the top card of your library any time.", StaticEffect::MayLookAtOwnLibraryTop),
             static_ab(

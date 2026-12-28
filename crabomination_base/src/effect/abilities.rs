@@ -3259,17 +3259,12 @@ pub enum StaticEffect {
         #[serde(default)]
         all_players: bool,
     },
-    /// "As long as [condition], this has [keyword]" (Freya Crescent: during
-    /// your turn, flying). Emits a layer-6 self `AddKeyword` while the
-    /// `Predicate` holds (source as context). Unlike `SelfHasKeywordWhile`,
-    /// which tests the source's own characteristics, this reads game state.
-    SelfHasKeywordIf { keyword: Keyword, condition: Predicate },
     /// CR 905.2b — the source has every keyword its controller noted while
     /// drafting cards with the source's name (Animus of Predation). No
     /// keywords outside a drafted game.
     SelfHasDraftNotedKeywords,
     /// "As long as [condition], this is an artifact creature" — the type-line
-    /// analogue of `SelfHasKeywordIf`. Emits a layer-4 `AddCardType(Creature)`
+    /// analogue of `SelfHasKeywordWhilePredicate`. Emits a layer-4 `AddCardType(Creature)`
     /// self-effect while the predicate holds (Midnight Mangler — a Vehicle that
     /// is a creature during turns other than its controller's; the printed P/T
     /// already carry the stats). Read via live game state.
