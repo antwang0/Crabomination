@@ -1524,3 +1524,24 @@ fn a_bot_does_not_copy_its_own_legend() {
         assert_eq!(aims(&g), vec![Target::Permanent(angel)], "{}", card().name);
     }
 }
+
+/// CR 701.15b — a pod's bot goads the table (Disrupt Decorum moved nothing its evaluator counted), and copies the best creature there is,
+/// whoever's it is (Spitting Image).
+#[test]
+fn a_bot_goads_the_table_and_copies_its_best() {
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, EvalWeights, HeuristicBot};
+    let next = |card: CardDefinition| {
+        let mut g = super::cmdr_kit::edh(4);
+        g.step = TurnStep::PostCombatMain;
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 5); }
+        ready(&mut g, 0, catalog::grizzly_bears());
+        let theirs = ready(&mut g, 1, catalog::craw_wurm());
+        for p in 2..4 { ready(&mut g, p, catalog::hill_giant()); }
+        let id = g.add_card_to_hand(0, card);
+        let a = HeuristicBot::with_weights(EvalWeights::commander()).next_action(&g, 0).unwrap();
+        (a.announced_card() == Some(id), a.targets().0 == Some(&Target::Permanent(theirs)))
+    };
+    assert!(next(catalog::disrupt_decorum()).0);
+    assert_eq!(next(catalog::spitting_image()), (true, true));
+}

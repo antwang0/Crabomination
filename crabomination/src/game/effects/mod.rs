@@ -153,7 +153,7 @@ mod contested_lands;
 mod theft;
 mod stack_and_command;
 mod politics;
-mod targeting;
+pub(crate) mod targeting;
 mod life_rounds;
 mod chosen_losses;
 mod shields;

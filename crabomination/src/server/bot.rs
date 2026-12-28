@@ -8567,6 +8567,8 @@ fn slot_is_for_them(state: &GameState, eff: &Effect, slot: usize, mode: Option<u
     let Ok(slot) = u8::try_from(slot) else { return false };
     state.commander_game()
         && (!eff.prefers_friendly_target_for_slot(slot, mode)
+            // The best permanent to copy is whoever's it is.
+            || crate::game::effects::targeting::token_copy_of_slot(eff, slot)
             || eff.target_filter_for_slot_in_mode_kicked(slot, mode, false).is_some_and(|f| f.excludes_your_side()))
 }
 
@@ -9184,6 +9186,9 @@ fn polarity_misaimed(state: &GameState, seat: usize, action: &GameAction, any_st
     let Some(tcard) = state.battlefield.find_by_id(*tid) else { return false };
     // "Target creature you control" means ours.
     if view.target_filter_for_slot_in_mode_kicked(0, None, false).is_some_and(requirement_restricts_to_your_creatures) {
+        return false;
+    }
+    if state.commander_game() && crate::game::effects::targeting::token_copy_of_slot(view, 0) {
         return false;
     }
     let ours = state.same_team(tcard.controller, seat);
@@ -19299,7 +19304,21 @@ fn turns_to_come(state: &GameState, q: usize) -> i32 {
         d.controller == q
             && d.effect.any_nested(&|e| matches!(e, Effect::LoseGame { who: crate::effect::PlayerRef::You }))
     });
-    10 * state.players[q].extra_turns.min(3) as i32 - if doomed { 500 } else { 0 }
+    // Goaded creatures attack somebody else until `q`'s next turn, and don't stay home to block (Disrupt Decorum, never cast).
+    let sent_away: i32 = state
+        .battlefield
+        .iter()
+        .filter(|c| !c.cold_pristine() && c.goaded_by.contains(&q) && !state.same_team(c.controller, q))
+        .filter_map(|c| state.computed_permanent_on(c))
+        .map(|cp| (cp.power.clamp(0, 6) + 1) / 2)
+        .sum();
+    let sent_away = if sent_away > 0 && state.living_seats().count() > 2 { sent_away } else { 0 };
+    let p = &state.players[q];
+    let skipped = 10 * p.skip_turns.min(2)
+        + 6 * p.skip_next_untap_step.min(1)
+        + 4 * p.skip_next_draw_step.min(2)
+        + 3 * (p.skip_next_combat + p.skip_all_combats_next_turns).min(1);
+    10 * p.extra_turns.min(3) as i32 - skipped as i32 + sent_away - if doomed { 500 } else { 0 }
 }
 
 /// The player terms of [`seat_material`]: hand, emblems, crown, initiative,
@@ -28441,8 +28460,12 @@ fn is_noop_cast(state: &GameState, seat: usize, f: &Finalist, w: &EvalWeights) -
                     mine(p.hand.len(), p.hand.iter().any(|c| c.id == card_id)),
                     mine(p.graveyard.len(), p.graveyard.iter().any(|c| c.id == card_id)),
                     p.emblems.len(),
-                    // Pods: an extra turn is something.
-                    if state.commander_game() { p.extra_turns } else { 0 },
+                    // Pods: a turn taken or missed is something.
+                    if state.commander_game() {
+                        [p.extra_turns, p.skip_turns, p.skip_next_untap_step, p.skip_next_draw_step, p.skip_all_combats_next_turns]
+                    } else {
+                        [0; 5]
+                    },
                 )
             })
             .collect();
@@ -28451,13 +28474,16 @@ fn is_noop_cast(state: &GameState, seat: usize, f: &Finalist, w: &EvalWeights) -
             .iter()
             .map(|c| {
                 let pt = g.computed_permanent(c.id).map(|cp| (cp.power, cp.toughness));
-                (c.id, c.controller, c.total_counters(), c.damage, c.attached_to, pt)
+                let goaders = if g.commander_game() { c.goaded_by.len() } else { 0 };
+                (c.id, c.controller, c.total_counters(), c.damage, c.attached_to, pt, goaders)
             })
             .collect();
         board.sort_unstable_by_key(|b| b.0);
         let mut exile: Vec<_> = g.exile.iter().map(|c| c.id).filter(|&id| id != card_id).collect();
         exile.sort_unstable();
-        (players, board, exile, g.stack.len(), g.continuous_effects.len(), g.delayed_triggers.len())
+        // Pods: so is the crown.
+        let crown = g.commander_game().then_some((g.monarch, g.initiative));
+        (players, board, exile, g.stack.len(), g.continuous_effects.len(), g.delayed_triggers.len(), crown)
     };
     sig(state) == sig(&after)
 }
