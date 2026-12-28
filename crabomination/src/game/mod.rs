@@ -343,6 +343,7 @@ mod offspring;
 mod stickers;
 // "As this becomes attached, choose …" (Sanctuary Blade).
 mod as_attached;
+use as_attached::set_aside_as_creature;
 // CR 613 layer 6 — "[filter] have '[static]'" (a Background's grant).
 mod shared_turn;
 mod static_grant;
@@ -17892,8 +17893,8 @@ impl GameState {
                     };
                     let set = match applies_to {
                         Sel::EachPermanent(req) if layer != Layer::L4Type => Some((req, None)),
-                        // Curse of Conformity's seat, for its base P/T.
-                        Sel::ControlledBy { who, filter } if layer == Layer::L7PowerTough => {
+                        // Curse of Conformity's seat, Overwhelming Splendor's.
+                        Sel::ControlledBy { who, filter } if layer != Layer::L4Type => {
                             let ctx = crate::game::effects::EffectContext::for_ability(card.id, card.controller, None);
                             self.resolve_player(who, &ctx).map(|seat| (filter, Some(seat)))
                         }
@@ -35787,7 +35788,7 @@ impl GameState {
         if self.layer_reads_are_printed()
             || (!card.bestowed && !self.card_type_change_in_scope())
         {
-            let printed = card.definition.is_creature();
+            let printed = card.definition.is_creature() && !(self.layer_reads_are_printed() && set_aside_as_creature(card));
             // Grist is a creature card anywhere but the battlefield (CR 604.3).
             return printed
                 || card.definition.creature_off_battlefield && self.battlefield.find_by_id(card.id).is_none();

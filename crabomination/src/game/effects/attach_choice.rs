@@ -30,7 +30,7 @@ impl GameState {
         match host {
             Target::Permanent(h) if *h != att => {
                 let Some(hc) = self.battlefield_find(*h) else { return false };
-                if def.is_aura() {
+                if crate::game::as_attached::is_aura_now(a) {
                     if def.aura_enchant_filter().is_some() { enchant_ok(host) } else { self.computed_is_creature(hc) }
                 } else if def.is_equipment() {
                     self.computed_is_creature(hc)

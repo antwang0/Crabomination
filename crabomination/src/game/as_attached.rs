@@ -15,6 +15,15 @@ pub(crate) fn is_aura_now(c: &CardInstance) -> bool {
     c.definition.is_aura() || c.bestowed
 }
 
+/// A creature card that is no creature just now by what became of it: bestowed (CR 702.103b), attached with reconfigure (CR 702.151b),
+/// impending (CR 702.176a). For a read made while the layers that say so are being gathered.
+pub(crate) fn set_aside_as_creature(c: &CardInstance) -> bool {
+    use crate::card::{CounterType, Keyword};
+    c.bestowed
+        || c.attached_to.is_some() && c.definition.has_reconfigure().is_some()
+        || c.counter_count(CounterType::Time) > 0 && c.definition.keywords.iter().any(|k| matches!(k, Keyword::Impending(_)))
+}
+
 impl GameState {
     /// Does `attachment` make an "as attached" choice ([`apply_as_attached_choices`](Self::apply_as_attached_choices))?
     pub(crate) fn makes_as_attached_choice(&self, attachment: CardId) -> bool {

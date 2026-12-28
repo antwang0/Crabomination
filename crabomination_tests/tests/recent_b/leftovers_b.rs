@@ -1101,3 +1101,42 @@ fn a_bestowed_aura_becomes_attached() {
     // Boon Satyr's own +4/+2 beside it.
     assert_eq!(g.computed_permanent(kor).unwrap().power - was, 2 + 4);
 }
+
+/// CR 702.103b, 702.151b — a bestowed creature card is an Aura and no creature, an attached reconfigure Equipment no creature either:
+/// to a static that asks while the layers are gathered, to a lock on other Auras, and to what moves Auras about.
+#[test]
+fn a_creature_card_set_aside_is_no_creature() {
+    use crabomination::card::Keyword as K;
+    let set = |def: CardDefinition| {
+        let mut g = pod(2);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let satyr = ready(&mut g, 1, catalog::boon_satyr());
+        let blades = ready(&mut g, 0, catalog::lizard_blades());
+        for id in [satyr, blades] { g.battlefield_find_mut(id).unwrap().attached_to = Some(bear); }
+        g.battlefield_find_mut(satyr).unwrap().bestowed = true;
+        let it = ready(&mut g, 0, def);
+        (g, bear, satyr, it)
+    };
+    // The green creature is the bear's; the Blades are red and no creature.
+    let (g, _, _, scarecrow) = set(catalog::blazethorn_scarecrow());
+    let kw = g.computed_permanent(scarecrow).unwrap();
+    assert_eq!([K::Wither, K::Haste].map(|k| kw.keywords().contains(&k)), [true, false]);
+    // "Creatures enchanted player controls lose all abilities": not their Satyr, which goes on giving +4/+2.
+    let (mut g, bear, _, splendor) = set(catalog::overwhelming_splendor());
+    g.battlefield_find_mut(splendor).unwrap().attached_to_player = Some(1);
+    assert_eq!(g.computed_permanent(bear).unwrap().toughness, 2 + 2);
+    // Another Aura that shuts Auras out: the Satyr falls off, a creature again.
+    let (mut g, bear, satyr, land) = set(catalog::consecrate_land());
+    g.battlefield_find_mut(land).unwrap().attached_to = Some(bear);
+    g.check_state_based_actions();
+    assert_eq!(g.battlefield_find(satyr).map(|c| (c.bestowed, c.attached_to)), Some((false, None)));
+    // Bruna takes it.
+    let (mut g, _, satyr, bruna) = set(catalog::bruna_light_of_alabaster());
+    let gather = Effect::AttachAnyNumberTo {
+        what: Selector::EachPermanent(crabomination::card::SelectionRequirement::HasEnchantmentSubtype(crabomination::card::EnchantmentSubtype::Aura)),
+        to: Selector::This,
+    };
+    script(&mut g, [DecisionAnswer::Cards(vec![satyr])]);
+    resolve(&mut g, &gather, bruna, 0);
+    assert_eq!(g.battlefield_find(satyr).unwrap().attached_to, Some(bruna));
+}
