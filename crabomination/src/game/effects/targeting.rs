@@ -1275,16 +1275,8 @@ impl GameState {
     /// Pods, CR 704.5j: `eff` would make `seat` a token copy of a legend it has already (Quasiduplicate on its own commander, which was
     /// its biggest creature).
     pub(crate) fn token_copy_dies(&self, eff: &Effect, slot: u8, seat: usize, id: CardId) -> bool {
-        use crate::effect::{PlayerRef, Selector};
         self.commander_game()
-            && eff.any_nested(&|e| match e {
-                Effect::CreateTokenCopyOf { who: PlayerRef::You, source, non_legendary: false, .. } => match source {
-                    Selector::Target(n) => *n == slot,
-                    Selector::TargetFiltered { slot: n, .. } => *n == slot,
-                    _ => false,
-                },
-                _ => false,
-            })
+            && token_copy_of_slot(eff, slot)
             && self.computed_permanent(id).is_some_and(|cp| {
                 cp.supertypes().contains(&crate::card::Supertype::Legendary)
                     && self.battlefield.iter().any(|c| {
@@ -1615,12 +1607,14 @@ impl GameState {
                     let side_fixed = req.excludes_your_side() || req.excludes_opponents_side();
                     // 0 = wanted side, un-warded; 1 = wanted side, warded;
                     // 2 = the other side (a last resort, see `optional`).
+                    // Pods: the best permanent to copy is the best on the table (Spitting Image, Mythos of Illuna).
+                    let any_side = self.commander_game() && token_copy_of_slot(eff, slot);
                     let rank = |id: CardId, ctrl: usize| -> u8 {
                         if self.token_copy_dies(eff, slot, controller, id) {
                             return 2;
                         }
                         // A teammate's is no victim, nor "yours" (CR 102.3).
-                        let wanted = (side_fixed || (ctrl == controller) == prefer_friendly)
+                        let wanted = (side_fixed || any_side || (ctrl == controller) == prefer_friendly)
                             && (prefer_friendly || ctrl == controller || !self.same_team(ctrl, controller));
                         match (wanted, self.has_hostile_ward(id, controller)) {
                             (true, false) => 0,
@@ -1918,5 +1912,21 @@ impl GameState {
                 if friendly { pl.experience == 0 && pl.energy == 0 } else { pl.poison_counters == 0 }
             }
         }
+    }
+}
+
+/// "Create a token that's a copy of target ..", the target in `slot`, legendary if that is. Not a mode's of several: its slots are its
+/// own (Rootcast Apprenticeship).
+pub(crate) fn token_copy_of_slot(eff: &Effect, slot: u8) -> bool {
+    use crate::effect::{PlayerRef, Selector};
+    match eff {
+        Effect::CreateTokenCopyOf { who: PlayerRef::You, source, non_legendary: false, .. } => match source {
+            Selector::Target(n) => *n == slot,
+            Selector::TargetFiltered { slot: n, .. } => *n == slot,
+            _ => false,
+        },
+        Effect::Seq(steps) => steps.iter().any(|e| token_copy_of_slot(e, slot)),
+        Effect::OptionalTargets { body, .. } => token_copy_of_slot(body, slot),
+        _ => false,
     }
 }

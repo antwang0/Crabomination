@@ -320,7 +320,7 @@ way of casting, combat damage against the rest, a land from the hand against one
 - ✅ CR 120.1: nothing deals damage to a permanent that is no creature, planeswalker or battle. "Or pay {3}{B}", strive's asking and a graveyard counting itself, on a flashback. A sleeping play permission
   (`MAY_PLAY_DORMANT`) crashed every view of the table.
 - 💡 **What a bot never weighs, held against what the engine offers** (`meta_sweep unbotted | shunned | spurned | hoarded | sided`: cards, ways to play one, zones a permission opens, the one card in hand two rounds later,
-  whose thing each target is). It found the seven rows below; all of it for Commander seats only. ⚠ A switch in `EvalWeights` that a duel profile leaves off is off in the pods too: gate on `commander_game()` beside it.
+  whose thing each target is). It found the rows below; all of it for Commander seats only. ⚠ A switch in `EvalWeights` that a duel profile leaves off is off in the pods too: gate on `commander_game()` beside it.
 - ✅ **Pods: a permission to play a card was never used** (`may_play`, a duel switch): Hostage Taker, Gonti, Thief of Sanity and some forty more; a land so granted out of a graveyard. Nothing was ever plotted, reinforced or bloodrushed.
 - ✅ **Pods: whom an Aura is for** (`server/aura_side.rs`): Presence of Gond, Spawning Grounds, All That Glitters and sixty more went on an opponent's permanent, Hold for Ransom on the caster's. One that helps some hosts and
   cripples the rest goes by the host (Bonds of Faith); "enchant land" finds a land.
@@ -328,6 +328,9 @@ way of casting, combat damage against the rest, a land from the hand against one
 - ✅ **Pods: bites were refused as gifts to an opponent's creature** (`slot_is_for_them`: Nature's Way, Domri's Ambush, twenty-odd sorceries). X is a target's mana value (Entrancing Melody), as many as there are (By Force, Selective
   Snare), the cards to give up (Haunting Misery), or only a discount (Torgaar, Dargo). Khalni Hydra's pips count.
 - ✅ **Pods: an instant is weighed against the combat it would decide** (`combat_ability::is_combat_spell`): Turn to Frog, Glorious Charge, Celestial Flare.
+- ✅ **Pods: what the evaluator didn't count was never cast** (`turns_to_come`, `is_noop_cast`'s signature): an extra turn (Time Walk, Expropriate), a goaded creature (Disrupt Decorum), an opponent's missed step, the crown.
+  Final Fortune *was*, and lost its caster the game (`pact_guard`). A token copy goes for the best permanent on the table and never for a legend it has. What takes the blockers away is cast for a lethal swing (`lethal_swing`).
+- ✅ **CR 730.2: a subgame's cards are worded once.** A Commander game's subgame edited each card's Commander text a second time: a panic beside Thunder Brute or Parallax Nexus (pod seeds 37516, 37517), a lost trigger elsewhere.
 - 🔎 Duels have the same holes in `polarity_misaimed`, `target_polarity_misaimed` and `is_beneficial_aura`; left alone while their nets are as trained.
 - 💡 New sweeps: `meta_sweep doubled | second | guised`, `ASK=2` (a person who pays by hand), and `burnt | shrunk | given | raised | flickered`.
 - 🔎 Dry: statics behind a "while" wrapper (66 variants, every reader peels), emblem statics (27), a direct `tapped = true`, a shuffle or a counter that goes round its door, a seat that defaults to 0, a second copy of each static (`second`), a push into a zone round its door.

@@ -8290,11 +8290,22 @@ impl GameState {
         seat: usize,
         defs: Vec<crate::card::CardDefinition>,
     ) -> Vec<crate::card::CardId> {
+        let defs = defs.into_iter().map(|def| crate::catalog::commander_text(&def).unwrap_or(def)).collect();
+        self.seat_commander_texts(seat);
+        self.seat_worded_commanders(seat, defs)
+    }
+
+    /// [`Self::seat_commanders`] for a deck already in its Commander wording: a subgame's (CR 730.2d). A wording is an edit, and a
+    /// second one finds nothing to edit, or the wrong thing.
+    pub(crate) fn seat_worded_commanders(
+        &mut self,
+        seat: usize,
+        defs: Vec<crate::card::CardDefinition>,
+    ) -> Vec<crate::card::CardId> {
         let mut ids = Vec::with_capacity(defs.len());
         for def in defs {
             let id = crate::card::CardId(self.next_id);
             self.next_id = self.next_id.saturating_add(1);
-            let def = crate::catalog::commander_text(&def).unwrap_or(def);
             let card = crate::card::CardInstance::new(id, def, seat);
             self.players[seat].command.push(card);
             self.players[seat].commanders.push(id);
@@ -8312,7 +8323,6 @@ impl GameState {
             self.register_commander_redirect(id);
             ids.push(id);
         }
-        self.seat_commander_texts(seat);
         let eminent: (i32, i32) = self.players[seat]
             .command
             .iter()
