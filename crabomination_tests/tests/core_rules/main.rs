@@ -99,6 +99,7 @@ mod cr_recent61;
 mod cr_801;
 mod cr_801_b;
 mod cr_805;
+mod cr_805_b;
 mod cr_810;
 mod cr_recent62;
 mod cr_recent63;

@@ -1106,8 +1106,8 @@ impl GameState {
                 self.refresh_range_matrix();
                 // CR 724.1 — a pending player-control effect applies to the
                 // next turn its target actually takes, and expires here.
+                self.apply_pending_player_control(self.active_player_idx);
                 self.for_each_active_member(|g| {
-                    g.apply_pending_player_control(g.active_player_idx);
                     let ap = g.active_player_idx;
                     let owed = g.extra_turn_after_next.iter().filter(|&&s| s == ap).count();
                     if owed > 0 {

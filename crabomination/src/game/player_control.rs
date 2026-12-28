@@ -35,16 +35,19 @@ impl GameState {
     /// CR 724.2 — the active player's combat phase is beginning: a pending
     /// combat grant on them takes effect now. Called as BeginCombat starts.
     pub(crate) fn begin_combat_control(&mut self) {
-        let ap = self.active_player_idx;
-        let Some(pos) = self.pending_combat_control.iter().rposition(|(c, _)| *c == ap) else { return };
+        // CR 805.8 — a team that shares its turn is controlled whole.
+        let (ap, team) = (self.active_player_idx, self.turn_team());
+        let Some(pos) = self.pending_combat_control.iter().rposition(|(c, _)| team.has(*c)) else { return };
         let (_, controller) = self.pending_combat_control.remove(pos);
-        retain_cold!(self.pending_combat_control, |(c, _)| *c != ap);
+        retain_cold!(self.pending_combat_control, |(c, _)| !team.has(*c));
         // An extra combat phase that begins while one grant is live (none can:
         // the restore runs as each combat phase ends) keeps the oldest slot.
         if self.combat_control_restore.is_none() {
             self.combat_control_restore = Some((ap, self.controlled_by.get(ap).copied().flatten()));
         }
-        self.set_player_controller(ap, Some(controller));
+        for seat in self.active_team_members() {
+            self.set_player_controller(seat, Some(controller));
+        }
     }
 
     /// CR 724.2 — the combat phase ended: the slot goes back to what it was
@@ -55,7 +58,10 @@ impl GameState {
         self.combat_control_restore = None;
         // CR 800.4b — never hand the seat back to a controller who has left.
         let prev = prev.filter(|&c| self.players.get(c).is_some_and(|p| p.is_alive()));
-        self.set_player_controller(seat, prev);
+        let team = if self.shared_team_turns { self.teammates(seat) } else { Vec::new() };
+        for seat in std::iter::once(seat).chain(team) {
+            self.set_player_controller(seat, prev);
+        }
     }
 
     /// CR 800.4a/b — `p` left the game: no combat grant names them on either

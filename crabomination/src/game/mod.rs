@@ -11969,15 +11969,20 @@ impl GameState {
 
     /// CR 724.1 — hand a pending player-control entry to the seat whose turn is
     /// starting, and drop any control that expired with the previous turn.
-    /// Called from the turn-begin path.
+    /// Called from the turn-begin path. CR 805.8 — a turn a team shares is
+    /// controlled whole, whichever of its players was named.
     pub fn apply_pending_player_control(&mut self, seat: usize) {
+        let mut team: SmallVec<[usize; 4]> = std::iter::once(seat).collect();
+        if self.shared_team_turns {
+            team.extend(self.teammates(seat));
+        }
         // A turn ended mid-combat (CR 724.2's grant never saw its phase end)
         // carries no combat control into the next one.
         if self.combat_control_restore.is_some() {
             self.combat_control_restore = None;
         }
         // CR 724.1a — the most recently created effect wins.
-        let Some(pos) = self.pending_player_control.iter().rposition(|(c, _)| *c == seat) else {
+        let Some(pos) = self.pending_player_control.iter().rposition(|(c, _)| team.contains(c)) else {
             // Nobody takes control this turn, so every slot clears — and the empty
             // table *is* the cleared one, because the one reader (`acting_seat_for`)
             // uses `get`. Dropping the buffer rather than filling it with `None` keeps
@@ -11987,8 +11992,10 @@ impl GameState {
         };
         self.controlled_by.clear();
         let (_, controller) = self.pending_player_control.remove(pos);
-        retain_cold!(self.pending_player_control, |(c, _)| *c != seat);
-        self.set_player_controller(seat, Some(controller));
+        retain_cold!(self.pending_player_control, |(c, _)| !team.contains(c));
+        for seat in team {
+            self.set_player_controller(seat, Some(controller));
+        }
     }
 
     /// Is damage source `id` a resolving spell (no permanent behind it)?
