@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 use crabomination::card::CardId;
 use crabomination::game::GameAction;
+use crabomination::mana::ManaCost;
 use crabomination::net::{ClientView, KnownCard, WayZone};
 
 use crate::game::{HandCastVariant, HelperMechanic, PayTimesMechanic, TargetingState};
@@ -76,41 +77,56 @@ pub enum HandPlayOption {
     Way(usize),
 }
 
-/// The menu row for an option, with the cost it is printed with.
+/// The menu row for an option, with what it takes.
 fn option_label(cv: &ClientView, option: HandPlayOption, k: &KnownCard) -> String {
     let said = option_name(cv, option, k);
-    match printed_cost(option, &k.name) {
+    match price_now(cv, option, k).or_else(|| printed_cost(option, &k.name)) {
         Some(cost) => format!("{said}: {cost}"),
         None => said,
     }
 }
 
-/// What `option` costs as `name` prints it. A reduction or a tax is the engine's to add.
+/// What the engine says a way to cast costs, taxes and discounts in it.
+fn price_now(cv: &ClientView, option: HandPlayOption, k: &KnownCard) -> Option<String> {
+    let of = |price: &Option<ManaCost>| price.as_ref().map(|c| c.summary());
+    match option {
+        HandPlayOption::Cast => of(&k.price),
+        HandPlayOption::Morph => Some(format!("{{{}}}", cv.face_down_cast_cost)),
+        HandPlayOption::Foretell => {
+            let then = crate::systems::inspector::printed_face(&k.name)?.foretell_cost.as_ref()?.summary();
+            Some(format!("{}, then {then}", of(&k.way_prices.foretell)?))
+        }
+        HandPlayOption::Plot => of(&k.way_prices.plot),
+        HandPlayOption::Variant(HandCastVariant::Bestow) => of(&k.way_prices.bestow),
+        HandPlayOption::Variant(HandCastVariant::Prototype) => {
+            let def = crate::systems::inspector::printed_face(&k.name)?;
+            let small = def.has_prototype()?;
+            Some(format!("{}, {}/{}", of(&k.way_prices.prototype)?, small.power, small.toughness))
+        }
+        HandPlayOption::Variant(HandCastVariant::Adventure) => {
+            let name = crate::systems::inspector::printed_face(&k.name)?.adventure.as_ref()?.name;
+            Some(format!("{name} {}", of(&k.way_prices.adventure)?))
+        }
+        _ => None,
+    }
+}
+
+/// What `option` costs as `name` prints it: what is paid beside the mana cost, or on a turn of its own.
 fn printed_cost(option: HandPlayOption, name: &str) -> Option<String> {
     use crabomination::card::Keyword as K;
     let def = crate::systems::inspector::printed_face(name)?;
     let of = |f: fn(&K) -> Option<String>| def.keywords.iter().find_map(f);
     match option {
         HandPlayOption::Kicked => def.has_kicker().map(|c| format!("{} more", c.summary())),
-        HandPlayOption::Foretell => def.foretell_cost.as_ref().map(|c| format!("{{2}}, then {}", c.summary())),
-        HandPlayOption::Plot => def.plot_cost.as_ref().map(|c| c.summary()),
         HandPlayOption::Suspend => of(|k| match k {
             K::Suspend(n, c) => Some(format!("{}, {n} time counter{}", c.summary(), if *n == 1 { "" } else { "s" })),
             _ => None,
         }),
-        HandPlayOption::Morph => Some("{3}".into()),
         HandPlayOption::Reinforce => of(|k| match k {
             K::Reinforce(n, c) => Some(format!("{}, {n} +1/+1 counter{}", c.summary(), if *n == 1 { "" } else { "s" })),
             _ => None,
         }),
-        HandPlayOption::Variant(HandCastVariant::Bestow) => def.has_bestow().map(|c| c.summary()),
         HandPlayOption::Variant(HandCastVariant::Buyback) => def.has_buyback().map(|c| format!("{} more", c.summary())),
-        HandPlayOption::Variant(HandCastVariant::Prototype) => {
-            def.has_prototype().map(|p| format!("{}, {}/{}", p.cost.summary(), p.power, p.toughness))
-        }
-        HandPlayOption::Variant(HandCastVariant::Adventure) => {
-            def.adventure.as_ref().map(|a| format!("{} {}", a.name, a.cost.summary()))
-        }
         _ => None,
     }
 }
@@ -622,13 +638,28 @@ mod tests {
     fn options_name_their_cost() {
         for (option, name, says) in [
             (HandPlayOption::Kicked, "Burst Lightning", "{4} more"),
-            (HandPlayOption::Foretell, "Behold the Multiverse", "{2}, then {1}{U}"),
             (HandPlayOption::Suspend, "Rift Bolt", "{R}, 1 time counter"),
-            (HandPlayOption::Variant(HandCastVariant::Adventure), "Bonecrusher Giant", "Stomp {1}{R}"),
             (HandPlayOption::Variant(HandCastVariant::Buyback), "Capsize", "{3} more"),
         ] {
             assert_eq!(printed_cost(option, name).as_deref(), Some(says), "{name}");
         }
         assert_eq!(printed_cost(HandPlayOption::Cast, "Rift Bolt"), None);
+        // A way to cast it says what it takes now.
+        let label = |option, d: crabomination::card::CardDefinition, taxed: bool| {
+            let mut g = crabomination::game::two_player_game();
+            let id = g.add_card_to_hand(0, d);
+            if taxed { g.add_card_to_battlefield(1, crabomination::catalog::sphere_of_resistance()); }
+            let cv = crabomination::server::view::project(&g, 0);
+            let k = cv.players[0].hand.iter().find_map(|h| match h {
+                crabomination::net::HandCardView::Known(k) if k.id == id => Some(k.clone()),
+                _ => None,
+            });
+            option_label(&cv, option, &k.unwrap())
+        };
+        assert!(label(HandPlayOption::Foretell, crabomination::catalog::behold_the_multiverse(), true).ends_with(": {2}, then {1}{U}"));
+        let stomp = HandPlayOption::Variant(HandCastVariant::Adventure);
+        let giant = crabomination::catalog::bonecrusher_giant;
+        assert!(label(stomp, giant(), false).ends_with("Stomp {1}{R}") && label(stomp, giant(), true).ends_with("Stomp {2}{R}"));
+        assert_eq!([false, true].map(|t| label(HandPlayOption::Cast, giant(), t)), ["Cast", "Cast: {3}{R}"]);
     }
 }

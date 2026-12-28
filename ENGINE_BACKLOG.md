@@ -198,6 +198,11 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
+## CLAIMED 2026-12-28 (`modern_decks` two-hundred-sixty-first, `01WRuXc5hp` routine) — the mechanics fewest tests name, asked questions
+
+Claimed: tests `recent_b::thin_ice_{a..}` (forecast, aura swap, ripple, gravestorm, haunt, transfigure and their kin; shared turns, subgames); the writable `unk`, `cmb2`, `hho`, `ugl` rows of
+`preview_gaps.py --all` (`decks::playtest_y`, tests `recent_b::playtest_y`); pod seeds 37600-37699.
+
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-sixtieth, `01WRuXc5yS` routine) — a spell on its way to the stack, and the engine cut where it was one piece
 
 Tests `recent_b::leftovers_{a,b}`. Pod seeds 37500-37599 claimed.
@@ -215,6 +220,10 @@ way of casting, combat damage against the rest, a land from the hand against one
 - ✅ **"If a card was put into exile this turn"** (Ennis, Ashiok's Nightmares) is counted by the zone (`CardPile::arrivals`); Rest in Peace, a hand, hideaway and most of a library weren't. Ranar hears a hand exiled face down, and a plot.
 - ✅ A mana value read off a library or graveyard is `zone_mana_value` (split cards, Rooms) in some twenty effects; "each opponent" of a source that has left is its ability's controller's, not seat 0's.
 - ✅ **Rescue Retriever** shields attacking Soldiers in combat. City in a Bottle, Cornered Market and a land's own mana cost hold for a land from the graveyard.
+- ✅ **CR 601.2f: what a spell's targets do to its cost reads every target, on every way to cast** (`Aims`): Killian, Spellwild Ouphe, Head of the Class and "costs less if it targets" read the first; Battlefield
+  Thaumaturge counted one; strive, Hinata and Terror of the Peaks' life were billed from the hand, the command zone and an alternative cost alone.
+- ✅ **CR 700.13: a triggered ability that targets an opponent, or what is theirs, is a crime**; so is an ability whose second target is, and a reinforce. A card of theirs outside a graveyard isn't.
+- ✅ **Tallies off the events**: a counter put on something this turn (Wakka, by proliferate), oil activity (anyone's oiled permanent), "destroyed by an opponent" (Cobra Trap, Karmic Justice, by any verb that destroys).
 - ✅ Tempt with Mayhem's caster's copies resolve first; the foes of a friend-or-foe spell sacrifice at once.
 - 🔧 **`run_effect_body` is 47 functions** behind `effect_arms::arm_group`, and **the pod's deck lists are the crate `crabomination_decks`** (PERF, "the effect match cut in 47").
 - 🔎 Dry: statics behind a "while" wrapper (66 variants, every reader peels), emblem statics (27), a direct `tapped = true`, a shuffle or a counter that goes round its door, a seat that defaults to 0.
@@ -235,6 +244,8 @@ those about what a permanent has been through were dry.**
 - ✅ **The price offered is the price taken.** `cast_price`, `priced_ability` (`game/ability_cost.rs`, the total `activate_ability` pays) and `equip_price` write every label: ways to cast,
   flashback, disturb, harmonize, mayhem, evoke, split halves, activated abilities, equip. `KnownCard::price` puts a gold chip on a hand card that costs other than it prints, and the
   command-zone badge knows more than the commander tax. `labelled` and `tagged` hold it over the catalog; their rows left are X, emerge and a target's own discount.
+  The hand menu's morph, bestow, prototype, Adventure, foretell and plot rows are `KnownCard::way_prices`; a loyalty cost shows Carth's [+1] (`loyalty_cost_paid`).
+- ✅ Doc Aurlock's plots cost less from the hand, not off the library as Fblthp has it (CR 702.170a, `plot_total`).
 - ✅ Eleven cards, `decks::playtest_w`. Statics for them: `NoAlternativeCosts` (Htbr; CR 118.9), `ControllerIsFlagbearer`, `ControllerBargainsAnyPermanent`; `R::{Bargained,ExiledByWarp}`.
 - ⚠ An Aura or a "creature you don't control" Aura the sweep hangs on your own creature falls off at the first state-based check: `ways` rows of an Aura going are that.
 - 💡 What `preview_gaps.py --all` has left is acorn and playtest text that needs a mana symbol ({Z}, {L}, {C/P}), a guild, a booster or a real-world fact.

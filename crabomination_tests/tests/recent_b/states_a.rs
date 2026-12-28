@@ -422,3 +422,34 @@ fn cycling_is_labelled_with_its_price() {
     assert_eq!((label(&[]), label(&[catalog::suppression_field])), ("{2}".to_string(), "{4}".to_string()));
     assert_eq!(label(&[catalog::fluctuator, catalog::suppression_field]), "{2}");
 }
+
+/// CR 606.4, 601.2f: a loyalty ability shows what it puts on or takes off, Carth's additional [+1] in it; an Adventure its price.
+#[test]
+fn loyalty_is_shown_as_it_is_paid() {
+    let shown = |carth: bool| {
+        let mut g = pod(2);
+        if carth { ready(&mut g, 0, catalog::carth_the_lion()); }
+        let jace = ready(&mut g, 0, catalog::jace_beleren());
+        let v = crabomination::server::view::project(&g, 0);
+        v.battlefield.iter().find(|c| c.id == jace).unwrap().loyalty_abilities.iter().map(|a| a.loyalty_cost).collect::<Vec<_>>()
+    };
+    assert_eq!((shown(false), shown(true)), (vec![2, -1, -10], vec![3, 0, -9]));
+}
+
+/// CR 702.170a: Doc Aurlock's plots cost less from the hand, not off the library as Fblthp has it.
+#[test]
+fn a_bear_plots_out_of_the_hand() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::doc_aurlock_grizzled_genius());
+    ready(&mut g, 0, catalog::fblthp_lost_on_the_range());
+    let held = hand(&mut g, 0, catalog::longhorn_sharpshooter());
+    let top = on_top(&mut g, 0, catalog::craw_wurm());
+    let mut plot = |id, mana: u32| {
+        g.players[0].mana_pool = ManaPool::default();
+        g.players[0].mana_pool.add(Color::Red, mana);
+        g.players[0].mana_pool.add(Color::Green, 2);
+        g.perform_action(GameAction::Plot { card_id: id }).ok().map(|_| g.players[0].mana_pool.total())
+    };
+    // {3}{R}, two less; {4}{G}{G}, no less.
+    assert_eq!((plot(top, 3), plot(top, 4), plot(held, 1)), (None, Some(0), Some(1)));
+}

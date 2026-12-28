@@ -30872,7 +30872,7 @@ impl GameState {
     }
 
     /// What activating `ability` of the permanent at `pos` does to its loyalty, X = `x`: the cost as the statics leave it.
-    fn loyalty_cost_paid(&self, p: usize, pos: usize, ability: &crate::card::LoyaltyAbility, x: u32) -> i32 {
+    pub(crate) fn loyalty_cost_paid(&self, p: usize, pos: usize, ability: &crate::card::LoyaltyAbility, x: u32) -> i32 {
         let card_id = self.battlefield[pos].id;
         let loyalty_change = if ability.x_cost { -(x as i32) } else { ability.loyalty_cost };
         // Carth the Lion — "loyalty abilities you activate cost an

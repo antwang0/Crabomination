@@ -2229,6 +2229,18 @@ fn default_true() -> bool {
     true
 }
 
+/// What the other ways to cast a card take now, as [`KnownCard::price`] says it of the plain one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WayPrices {
+    pub bestow: Option<ManaCost>,
+    pub prototype: Option<ManaCost>,
+    pub adventure: Option<ManaCost>,
+    /// Exiling it foretold, not casting it afterwards.
+    pub foretell: Option<ManaCost>,
+    pub plot: Option<ManaCost>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KnownCard {
     pub id: CardId,
@@ -2238,6 +2250,8 @@ pub struct KnownCard {
     /// it, those that go by its targets left out.
     #[serde(default)]
     pub price: Option<ManaCost>,
+    #[serde(default)]
+    pub way_prices: WayPrices,
     pub card_types: Vec<CardType>,
     pub needs_target: bool,
     /// True when the slot-0 target pick may be declined ("up to N targets"

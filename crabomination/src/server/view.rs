@@ -1242,6 +1242,7 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
         name: card.definition.name.to_string(),
         cost: card.definition.cost.clone(),
         price: state.filter(|_| !card.face_down).and_then(|st| st.price_where_it_is(card)),
+        way_prices: state.filter(|_| !card.face_down).map(|st| st.way_prices(card)).unwrap_or_default(),
         card_types: card.definition.card_types.clone(),
         needs_target: cursor_needs_target(&card.definition.effect),
         target_optional: card.definition.effect.target_slot_optional(0, None),
@@ -1582,7 +1583,7 @@ fn graveyard_entry(
         mayhem_cost: state.effective_mayhem_cost(seat, card).filter(|_| {
             state.players[seat].discarded_this_turn.contains(&card.id)
         }).map(|c| priced(&c)),
-        harmonize_cost: card.definition.harmonize_cost().map(&priced),
+        harmonize_cost: card.definition.harmonize_cost().map(priced),
         scavenge_cost: state.effective_scavenge_cost(seat, card),
         // Printed then granted, so `index` is what `ActivateAbility` takes;
         // only the ones usable from here.
@@ -2218,6 +2219,7 @@ fn project_loyalty_abilities(
     state: &GameState,
     card: &CardInstance,
 ) -> Vec<crate::net::LoyaltyAbilityView> {
+    let pos = state.battlefield.iter().position(|c| c.id == card.id);
     // Printed + statics-granted (Kasmina / Ichormoon) — the same list the
     // activation path accepts, so granted indices are clickable.
     crate::game::effective_loyalty_abilities(state, card)
@@ -2225,7 +2227,11 @@ fn project_loyalty_abilities(
         .enumerate()
         .map(|(i, a)| crate::net::LoyaltyAbilityView {
             index: i,
-            loyalty_cost: a.loyalty_cost,
+            // Carth's additional [+1] and the like are in it.
+            loyalty_cost: match pos {
+                Some(pos) if !a.x_cost => state.loyalty_cost_paid(card.controller, pos, a, 0),
+                _ => a.loyalty_cost,
+            },
             x_cost: a.x_cost,
             effect_label: ability_row_text(&a.effect),
             needs_target: cursor_needs_target(&a.effect),
