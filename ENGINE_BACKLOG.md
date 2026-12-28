@@ -249,7 +249,7 @@ Claimed: pod seeds 37700-37799; tests `recent_b::{desk_a..,playtest_z}`, `core_r
   has (an Equipment lending "whenever a creature you control deals combat damage", "when this leaves"; an emblem hearing a spell deal damage).
 - 💡 **Next, unclaimed: Vanguard (CR 902).** 98 avatars aren't in the game (29 of paper's, 69 of Magic Online's; `vanguard.rs` has eight and the shape), and no variant deals them. Schemes left approximate:
   Bow to My Command asks the active opponent alone for creatures (its whole team may tap); Dance, Pathetic Marionette's revealed creatures wait in exile.
-- **Gates**, on the merged tree: card programs 31,933 / 0 strict, `core_rules` 4,476 / 0 with the audit gates, `suite.sh engine` 1,816 / 0 with the precon sample (on the merge of `86352848`, as are 30 more Archenemy pods; release-fast typecheck clean); client 616 / 0, its opening-hand prompt and settings seen on a screen (not the watcher's Pause);
+- **Gates**, on the merged tree: card programs 31,934 / 0 strict, `core_rules` 4,476 / 0 with the audit gates, `suite.sh engine` 1,816 / 0 with the precon sample (on the merge of `86352848`, as are 30 more Archenemy pods; release-fast typecheck clean); client 616 / 0, its opening-hand prompt and settings seen on a screen (not the watcher's Pause);
   release-fast typecheck clean. Pods with debug assertions and strict answers: seeds 37700-37719 plain (120 games), 37720-37799 with persons playing listed plays (272), 37720-37789 as Archenemy with every
   scheme (140): 0 panics, 0 stalls. Not run: `--bench`, clippy.
 
