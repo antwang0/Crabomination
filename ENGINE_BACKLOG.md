@@ -230,8 +230,8 @@ way of casting, combat damage against the rest, a land from the hand against one
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-fifty-ninth, `01WRuXc3oC` routine) — the same thing done another way, and what a label says it costs
 
-Claimed: pod seeds 37400-37499; tests `recent_b::{states_a,playtest_w}`. Relations in `meta_sweep_parts/{states,ways,printed,carried}.rs`: `turned`, `anew`, `nextday`, `minus`,
-`snuffed`, `shut`, `fees`, `sized`, `grown`, `hueless`, `grounded`, `ways`, `barred`, `labelled`, `tagged`. **Those that ask the same event or cast by a sibling path paid;
+Claimed: pod seeds 37400-37499 (and 38000-38059); tests `recent_b::{states_a,playtest_w,play_ways}`. Relations in `meta_sweep_parts/{states,ways,printed,carried}.rs`: `turned`, `anew`, `nextday`, `minus`,
+`snuffed`, `shut`, `fees`, `sized`, `grown`, `hueless`, `grounded`, `ways`, `barred`, `labelled`, `tagged`, `offered`, `permits`. **Those that ask the same event or cast by a sibling path paid;
 those about what a permanent has been through were dry.**
 
 - ✅ **CR 118.12, 603.2e: a card exiled by a cost, off the stack or off a library is heard** (`game/exile_watch.rs`: Ketramose, Laelia, The War Doctor, Rakshasa Vizier).
@@ -248,10 +248,14 @@ those about what a permanent has been through were dry.**
 - ✅ **What the engine takes from a seat is offered to a person** (`meta_sweep offered`, `CRAB_POD_LISTED`; tests `play_ways`): a flashback or harmonize lent until end of turn
   (**a Snapcaster's spell could not be cast from the client at all**), Scotty's beam, Kaito's abilities on the turn he is no planeswalker, abilities of buried cards and of planeswalkers at "X
   target creatures" or "mana value X", X = 0 where a token has it, X tapped or exiled (Secluded Starforge, Osgir). What Sen Triplets and Xanathar let you play is a play way of its own (`WayZone::{TheirHand,TheirLibrary}`),
-  a commander's lent cost (Fist of Suns, Dream Halls) another. Twinning Staff and Mirrorpool name a spell on the stack.
+  a commander's lent cost (Fist of Suns, Dream Halls) another. So is a land Kagha or Coram digs up, and a spell whose X can't be 0
+  (Mind Grind). `permits` asks it of whatever a card lets a seat play from any zone; neither relation has a row left. Twinning Staff and Mirrorpool name a spell on the stack.
 - ✅ Doc Aurlock's plots cost less from the hand, not off the library as Fblthp has it (CR 702.170a, `plot_total`).
 - ✅ Eleven cards, `decks::playtest_w`. Statics for them: `NoAlternativeCosts` (Htbr; CR 118.9), `ControllerIsFlagbearer`, `ControllerBargainsAnyPermanent`; `R::{Bargained,ExiledByWarp}`.
 - ⚠ An Aura or a "creature you don't control" Aura the sweep hangs on your own creature falls off at the first state-based check: `ways` rows of an Aura going are that.
+- **Gates**, on the merge of `2d030e1f`: `scripts/suite.sh` 31,748 card tests, 4,825 in `core_rules` and the other crates (goldens, digests and audit gates in it), 1,816 in the engine half
+  with the precon sample, 0 failed; client 613 / 613; release-fast typecheck clean on stable; clippy (nightly, libs and bins): nothing new. Debug-assertion pods, strict answers: seeds 37402-37406
+  with every view projected, 37422-37426 with the run's cards dealt in, 37442-37446 conceding, 37450-37497 and 38000-38059 `LISTED`: 0 panics, 0 stalls. **Not run:** `--bench`, the running client on a screen.
 - 💡 What `preview_gaps.py --all` has left is acorn and playtest text that needs a mana symbol ({Z}, {L}, {C/P}), a guild, a booster or a real-world fact.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-eighth, `01WRuXc4yR` routine) — a spell cast as an effect resolves is a spell, and what a person could not activate
