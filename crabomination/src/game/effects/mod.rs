@@ -4799,6 +4799,7 @@ impl GameState {
                 card.exiled_with = ctx.source;
                 events.push(GameEvent::PermanentExiled { card_id: card.id });
                 self.exile.push(card);
+                self.note_exiled_from_hand_or_by(seat);
                 Ok(())
             }
 
@@ -7684,7 +7685,7 @@ impl GameState {
                     .filter(|c| {
                         c.definition.is_permanent()
                             && !c.definition.is_land()
-                            && c.definition.cost.cmc() <= cap
+                            && self.zone_mana_value(c) <= cap
                     })
                     .map(|c| (c.id, c.definition.name.to_string(), c.definition.cost.cmc()))
                     .collect();
@@ -13872,7 +13873,7 @@ impl GameState {
                             let n = if *by_power {
                                 self.off_battlefield_pt(id, true).unwrap_or(c.definition.power).max(0) as u32
                             } else {
-                                c.definition.cost.cmc()
+                                self.zone_mana_value(c)
                             };
                             (id, n)
                         })
@@ -15990,7 +15991,7 @@ impl GameState {
                     let mana_value = self
                         .battlefield_find(saga)
                         .or_else(|| self.find_card_anywhere(saga))
-                        .map_or(0, |c| c.printed_cmc());
+                        .map_or(0, |c| self.zone_mana_value(c));
                     events.push(GameEvent::SagaFinalChapterResolved { player: ctx.controller, saga, mana_value });
                 }
                 Ok(())
@@ -23139,6 +23140,7 @@ impl GameState {
                     card.known_to |= crate::card::seat_bit(p);
                     let cid = card.id;
                     self.exile.push(card);
+                    self.note_exiled_from_hand_or_by(p);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                 }
                 Ok(())
@@ -24443,6 +24445,7 @@ impl GameState {
                     card.known_to |= crate::card::seat_bit(p);
                     let cid = card.id;
                     self.exile.push(card);
+                    self.note_exiled_from_hand_or_by(p);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                 }
                 let reclaim: Vec<CardId> = self
@@ -26541,8 +26544,8 @@ impl GameState {
                         ))
                     {
                         let underpaid = matches!(&self.stack[pos],
-                            StackItem::Spell { card, mana_spent, .. }
-                                if (*mana_spent as i32) < card.definition.cost.cmc() as i32);
+                            StackItem::Spell { card, mana_spent, x_value, .. }
+                                if (*mana_spent as i32) < Self::spell_mana_value(card, *x_value) as i32);
                         hit = Some((pos, underpaid));
                         break;
                     }
@@ -28201,7 +28204,7 @@ impl GameState {
                                 // CR 613 — "the greatest power" is computed.
                                 this.effective_power_on(c) as i64
                             } else {
-                                c.definition.cost.cmc() as i64
+                                this.zone_mana_value(c) as i64
                             }
                         })
                         .unwrap_or(i64::MIN)
@@ -31596,7 +31599,7 @@ impl GameState {
                     .filter(|c| match grant {
                         G::CastFreeNonland => !c.definition.is_land(),
                         G::InstantSorceryMvAtMostCountFree => {
-                            (c.definition.is_instant() || c.definition.is_sorcery()) && c.definition.cost.cmc() as usize <= n
+                            (c.definition.is_instant() || c.definition.is_sorcery()) && self.zone_mana_value(c) as usize <= n
                         }
                         G::CreatureMayWhileExiled | G::CreatureMayThisTurn => self.computed_is_creature(c),
                         G::LegendaryCreatureFreeThisTurn => {
@@ -32507,7 +32510,7 @@ impl GameState {
                     .copied()
                     .filter(|id| {
                         self.players[opp].library.iter().find(|c| c.id == *id).is_some_and(|c| {
-                            (c.definition.cost.cmc() as i32) <= n
+                            (self.zone_mana_value(c) as i32) <= n
                         }) && self.evaluate_requirement_static(
                             filter,
                             &Target::Permanent(*id),
@@ -33018,6 +33021,7 @@ impl GameState {
                         card.face_down = true;
                         card.known_to |= crate::card::seat_bit(p);
                         self.exile.push(card);
+                        self.note_exiled_from_hand_or_by(p);
                     }
                 }
                 // Return them + draw at the next end step.
@@ -34012,6 +34016,7 @@ impl GameState {
                     });
                     card.exiled_with = Some(source);
                     self.exile.push(card);
+                    self.note_exiled_from_hand_or_by(opp);
                 }
                 Ok(())
             }
@@ -34485,7 +34490,7 @@ impl GameState {
                     .library
                     .iter()
                     .take(x as usize)
-                    .filter(|c| c.definition.is_permanent() && c.definition.cost.cmc() <= x)
+                    .filter(|c| c.definition.is_permanent() && self.zone_mana_value(c) <= x)
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
                 let all: Vec<CardId> = eligible.iter().map(|(id, _)| *id).collect();
@@ -39387,7 +39392,7 @@ impl GameState {
                     .iter()
                     .take(self.library_search_window(p))
                     .chain(gy.iter())
-                    .filter(|c| c.definition.cost.cmc() <= cap && self.evaluate_requirement_on_card(filter, c, p))
+                    .filter(|c| self.zone_mana_value(c) <= cap && self.evaluate_requirement_on_card(filter, c, p))
                     .map(|c| (c.id, c.definition.name, c.definition.cost.cmc()))
                     .collect();
                 candidates.sort_by_key(|&(_, _, mv)| std::cmp::Reverse(mv));
@@ -39900,7 +39905,7 @@ impl GameState {
                     .iter()
                     .filter(|c| self.zone_mana_value(c) <= cap)
                     .filter(|c| self.evaluate_requirement_static_on(filter, c, me, ctx.source))
-                    .map(|c| (c.id, c.definition.name.to_string(), c.definition.cost.cmc(), c.controller != me))
+                    .map(|c| (c.id, c.definition.name.to_string(), self.zone_mana_value(c), c.controller != me))
                     .collect();
                 if cands.is_empty() {
                     return Ok(());

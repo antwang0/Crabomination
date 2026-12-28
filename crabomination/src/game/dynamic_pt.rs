@@ -243,12 +243,12 @@ impl GameState {
                     .battlefield
                     .iter()
                     .filter(|c| c.controller == seat && !self.computed_is_creature(c))
-                    .map(|c| c.definition.cost.cmc() as i32);
+                    .map(|c| self.zone_mana_value(c) as i32);
                 let in_yard = self.players[seat]
                     .graveyard
                     .iter()
                     .filter(|c| !self.computed_is_creature(c))
-                    .map(|c| c.definition.cost.cmc() as i32);
+                    .map(|c| self.zone_mana_value(c) as i32);
                 (on_board.chain(in_yard).max().unwrap_or(0), toughness)
             }
             crate::card::DynamicPt::CreaturesControlledPower { base_p, base_t } => {
@@ -676,7 +676,7 @@ impl GameState {
                     .exile
                     .iter()
                     .find(|c| c.exiled_with == Some(card.id))
-                    .map_or(0, |c| c.definition.cost.cmc() as i32);
+                    .map_or(0, |c| self.zone_mana_value(c) as i32);
                 (mv, mv)
             }
             crate::card::DynamicPt::ExiledWithSourcePt { base_p, base_t } => self

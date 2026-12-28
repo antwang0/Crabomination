@@ -591,10 +591,8 @@ pub(crate) mod cast_lock {
     pub const NAME: u32 = 1 << 3;
     /// Iona, Shield of Emeria.
     pub const CHOSEN_COLOR: u32 = 1 << 4;
-    /// Void Winnower.
-    pub const EVEN_MV: u32 = 1 << 5;
-    /// Lavinia, Azorius Renegade.
-    pub const ABOVE_LANDS: u32 = 1 << 6;
+    /// Void Winnower, Lavinia, Azorius Renegade, Angel of Eternal Dawn, Sanctum Prelate.
+    pub const MANA_VALUE: u32 = 1 << 5;
     /// Damping Engine.
     pub const DAMPING: u32 = 1 << 7;
     /// Angelic Arbiter.
@@ -615,7 +613,7 @@ pub(crate) mod cast_lock {
     pub const FROM_HAND: u32 = 1 << 15;
     /// The locks whose gate reads the cast spell's characteristics.
     pub const ANY_CARD: u32 =
-        ONE_SPELL | MANA_MAZE | NAME | CHOSEN_COLOR | EVEN_MV | ABOVE_LANDS | DAMPING | MORE_THAN_YOU;
+        ONE_SPELL | MANA_MAZE | NAME | CHOSEN_COLOR | MANA_VALUE | DAMPING | MORE_THAN_YOU;
 }
 
 // `EventScratch`'s pool: cleared, grown event buffers parked by dropped
@@ -2862,6 +2860,8 @@ pub struct ResolutionScratch {
     /// The face being cast off the top of the library costs life, not mana (`cast_face_off_the_top`).
     #[serde(skip)]
     pub(crate) face_for_life: bool,
+    /// The X of the spell being announced, for what asks its mana value before it is on the stack (CR 202.3e).
+    pub(crate) casting_x: u32,
     /// The host an attachment's resolving trigger is about, once the attachment is on nothing (CR 608.2h).
     #[serde(skip)]
     pub(crate) host_then: Option<CardId>,
@@ -3521,6 +3521,7 @@ pub struct GameState {
     #[serde(default)]
     pub phased_out: CowBox<Vec<CardInstance>>,
     /// Cards that have been exiled.
+    #[serde(with = "crate::zone::exile_serde")]
     pub exile: crate::zone::CardPile,
     /// The stack of spells and triggered abilities waiting to resolve (LIFO).
     pub stack: CowBox<Vec<StackItem>>,
@@ -6658,10 +6659,10 @@ impl GameState {
                     SE::CantCastSharingColorWithLastCastSpell => cast_lock::MANA_MAZE,
                     SE::NoSpellOrNonbasicLandSharingAPermanentName => cast_lock::NAME,
                     SE::OpponentsCantCastChosenColor | SE::NoOneCastsChosenCardType => cast_lock::CHOSEN_COLOR,
-                    SE::OpponentsCantCastEvenMv => cast_lock::EVEN_MV,
-                    SE::OpponentsCantCastNoncreatureAboveLandCount | SE::OpponentsCantCastAboveTurnsBegun => {
-                        cast_lock::ABOVE_LANDS
-                    }
+                    SE::OpponentsCantCastEvenMv
+                    | SE::NoncreatureSpellsWithChosenManaValueCantBeCast
+                    | SE::OpponentsCantCastNoncreatureAboveLandCount
+                    | SE::OpponentsCantCastAboveTurnsBegun => cast_lock::MANA_VALUE,
                     SE::MostPermanentsCantPlay => cast_lock::DAMPING,
                     SE::OpponentsWithMoreCantPlayThatType => cast_lock::MORE_THAN_YOU,
                     SE::OpponentsWhoAttackedCantCast | SE::OpponentsWhoAttackedYouCantCast => cast_lock::ATTACKED,
@@ -6707,6 +6708,17 @@ impl GameState {
     /// caller's debug audit compares against, so the suite checks the mask on
     /// every action.
     pub(crate) fn action_lock_rejection(&self, caster: usize, action: &GameAction, locks: u32) -> Option<GameError> {
+        self.action_lock_rejection_of(caster, action, locks, None)
+    }
+
+    /// `action_lock_rejection` for a cast of `spell`, which may be a face the action doesn't name (a cast as an effect resolves).
+    pub(crate) fn action_lock_rejection_of(
+        &self,
+        caster: usize,
+        action: &GameAction,
+        locks: u32,
+        spell: Option<&CardInstance>,
+    ) -> Option<GameError> {
         use crate::effect::StaticEffect;
         // One discriminant match for the eight blocks below, not eight. Every
         // action reaches this, and most are priority passes that answer `false`.
@@ -6715,12 +6727,17 @@ impl GameState {
         // it (`None` for prepare spells, which don't carry the cast card in a
         // `card_id` field) — and not looked up at all when no lock needs it.
         let cast_card = if is_cast
-            && (locks & cast_lock::ANY_CARD != 0 || !self.creature_pw_cast_locks.is_empty())
+            && (locks & cast_lock::ANY_CARD != 0
+                || !self.creature_pw_cast_locks.is_empty()
+                || self.players.iter().any(|pl| !pl.opponents_cant_cast_mv.is_empty()))
         {
-            action.cast_card_id().and_then(|id| self.find_card_anywhere(id))
+            spell
+                .map(std::borrow::Cow::Borrowed)
+                .or_else(|| action.cast_card_id().and_then(|id| self.find_card_anywhere(id)).map(|c| Self::spell_announced(c, action)))
         } else {
             None
         };
+        let cast_card = cast_card.as_deref();
         // Rule of Law-style one-spell-per-turn locks — gated here so every
         // Cast* variant is covered at once. The plain `OneSpellPerTurn` lock
         // (Rule of Law) applies to any spell; `OneNoncreatureSpellPerTurn`
@@ -6844,63 +6861,11 @@ impl GameState {
                 return Some(GameError::SilencedThisTurn);
             }
         }
-        // Void Winnower — opponents can't cast spells with even mana values
-        // (zero is even; read off the printed cost, X counts as 0).
-        if is_cast && locks & cast_lock::EVEN_MV != 0 {
-            let even_mv = cast_card.is_some_and(|c| c.definition.cost.cmc() % 2 == 0);
-            if even_mv {
-                let locked = self.battlefield.iter().any(|c| {
-                    !self.same_team(c.controller, caster)
-                        && self.live_statics(c)
-                            .iter()
-                            .any(|sa| matches!(sa.effect, StaticEffect::OpponentsCantCastEvenMv))
-                });
-                if locked {
-                    return Some(GameError::SilencedThisTurn);
-                }
-            }
-        }
-        // Lavinia, Azorius Renegade — opponents can't cast noncreature spells
-        // whose mana value exceeds their own land count.
-        if is_cast && locks & cast_lock::ABOVE_LANDS != 0 {
-            // Angel of Eternal Dawn — nor above the turns they have begun.
-            let turns = self.turns_begun_by(caster);
-            if cast_card.is_some_and(|c| c.definition.cost.cmc() > turns)
-                && self.battlefield.iter().any(|c| {
-                    !self.same_team(c.controller, caster)
-                        && self.live_statics(c).iter().any(|sa| {
-                            self.static_active_is(&sa.effect, c, |e| {
-                                matches!(e, StaticEffect::OpponentsCantCastAboveTurnsBegun)
-                            })
-                        })
-                })
-            {
-                return Some(GameError::SilencedThisTurn);
-            }
-            let over_land_count = cast_card.is_some_and(|c| {
-                !self.computed_is_creature(c) && {
-                    let lands = self
-                        .battlefield
-                        .iter()
-                        .filter(|p| p.controller == caster && self.is_land_now(p))
-                        .count() as u32;
-                    c.definition.cost.cmc() > lands
-                }
-            });
-            if over_land_count {
-                let locked = self.battlefield.iter().any(|c| {
-                    !self.same_team(c.controller, caster)
-                        && self.live_statics(c).iter().any(|sa| {
-                            matches!(
-                                sa.effect,
-                                StaticEffect::OpponentsCantCastNoncreatureAboveLandCount
-                            )
-                        })
-                });
-                if locked {
-                    return Some(GameError::SilencedThisTurn);
-                }
-            }
+        if is_cast
+            && (locks & cast_lock::MANA_VALUE != 0 || self.players.iter().any(|pl| !pl.opponents_cant_cast_mv.is_empty()))
+            && cast_card.is_some_and(|c| self.mana_value_locked(caster, c, action))
+        {
+            return Some(GameError::SilencedThisTurn);
         }
         // Damping Engine — the player ahead on permanents can't cast artifact,
         // creature or enchantment spells.
@@ -22517,6 +22482,10 @@ impl GameState {
             return Ok(Vec::new());
         }
         self.ask_or_pay(&action);
+        let x = if action.is_cast() { action.clone().x_slot().and_then(|x| *x).unwrap_or(0) } else { 0 };
+        if self.scratch.casting_x != x {
+            self.scratch.casting_x = x;
+        }
         let attack_mark = matches!(
             action,
             GameAction::DeclareAttackers(_)
@@ -33270,6 +33239,7 @@ impl GameState {
                     && let Some(card) = Self::take_card(&mut self.players[opp].hand, pick)
                 {
                     self.exile.push(card);
+                    self.note_exiled_from_hand_or_by(opp);
                     return Ok(vec![GameEvent::PermanentExiled { card_id: pick }]);
                 }
                 Ok(vec![])
@@ -33483,6 +33453,7 @@ impl GameState {
                             monarch_guard: None,
                         });
                         self.exile.push(card);
+                        self.note_exiled_from_hand_or_by(target_player);
                         events.push(GameEvent::PermanentExiled { card_id: *cid });
                     }
                 }
@@ -33510,6 +33481,7 @@ impl GameState {
                         card.face_down = face_down;
                         card.known_to |= crate::card::seat_bit(target_player);
                         self.exile.push(card);
+                        self.note_exiled_from_hand_or_by(target_player);
                         self.scratch.last_moved_cards.push(*cid);
                         self.scratch.exiled_card_ids_this_resolution.push(*cid);
                         events.push(GameEvent::PermanentExiled { card_id: *cid });
@@ -33528,6 +33500,7 @@ impl GameState {
                     {
                         card.add_counters(crate::card::CounterType::Hone, count);
                         self.exile.push(card);
+                        self.note_exiled_from_hand_or_by(target_player);
                         events.push(GameEvent::PermanentExiled { card_id: *cid });
                     }
                 }
@@ -33563,6 +33536,7 @@ impl GameState {
                         });
                         card.granted_alt_cast_cost_eot = Some(taxed);
                         self.exile.push(card);
+                        self.note_exiled_from_hand_or_by(target_player);
                         events.push(GameEvent::PermanentExiled { card_id: *cid });
                     }
                 }
@@ -35289,12 +35263,12 @@ impl GameState {
                 .died_card_snapshots
                 .get(card_id)
                 .or_else(|| self.find_card_anywhere(*card_id))
-                .map(|c| c.printed_cmc())
+                .map(|c| self.zone_mana_value(c))
                 .unwrap_or(0),
             // "with lesser mana value than the creature that entered" (Clement).
             GameEvent::PermanentEntered { card_id } => self
                 .find_card_anywhere(*card_id)
-                .map(|c| c.printed_cmc())
+                .map(|c| self.zone_mana_value(c))
                 .unwrap_or(0),
             // "Where X is that spell's mana value" riders (Shark Typhoon). On
             // the stack X counts (CR 202.3e; Bounteous Kirin's ruling), as does

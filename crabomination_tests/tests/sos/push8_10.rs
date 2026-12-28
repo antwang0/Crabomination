@@ -244,8 +244,7 @@ fn ennis_debate_moderator_end_step_counter_when_card_exiled() {
     let mut g = two_player_game();
     let id = g.add_card_to_battlefield(0, catalog::ennis_debate_moderator());
     drain_stack(&mut g);
-    // Set the per-turn exile tally to gate `CardsExiledThisTurnAtLeast`.
-    g.players[0].cards_exiled_this_turn = 1;
+    g.add_card_to_exile(1, catalog::island());
 
     let counters_before = g.battlefield_find(id)
         .unwrap()
@@ -264,7 +263,6 @@ fn ennis_debate_moderator_end_step_counter_when_card_exiled() {
     let mut g = two_player_game();
     let id = g.add_card_to_battlefield(0, catalog::ennis_debate_moderator());
     drain_stack(&mut g);
-    g.players[0].cards_exiled_this_turn = 0;
     let counters_before = g.battlefield_find(id)
         .unwrap()
         .counter_count(CounterType::PlusOnePlusOne);

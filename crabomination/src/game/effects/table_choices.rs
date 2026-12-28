@@ -320,7 +320,7 @@ impl GameState {
             .iter()
             .filter_map(|&id| {
                 let owner = self.find_card_owner(id)?;
-                Some((owner, self.find_card_anywhere(id)?.definition.cost.cmc()))
+                Some((owner, self.zone_mana_value(self.find_card_anywhere(id)?)))
             })
             .collect();
         let Some(top) = discards.iter().map(|&(_, mv)| mv).max() else { return Ok(()) };

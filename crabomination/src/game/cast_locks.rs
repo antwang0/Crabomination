@@ -6,15 +6,14 @@
 use super::GameState;
 use super::actions::cast_static;
 use crate::card::{CardId, CardInstance, Predicate, Value};
-use crate::effect::PlayerRef;
-use crate::game::GameError;
+use crate::effect::{PlayerRef, StaticEffect};
+use crate::game::{GameAction, GameError};
 
 impl GameState {
     /// CR 101.2 — Memory Vessel's "can't play cards from their hand": a land
     /// play or a cast of a card in the acting player's hand while their
     /// `hand_locked_until_turn_of` is armed.
-    pub(crate) fn hand_play_lock_rejection(&self, action: &crate::game::GameAction) -> Option<GameError> {
-        use crate::game::GameAction;
+    pub(crate) fn hand_play_lock_rejection(&self, action: &GameAction) -> Option<GameError> {
         let p = self.priority.player_with_priority;
         let pl = self.players.get(p)?;
         if pl.hand_locked_until_turn_of.is_none() && pl.hand_cards_locked.is_empty() {
@@ -143,18 +142,6 @@ impl GameState {
             }
         }
 
-        // Living Breakthrough — an opponent locked this spell's mana value
-        // until their next turn.
-        if self.players.iter().enumerate().any(|(i, pl)| {
-            !pl.opponents_cant_cast_mv.is_empty()
-                && !self.same_team(i, p)
-                && pl
-                    .opponents_cant_cast_mv
-                    .contains(&card.definition.cost.cmc())
-        }) {
-            return Some(GameError::SpellNameLocked);
-        }
-
         // City in a Bottle — a symmetric play-lock binds every seat.
         if self.play_locked_for_all(p, card) {
             return Some(GameError::SpellNameLocked);
@@ -206,6 +193,56 @@ impl GameState {
         None
     }
 
+    /// `card` as the spell `action` makes of it (CR 601.2a-b): the face, a disturbed back, a nameless 2/2.
+    pub(crate) fn spell_announced<'a>(card: &'a CardInstance, action: &GameAction) -> std::borrow::Cow<'a, CardInstance> {
+        use std::borrow::Cow;
+        let face = match action {
+            GameAction::CastDisturb { .. } => Some(super::cast_cost::disturb_probe(card)),
+            GameAction::CastAftermath { .. } => card.definition.split.as_ref().map(|s| {
+                super::cast_cost::half_spell_probe(card, Some(card.definition.half_name(1)), &s.right.cost, &s.right.card_types)
+            }),
+            GameAction::CastPrototype { .. } | GameAction::CastFaceDown { .. } | GameAction::CastBestow { .. } => Self::as_cast(card, action),
+            _ => Self::other_face(card, action),
+        };
+        face.map_or(Cow::Borrowed(card), Cow::Owned)
+    }
+
+    /// CR 202.3e — the mana value `spell` has on the stack as `action` announces it. `None` while its X is still to be asked for.
+    fn announced_mana_value(&self, caster: usize, spell: &CardInstance, action: &GameAction) -> Option<u32> {
+        let x = action.clone().x_slot().and_then(|x| *x);
+        if x.is_none() && spell.definition.cost.has_x() && self.seat_prompts(caster) {
+            return None;
+        }
+        Some(Self::spell_mana_value(spell, x.unwrap_or(0)))
+    }
+
+    /// The locks that ask a spell's mana value: Void Winnower, Lavinia, Angel of Eternal Dawn, Sanctum Prelate, Living Breakthrough.
+    pub(crate) fn mana_value_locked(&self, caster: usize, spell: &CardInstance, action: &GameAction) -> bool {
+        let Some(mv) = self.announced_mana_value(caster, spell, action) else { return false };
+        let creature = self.computed_is_creature(spell);
+        let mut lands = None;
+        let mut above_lands = || {
+            mv > *lands.get_or_insert_with(|| {
+                self.battlefield.iter().filter(|p| p.controller == caster && self.is_land_now(p)).count() as u32
+            })
+        };
+        let theirs = |seat: usize| !self.same_team(seat, caster);
+        self.players.iter().enumerate().any(|(i, pl)| pl.opponents_cant_cast_mv.contains(&mv) && theirs(i))
+            || self.battlefield.iter().any(|c| {
+                self.live_statics(c).iter().any(|sa| {
+                    self.static_active_is(&sa.effect, c, |e| match e {
+                        StaticEffect::OpponentsCantCastEvenMv => mv % 2 == 0 && theirs(c.controller),
+                        StaticEffect::OpponentsCantCastAboveTurnsBegun => mv > self.turns_begun_by(caster) && theirs(c.controller),
+                        StaticEffect::NoncreatureSpellsWithChosenManaValueCantBeCast => !creature && c.chosen_number == Some(mv),
+                        _ => false,
+                    }) || (matches!(sa.effect, StaticEffect::OpponentsCantCastNoncreatureAboveLandCount)
+                        && !creature
+                        && theirs(c.controller)
+                        && above_lands())
+                })
+            })
+    }
+
     /// CR 101.2 / 608.2 — every lock on a cast made while an effect resolves
     /// (cascade, discover, "cast it without paying"): the card and name locks
     /// plus the turn and board locks a priority cast meets in
@@ -234,7 +271,7 @@ impl GameState {
             mode: None,
             x_value: None,
         };
-        self.action_lock_rejection(p, &probe, self.cast_lock_scan()).is_some()
+        self.action_lock_rejection_of(p, &probe, self.cast_lock_scan(), Some(card)).is_some()
     }
 
     /// Both checks for a cast that doesn't route through the hand path —

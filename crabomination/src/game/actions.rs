@@ -10728,6 +10728,8 @@ impl GameState {
         events.push(GameEvent::PermanentExiled { card_id });
         if from_library_top {
             self.note_exiled_from_library(p, card_id, &mut events);
+        } else {
+            self.note_exiled_from_hand_or_by(p);
         }
         self.push_plot_triggers(card_id, p, plot_triggers);
         Ok(events)
@@ -14425,7 +14427,7 @@ impl GameState {
             me.spell_casts_this_turn.push(crate::game::types::CastProfile {
                 colors,
                 card_types: crate::card::CardTypeSet::from_slice(cast_types),
-                mana_value: fdef.cost.cmc().min(255) as u8,
+                mana_value: Self::spell_mana_value(&card, x_value).min(255) as u8,
             });
         }
 
@@ -18576,10 +18578,8 @@ impl GameState {
                 StaticEffect::NoncreatureSpellsCantBeCastIf { min_mana_value, or_has_x } => {
                     mv >= min_mana_value || (or_has_x && has_x)
                 }
-                // Sanctum Prelate — locked only at the exact chosen mana value.
-                StaticEffect::NoncreatureSpellsWithChosenManaValueCantBeCast => {
-                    c.chosen_number == Some(mv)
-                }
+                // Sanctum Prelate — locked only at the exact chosen mana value; X counts (`mana_value_locked`).
+                StaticEffect::NoncreatureSpellsWithChosenManaValueCantBeCast => !has_x && c.chosen_number == Some(mv),
                 _ => false,
             })
         })
@@ -18794,7 +18794,7 @@ impl GameState {
         let src_mv = self
             .battlefield_find(source)
             .or(lki)
-            .map(|c| c.definition.cost.cmc())
+            .map(|c| self.zone_mana_value(c))
             .unwrap_or(0);
         // Hexproof from [color] (printed or Veil's turn grant) blocks an
         // opponent's same-color ability.
@@ -25621,7 +25621,7 @@ impl GameState {
                 let mv = |id: &CardId| {
                     self.players[p].graveyard.iter().find(|c| c.id == *id).map_or(0, |c| match pip_color {
                         Some(color) => c.definition.cost.pips_of(color),
-                        None => c.definition.cost.cmc(),
+                        None => self.zone_mana_value(c),
                     })
                 };
                 let mut by_mv = candidates.clone();
@@ -25853,7 +25853,7 @@ impl GameState {
                         .iter()
                         .flat_map(|pl| pl.graveyard.iter())
                         .find(|c| c.id == t)
-                        .map(|c| c.definition.cost.cmc())
+                        .map(|c| self.zone_mana_value(c))
                         .ok_or(GameError::SelectionRequirementViolated)?,
                     _ => return Err(GameError::SelectionRequirementViolated),
                 };

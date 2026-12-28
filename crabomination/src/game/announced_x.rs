@@ -24,7 +24,7 @@ impl GameState {
         let fits = |x: u32| self.evaluate_requirement_static(&filter.resolve_x(x), tgt, seat, Some(source));
         let (power, toughness) = self.computed_permanent(*id).map_or((0, 0), |c| (c.power, c.toughness));
         [
-            self.find_card_anywhere(*id)?.definition.cost.cmc(),
+            self.zone_mana_value(self.find_card_anywhere(*id)?),
             power.max(0) as u32,
             power.saturating_add(toughness).max(0) as u32,
         ]
