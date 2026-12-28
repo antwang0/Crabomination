@@ -1140,3 +1140,58 @@ fn a_creature_card_set_aside_is_no_creature() {
     resolve(&mut g, &gather, bruna, 0);
     assert_eq!(g.battlefield_find(satyr).unwrap().attached_to, Some(bruna));
 }
+
+/// CR 305.7, 613.1d — "whenever you tap a Swamp" is any land that is one now: a Plains under Urborg, for Crypt Ghast.
+#[test]
+fn a_land_tapped_is_what_it_has_become() {
+    let taps = |board: Vec<CardDefinition>, land: CardDefinition| {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::crypt_ghast());
+        for d in board { ready(&mut g, 1, d); }
+        let id = ready(&mut g, 0, land);
+        g.priority.player_with_priority = 0;
+        // Urborg's own black mana ability comes after a Plains's.
+        g.perform_action(A::ActivateAbility { card_id: id, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None }).unwrap();
+        g.players[0].mana_pool.total()
+    };
+    assert_eq!(taps(vec![], catalog::swamp()), 2);
+    assert_eq!(taps(vec![], catalog::plains()), 1);
+    assert_eq!(taps(vec![catalog::urborg_tomb_of_yawgmoth()], catalog::plains()), 2);
+}
+
+/// CR 702.151b — nor can an attached reconfigure Equipment be tapped as "an untapped creature" (Reservoir Kraken), and an animated
+/// land can.
+#[test]
+fn what_a_player_taps_is_what_it_is_now() {
+    use crabomination::card::SelectionRequirement as R;
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let blades = ready(&mut g, 0, catalog::lizard_blades());
+    g.battlefield_find_mut(blades).unwrap().attached_to = Some(bear);
+    let tap = Effect::PlayerTapsUntapped { who: PlayerRef::You, filter: R::Creature, amount: crabomination::effect::Value::Const(2) };
+    resolve(&mut g, &tap, CardId(0), 0);
+    assert_eq!([bear, blades].map(|id| g.battlefield_find(id).unwrap().tapped), [true, false]);
+}
+
+/// A permission to play a card that sleeps till a later turn is nobody's: the view names no one and asks no price of them (a
+/// five-seat pod's view panicked on it, seed 37506).
+#[test]
+fn a_sleeping_permission_is_shown_as_nobodys() {
+    use crabomination::card::{MAY_PLAY_DORMANT, MayPlayDuration};
+    let mut g = pod(2);
+    let bear = g.add_card_to_exile(0, catalog::grizzly_bears());
+    let grant = Effect::GrantMayPlay {
+        what: Selector::ExactObjects(vec![bear]), duration: MayPlayDuration::EndOfThisTurn, to_owner: false, exile_after: false,
+        pay_own_cost: true, any_color: false,
+    };
+    resolve(&mut g, &grant, CardId(0), 0);
+    let shown = |g: &GameState| {
+        let view = crabomination::server::view::project(g, 1);
+        let c = view.exile.iter().find(|c| c.id == bear).unwrap();
+        (c.may_play_recipient, c.may_play_alt_cost)
+    };
+    assert_eq!(shown(&g), (Some(0), Some(2)));
+    let card = g.exile.iter_mut().find(|c| c.id == bear).unwrap();
+    card.may_play_until = card.may_play_until.map(|m| crabomination::card::MayPlayPermission { player: MAY_PLAY_DORMANT, ..m });
+    assert_eq!(shown(&g), (None, None));
+}

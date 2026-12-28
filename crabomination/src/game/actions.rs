@@ -5240,14 +5240,15 @@ impl crate::game::GameState {
                 if !is_land && !matches!(extra, ExtraManaKind::MirrorColorless) {
                     return None;
                 }
-                (crate::game::layers::requirement_matches_card(filter, &land, src.controller))
+                // What the land is now: a Plains under Urborg is a Swamp (Crypt Ghast).
+                self.evaluate_requirement_static(filter, &Target::Permanent(land_id), src.controller, Some(src.id))
                     .then_some((src.id, *extra))
             })
             .collect();
         for (src, e, seat) in off_board {
             if let StaticEffect::ExtraManaOnLandTap { filter, extra, .. } = e
                 && (is_land || matches!(extra, ExtraManaKind::MirrorAnyPermanent))
-                && crate::game::layers::requirement_matches_card(filter, &land, seat)
+                && self.evaluate_requirement_static(filter, &Target::Permanent(land_id), seat, Some(src))
             {
                 grants.push((src, *extra));
             }

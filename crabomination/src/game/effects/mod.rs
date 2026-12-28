@@ -17936,7 +17936,7 @@ impl GameState {
                     .iter()
                     .filter(|c| c.controller == seat && !c.tapped)
                     .filter(|c| {
-                        crate::game::layers::requirement_matches_card(filter, c, seat)
+                        self.evaluate_requirement_static_on(filter, c, seat, ctx.source)
                     })
                     .map(|c| {
                         let class = if c.definition.is_land() {
@@ -18357,7 +18357,7 @@ impl GameState {
                     .battlefield
                     .iter()
                     .filter(|c| c.controller == seat)
-                    .filter(|c| crate::game::layers::requirement_matches_card(filter, c, seat))
+                    .filter(|c| self.evaluate_requirement_static_on(filter, c, seat, ctx.source))
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
                 if candidates.is_empty() {

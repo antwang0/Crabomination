@@ -474,8 +474,10 @@ fn exile_entry(
     // CR 406.3 — a face-down exiled card is hidden from everyone but whoever may
     // look: the holder of a may-play grant on it (Gonti, Intet), else its owner,
     // if they saw it go (hideaway, foretell; not Necropotence's top card).
-    let looker = match card.may_play_until.as_ref().map(|p| p.player).filter(|&p| p < state.players.len()) {
-        Some(holder) => Some(holder),
+    // One that sleeps till a later turn is nobody's (`MAY_PLAY_DORMANT`).
+    let live_perm = card.may_play_until.filter(|m| m.player < state.players.len());
+    let looker = match live_perm {
+        Some(m) => Some(m.player),
         None => Some(card.controller).filter(|&p| card.known_to & crate::card::seat_bit(p) != 0),
     };
     let hidden = card.face_down
@@ -485,19 +487,14 @@ fn exile_entry(
         id: card.id,
         name: if hidden { "Face-down card".to_string() } else { card.definition.name.to_string() },
         owner: card.owner,
-        may_play_recipient: card.may_play_until.as_ref().map(|p| p.player),
+        may_play_recipient: live_perm.map(|p| p.player),
         // Surface the alt-cast cost only while a may-play grant is live, so
         // "play for {2}" can't leak from a stale cost on a plain exile card.
-        may_play_alt_cost: card
-            .may_play_until
-            .as_ref()
-            .and(card.granted_alt_cast_cost_eot.as_ref())
+        may_play_alt_cost: live_perm
+            .zip(card.granted_alt_cast_cost_eot.as_ref())
             // It names a hidden card's mana value.
             .filter(|_| !hidden)
-            .map(|c| {
-                let holder = card.may_play_until.map_or(card.owner, |m| m.player);
-                state.cast_price(holder, card, crate::card::Zone::Exile, c).cmc()
-            }),
+            .map(|(m, c)| state.cast_price(m.player, card, crate::card::Zone::Exile, c).cmc()),
         mana_value: if hidden { 0 } else { card.definition.cost.cmc() },
         // Valgavoth — the card is playable from exile for life equal to its
         // mana value while its claiming source is on the battlefield.
