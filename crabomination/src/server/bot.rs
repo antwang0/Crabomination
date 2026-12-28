@@ -8514,6 +8514,15 @@ fn counter_shed_answer(state: &GameState, seat: usize, source: CardId, descripti
     Some(others >= 1 && (!dies || others >= 2))
 }
 
+/// What a bot aims a buried card's cast at, the card itself left out of it. (A duel's bots keep the old picker: their nets know it.)
+fn buried_aims(state: &GameState, c: &crate::card::CardInstance, effect: &Effect, seat: usize) -> (Option<Target>, Vec<Target>) {
+    if state.commander_game() {
+        state.buried_probe_targets(c, effect, seat, None)
+    } else {
+        state.auto_targets_for_effect_all_slots(effect, seat, None)
+    }
+}
+
 /// `target_polarity_guard`: the cast's permanent targets sit on the wrong
 /// side of the table for its effect — a pure boon aimed at an opponent's
 /// permanent, or hostile removal aimed at the caster's own when the slot
@@ -14507,7 +14516,7 @@ fn cast_candidates_all<'a>(
         if recastable {
             let (target, additional_targets) = if c.definition.effect.requires_target() {
                 let (t, extras) =
-                    state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None);
+                    buried_aims(state, c, &c.definition.effect, seat);
                 if t.is_none() {
                     continue;
                 }
@@ -14593,7 +14602,7 @@ fn cast_candidates_all<'a>(
         if !c.definition.is_land() && state.effective_mayhem_cost(seat, c).is_some() {
             let (target, additional_targets) = if c.definition.effect.requires_target() {
                 let (t, extras) =
-                    state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None);
+                    buried_aims(state, c, &c.definition.effect, seat);
                 if t.is_none() {
                     continue;
                 }
@@ -14612,7 +14621,7 @@ fn cast_candidates_all<'a>(
         if c.effective_harmonize().is_some() {
             let (target, additional_targets) = if c.definition.effect.requires_target() {
                 let (t, extras) =
-                    state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None);
+                    buried_aims(state, c, &c.definition.effect, seat);
                 if t.is_none() {
                     continue;
                 }
@@ -14698,7 +14707,7 @@ fn cast_candidates_all<'a>(
         };
         let (target, additional_targets) = if c.definition.effect.requires_target() {
             let (t, extras) =
-                state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None);
+                buried_aims(state, c, &c.definition.effect, seat);
             if t.is_none() {
                 continue;
             }
@@ -14726,7 +14735,7 @@ fn cast_candidates_all<'a>(
                     continue;
                 }
                 let needs = effect.requires_target();
-                let (at, more) = if needs { state.auto_targets_for_effect_all_slots(effect, seat, None) } else { (None, vec![]) };
+                let (at, more) = if needs { buried_aims(state, c, effect, seat) } else { (None, vec![]) };
                 if !needs || at.is_some() {
                     castable.push((crate::game::lent_cast::aimed_face(action, at, more), false));
                 }
@@ -14761,7 +14770,7 @@ fn cast_candidates_all<'a>(
         }
         let (target, additional_targets) = if c.definition.effect.requires_target() {
             let (t, extras) =
-                state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None);
+                buried_aims(state, c, &c.definition.effect, seat);
             if t.is_none() {
                 continue;
             }
@@ -14795,7 +14804,7 @@ fn cast_candidates_all<'a>(
                 }
                 let (target, additional_targets) = if c.definition.effect.requires_target() {
                     let (t, extras) =
-                        state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None);
+                        buried_aims(state, c, &c.definition.effect, seat);
                     if t.is_none() {
                         continue;
                     }

@@ -1195,3 +1195,18 @@ fn a_sleeping_permission_is_shown_as_nobodys() {
     card.may_play_until = card.may_play_until.map(|m| crabomination::card::MayPlayPermission { player: MAY_PLAY_DORMANT, ..m });
     assert_eq!(shown(&g), (None, None));
 }
+
+/// CR 601.2a — a card flashed back is on the stack as its targets are named, and none of "up to four target cards from your graveyard":
+/// the engine's aim leaves it out, or the cast would be refused and never offered (Cathartic Parting).
+#[test]
+fn a_flashback_does_not_aim_at_itself() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::sol_ring());
+    let parting = bury(&mut g, 0, catalog::cathartic_parting());
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![parting]) }, CardId(0), 0);
+    bury(&mut g, 0, catalog::ornithopter());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Green, 2);
+    assert!(g.compute_hand_affordances(0).castable_graveyard.contains(&parting));
+}

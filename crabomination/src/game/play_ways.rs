@@ -169,7 +169,7 @@ impl GameState {
                     action
                 };
                 let needs = mode.requires_target();
-                let aim = if needs { self.cast_probe_targets(effect, seat, Some(i), false) } else { (None, Vec::new()) };
+                let aim = if needs { self.buried_probe_targets(c, effect, seat, Some(i)) } else { (None, Vec::new()) };
                 if !needs || aim.0.is_some() {
                     let label = format!("{label} — {}", crate::server::view::mode_description(mode));
                     self.offer(template, c, zone, label, needs, moded((None, Vec::new()), false), moded(aim, true), out);
@@ -178,7 +178,7 @@ impl GameState {
             return;
         }
         let needs = effect.requires_target();
-        let aim = if needs { self.cast_probe_targets(effect, seat, None, false) } else { (None, Vec::new()) };
+        let aim = if needs { self.buried_probe_targets(c, effect, seat, None) } else { (None, Vec::new()) };
         if needs && aim.0.is_none() {
             return;
         }
