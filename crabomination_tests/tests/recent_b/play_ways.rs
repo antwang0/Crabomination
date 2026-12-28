@@ -1151,3 +1151,30 @@ fn a_modal_spell_is_castable_for_any_of_its_modes() {
     let id = hand(&mut g, 0, catalog::markov_retribution());
     assert!(g.compute_hand_affordances(0).castable.contains(&id));
 }
+
+/// CR 601.2c: an ability of a buried card at "X target creatures" is offered to a person, and "X can't be 0" is asked of one there too.
+#[test]
+fn a_buried_ability_with_x_targets_is_offered() {
+    let offered = |mana: u32, creatures: usize| {
+        let mut g = person(2);
+        g.players[0].mana_pool = Default::default();
+        for _ in 0..mana { ready(&mut g, 0, catalog::swamp()); }
+        for _ in 0..creatures { ready(&mut g, 1, catalog::grizzly_bears()); }
+        let id = bury(&mut g, 0, catalog::rot_curse_rakshasa());
+        crabomination::server::view::project(&g, 0).activatable_graveyard.contains(&(id, 0))
+    };
+    assert!(offered(3, 1) && offered(4, 3) && !offered(1, 1));
+}
+
+/// CR 606.3, 601.2c: "−X: return target creature card with mana value X" is offered where only a dearer card than X = 0 is there.
+#[test]
+fn a_loyalty_ability_that_names_x_is_offered() {
+    let offered = |corpse: Option<CardDefinition>| {
+        let mut g = person(2);
+        let sorin = ready(&mut g, 0, catalog::sorin_vengeful_bloodlord());
+        if let Some(d) = corpse { bury(&mut g, 0, d); }
+        crabomination::server::view::project(&g, 0).activatable_loyalty.iter().filter(|(id, _)| *id == sorin).count()
+    };
+    // +2 always; the −X with a creature card he has the loyalty for.
+    assert_eq!([None, Some(catalog::grizzly_bears()), Some(catalog::craw_wurm())].map(offered), [1, 2, 1]);
+}

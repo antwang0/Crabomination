@@ -21,6 +21,11 @@ fn targets_name_x(eff: &Effect) -> bool {
     eff.target_filter_for_slot(0).is_some_and(|f| f.names_x_or_converge())
 }
 
+/// "X target creatures": how many it takes is the X.
+fn counts_targets_by_x(eff: &Effect) -> bool {
+    eff.any_nested(&|e| matches!(e, Effect::TargetsExactlyX { .. }))
+}
+
 /// PERF `(-138)`: how many affordance probes write the resolution-scratch
 /// fields of `GameState` — the census behind the `CowBox<ResolutionScratch>`
 /// group (a probe that never writes the group clones it as one `Arc` bump).
@@ -734,9 +739,11 @@ impl GameState {
         };
         // "X can't be 0" (Lair of the Hydra), nor when it is counters removed from among permanents (Moxite Refinery).
         let needs_x = || {
-            self.battlefield_find(id)
-                .and_then(|c| c.definition.activated_abilities.get(i))
-                .is_some_and(|a| a.x_nonzero || a.remove_counter_among_x.is_some())
+            targeted.is_some_and(counts_targets_by_x)
+                || self
+                    .find_card_anywhere(id)
+                    .and_then(|c| c.definition.activated_abilities.get(i))
+                    .is_some_and(|a| a.x_nonzero || a.remove_counter_among_x.is_some())
         };
         takes(None)
             || needs_x() && takes(Some(1))
@@ -799,14 +806,14 @@ impl GameState {
         let mut out = Vec::new();
         for (id, abilities) in &walkers {
             for (idx, (targeted, x_cost)) in abilities.iter().enumerate() {
-                let target = targeted.as_ref().and_then(|eff| self.cast_probe_targets(eff, seat, None, false).0);
-                let action = GameAction::ActivateLoyaltyAbility {
-                    card_id: *id,
-                    ability_index: idx,
-                    target,
-                    x_value: x_cost.then_some(0),
+                let takes = |x: Option<u32>| {
+                    let target = targeted.as_ref().and_then(|eff| self.probe_targets(eff, seat, None, false, Some(*id), x).0);
+                    let action = GameAction::ActivateLoyaltyAbility { card_id: *id, ability_index: idx, target, x_value: x };
+                    Self::would_accept_on(template, action)
                 };
-                if Self::would_accept_on(template, action) {
+                // "Target creature with mana value X" names one of a higher X.
+                let higher = || targeted.as_ref().is_some_and(|e| targets_name_x(e) || counts_targets_by_x(e));
+                if takes(x_cost.then_some(0)) || *x_cost && higher() && (1..=PROBED_X).any(|x| takes(Some(x))) {
                     out.push((*id, idx));
                 }
             }
