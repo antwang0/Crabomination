@@ -385,29 +385,16 @@ impl GameState {
         {
             return Err(GameError::NoAlternativeCost);
         }
-        let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-            .ok_or(GameError::CardNotInHand(card_id))?;
-        self.players[p].hand.push(card);
-        self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-        let mut r = self.cast_spell_alternative_from(
-            AltCastZone::Hand, card_id, None, target, additional_targets, mode, x_value,
-        );
-        self.casting_hop = None;
-        if r.is_err()
-            && let Some(card) = Self::take_card(&mut self.players[p].hand, card_id)
-        {
-            self.players[p].send_to_graveyard(card);
-        }
-        if let Ok(evs) = &mut r {
-            self.note_left_graveyard(p, card_id, evs);
-            if self.stack.iter().any(|si| {
+        self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| {
+            g.cast_spell_alternative_from(AltCastZone::Hand, card_id, None, target, additional_targets, mode, x_value)
+        }, |g, _| {
+            if g.stack.iter().any(|si| {
                 matches!(si, StackItem::Spell { card, .. } if card.id == card_id
                     && card.definition.alternative_cost.as_ref().is_some_and(|a| a.graveyard_cast_exiles))
             }) {
-                self.mark_spell_exiles_on_resolve(card_id);
+                g.mark_spell_exiles_on_resolve(card_id);
             }
-        }
-        r
+        })
     }
 
     /// Take `card_id` out of the zone an alt cast sources from.
@@ -6775,26 +6762,12 @@ impl GameState {
             // `may_cast_back_from_graveyard` permission, hop it into hand for
             // the normal back-face cast pipeline (the Muldrotha idiom),
             // consuming the permission. Restore it to the graveyard on failure.
-            let gy_pos = self.players[p].graveyard.iter().position(|c| {
-                c.id == card_id
-                    && c.may_cast_back_from_graveyard
-                    && c.definition.back_face.is_some()
-            });
-            if gy_pos.is_some()
-                && let Some(mut card) = Self::take_card(&mut self.players[p].graveyard, card_id)
-            {
-                card.may_cast_back_from_graveyard = false; // one-shot
-                self.players[p].hand.push(card);
-                let mut r = self.cast_spell_back_face(card_id, target, additional_targets, mode, x_value);
-                if r.is_err()
-                    && let Some(card) = Self::take_card(&mut self.players[p].hand, card_id)
-                {
-                    self.players[p].send_to_graveyard(card);
-                }
-                if let Ok(evs) = &mut r {
-                    self.note_left_graveyard(p, card_id, evs);
-                }
-                return r;
+            if self.players[p].graveyard.iter().any(|c| {
+                c.id == card_id && c.may_cast_back_from_graveyard && c.definition.back_face.is_some()
+            }) {
+                return self.cast_out_of_graveyard(p, p, card_id, |c| c.may_cast_back_from_graveyard = false, |g| {
+                    g.cast_spell_back_face(card_id, target, additional_targets, mode, x_value)
+                }, |_, _| {});
             }
             return Err(GameError::CardNotInHand(card_id));
         }
@@ -6908,21 +6881,7 @@ impl GameState {
             {
                 return Err(GameError::CardNotInHand(card_id));
             }
-            let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let mut r = self.cast_mutate(card_id, host, on_top, x_value);
-            self.casting_hop = None;
-            if r.is_err()
-                && let Some(card) = Self::take_card(&mut self.players[p].hand, card_id)
-            {
-                self.players[p].send_to_graveyard(card);
-            }
-            if let Ok(evs) = &mut r {
-                self.note_left_graveyard(p, card_id, evs);
-            }
-            return r;
+            return self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| g.cast_mutate(card_id, host, on_top, x_value), |_, _| {});
         }
         let from_command = !self.players[p].has_in_hand(card_id)
             && self.players[p].commanders.contains(&card_id)
@@ -7310,31 +7269,9 @@ impl GameState {
         if !self.players[p].hand.iter().any(|c| c.id == card_id)
             && self.graveyard_creature_cast_available(p, card_id)
         {
-            let at = self.graveyard_index(p, card_id);
-            let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let mut r = self.cast_spell_with_convoke(
-                card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
-            );
-            self.casting_hop = None;
-            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
-                return r;
-            }
-            match &mut r {
-                Err(_) => {
-                    if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        self.players[p].send_to_graveyard(card);
-                    }
-                }
-                Ok(evs) => {
-                    self.note_left_graveyard(p, card_id, evs);
-                    self.spend_graveyard_creature_cast(p, card_id);
-                    self.entered_from_graveyard_this_turn.insert(card_id);
-                }
-            }
-            return r;
+            return self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default())
+            }, |g, _| g.spend_graveyard_creature_cast(p, card_id));
         }
         // Noctis — cast a covered spell from your graveyard by paying the
         // static's life surcharge; it enters with a finality counter. Hop the
@@ -7346,33 +7283,9 @@ impl GameState {
             })
             && let Some(life) = self.graveyard_cast_life_surcharge(p, card_id)
         {
-            let at = self.graveyard_index(p, card_id);
-            let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let mut r = self.cast_spell_with_convoke(
-                card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
-            );
-            self.casting_hop = None;
-            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
-                return r;
-            }
-            match &mut r {
-                Err(_) => {
-                    if let Some(mut card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        card.pending_etb_counters.clear();
-                        self.players[p].send_to_graveyard(card);
-                    }
-                }
-                Ok(evs) => {
-                    self.note_left_graveyard(p, card_id, evs);
-                    self.pay_life_cost(p, life);
-                    self.entered_from_graveyard_this_turn.insert(card_id);
-                }
-            }
-            return r;
+            return self.cast_out_of_graveyard(p, p, card_id, |c| c.pending_etb_counters.push((crate::card::CounterType::Finality, 1)), |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default())
+            }, |g, _| g.pay_life_cost(p, life));
         }
         // Osteomancer Adept — cast a creature spell from your graveyard by
         // foraging in addition to its other costs; it enters with a finality
@@ -7407,37 +7320,15 @@ impl GameState {
                 return Ok(vec![]);
             }
             let picks = take_opt_scratch!(self.pending_cast_forage);
-            let at = self.graveyard_index(p, card_id);
-            let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let r = self.cast_spell_with_convoke(
-                card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
-            );
-            self.casting_hop = None;
-            // Suspended for the spell's own cost ask: the forage pick waits
-            // for the replay with it.
-            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
-                self.scratch.pending_cast_forage = picks;
-                return r;
+            let held = picks.clone();
+            let r = self.cast_out_of_graveyard(p, p, card_id, |c| c.pending_etb_counters.push((crate::card::CounterType::Finality, 1)), |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default())
+            }, |g, evs| evs.append(&mut g.pay_forage_picked(p, picks)));
+            // Suspended for the spell's own cost ask: the forage pick waits for the replay with it.
+            if r.is_ok() && self.pending_decision.is_some() && self.players[p].graveyard.iter().any(|c| c.id == card_id) {
+                self.scratch.pending_cast_forage = held;
             }
-            match r {
-                Err(e) => {
-                    if let Some(mut card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        card.pending_etb_counters.clear();
-                        self.players[p].send_to_graveyard(card);
-                    }
-                    return Err(e);
-                }
-                Ok(mut evs) => {
-                    self.note_left_graveyard(p, card_id, &mut evs);
-                    evs.append(&mut self.pay_forage_picked(p, picks));
-                    self.entered_from_graveyard_this_turn.insert(card_id);
-                    return Ok(evs);
-                }
-            }
+            return r;
         }
         // Exploration Broodship's {8+} band — once during each of your turns,
         // cast a permanent spell from your graveyard by sacrificing a land in
@@ -7447,34 +7338,11 @@ impl GameState {
         if !self.players[p].hand.iter().any(|c| c.id == card_id)
             && let Some((grant, sacrifice)) = self.graveyard_sac_cast_grant(p, card_id)
         {
-            let at = self.graveyard_index(p, card_id);
-            let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let r = self.cast_spell_with_convoke(
-                card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
-            );
-            self.casting_hop = None;
-            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
-                return r;
-            }
-            match r {
-                Err(e) => {
-                    if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        self.players[p].send_to_graveyard(card);
-                    }
-                    return Err(e);
-                }
-                Ok(mut evs) => {
-                    if !self.players[p].hand.iter().any(|c| c.id == card_id) {
-                        self.note_left_graveyard(p, card_id, &mut evs);
-                        self.spend_graveyard_grant(p, card_id, grant, sacrifice.as_ref(), &mut evs);
-                        self.entered_from_graveyard_this_turn.insert(card_id);
-                    }
-                    return Ok(evs);
-                }
-            }
+            return self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default())
+            }, |g, evs| {
+                g.spend_graveyard_grant(p, card_id, grant, sacrifice.as_ref(), evs)
+            });
         }
         // Bolas's Citadel — cast a spell off the library top paying life equal
         // to its mana value instead of its mana cost. Hop to hand, pay life,
@@ -10173,24 +10041,9 @@ impl GameState {
         // a grant: hop the card into hand for this same pipeline, restore it
         // on failure, spend the grant on success.
         if !self.players[p].hand.iter().any(|c| c.id == card_id) && self.adventure_grant_live(p, card_id) {
-            let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let mut r = self.cast_adventure(card_id, target, additional_targets, mode, x_value);
-            self.casting_hop = None;
-            match &mut r {
-                Err(_) => {
-                    if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        self.players[p].send_to_graveyard(card);
-                    }
-                }
-                Ok(evs) => {
-                    self.note_left_graveyard(p, card_id, evs);
-                    self.players[p].adventure_graveyard_grants.retain(|&(c, _)| c != card_id)
-                }
-            }
-            return r;
+            return self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| {
+                g.cast_adventure(card_id, target, additional_targets, mode, x_value)
+            }, |g, _| g.players[p].adventure_graveyard_grants.retain(|&(c, _)| c != card_id));
         }
         let adv = self
             .players[p]

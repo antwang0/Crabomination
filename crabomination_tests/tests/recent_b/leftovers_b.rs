@@ -1039,3 +1039,43 @@ fn a_life_total_shield_is_read_before_the_damage() {
     assert_eq!(g.players[1].life, 31);
     assert_eq!(g.battlefield_find(nighthawk).map(|c| c.damage), Some(6), "no shield at 29, and it is big enough to live at 31");
 }
+
+/// CR 601.2 — a buried card whose cast stops to ask (is the {G} floating to pay for {2}?) lies where it lay until it is
+/// cast, as does one whose cast is refused.
+#[test]
+fn a_buried_cast_that_asks_stays_buried() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    let from_there = crabomination::card::AlternativeCost {
+        mana_cost: crabomination::mana::cost(&[crabomination::mana::generic(2)]),
+        from_graveyard: true,
+        ..Default::default()
+    };
+    let bear = bury(&mut g, 0, CardDefinition { alternative_cost: Some(from_there), ..catalog::grizzly_bears() });
+    let over = bury(&mut g, 0, catalog::forest());
+    for d in [catalog::swamp(), catalog::swamp()] { ready(&mut g, 0, d); }
+    let cast = A::CastSpellAlternative { card_id: bear, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None };
+    let lies = |g: &GameState| g.players[0].graveyard.iter().map(|c| c.id).collect::<Vec<_>>();
+    g.priority.player_with_priority = 0;
+    let mut broke = g.clone();
+    for c in broke.battlefield.iter_mut().filter(|c| c.definition.is_land()) { c.tapped = true; }
+    assert!(broke.perform_action(cast.clone()).is_err());
+    assert_eq!(lies(&broke), [bear, over], "refused");
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.perform_action(cast).unwrap();
+    let mut asked = 0;
+    while let Some(pd) = &g.pending_decision {
+        asked += 1;
+        assert_eq!(lies(&g), [bear, over], "{:?}", pd.decision);
+        let yes = match &pd.decision {
+            crabomination::decision::Decision::ChooseCards { candidates, min, .. } => {
+                DecisionAnswer::Cards(candidates.iter().take(*min as usize).map(|c| c.0).collect())
+            }
+            _ => DecisionAnswer::Bool(true),
+        };
+        g.submit_decision(yes).unwrap();
+        assert!(asked < 9);
+    }
+    assert!(asked > 0 && g.stack.iter().any(|i| matches!(i, StackItem::Spell { card, .. } if card.id == bear)));
+}
