@@ -169,6 +169,7 @@ mod object_locks;
 mod linked_exile_counter_cast;
 mod loyalty_twice_turn;
 mod or_pay;
+mod two_costs;
 mod pay_now;
 mod stack_borne;
 mod play_ways;
@@ -12195,7 +12196,7 @@ impl GameState {
     }
 
     /// CR 702.190 — the sneak `p` may cast the graveyard card `card_id` with
-    /// under a `GraveyardCreaturesHaveSneak` grant: its printed sneak, else the
+    /// under a `GraveyardCreaturesHaveSneak` grant: its printed sneak or the
     /// granted one. `None` for a noncreature card or with no grant.
     pub(crate) fn graveyard_sneak_alt(&self, p: usize, card_id: CardId) -> Option<crate::card::AlternativeCost> {
         let card = self.players.get(p)?.graveyard.iter().find(|c| c.id == card_id)?;
@@ -12203,10 +12204,7 @@ impl GameState {
             return None;
         }
         let cost = self.graveyard_sneak_cost(p)?;
-        match &card.definition.alternative_cost {
-            Some(alt) if alt.sneak => Some(alt.clone()),
-            _ => Some(crate::effect::shortcut::sneak(cost)),
-        }
+        Some(self.either_sneak(p, card.definition.alternative_cost.as_ref(), cost))
     }
 
     /// "Spells you cast with jump-start aren't exiled" (Jiffy, Vehicle Repairer).
@@ -23592,29 +23590,17 @@ impl GameState {
         card_id: crate::card::CardId,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
-        use crate::card::Keyword;
         let seat = self.player_with_priority();
         if self.cycling_is_shut_off() {
             return Err(GameError::CardNotInHand(card_id));
         }
         // Locate the card in `seat`'s hand and clone the cycling cost —
         // mana (`Cycling`) or life ("Cycling—Pay 2 life", `CyclingLife`).
-        let (cycling_cost, life_cost, sac) = self.players[seat]
+        let two_costs::CyclingCost { mana: cycling_cost, life: life_cost, sacrifice: sac } = self.players[seat]
             .hand
             .iter()
             .find(|c| c.id == card_id)
-            .and_then(|c| {
-                c.definition
-                    .keywords
-                    .iter()
-                    .find_map(|kw| match kw {
-                        Keyword::Cycling(mc) => Some((Some(mc.clone()), 0, None)),
-                        Keyword::CyclingLife(n) => Some((None, *n, None)),
-                        Keyword::CyclingSacrifice(f) => Some((None, 0, Some((**f).clone()))),
-                        _ => None,
-                    })
-                    .or_else(|| self.granted_cycling_for(seat, c).map(|mc| (Some(mc), 0, None)))
-            })
+            .and_then(|c| self.cycling_cost_of(seat, c))
             .ok_or(GameError::CardNotInHand(card_id))?;
         if !self.cost_life_payable(seat, life_cost) {
             return Err(GameError::InsufficientLife);
@@ -26368,9 +26354,9 @@ impl GameState {
         } else {
             None
         };
-        match (own, granted) {
-            (Some(a), Some(b)) => Some(if b.cmc() < a.cmc() { b } else { a }),
-            (a, b) => a.or(b),
+        match own {
+            Some(own) => Some(self.cheaper_payable(p, own, granted)),
+            None => granted,
         }
     }
 

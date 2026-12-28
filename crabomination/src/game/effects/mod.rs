@@ -16587,6 +16587,10 @@ impl GameState {
                             }
                             _ => unreachable!(),
                         };
+                        // Two miracles are open at once, its own beside Lorehold's: the cheaper.
+                        let open = card.may_play_until.is_some_and(|m| m.miracle && m.player == granter && m.granted_turn == granted_turn);
+                        let had = card.granted_alt_cast_cost_eot.clone().filter(|c| open && c.cmc() < cost.cmc());
+                        let cost = had.unwrap_or(cost);
                         card.may_play_until = Some(crate::card::MayPlayPermission { cast_only: false, locks_further_casts: false, one_cast_group: None,
                             player: granter,
                             granted_turn,
@@ -16613,7 +16617,9 @@ impl GameState {
                     if let Some(cid) = ent.as_card_id()
                         && let Some(card) = self.find_card_anywhere_mut(cid)
                     {
-                        card.granted_flashback_eot = Some(cost.clone());
+                        // Beside one it was given before: the cheaper.
+                        let had = card.granted_flashback_eot.take().filter(|c| c.cmc() < cost.cmc());
+                        card.granted_flashback_eot = Some(had.unwrap_or_else(|| cost.clone()));
                     }
                 }
                 Ok(())
@@ -16631,7 +16637,8 @@ impl GameState {
                         && let Some(card) = self.find_card_anywhere_mut(cid)
                     {
                         let fb_cost = card.definition.cost.clone();
-                        card.granted_flashback_eot = Some(fb_cost);
+                        let had = card.granted_flashback_eot.take().filter(|c| c.cmc() < fb_cost.cmc());
+                        card.granted_flashback_eot = Some(had.unwrap_or(fb_cost));
                     }
                 }
                 Ok(())

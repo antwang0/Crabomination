@@ -210,12 +210,12 @@ impl GameState {
         }
         let price = |m: &crate::mana::ManaCost| self.cycling_price(seat, card_id, m).summary();
         // CR 702.29 — printed or granted. The probe says whether the mana is there.
-        let cycles = def.keywords.iter().find_map(|k| match k {
-            Keyword::Cycling(m) => Some(price(m)),
-            Keyword::CyclingLife(n) => Some(format!("pay {n} life")),
-            _ => None,
+        let cycles = self.cycling_cost_of(seat, c).map(|cost| match cost.mana {
+            Some(m) => price(&m),
+            None if cost.life > 0 => format!("pay {} life", cost.life),
+            None => "sacrifice".into(),
         });
-        if let Some(cost) = cycles.or_else(|| self.granted_cycling_for(seat, c).map(|m| price(&m))) {
+        if let Some(cost) = cycles {
             let act = GameAction::Cycle { card_id, x_value: None };
             self.offer(template, c, WayZone::Hand, format!("Cycle: {cost}"), false, act.clone(), act, out);
         }

@@ -1165,16 +1165,18 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
         Some(st) => st.cycling_price(card.owner, card.id, &c),
         None => c,
     };
-    let cycling_cost = card
-        .definition
-        .keywords
-        .iter()
-        .find_map(|kw| {
-            if let crate::card::Keyword::Cycling(c) = kw { Some(c.clone()) } else { None }
+    let printed = || {
+        card.definition.keywords.iter().find_map(|kw| match kw {
+            crate::card::Keyword::Cycling(c) => Some(c.clone()),
+            _ => None,
         })
-        // Rhet-Tomb Mystic — a granted cycling cost shows too.
-        .or_else(|| state.and_then(|st| st.granted_cycling_for(card.owner, card)))
-        .map(discounted);
+    };
+    // Rhet-Tomb Mystic — a granted cycling cost shows too.
+    let cycling_cost = match state {
+        Some(st) => st.cycling_cost_of(card.owner, card).and_then(|c| c.mana),
+        None => printed(),
+    }
+    .map(discounted);
     let cycling_life = card.definition.keywords.iter().find_map(|kw| {
         if let crate::card::Keyword::CyclingLife(n) = kw { Some(*n) } else { None }
     });
@@ -1552,9 +1554,9 @@ fn graveyard_entry(
         // own cost (+ discard at cast time); Lier grants flashback (= mana
         // cost) to instants/sorceries in the graveyard. Catalyst Stone shifts
         // what is paid, so surface the adjusted cost.
-        flashback_cost: card
-            .effective_flashback()
-            .cloned()
+        flashback_cost: state
+            .flashback_as_given(seat, card)
+            .or_else(|| card.effective_flashback().cloned())
             .or_else(|| {
                 (state.effective_jump_start(card, seat)
                     || card.definition.keywords.contains(&crate::card::Keyword::GraveyardCast))

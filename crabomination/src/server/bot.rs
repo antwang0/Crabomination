@@ -14547,7 +14547,8 @@ fn cast_candidates_all<'a>(
             // (170 of 252 at the seventy-first tip). `flashback_cost_shift`
             // and the graveyard-cast reductions are generic-only, so the
             // colour half of the printed flashback cost is exact.
-            let fb = c.effective_flashback();
+            let given = state.flashback_as_given(seat, c);
+            let fb = given.as_ref().or(c.effective_flashback());
             let fb_cost = fb.unwrap_or(&c.definition.cost);
             if !colors_coverable(fb_cost, have_mana.get()) {
                 continue;

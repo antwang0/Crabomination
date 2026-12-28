@@ -619,15 +619,12 @@ impl GameState {
             return self.granted_alternative_cost_in(p, zone, card_id);
         }
         // CR 702.190 — Ninja Teen: a creature hopped from the graveyard under
-        // a sneak grant is cast by sneak (its own, else the granted one).
+        // a sneak grant is cast by sneak (its own or the granted one).
         if self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard))
             && !printed.as_ref().is_some_and(|a| a.from_graveyard || a.also_from_graveyard)
             && let Some(cost) = self.graveyard_sneak_cost(p)
         {
-            return Some(match &printed {
-                Some(alt) if alt.sneak => alt.clone(),
-                _ => crate::effect::shortcut::sneak(cost),
-            });
+            return Some(self.either_sneak(p, printed.as_ref(), cost));
         }
         // Scourge of Nel Toth — a graveyard-only alternative cost is offered
         // only on the graveyard hop (`cast_alternative_from_graveyard`).
@@ -4136,7 +4133,7 @@ impl crate::game::GameState {
         false
     }
 
-    /// CR 702.187 — `card`'s mayhem cost for `seat`: its printed one, else its
+    /// CR 702.187 — `card`'s mayhem cost for `seat`: its printed one, or its
     /// mana cost when a nonland card in `seat`'s graveyard is granted mayhem
     /// (Green Goblin's Goblin Formula).
     pub fn effective_mayhem_cost(
@@ -4144,10 +4141,11 @@ impl crate::game::GameState {
         seat: usize,
         card: &crate::card::CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if let Some(c) = card.definition.mayhem_cost() {
-            return Some(c.clone());
+        let given = (!card.definition.is_land() && self.grants_graveyard_mayhem(seat)).then(|| card.definition.cost.clone());
+        match card.definition.mayhem_cost() {
+            Some(own) => Some(self.cheaper_payable(seat, own.clone(), given)),
+            None => given,
         }
-        (!card.definition.is_land() && self.grants_graveyard_mayhem(seat)).then(|| card.definition.cost.clone())
     }
 
     /// Whether `seat` controls a `GraveyardNonlandHaveMayhem` static.
@@ -4174,9 +4172,19 @@ impl crate::game::GameState {
         seat: usize,
         card: &crate::card::CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if card.effective_flashback().is_some()
-            || !(card.definition.is_instant() || card.definition.is_sorcery())
-        {
+        if card.effective_flashback().is_some() {
+            return None;
+        }
+        self.graveyard_flashback_static(seat, card)
+    }
+
+    /// [`Self::graveyard_flashback_grant`], whether or not the card has flashback besides.
+    pub(crate) fn graveyard_flashback_static(
+        &self,
+        seat: usize,
+        card: &crate::card::CardInstance,
+    ) -> Option<crate::mana::ManaCost> {
+        if !(card.definition.is_instant() || card.definition.is_sorcery()) {
             return None;
         }
         // "During your turn, each instant and sorcery card in your graveyard
@@ -4263,13 +4271,8 @@ impl crate::game::GameState {
             out.extend(card.granted_activated_abilities.iter().cloned());
             out.extend(card.granted_activated_eot.iter().cloned());
         }
-        // Varolz — scavenge on creature cards, unless the card prints its own.
+        // Varolz — scavenge on creature cards, beside one of its own.
         if self.computed_is_creature(card)
-            && !card
-                .definition
-                .activated_abilities
-                .iter()
-                .any(|a| a.exile_self_cost && a.from_graveyard)
             && self.seat_static_sources(owner).any(|c| {
                 self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::GraveyardCreaturesHaveScavenge))
             })
@@ -4323,12 +4326,12 @@ impl crate::game::GameState {
             };
             out.push(crate::effect::shortcut::encore(cost));
         }
-        // Solemn Doomguide — unearth at the static's cost, once however many
-        // grant it; Ghost Ark's until-end-of-turn grant is the same ability.
+        // Solemn Doomguide — unearth at the static's cost, the cheapest of however
+        // many grant it; Ghost Ark's until-end-of-turn grant is the same ability.
         if let Some(cost) = self
             .seat_static_sources(owner)
             .flat_map(|c| self.live_statics(c).iter())
-            .find_map(|sa| match &sa.effect {
+            .filter_map(|sa| match &sa.effect {
                 StaticEffect::GraveyardCardsHaveUnearth { filter, cost }
                     if self.evaluate_requirement_on_card(filter, card, owner) =>
                 {
@@ -4341,10 +4344,10 @@ impl crate::game::GameState {
                 }
                 _ => None,
             })
-            .or_else(|| {
-                let mut granted = self.turn.graveyard_unearth_eot.iter();
-                granted.find_map(|(seat, cards, cost)| (*seat == owner && cards.contains(&card.id)).then(|| cost.clone()))
-            })
+            .chain(self.turn.graveyard_unearth_eot.iter().filter_map(|(seat, cards, cost)| {
+                (*seat == owner && cards.contains(&card.id)).then(|| cost.clone())
+            }))
+            .min_by_key(|c| c.cmc())
         {
             out.push(crate::effect::shortcut::unearth(cost));
         }
@@ -15406,16 +15409,18 @@ impl GameState {
             && !gy_cast
             && lier_cost.is_none()
             && self.graveyard_beam_me_up_grant(p, &card);
+        // The flashback it was given, not its own (Snapcaster Mage on a Faithless Looting).
+        let given = (!jumpstart && !mayhem).then(|| self.flashback_as_given(p, &card)).flatten();
         // Conditional graveyard casting (Viral Spawning's Corrupted gate;
         // Undead Sprinter's "if a non-Zombie creature died this turn"). The
         // gate applies to every graveyard-cast flavor, not just flashback.
-        if let Some(cond) = &card.definition.flashback_condition {
+        if given.is_none() && let Some(cond) = &card.definition.flashback_condition {
             let cctx = crate::game::effects::EffectContext::for_spell(p, None, 0, 0);
             if !self.evaluate_predicate(cond, &cctx) {
                 return Err(GameError::SorcerySpeedOnly);
             }
         }
-        let flashback_cost = match card.effective_flashback() {
+        let flashback_cost = match given.as_ref().or(card.effective_flashback()) {
             Some(c) => c.clone(),
             None if jumpstart || gy_cast => card.definition.cost.clone(),
             None if mayhem => {
@@ -15436,10 +15441,10 @@ impl GameState {
         // has been paid yet). Mirrors the cast_spell X prompt, including its
         // [`manual_mana`] gate and the reason for it.
         // A bot spends the loyalty it can spare (`planeswalker_costs.rs`).
-        let loyalty_x =
-            card.definition.flashback_additional_cost.contains(&crate::card::AdditionalCastCost::RemoveLoyaltyXFromCost);
+        let own_riders = given.is_none();
+        let loyalty_x = own_riders && card.definition.flashback_additional_cost.contains(&crate::card::AdditionalCastCost::RemoveLoyaltyXFromCost);
         let x_value = x_value.or_else(|| (loyalty_x && !self.players[p].manual_mana).then(|| self.spare_loyalty(p)));
-        let cost_x = self.flashback_cost_x(p, &card);
+        let cost_x = own_riders.then(|| self.flashback_cost_x(p, &card)).flatten();
         let life_x = card.definition.additional_cost_pay_x_life;
         if (flashback_cost.has_x() || cost_x.is_some() || life_x) && x_value.is_none() && self.players[p].manual_mana {
             let guess = match cost_x {
@@ -15485,7 +15490,7 @@ impl GameState {
         // every CardDefinition literal). Reject up front if unpayable so no
         // mana is spent on an uncastable flashback.
         let mut flashback_additional =
-            flashback_additional_costs(&card.definition, x_value.unwrap_or(0));
+            if own_riders { flashback_additional_costs(&card.definition, x_value.unwrap_or(0)) } else { Vec::new() };
         if jumpstart {
             flashback_additional.push(crate::card::AdditionalCastCost::Discard { count: 1, filter: None });
         }

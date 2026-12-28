@@ -866,3 +866,62 @@ fn a_lent_escape_links_nothing() {
     let exiled = usize::from(!g.battlefield.iter().any(|c| c.definition.name == "Underworld Breach"));
     assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), exiled, "one for the Breach, if it went");
 }
+
+/// CR 113.2c — a printed flashback and a given one are two, and either pays (Snapcaster Mage on a Faithless Looting). The given
+/// one asks for nothing but its mana: Lava Dart's own is a Mountain, and a person says which.
+#[test]
+fn a_flashback_of_its_own_or_the_one_it_was_given() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    let [looting, dart] = [catalog::faithless_looting(), catalog::lava_dart()].map(|d| bury(&mut g, 0, d));
+    let grant = Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![looting, dart]) };
+    resolve(&mut g, &grant, CardId(0), 0);
+    g.priority.player_with_priority = 0;
+    let flash = |card_id, target| A::CastFlashback { card_id, target, additional_targets: vec![], mode: None, x_value: None };
+    for (mana, can) in [(0, false), (1, true)] {
+        let mut g = g.clone();
+        g.players[0].mana_pool.add(Color::Red, mana);
+        assert_eq!(g.perform_action(flash(looting, None)).is_ok(), can, "{mana} mana");
+        assert_eq!(g.perform_action(flash(dart, Some(Target::Player(1)))).is_ok(), false, "no Mountain, no more mana");
+    }
+    // A Mountain or {R}: a person says.
+    let mountain = ready(&mut g, 0, catalog::mountain());
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(flash(dart, Some(Target::Player(1)))).unwrap();
+    for paid in [true, false] {
+        let mut g = g.clone();
+        g.submit_decision(DecisionAnswer::Bool(paid)).unwrap();
+        assert_eq!(g.battlefield_find(mountain).is_some(), paid);
+        assert_eq!(g.players[0].mana_pool.total(), u32::from(!paid));
+    }
+}
+
+/// CR 113.2c — so with cycling (Fetid Pools under Tectonic Reformation), miracle (Terminus under Lorehold), unearth, and a
+/// scavenge given to a card with a graveyard ability of another kind (Angel of Sanctions).
+#[test]
+fn a_keyword_had_twice_costs_the_less() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::tectonic_reformation());
+    let pools = g.add_card_to_hand(0, catalog::fetid_pools());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(A::Cycle { card_id: pools, x_value: None }).unwrap();
+
+    let mut g = pod(2);
+    let terminus = g.next_id();
+    g.players[0].add_to_library_top(terminus, catalog::terminus());
+    ready(&mut g, 0, catalog::lorehold_the_historian());
+    g.players[0].cards_drawn_this_turn = 0;
+    resolve(&mut g, &Effect::Draw { who: Selector::You, amount: crabomination::effect::Value::ONE }, CardId(0), 0);
+    drain_stack(&mut g);
+    let card = g.players[0].hand.iter().find(|c| c.id == terminus).expect("drawn");
+    assert_eq!(card.granted_alt_cast_cost_eot, catalog::terminus().miracle, "its own is the cheaper");
+
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::varolz_the_scar_striped());
+    let angel = bury(&mut g, 0, catalog::angel_of_sanctions());
+    let card = g.players[0].graveyard.iter().find(|c| c.id == angel).unwrap();
+    assert!(g.effective_scavenge_cost(0, card).is_some(), "embalm is not scavenge");
+}

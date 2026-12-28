@@ -28,9 +28,11 @@ impl GameState {
             return;
         }
         let Some(id) = action.cast_card_id() else { return };
-        let asked = self
-            .find_card_anywhere(id)
-            .and_then(|c| c.definition.additional_cast_cost.iter().find_map(|cost| self.or_pay_question(p, c, cost)));
+        let card = self.find_card_anywhere(id);
+        let twice = matches!(action, GameAction::CastFlashback { .. })
+            .then(|| card.and_then(|c| self.second_flashback_question(p, c)))
+            .flatten();
+        let asked = twice.or_else(|| card?.definition.additional_cast_cost.iter().find_map(|cost| self.or_pay_question(p, card?, cost)));
         let Some(question) = asked else { return };
         self.scratch.or_pay = self.person_says(p, Some(id), question, OptionalKind::Neutral);
     }
