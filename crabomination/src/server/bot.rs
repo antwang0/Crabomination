@@ -19310,8 +19310,7 @@ fn turns_to_come(state: &GameState, q: usize) -> i32 {
         .iter()
         .filter(|c| !c.cold_pristine() && c.goaded_by.contains(&q) && !state.same_team(c.controller, q))
         .filter_map(|c| state.computed_permanent_on(c))
-        .map(|cp| (cp.power.clamp(0, 6) + 1) / 2)
-        .sum();
+        .fold(0, |sum: i32, cp| sum.saturating_add((cp.power.clamp(0, 6) + 1) / 2));
     let sent_away = if sent_away > 0 && state.living_seats().count() > 2 { sent_away } else { 0 };
     let p = &state.players[q];
     let skipped = 10 * p.skip_turns.min(2)

@@ -1915,15 +1915,18 @@ impl GameState {
     }
 }
 
-/// "Create a token that's a copy of target ..", the target in `slot`, legendary if that is.
+/// "Create a token that's a copy of target ..", the target in `slot`, legendary if that is. Not a mode's of several: its slots are its
+/// own (Rootcast Apprenticeship).
 pub(crate) fn token_copy_of_slot(eff: &Effect, slot: u8) -> bool {
     use crate::effect::{PlayerRef, Selector};
-    eff.any_nested(&|e| match e {
+    match eff {
         Effect::CreateTokenCopyOf { who: PlayerRef::You, source, non_legendary: false, .. } => match source {
             Selector::Target(n) => *n == slot,
             Selector::TargetFiltered { slot: n, .. } => *n == slot,
             _ => false,
         },
+        Effect::Seq(steps) => steps.iter().any(|e| token_copy_of_slot(e, slot)),
+        Effect::OptionalTargets { body, .. } => token_copy_of_slot(body, slot),
         _ => false,
-    })
+    }
 }
