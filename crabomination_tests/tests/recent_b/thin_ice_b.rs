@@ -244,3 +244,54 @@ fn cr_608_2h_when_that_creature_dies() {
     destroy(&mut g, clone);
     assert!(on_board(&g, angel), "5 is less than 6: {}", asked(&g));
 }
+
+/// CR 603.10a / 113.1a: an ability lent to a creature looks back like a printed one: "whenever an artifact or creature you control is
+/// put into a graveyard" counts the commander that has it, and what died beside it.
+#[test]
+fn cr_603_10a_a_lent_watcher_sees_its_own_death() {
+    for (others, lost) in [(0, 1), (2, 3)] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::agent_of_the_iron_throne());
+        let commander = g.players[0].command[0].id;
+        flood(&mut g, 0);
+        let cast = GameAction::CastFromCommandZone {
+            card_id: commander, target: None, additional_targets: vec![], mode: None, x_value: None, alternative: false, pitch_card: None,
+        };
+        g.perform_action(cast).unwrap();
+        drain_stack(&mut g);
+        for _ in 0..others {
+            ready(&mut g, 0, catalog::grizzly_bears());
+        }
+        let was = life(&g, 1);
+        if others == 0 {
+            destroy(&mut g, commander);
+        } else {
+            self::cast(&mut g, catalog::wrath_of_god(), &[]);
+        }
+        assert_eq!(was - life(&g, 1), lost, "{others} beside it");
+    }
+}
+
+/// CR 113.1a: "creatures you control have 'whenever you attack'" is each of them's.
+#[test]
+fn cr_113_1a_whenever_you_attack_lent() {
+    use crabomination::card::{EventKind, EventScope, EventSpec, SelectionRequirement as R, StaticAbility, StaticEffect, TriggeredAbility};
+    let gain = crabomination::effect::Effect::GainLife { who: crabomination::effect::Selector::You, amount: crabomination::effect::Value::ONE };
+    let lent = TriggeredAbility { event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl), effect: gain };
+    let banner = CardDefinition {
+        name: "Banner",
+        card_types: vec![crabomination::card::CardType::Enchantment],
+        static_abilities: vec![StaticAbility {
+            description: "Creatures you control have \"Whenever you attack, you gain 1 life.\"",
+            effect: StaticEffect::GrantTriggeredAbility { filter: R::Creature.and(R::ControlledByYou), ability: Box::new(lent) },
+        }],
+        ..Default::default()
+    };
+    let mut g = pod(2);
+    ready(&mut g, 0, banner);
+    let bears = ready(&mut g, 0, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::hill_giant());
+    let was = life(&g, 0);
+    assert!(attack(&mut g, bears, 1));
+    assert_eq!(life(&g, 0) - was, 2);
+}

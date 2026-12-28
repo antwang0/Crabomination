@@ -44,7 +44,8 @@
 //!   meta_sweep faced     a back, Adventure, Omen or right half cast as itself is a card printed as it alone (CR 712.8b)
 //!   meta_sweep doorway   a permanent treats an arrival alike however it came: put there, cast, a token copy (CR 603.6a, 614.12)
 //!   meta_sweep struck    damage is damage, in combat or by an effect, but for a card that says "combat" (CR 120.2)
-//!   meta_sweep conferred, baked  abilities another permanent gives, or an effect gave, do what printed ones do (CR 113.1a)
+//!   meta_sweep conferred, baked, armed  abilities another permanent gives, or an effect gave, or an Equipment, do what printed ones do (CR 113.1a)
+//!   meta_sweep emblemed, spelled  an emblem's trigger, or one set up for the turn, does what an enchantment's does (CR 114.4, 603.7a)
 //!   meta_sweep recopied  ... and a copy of a copy as a copy of the card does
 //!   meta_sweep touched   ... and nothing done to the original shows on it
 //!   meta_sweep theirs   seat 0's permanent changes nothing for seat 1's own
@@ -1549,7 +1550,7 @@ fn main() {
             let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched");
             let evs = match mode.as_str() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
-                "conferred" | "baked" => events().into_iter().chain(["gone", "left", "shot", "tapped"]).collect(),
+                "conferred" | "baked" | "armed" => events().into_iter().chain(["gone", "left", "shot", "tapped"]).collect(),
                 "mimicked" => vec!["etb", "self", "gone", "upkeep", "attack", "act0", "die", "cast"],
                 "traded" | "vanished" => subject::DOINGS.to_vec(),
                 "cremated" | "risen" => vec!["die"],
@@ -1690,7 +1691,8 @@ fn main() {
                     "homecoming" => if ev == "etb" { copies::homecoming(&def) } else { None },
                     "doorway" => if ev == "upkeep" { copies::doorway(&def) } else { None },
                     "struck" => if ev == "damage" || ev == "attack" && def.is_creature() { copies::struck(&def, ev) } else { None },
-                    "conferred" | "baked" => if ev == "self" || ev == "etb" && mode == "baked" { None } else { copies::conferred(&def, ev, &mode) },
+                    "emblemed" | "spelled" => if matches!(ev, "etb" | "self") || ev.starts_with("act") || matches!(ev, "attack" | "damage" | "blocked" | "o-blocks") { None } else { copies::emblemed(&def, ev, &mode) },
+                    "conferred" | "baked" | "armed" => if ev == "self" || ev == "etb" && mode != "conferred" { None } else { copies::conferred(&def, ev, &mode) },
                     "faced" => if ev == "self" { copies::faced(&def) } else { None },
                     "mimicked" => copies::mimicked(&def, ev),
                     "minted" => if ev == "self" || def.is_aura() { None } else { minted(&def, ev) },

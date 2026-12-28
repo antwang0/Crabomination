@@ -6427,6 +6427,17 @@ impl GameState {
         out
     }
 
+    /// What a departed permanent listened with, printed or lent to it (CR 603.10a, 113.1a), each with its once-each-turn index:
+    /// a lent one's is past any printed one's. `lent` is its [`statics_granted_dying_triggers`](Self::statics_granted_dying_triggers).
+    pub(crate) fn departed_listeners<'a>(
+        &'a self,
+        snap: &'a CardInstance,
+        lent: &'a [crate::card::TriggeredAbility],
+    ) -> impl Iterator<Item = (usize, &'a crate::card::TriggeredAbility)> + Clone {
+        let given = self.granted_triggers(snap.id).chain(lent).enumerate().map(|(j, t)| (1_000 + j, t));
+        snap.definition.triggered_abilities.iter().enumerate().chain(given)
+    }
+
     /// One grant source's share of
     /// [`statics_granted_dying_triggers`](Self::statics_granted_dying_triggers)
     /// — the abilities it hands `snap`, appended to `out`. The shared body of
@@ -28282,14 +28293,23 @@ impl GameState {
                 // "Whenever you sacrifice a permanent" sees its own sacrifice
                 // (Popular Egotist), "leaves the battlefield without dying" its
                 // own exit (Aang).
-                let own_exit = !is_granted
-                    && matches!(ta.event.scope, crate::effect::EventScope::YourControl | crate::effect::EventScope::AnyPlayer)
-                    && matches!(
+                // A lent "whenever this or another creature dies" sees its own bearer's
+                // death here too (a Background's commander); the printed one is
+                // collected before removal.
+                let own_exit = matches!(ta.event.scope, crate::effect::EventScope::YourControl | crate::effect::EventScope::AnyPlayer)
+                    && (matches!(
                         ta.event.kind,
                         crate::effect::EventKind::PermanentSacrificed
                             | crate::effect::EventKind::CreatureSacrificed
                             | crate::effect::EventKind::CreatureLeavesBattlefieldNotDying
-                    );
+                    ) || is_granted
+                        && matches!(
+                            ta.event.kind,
+                            crate::effect::EventKind::CreatureDied
+                                | crate::effect::EventKind::CreatureOrArtifactDied
+                                | crate::effect::EventKind::PermanentDied
+                                | crate::effect::EventKind::PermanentLeavesBattlefield
+                        ));
                 if !(lki_self || lki_enchanted || lki_self_left || own_exit) {
                     continue;
                 }
@@ -28297,6 +28317,9 @@ impl GameState {
                     if own_exit
                         && !matches!(ev, GameEvent::PermanentSacrificed { card_id, .. }
                             | GameEvent::CreatureSacrificed { card_id, .. }
+                            | GameEvent::CreatureDied { card_id }
+                            | GameEvent::PermanentDied { card_id, .. }
+                            | GameEvent::PermanentLeftBattlefield { card_id, .. }
                             | GameEvent::CreatureLeftWithoutDying { card_id, .. } if *card_id == snap.id)
                     {
                         continue;
@@ -28338,7 +28361,7 @@ impl GameState {
                             event_amount,
                             triggered_by_leave: crate::game::leave_subject(ev),
                             triggered_by_etb: false,
-                            triggered_by_death: false,
+                            triggered_by_death: own_exit && simultaneous_deaths::is_a_creatures_death(ev, all_events),
                             triggered_by_attack: false,
                             triggered_by_land_entry: false,
                             triggered_by_face_up: false,

@@ -156,7 +156,9 @@ impl GameState {
                         EventScope::SelfSource | EventScope::FromYourGraveyard | EventScope::FromYourGraveyardAnyPlayer
                     )
             };
-            if !snap.definition.triggered_abilities.iter().any(|ta| listens(&ta)) {
+            let lent = self.statics_granted_dying_triggers(snap);
+            let own = self.departed_listeners(snap, &lent);
+            if !own.clone().any(|(_, ta)| listens(&ta)) {
                 continue;
             }
             // Entries before the listener's own (re-)entry in this batch
@@ -165,7 +167,7 @@ impl GameState {
                 .iter()
                 .rposition(|e| matches!(e, GameEvent::PermanentEntered { card_id } if *card_id == listener))
                 .map_or(0, |i| i + 1);
-            for (idx, ta) in snap.definition.triggered_abilities.iter().enumerate() {
+            for (idx, ta) in own {
                 if !listens(&ta) {
                     continue;
                 }

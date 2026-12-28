@@ -3,7 +3,6 @@
 use crabomination::card::{CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
-use crabomination::game::drain_stack;
 use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::mana::Color;
 

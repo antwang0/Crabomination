@@ -245,7 +245,7 @@ pub fn struck(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
 }
 
 /// A creature another permanent gives the card's abilities ("creatures you control have ..") does with them what one printed with
-/// them does (CR 604.3a, 113.1a); `baked`: given them by an effect that has resolved.
+/// them does (CR 604.3a, 113.1a); `baked`: given them by an effect that has resolved; `armed`: by an Aura or Equipment on it.
 pub fn conferred(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
     use crabomination::card::{CardType, StaticAbility, StaticEffect};
     use crabomination::effect::Duration;
@@ -273,7 +273,19 @@ pub fn conferred(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String
                 .chain(def.activated_abilities.iter().map(|a| give(StaticEffect::GrantActivatedAbility { applies_to: what(), ability: a.clone(), condition: None })))
                 .collect();
         }
-        b.g.add_card_to_battlefield(b.me, lender);
+        if how == "armed" {
+            lender.card_types = vec![CardType::Artifact];
+            lender.subtypes.artifact_subtypes = vec![crabomination::card::ArtifactSubtype::Equipment];
+            if !printed {
+                lender.equipped_bonus = Some(crabomination::card::EquipBonus {
+                    triggered_abilities: def.triggered_abilities.clone(),
+                    activated_abilities: def.activated_abilities.clone(),
+                    ..Default::default()
+                });
+            }
+        }
+        let lender = b.g.add_card_to_battlefield(b.me, lender);
+        if how == "armed" { b.g.battlefield_find_mut(lender)?.attached_to = Some(b.src); }
         if !printed && how == "baked" {
             let ctx = EffectContext::for_spell(b.me, Some(Target::Permanent(b.src)), 0, 0);
             for t in &def.triggered_abilities {
@@ -299,4 +311,36 @@ pub fn conferred(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String
         Some(out)
     };
     diff(run(true)?, run(false)?)
+}
+
+/// An emblem's triggered ability does what an enchantment's does (CR 114.4); `spelled`: so does one a spell sets up for the turn
+/// (CR 603.7a). Those that speak of themselves can't be asked.
+pub fn emblemed(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
+    use crabomination::card::{CardType, EventScope};
+    use crabomination::effect::PlayerRef;
+    let ts: Vec<_> = def.triggered_abilities.iter()
+        .filter(|t| !matches!(t.event.scope, EventScope::SelfSource | EventScope::EnchantedBySource | EventScope::AnotherOfYours | EventScope::FromYourGraveyard | EventScope::FromYourGraveyardAnyPlayer))
+        .filter(|t| { let d = format!("{t:?}"); !["This", "Source", "source"].iter().any(|w| d.replace("TriggerSource", "").contains(w)) })
+        .cloned().collect();
+    if ts.is_empty() { return None; }
+    let run = |printed: bool| {
+        let blank = CardDefinition { name: "Watcher", card_types: vec![CardType::Enchantment], ..Default::default() };
+        let mut b = with(&if printed { CardDefinition { triggered_abilities: ts.clone(), ..blank.clone() } } else { blank }, "upkeep");
+        if !printed {
+            let e = if how == "emblemed" {
+                Effect::CreateEmblem { who: PlayerRef::You, name: "Watcher".into(), triggered: ts.clone(), statics: vec![] }
+            } else {
+                Effect::TriggersThisTurn { triggered: ts.clone() }
+            };
+            b.g.resolve_effect(&e, &EffectContext { source: Some(b.src), ..EffectContext::for_spell(b.me, None, 0, 0) }).ok()?;
+        }
+        let _ = fire(&mut b, ev)?;
+        if !drain(&mut b.g) { return Some(vec!["stuck".into()]); }
+        Some(digest(&b.g, &b.seat, &[]))
+    };
+    match (run(true), run(false)) {
+        (Some(a), Some(b)) => diff(a, b),
+        (None, None) => None,
+        (a, _) => Some(vec![format!("only {}", if a.is_some() { "printed" } else { "the emblem" })]),
+    }
 }
