@@ -3311,12 +3311,53 @@ impl GameState {
                     // effect never dies as a 0/0, and before the counter specs
                     // below so an enters-with count can read what it did
                     // (Mimeoplasm's three counters per card it exiled).
-                    // A copier's own wait for what it copies (CR 616.1c, 707.6).
+                    // A copier becomes its copy first (CR 616.1c, 707.6).
                     let name_before = self.battlefield.find_by_id(card_id).map(|c| c.definition.name);
-                    let copier = self.battlefield_find(card_id).is_some_and(|c| c.definition.enters_as_copy.is_some());
-                    if !copier {
-                        self.apply_as_enters_replacements(card_id);
+                    // CR 707 — "enters as a copy of [filter]" replacement.
+                    // Before the entering counters: what it copies "enters
+                    // with" them too (CR 707.5, a Clone's Triskelion).
+                    // "Enter tapped as a copy" is the copy replacement's own.
+                    let enters_tapped_as_copy = self
+                        .battlefield_find(card_id)
+                        .and_then(|c| c.definition.enters_as_copy.as_ref())
+                        .is_some_and(|s| s.tapped);
+                    if self.apply_enters_as_copy(card_id, caster, &mut events) {
+                        // CR 616.1c/616.1g — the copy replacement outranks the
+                        // enters-tapped one, so re-decide tappedness against the
+                        // copied characteristics.
+                        self.reapply_enters_tapped_after_copy(card_id);
+                        if enters_tapped_as_copy
+                            && let Some(c) = self.battlefield_find_mut(card_id)
+                        {
+                            c.tapped = true;
+                        }
+                        // CR 306.5b / 310.7 — and the entering counters, for
+                        // the same reason and at the same point.
+                        self.reseed_entering_counters_after_copy(card_id);
+                        if self.copy_entry_refused(card_id, caster, mana_spent == 0, &mut events) {
+                            return Ok(events);
+                        }
+                        // CR 616.1f — a copy of Xantcha is an opponent's too.
+                        self.apply_enters_under_opponent_control(card_id);
+                        enters_spec = self.battlefield_find(card_id).and_then(|c| c.definition.enters_with_counters.clone());
+                        // CR 707.5 — the copy's own ETB triggers fire. The
+                        // list collected above was the copier's (usually
+                        // empty); re-read it from the post-copy definition.
+                        etb_triggers = self
+                            .battlefield
+                            .find_by_id(card_id)
+                            .map(|c| {
+                                c.definition
+                                    .triggered_abilities
+                                    .iter()
+                                    .filter(|t| t.event.kind == EventKind::EntersBattlefield
+                                        && matches!(t.event.scope, EventScope::SelfSource))
+                                    .map(|t| (t.effect.clone(), t.event.filter.clone()))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
                     }
+                    self.apply_as_enters_replacements(card_id);
                     if let Some(i) = self.graveyard_play_riders.iter().position(|(id, _)| *id == card_id) {
                         let (_, rider) = self.graveyard_play_riders.remove(i);
                         self.bake_graveyard_play_rider(card_id, rider);
@@ -3538,54 +3579,11 @@ impl GameState {
                     self.apply_fading_vanishing_etb(card_id, &mut events);
                     // CR 701.28 — a spell cast converted (More Than Meets the
                     // Eye) enters with its back face up.
-                    self.apply_cast_converted_etb(card_id, &mut events);
+                    self.apply_cast_converted_etb(card_id);
                     // CR 702.176 — Impending: a permanent cast for its impending
                     // cost enters with N time counters (and isn't a creature
                     // until they tick off).
                     self.apply_impending_etb(card_id, &mut events);
-                    // CR 707 — "enters as a copy of [filter]" replacement.
-                    // Applied here, before the first SBA sweep, so a 0/0
-                    // copier (Clone, Phantasmal Image) never dies as a 0/0.
-                    // "Enter tapped as a copy" is the copy replacement's own.
-                    let enters_tapped_as_copy = self
-                        .battlefield_find(card_id)
-                        .and_then(|c| c.definition.enters_as_copy.as_ref())
-                        .is_some_and(|s| s.tapped);
-                    if self.apply_enters_as_copy(card_id, caster, &mut events) {
-                        // CR 616.1c/616.1g — the copy replacement outranks the
-                        // enters-tapped one, so re-decide tappedness against the
-                        // copied characteristics.
-                        self.reapply_enters_tapped_after_copy(card_id);
-                        if enters_tapped_as_copy
-                            && let Some(c) = self.battlefield_find_mut(card_id)
-                        {
-                            c.tapped = true;
-                        }
-                        // CR 306.5b / 310.7 — and the entering counters, for
-                        // the same reason and at the same point.
-                        self.reseed_entering_counters_after_copy(card_id);
-                        // CR 707.5 — the copy's own ETB triggers fire. The
-                        // list collected above was the copier's (usually
-                        // empty); re-read it from the post-copy definition.
-                        etb_triggers = self
-                            .battlefield
-                            .find_by_id(card_id)
-                            .map(|c| {
-                                c.definition
-                                    .triggered_abilities
-                                    .iter()
-                                    .filter(|t| t.event.kind == EventKind::EntersBattlefield
-                                        && matches!(t.event.scope, EventScope::SelfSource))
-                                    .map(|t| (t.effect.clone(), t.event.filter.clone()))
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                    }
-
-                    if copier {
-                        self.apply_as_enters_replacements(card_id);
-                    }
-
                     // Statics-granted ETBs ("Slivers you control have 'When
                     // this enters…'" — Lavabelly) fire as though printed;
                     // gathered now that the entrant is on the battlefield.

@@ -6097,7 +6097,10 @@ impl GameState {
         // enters, before the as-enters replacements below, which then read
         // the copied card's (the token path's order).
         let mut copy_events = Vec::new();
-        self.apply_enters_as_copy(card_id, p, &mut copy_events);
+        if self.apply_enters_as_copy(card_id, p, &mut copy_events) && self.copy_entry_refused(card_id, p, false, &mut copy_events) {
+            copy_events.insert(0, GameEvent::LandPlayed { player: p, card_id, played: true, from_hand });
+            return Ok(copy_events);
+        }
         // CR 614.12 — a land drop is a battlefield entry, so as-enters
         // replacements run here before counters and ETBs (Cavern of Souls
         // names its type as it's played). A `wants_ui` controller is asked,
@@ -6443,14 +6446,6 @@ impl GameState {
         let loyalty = (c.definition.is_planeswalker() && c.definition.base_loyalty > 0)
             .then_some(c.definition.base_loyalty);
         let defense = (c.definition.is_battle() && c.definition.defense > 0).then_some(c.definition.defense);
-        // CR 702.32a / 702.63a — a copied (or copy-granted) fading or
-        // vanishing enters with its counters.
-        let fade_or_time = c.definition.keywords.iter().find_map(|k| match k {
-            crate::card::Keyword::Fading(n) => Some((CounterType::Fade, *n)),
-            crate::card::Keyword::Vanishing(n) => Some((CounterType::Time, *n)),
-            _ => None,
-        });
-        let fresh = fade_or_time.filter(|&(kind, n)| n > 0 && c.counter_count(kind) == 0);
         // CR 306.5b / 310.4b / 614.16 — entering with loyalty or defense is a
         // placement: the replacement chain scales it (Doubling Season under
         // Spark Double copying a walker). Solemnity doesn't reach either type.
@@ -6466,9 +6461,6 @@ impl GameState {
             if let Some(n) = defense {
                 c.counters.insert(CounterType::Defense, n);
             }
-        }
-        if let Some((kind, n)) = fresh {
-            self.place_counters(card_id, kind, n);
         }
     }
 

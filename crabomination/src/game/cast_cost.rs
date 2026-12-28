@@ -35,6 +35,16 @@ pub(crate) fn half_spell_probe(
     types: &[crate::card::CardType],
 ) -> CardInstance {
     let mut def = (*card.definition.arc()).clone();
+    if def.adventure.is_some() || def.omen.is_some() {
+        // CR 715.3b — none of the creature's text: its affinity is its own (Hearth Elemental).
+        def = crate::card::CardDefinition {
+            name: def.name,
+            effect: def.effect,
+            adventure: def.adventure,
+            omen: def.omen,
+            ..Default::default()
+        };
+    }
     if let Some(n) = name {
         def.name = n;
     }

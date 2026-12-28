@@ -298,6 +298,7 @@ mod bench_calls_f;
 mod cast_midway_a;
 mod playtest_w;
 mod states_a;
+mod thin_ice_a;
 mod together_a;
 mod playtest_r;
 mod unsets_b;

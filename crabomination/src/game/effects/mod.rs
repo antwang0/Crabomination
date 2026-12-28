@@ -45783,7 +45783,7 @@ impl GameState {
                     }
                     return Ok(());
                 }
-                events.push(GameEvent::Transformed { card_id: id });
+                // CR 712.14 — entering back face up isn't transforming: nothing hears one.
                 let controller = if to_owner { card.owner } else { ctx.controller };
                 self.place_card_in_dest(
                     card,
@@ -45916,7 +45916,6 @@ impl GameState {
                 let mut card = self.players[owner].graveyard.remove(pos);
                 self.note_left_graveyard(owner, src, events);
                 card.turn_back_face_up();
-                events.push(GameEvent::Transformed { card_id: src });
                 self.place_card_in_dest(
                     card,
                     owner,

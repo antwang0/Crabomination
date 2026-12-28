@@ -8,7 +8,7 @@
 //! (`effects/movement.rs`), the land drop (`actions.rs::place_land_card`) and
 //! the token mint (`mod.rs::mint_token_with_counters`, after a copy applies).
 
-use crate::card::{CardInstance, WardCost};
+use crate::card::{CardId, CardInstance, WardCost};
 use crate::decision::{Decision, DecisionAnswer, OptionalKind, PayFor};
 use crate::effect::StaticEffect;
 use crate::game::effects::EffectContext;
@@ -50,6 +50,34 @@ impl GameState {
         }
         let ctx = EffectContext::for_ability(card.id, controller, None);
         !self.try_pay_ward_cost(controller, &cost, &ctx, events)
+    }
+
+    /// CR 616.1f / 707.5 — what `id` has just become a copy of has an entry cost of its own (a Vesuva's Lotus Vale,
+    /// a Metamorph's Mox Diamond), or stays out uncast (Primeval Spawn). `true` when it never entered: the card is where
+    /// that sent it.
+    pub(crate) fn copy_entry_refused(&mut self, id: CardId, controller: usize, free: bool, events: &mut Vec<GameEvent>) -> bool {
+        let Some(c) = self.battlefield_find(id) else { return false };
+        let barred = free && Self::exiled_if_enters_uncast_or_free(c);
+        if !barred && !Self::has_entry_cost(c) {
+            return false;
+        }
+        // Not there yet: a Vesuva can't be one of the two untapped lands.
+        let Some(mut card) = self.battlefield.take_by_id(id) else { return false };
+        if !barred && !self.entry_refused(&card, controller, events) {
+            self.battlefield.push(card);
+            return false;
+        }
+        self.revert_copy_on_leave(&mut card);
+        if card.is_token {
+            return true;
+        }
+        if barred {
+            self.exile.push(card);
+            events.push(GameEvent::PermanentExiled { card_id: id });
+        } else {
+            self.route_to_graveyard(card, events);
+        }
+        true
     }
 
     /// A cheap read of whether a "you may" entry cost could be paid, so the

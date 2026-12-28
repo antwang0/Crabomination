@@ -10144,17 +10144,12 @@ impl GameState {
     /// CR 701.28 — a permanent spell cast *converted* (More Than Meets the
     /// Eye) enters with its back face up. Applied at ETB, before the first SBA
     /// sweep, so the back face's characteristics are what the game ever sees.
-    pub(crate) fn apply_cast_converted_etb(
-        &mut self,
-        cid: CardId,
-        events: &mut Vec<crate::game::GameEvent>,
-    ) {
+    pub(crate) fn apply_cast_converted_etb(&mut self, cid: CardId) {
         let Some(card) = self.battlefield_find_mut(cid) else { return };
         if !std::mem::take(&mut card.cast_converted) || card.definition.back_face.is_none() {
             return;
         }
         card.turn_back_face_up();
-        events.push(crate::game::GameEvent::Transformed { card_id: cid });
     }
 
     /// CR 702.183 — a permanent cast for its Impending cost enters with N
@@ -12514,10 +12509,8 @@ impl GameState {
         // Hangarback Walker a bare 0/0.
         self.apply_printed_etb_counters(id, events);
         // CR 702.32a / 702.63a — a token with fading or vanishing enters with
-        // its counters too (a copy's were seeded with the copy, above).
-        if !copied {
-            self.apply_fading_vanishing_etb(id, events);
-        }
+        // its counters too.
+        self.apply_fading_vanishing_etb(id, events);
         // CR 122.1 — Metallic Mimic / Cathars' Crusade / Arlinn-style typed
         // ETB counters apply to minted tokens too (they enter as normal
         // creatures), and so do the creating effect's own "with N counters".
@@ -34570,7 +34563,6 @@ impl GameState {
             let (owner, cid) = (card.owner, card.id);
             let mut card = card;
             card.turn_back_face_up();
-            events.push(GameEvent::Transformed { card_id: cid });
             self.place_card_in_dest(
                 card,
                 owner,
