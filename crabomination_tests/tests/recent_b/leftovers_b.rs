@@ -997,3 +997,45 @@ fn a_spell_given_two_alternative_costs_takes_either() {
         assert_eq!(blitzed(&g), blitz);
     }
 }
+
+/// CR 111.7, 603.6c — a token copy of a titan is put into the graveyard before it ceases to be: the graveyard is shuffled away.
+#[test]
+fn a_token_titan_shuffles_the_graveyard() {
+    let mut g = pod(2);
+    // Not legendary, for the two to be there at once.
+    let kozilek = ready(&mut g, 0, CardDefinition { supertypes: vec![], ..catalog::kozilek_butcher_of_truth() });
+    bury(&mut g, 0, catalog::grizzly_bears());
+    let what = Selector::ExactObjects(vec![kozilek]);
+    let mint = crabomination::effect::shortcut::token_copy_of(PlayerRef::You, crabomination::effect::Value::ONE, what);
+    resolve(&mut g, &mint, CardId(0), 0);
+    let token = g.battlefield.iter().find(|c| c.is_token).map(|c| c.id).unwrap();
+    g.remove_from_battlefield_to_exile(kozilek);
+    g.exile.retain(|c| c.id != kozilek);
+    let e = g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![token]) }, &crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0));
+    g.dispatch_triggers_for_events(&e.unwrap_or_default());
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(token).is_none());
+    assert!(g.players[0].graveyard.is_empty(), "the bear went with it");
+}
+
+/// CR 510.2 — combat damage is dealt all at once: Caduceus's shield is on or off by the life its controller had before their
+/// lifelinker's damage.
+#[test]
+fn a_life_total_shield_is_read_before_the_damage() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    let mut g = pod(2);
+    let staff = ready(&mut g, 1, catalog::caduceus_staff_of_hermes());
+    let nighthawk = ready(&mut g, 1, catalog::vampire_nighthawk());
+    g.battlefield_find_mut(staff).unwrap().attached_to = Some(nighthawk);
+    g.players[1].life = 29;
+    let wurm = ready(&mut g, 0, catalog::craw_wurm());
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.active_player_idx = 0;
+    g.perform_action(A::DeclareAttackers(vec![Attack { attacker: wurm, target: AttackTarget::Player(1) }])).unwrap();
+    while g.step != TurnStep::DeclareBlockers { g.perform_action(A::PassPriority).unwrap(); }
+    g.perform_action(A::DeclareBlockers(vec![(nighthawk, wurm)])).unwrap();
+    while g.step != TurnStep::PostCombatMain { g.perform_action(A::PassPriority).unwrap(); }
+    assert_eq!(g.players[1].life, 31);
+    assert_eq!(g.battlefield_find(nighthawk).map(|c| c.damage), Some(6), "no shield at 29, and it is big enough to live at 31");
+}
