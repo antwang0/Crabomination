@@ -27006,9 +27006,9 @@ impl GameState {
             }
         }
 
-        let state_defined_x = self.state_defined_x(p, card_id, &ability);
+        let state_defined_x = self.state_defined_x(p, card_id, ability);
         let effective_mana_cost =
-            self.ability_total_cost(p, card_id, &ability, source_in_gy, (target.as_ref(), &additional_targets), x_value)?;
+            self.ability_total_cost(p, card_id, ability, source_in_gy, (target.as_ref(), &additional_targets), x_value)?;
         let activated_x = if let Some(n) = state_defined_x {
             n
         } else if ability.mana_cost.has_x()

@@ -309,7 +309,7 @@ impl GameState {
         // Embalmer's Tools — activated abilities of *creature* cards in
         // your graveyard cost {N} less, with no floor.
         if ability.from_graveyard && !effective_mana_cost.symbols.is_empty() {
-            let this = &*self;
+            let this = self;
             let creature_card = this.players[p]
                 .graveyard
                 .iter()

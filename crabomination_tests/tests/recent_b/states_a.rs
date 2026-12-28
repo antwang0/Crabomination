@@ -422,3 +422,16 @@ fn cycling_is_labelled_with_its_price() {
     assert_eq!((label(&[]), label(&[catalog::suppression_field])), ("{2}".to_string(), "{4}".to_string()));
     assert_eq!(label(&[catalog::fluctuator, catalog::suppression_field]), "{2}");
 }
+
+/// CR 606.4, 601.2f: a loyalty ability shows what it puts on or takes off, Carth's additional [+1] in it; an Adventure its price.
+#[test]
+fn loyalty_is_shown_as_it_is_paid() {
+    let shown = |carth: bool| {
+        let mut g = pod(2);
+        if carth { ready(&mut g, 0, catalog::carth_the_lion()); }
+        let jace = ready(&mut g, 0, catalog::jace_beleren());
+        let v = crabomination::server::view::project(&g, 0);
+        v.battlefield.iter().find(|c| c.id == jace).unwrap().loyalty_abilities.iter().map(|a| a.loyalty_cost).collect::<Vec<_>>()
+    };
+    assert_eq!((shown(false), shown(true)), (vec![2, -1, -10], vec![3, 0, -9]));
+}

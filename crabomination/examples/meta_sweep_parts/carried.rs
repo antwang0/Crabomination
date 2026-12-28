@@ -267,7 +267,7 @@ pub fn labelled(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
                 _ => what.clone(),
             };
             // The last run of symbols in the label, if it is plain mana.
-            let Some(from) = label.rfind("{").and_then(|end| label[..end].rfind(|c: char| c == ' ').map(|i| i + 1).or(Some(0))) else { continue };
+            let Some(from) = label.rfind("{").and_then(|end| label[..end].rfind(' ').map(|i| i + 1).or(Some(0))) else { continue };
             let price: u32 = label[from..].split(['{', '}']).filter(|t| !t.is_empty() && !t.contains(' ')).map(|t| t.parse().unwrap_or(if t == "X" { 0 } else { 1 })).sum();
             let Some((_, n)) = spent(&b, None, &action) else { continue };
             if n != price { out.push(format!("{what} [{label}] {about}: takes {n}")); }

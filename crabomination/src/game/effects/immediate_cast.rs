@@ -480,6 +480,23 @@ impl GameState {
         Some(self.cast_price(card.owner, card, zone, &cost)).filter(|price| *price != printed)
     }
 
+    /// [`Self::cast_price`] of the bestowed, prototyped and Adventure casts `card` has out of its owner's hand.
+    pub(crate) fn way_prices(&self, card: &crate::card::CardInstance) -> crate::net::WayPrices {
+        let def = &card.definition;
+        let price = |spell: &crate::card::CardInstance, cost: &ManaCost| self.cast_price(card.owner, spell, Zone::Hand, cost);
+        crate::net::WayPrices {
+            bestow: def.has_bestow().map(|cost| {
+                let mut aura = card.clone();
+                aura.bestowed = true;
+                price(&aura, cost)
+            }),
+            prototype: def.has_prototype().map(|small| price(card, &small.cost)),
+            adventure: def.has_adventure().map(|a| {
+                price(&crate::game::cast_cost::half_spell_probe(card, Some(a.name), &a.cost, &a.card_types), &a.cost)
+            }),
+        }
+    }
+
     /// CR 707.12 — copy card `id` wherever it now is and offer the copy as a
     /// free cast (Reenact the Crime, Baron Helmut Zemo). True when the copy
     /// was cast; an uncast copy ceases to exist.
