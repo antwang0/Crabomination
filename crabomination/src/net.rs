@@ -1423,6 +1423,10 @@ pub enum WayZone {
     Graveyard,
     /// Another player's graveyard.
     TheirGraveyard,
+    /// Another player's hand.
+    TheirHand,
+    /// The top of another player's library.
+    TheirLibrary,
     Exile,
     Battlefield,
     /// The sideboard.

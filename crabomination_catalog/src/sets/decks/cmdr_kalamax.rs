@@ -421,7 +421,7 @@ pub fn twinning_staff() -> CardDefinition {
             mana_cost: cost(&[generic(7)]),
             effect: Effect::CopySpellMayChooseTargets {
                 what: target_filtered(
-                    R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).and(R::ControlledByYou),
+                    R::IsSpellOnStack.and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))).and(R::ControlledByYou),
                 ),
                 count: Value::ONE,
             },

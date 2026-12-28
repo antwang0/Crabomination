@@ -102,6 +102,8 @@
 //!   meta_sweep barred   whichever way it is cast, a rule about casting is asked: a name forbidden, one spell a turn, {1} more, three at least
 //!   meta_sweep labelled  ... and the price it is offered at is the price it takes (CR 601.2f)
 //!   meta_sweep tagged   ... and so is the price of a permanent's ability (CR 602.2b)
+//!   meta_sweep offered  ... and what the engine takes from a seat is offered to a person (CR 601.2)
+//!   meta_sweep permits  ... the other cards it lets a seat play among them, in any zone (CR 601.3e)
 //!   meta_sweep ways     what is done as a cost, by a state-based action or out of another zone is heard all the same (CR 118.12)
 //!   meta_sweep minus    power below 0 counts as 0 (CR 107.1b)
 //!   meta_sweep snuffed  a triggered ability that was countered did nothing (CR 701.6a)
@@ -1541,6 +1543,8 @@ const EVERY_CARD: &[&str] = &[
     "barred",
     "labelled",
     "tagged",
+    "offered",
+    "permits",
     "blinktgt",
     "buried",
     "carried",
@@ -1687,7 +1691,8 @@ fn main() {
                 "ways" => ways::events(),
                 "barred" | "labelled" => carried::ZONES.to_vec(),
                 "tagged" => vec!["upkeep"],
-                "shut" | "fees" => vec!["upkeep", "etb", "die"],
+                "permits" => vec!["upkeep", "etb", "damage", "act0", "act1", "act2"],
+                "shut" | "fees" | "offered" => vec!["upkeep", "etb", "die"],
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
                 _ => events(),
@@ -1798,6 +1803,8 @@ fn main() {
                     "barred" => carried::barred(&def, ev),
                     "labelled" => carried::labelled(&def, ev),
                     "tagged" => states::tagged(&def, ev),
+                    "offered" => states::offered(&def, ev),
+                    "permits" => states::permits(&def, ev),
                     "halved" => partly::halved(&def, ev),
                     "stacked" => partly::stacked(&def, ev),
                     "buried" => subject::buried(&def, ev),

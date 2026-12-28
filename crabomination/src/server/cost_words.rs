@@ -76,7 +76,7 @@ fn could_be(req: &R, d: &CardDefinition) -> bool {
 }
 
 /// `n` cards a filter names: "a creature card", "two cards", "a card named Forest".
-fn cards(req: &R, n: u32) -> String {
+pub(crate) fn cards(req: &R, n: u32) -> String {
     let (noun, tail) = noun_of(req);
     let noun = noun.replace(" permanent", "").replace("permanent", "").replace("spell", "");
     let noun = format!("{} card", noun.trim()).trim().to_string();

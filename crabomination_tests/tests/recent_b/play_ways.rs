@@ -8,6 +8,7 @@ use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnS
 use crabomination::game::{GameState, drain_stack};
 use crabomination::net::{PlayWay, WayZone};
 
+use super::cmdr_kit::on_top;
 use super::judge_kit::*;
 
 /// Seat 0 is a person, with mana for anything: every choice made on the way is put to it.
@@ -1150,4 +1151,166 @@ fn a_modal_spell_is_castable_for_any_of_its_modes() {
     ready(&mut g, 0, catalog::grizzly_bears());
     let id = hand(&mut g, 0, catalog::markov_retribution());
     assert!(g.compute_hand_affordances(0).castable.contains(&id));
+}
+
+/// CR 601.2c: an ability of a buried card at "X target creatures" is offered to a person, and "X can't be 0" is asked of one there too.
+#[test]
+fn a_buried_ability_with_x_targets_is_offered() {
+    let offered = |mana: u32, creatures: usize| {
+        let mut g = person(2);
+        g.players[0].mana_pool = Default::default();
+        for _ in 0..mana { ready(&mut g, 0, catalog::swamp()); }
+        for _ in 0..creatures { ready(&mut g, 1, catalog::grizzly_bears()); }
+        let id = bury(&mut g, 0, catalog::rot_curse_rakshasa());
+        crabomination::server::view::project(&g, 0).activatable_graveyard.contains(&(id, 0))
+    };
+    assert!(offered(3, 1) && offered(4, 3) && !offered(1, 1));
+}
+
+/// CR 606.3, 601.2c: "−X: return target creature card with mana value X" is offered where only a dearer card than X = 0 is there.
+#[test]
+fn a_loyalty_ability_that_names_x_is_offered() {
+    let offered = |corpse: Option<CardDefinition>| {
+        let mut g = person(2);
+        let sorin = ready(&mut g, 0, catalog::sorin_vengeful_bloodlord());
+        if let Some(d) = corpse { bury(&mut g, 0, d); }
+        crabomination::server::view::project(&g, 0).activatable_loyalty.iter().filter(|(id, _)| *id == sorin).count()
+    };
+    // +2 always; the −X with a creature card he has the loyalty for.
+    assert_eq!([None, Some(catalog::grizzly_bears()), Some(catalog::craw_wurm())].map(offered), [1, 2, 1]);
+}
+
+/// CR 606.1: Kaito's loyalty abilities are offered on the turn he is a creature and no planeswalker.
+#[test]
+fn a_ninja_keeps_his_loyalty_abilities() {
+    let mut g = person(2);
+    let kaito = ready(&mut g, 0, catalog::kaito_bane_of_nightmares());
+    assert!(!g.computed_permanent(kaito).unwrap().card_types().contains(&crabomination::card::CardType::Planeswalker));
+    let offered = g.compute_hand_affordances(0).activatable_loyalty;
+    assert!(offered.contains(&(kaito, 0)) && offered.contains(&(kaito, 1)));
+}
+
+/// CR 702.34a: a flashback, or a harmonize, lent until end of turn is offered to a person with its cost (Snapcaster Mage, Songcrafter Mage).
+#[test]
+fn a_lent_flashback_is_offered() {
+    use crabomination::effect::{Effect, Selector};
+    let mut g = person(2);
+    let mage = ready(&mut g, 0, catalog::snapcaster_mage());
+    let bolt = bury(&mut g, 0, catalog::lightning_bolt());
+    let shown = |g: &GameState| {
+        let v = crabomination::server::view::project(g, 0);
+        let card = v.players[0].graveyard.iter().find(|c| c.id == bolt).unwrap().clone();
+        (v.castable_graveyard.contains(&bolt), card.flashback_cost.map(|c| c.cmc()))
+    };
+    assert_eq!(shown(&g), (false, None));
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![bolt]) }, mage, 0);
+    assert_eq!(shown(&g), (true, Some(1)));
+}
+
+/// CR 107.3a: a spell whose X can't be 0 is offered with the mana for X = 1, and without it not.
+#[test]
+fn a_spell_with_no_x_of_zero_is_offered() {
+    let offered = |lands: usize| {
+        let mut g = person(2);
+        g.players[0].mana_pool = Default::default();
+        for i in 0..lands { ready(&mut g, 0, if i == 0 { catalog::island() } else { catalog::swamp() }); }
+        let id = hand(&mut g, 0, catalog::mind_grind());
+        crabomination::server::view::project(&g, 0).castable_hand.contains(&id)
+    };
+    assert_eq!((offered(2), offered(3)), (false, true));
+}
+
+/// CR 601.2c: "target creature with mana value X" reaches a token at X = 0.
+#[test]
+fn an_x_of_zero_is_an_x() {
+    let mut g = person(2);
+    let bearer = ready(&mut g, 0, catalog::plaguebearer());
+    ready(&mut g, 1, catalog::ornithopter());
+    assert!(g.compute_hand_affordances(0).activatable_abilities.contains(&(bearer, 0)));
+    // Osgir's X is the mana value of what is there to exile.
+    let osgir = ready(&mut g, 0, catalog::osgir_the_reconstructor());
+    let offers = |g: &GameState| g.compute_hand_affordances(0).activatable_abilities.contains(&(osgir, 1));
+    assert!(!offers(&g));
+    bury(&mut g, 0, catalog::mind_stone());
+    assert!(offers(&g));
+    // And "tap X untapped artifacts" is one to be named where none does nothing.
+    let forge = ready(&mut g, 0, catalog::secluded_starforge());
+    assert!(!g.compute_hand_affordances(0).activatable_abilities.contains(&(forge, 1)));
+    ready(&mut g, 0, catalog::sol_ring());
+    assert!(g.compute_hand_affordances(0).activatable_abilities.contains(&(forge, 1)));
+}
+
+/// CR 115.1: Twinning Staff and Mirrorpool copy a spell of yours on the stack: offered then, and aimed at no card that isn't there.
+#[test]
+fn a_copier_is_offered_with_a_spell_to_copy() {
+    for (d, index) in [(catalog::twinning_staff(), 0), (catalog::mirrorpool(), 1)] {
+        let mut g = person(2);
+        let copier = ready(&mut g, 0, d);
+        g.battlefield_find_mut(copier).unwrap().tapped = false;
+        bury(&mut g, 0, catalog::lightning_bolt());
+        let offers = |g: &GameState| g.compute_hand_affordances(0).activatable_abilities.contains(&(copier, index));
+        assert!(!offers(&g));
+        let bolt = hand(&mut g, 0, catalog::lightning_bolt());
+        g.perform_action(GameAction::CastSpell { card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        flood(&mut g, 0);
+        assert!(offers(&g), "{index}");
+    }
+}
+
+/// CR 601.3e: what Sen Triplets and Xanathar let you play is offered, a land and a spell, and no more of their hand once the turn is over.
+#[test]
+fn an_opponents_hand_and_library_are_offered() {
+    use crabomination::effect::{Effect, PlayerRef};
+    let mut g = person(3);
+    let source = ready(&mut g, 0, catalog::sol_ring());
+    let (land, bear) = (hand(&mut g, 1, catalog::forest()), hand(&mut g, 1, catalog::grizzly_bears()));
+    let top = on_top(&mut g, 2, catalog::hill_giant());
+    let zones = |g: &GameState| [land, bear, top].map(|id| ways(g, id).first().map(|w| w.zone));
+    assert_eq!(zones(&g), [None; 3]);
+    let of = |n| PlayerRef::Seat(n);
+    resolve(&mut g, &Effect::MayPlayHandOfThisTurn { who: of(1) }, source, 0);
+    resolve(&mut g, &Effect::MayPlayLibraryTopOfThisTurn { who: of(2) }, source, 0);
+    assert_eq!(zones(&g), [Some(WayZone::TheirHand), Some(WayZone::TheirHand), Some(WayZone::TheirLibrary)]);
+    take(&mut g, bear, "Cast it", None);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(bear).unwrap().controller, 0);
+}
+
+/// CR 903.8, 118.9: a commander is offered for a cost something gives it, by each card that pays it.
+#[test]
+fn a_commander_is_offered_for_a_lent_cost() {
+    let mut g = person(2);
+    let chief = g.seat_commanders(0, vec![catalog::isamaru_hound_of_konda()])[0];
+    let white = hand(&mut g, 0, catalog::serra_angel());
+    hand(&mut g, 0, catalog::grizzly_bears());
+    let labels = |g: &GameState| ways(g, chief).into_iter().map(|w| w.label).collect::<Vec<_>>();
+    assert_eq!(labels(&g), Vec::<String>::new());
+    ready(&mut g, 1, catalog::dream_halls());
+    let said = labels(&g);
+    assert_eq!(said, ["Cast it: Discard a white card"]);
+    take(&mut g, chief, "Discard", None);
+    if g.pending_decision.is_some() {
+        pick(&mut g, &[white]);
+    }
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(chief).is_some() && in_graveyard(&g, 0, white));
+}
+
+/// CR 601.3e: Coram's milled cards are offered out of every graveyard, lands with the spells.
+#[test]
+fn what_coram_digs_up_is_offered() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let mut g = person(2);
+    let coram = ready(&mut g, 0, catalog::coram_the_undertaker());
+    let old = bury(&mut g, 1, catalog::forest());
+    let (bear, land) = (on_top(&mut g, 1, catalog::grizzly_bears()), on_top(&mut g, 1, catalog::forest()));
+    let mine = on_top(&mut g, 0, catalog::forest());
+    for (who, n) in [(PlayerRef::Seat(1), 2), (PlayerRef::Seat(0), 1)] {
+        resolve(&mut g, &Effect::Mill { who: Selector::Player(who), amount: Value::Const(n) }, coram, 0);
+    }
+    let offered = |id| !ways(&g, id).is_empty() || g.compute_hand_affordances(0).zone_plays.iter().any(|z| z.card == id);
+    assert_eq!([old, bear, land, mine].map(offered), [false, true, true, true]);
+    let mut h = g.clone();
+    take(&mut h, land, "Play it", None);
+    assert_eq!(h.battlefield_find(land).unwrap().controller, 0);
 }
