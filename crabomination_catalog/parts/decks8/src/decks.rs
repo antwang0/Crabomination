@@ -156,3 +156,6 @@ pub use playtest_y::*;
 #[path = "../../../src/sets/decks/playtest_z.rs"]
 mod playtest_z;
 pub use playtest_z::*;
+#[path = "../../../src/sets/decks/schemes_b.rs"]
+mod schemes_b;
+pub use schemes_b::*;

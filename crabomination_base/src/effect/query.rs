@@ -1038,6 +1038,7 @@ impl Effect {
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
             | Effect::TapAnyNumberThen { body, .. }
+            | Effect::MayTapTotalPower { then: body, .. }
             | Effect::OathCatchUp { body, .. }
             | Effect::OnAttackedUntilYourNextTurn { body, .. }
             | Effect::OnMatchingAttacksThisTurn { body, .. }
@@ -1398,6 +1399,7 @@ impl Effect {
             | Effect::ForetellFromHand { .. }
             | Effect::EachPlayerCreatesTokenPerControlled { .. }
             | Effect::SourceEntersTapped
+            | Effect::SetSchemeInMotionAgain { .. } | Effect::NextSchemesSetInMotion { .. }
             | Effect::AbandonThisScheme | Effect::GameIsADraw | Effect::GrantAdventureFromGraveyard
             | Effect::CastExiledFreeAsking { .. }
             | Effect::CastFreeNaming { .. }
@@ -1726,6 +1728,7 @@ impl Effect {
             | Effect::TapAnyNumberThenCounters { .. }
             | Effect::TapAnyNumberThenDraw { .. }
             | Effect::TapAnyNumberThen { .. }
+            | Effect::MayTapTotalPower { .. }
             | Effect::GrantExtraPlusOneCountersThisTurn { .. }
             | Effect::GrantExtraCountersThisTurn { .. }
             // Amount is a scratch read (CounteredSpellManaSpent), no slots.
@@ -3464,7 +3467,9 @@ impl Effect {
             Effect::GrantHexproofFromColorThisTurn { who, .. } => sel_has_target(who),
             Effect::ShieldFromColoredSpellsThisTurn { who, .. } => sel_has_target(who),
             Effect::GainHexproofUntilYourNextTurn { who } => player_has_target(who),
-            Effect::CantCastNoncreatureThisTurn { who } | Effect::CantCastNoncreatureUntilYourNextTurn { who } => sel_has_target(who),
+            Effect::CantCastNoncreatureThisTurn { who }
+            | Effect::CantCastNoncreatureUntilYourNextTurn { who }
+            | Effect::LockUntilYourNextTurn { who, .. } => sel_has_target(who),
             Effect::ExileTopAndGrantMayPlay { who, count, max_mana_value, .. } => {
                 player_has_target(who)
                     || value_has_target(count)
@@ -7084,7 +7089,8 @@ impl Effect {
                 | Effect::GrantCreatureSpellsUncounterableThisTurn { who }
                 | Effect::GrantHexproofFromColorThisTurn { who, .. }
                 | Effect::CantCastNoncreatureThisTurn { who }
-                | Effect::CantCastNoncreatureUntilYourNextTurn { who } => sel_find(who, slot),
+                | Effect::CantCastNoncreatureUntilYourNextTurn { who }
+                | Effect::LockUntilYourNextTurn { who, .. } => sel_find(who, slot),
                 Effect::ExchangeLifeTotals { a, b } | Effect::ExchangeCreaturesBetween { a, b } => {
                     sel_find(a, slot).or_else(|| sel_find(b, slot))
                 }

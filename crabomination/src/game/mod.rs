@@ -10554,8 +10554,14 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.all_static_sources()
             .flat_map(|c| self.live_statics(c))
+            .chain(self.all_emblem_statics().map(|(_, sa)| sa))
             .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageDealt))
             .count() as u32
+    }
+
+    /// Every emblem's statics, those that last a turn or until a player's next one among them, with its owner.
+    pub(crate) fn all_emblem_statics(&self) -> impl Iterator<Item = (usize, &crate::card::StaticAbility)> {
+        self.players.iter().enumerate().flat_map(|(q, p)| p.emblems.iter().flat_map(|e| &e.statics).map(move |sa| (q, sa)))
     }
 
     /// CR 614.5 — Solphim-style noncombat doublers that apply to this exact
@@ -11174,6 +11180,7 @@ impl GameState {
             || self.players.iter().any(|p| {
                 p.command.iter().any(|c| c.command_zone_statics_active() && card_can_scale_damage(c))
             })
+            || self.all_emblem_statics().any(|(_, sa)| static_effect_scales_damage(&sa.effect))
     }
 
     pub fn scale_damage_to(
@@ -11234,6 +11241,16 @@ impl GameState {
         let mut amount = amount;
         // Every "that much plus N", kept apart: whether it comes before a doubler is the affected player's choice.
         let mut plus: u32 = 0;
+        // I Call for Slaughter — for the turn, from anything of yours.
+        if let Some((s, _)) = &source_info {
+            for (q, sa) in self.all_emblem_statics() {
+                if let StaticEffect::YourSourcesDealExtraDamage { amount: bonus } = &sa.effect
+                    && q == *s
+                {
+                    plus = plus.saturating_add(*bonus);
+                }
+            }
+        }
         // Mijo — "exactly N" becomes M; the first of several.
         let mut exact: Option<(u32, u32)> = None;
         let mut d = self.damage_doublers();
@@ -11506,6 +11523,11 @@ impl GameState {
                             {
                                 d += 1;
                             }
+                        }
+                        StaticEffect::YourSourcesDealExtraDamage { amount: bonus }
+                            if source_info.as_ref().is_some_and(|(s, _)| *s == c.controller) =>
+                        {
+                            plus = plus.saturating_add(*bonus);
                         }
                         StaticEffect::YourColorSourcesDealExtraDamage { color, amount: bonus, include_self } => {
                             // "Another [color] source you control" → +bonus to
@@ -36999,6 +37021,7 @@ fn static_effect_scales_damage(effect: &crate::effect::StaticEffect) -> bool {
         | SE::AddDamageFromColorToPlayers { .. }
         | SE::YourColorSpellDamageDoubled { .. }
         | SE::YourColorSourcesDealExtraDamage { .. }
+        | SE::YourSourcesDealExtraDamage { .. }
         | SE::DoubleDamageFromCreaturesEnteredThisTurn
         | SE::DoubleDamageFromControlledCreatures
         | SE::DoubleDamageFromControlledMatching { .. }
@@ -38186,6 +38209,7 @@ fn static_effect_to_effects(
             | StaticEffect::AddDamageToOpponentsPerCounter { .. }
             | StaticEffect::AddDamageFromColorToPlayers { .. }
             | StaticEffect::YourColorSourcesDealExtraDamage { .. }
+            | StaticEffect::YourSourcesDealExtraDamage { .. }
             | StaticEffect::YourColorSpellDamageDoubled { .. }
             | StaticEffect::ControlledCreatureTypesDealExtraDamage { .. }
             | StaticEffect::OpponentMillDoubled

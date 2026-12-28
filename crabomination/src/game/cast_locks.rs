@@ -142,6 +142,15 @@ impl GameState {
             }
         }
 
+        // Know Evil — the same until another player's next turn.
+        if self.players[p]
+            .locks_until_turn_of
+            .iter()
+            .any(|l| l.spells.as_ref().is_some_and(|f| self.evaluate_requirement_on_card(f, card, p)))
+        {
+            return Some(GameError::CantCastNoncreature);
+        }
+
         // City in a Bottle — a symmetric play-lock binds every seat.
         if self.play_locked_for_all(p, card) {
             return Some(GameError::SpellNameLocked);

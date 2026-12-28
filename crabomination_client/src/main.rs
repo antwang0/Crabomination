@@ -593,6 +593,7 @@ fn main() {
                 crate::systems::game_ui::hide_actions_when_out,
                 crate::systems::watching::sync_watching,
                 crate::systems::watching::sync_watch_pace,
+                crate::systems::watching::pace_buttons,
             )
                 .run_if(in_state(AppState::InGame)),
         )

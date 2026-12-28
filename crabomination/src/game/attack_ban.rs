@@ -23,9 +23,10 @@ impl GameState {
 
     /// True when `seat` may not attack `defender` (or what they control) now.
     pub(crate) fn next_turn_attack_banned(&self, seat: usize, defender: usize) -> bool {
-        self.players
-            .get(seat)
-            .is_some_and(|p| p.next_turn_attack_bans.iter().any(|&(d, t)| d == defender && self.turn_number > t))
+        self.players.get(seat).is_some_and(|p| {
+            p.next_turn_attack_bans.iter().any(|&(d, t)| d == defender && self.turn_number > t)
+                || p.locks_until_turn_of.iter().any(|l| l.attack)
+        })
     }
 
     /// Cleanup: the active player's bans that were live this turn end.

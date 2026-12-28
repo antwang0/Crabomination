@@ -205,6 +205,24 @@ fn focus_pose(seat: usize, viewer: usize, n_seats: usize) -> Transform {
     Transform::from_translation(eye).looking_at(look_at, Vec3::Y)
 }
 
+/// How far toward the board of the seat whose turn it is the camera goes
+/// ([`GameplayConfig::follow_turn`](crate::config::GameplayConfig)), and how close.
+const LEAN: f32 = 0.5;
+const LEAN_SCALE: f32 = 0.78;
+
+/// Whose board the camera leans toward: the active player's in a pod, while
+/// it isn't you and nothing is asked of you.
+fn seat_to_follow(cv: &crabomination::net::ClientView) -> Option<usize> {
+    let asked = cv.pending_decision.as_ref().is_some_and(|p| p.decision.is_some());
+    (cv.players.len() > 2 && cv.active_player != cv.your_seat && !asked).then_some(cv.active_player)
+}
+
+/// The home pose, closer and shifted toward `board`: same angle, so nothing turns.
+fn lean_pose(home_target: Vec3, home_offset: Vec3, board: Vec3) -> Transform {
+    let at = home_target.lerp(Vec3::new(board.x, home_target.y, board.z), LEAN);
+    Transform::from_translation(at + home_offset * LEAN_SCALE).looking_at(at, Vec3::Y)
+}
+
 /// Last computed focus point, held across frames so the zoom stays put
 /// when the cursor briefly leaves the table (e.g. drifts over a UI
 /// panel) while Ctrl is still down.
@@ -236,6 +254,7 @@ pub fn camera_zoom(
     home_pose: Res<CameraHome>,
     focus_seat: Res<CameraFocusSeat>,
     view: Res<crate::net_plugin::CurrentView>,
+    gameplay: Res<crate::config::GameplayConfig>,
     mut camera: Query<(&mut Transform, &Camera), With<MainCamera>>,
 ) {
     let Ok((mut cam_xform, camera)) = camera.single_mut() else { return };
@@ -265,6 +284,11 @@ pub fn camera_zoom(
     } else if let (Some(seat), Some(cv)) = (focus_seat.0, view.0.as_ref()) {
         // Seat focus (hotkeys 1-6): hold-Ctrl inspection still wins above.
         focus_pose(seat, cv.your_seat, cv.players.len())
+    } else if gameplay.follow_turn
+        && let Some(seat) = view.0.as_ref().and_then(seat_to_follow)
+        && let Some(cv) = view.0.as_ref()
+    {
+        lean_pose(home_pose.target, home_offset, crate::card::layout::seat_focus(seat, cv.your_seat, cv.players.len()).0)
     } else {
         home
     };
@@ -304,4 +328,18 @@ fn cursor_on_table(
     }
     let dist = -ray.origin.y / dy;
     (dist > 0.0).then(|| ray.get_point(dist))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaning_goes_half_way_and_keeps_the_angle() {
+        let (at, offset) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 20.0, 10.0));
+        let home = Transform::from_translation(at + offset).looking_at(at, Vec3::Y);
+        let lean = lean_pose(at, offset, Vec3::new(8.0, 0.0, -5.0));
+        assert!(lean.rotation.angle_between(home.rotation) < 1e-4);
+        assert!((lean.translation - (Vec3::new(4.0, 0.0, -2.0) + offset * LEAN_SCALE)).length() < 1e-4);
+    }
 }

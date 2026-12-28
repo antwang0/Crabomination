@@ -632,6 +632,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Exquisite Firecraft", |d| d.keywords = vec![Keyword::CantBeCounteredWhileCastCondition]),
+        ("Fading Hope", removal_first),
         ("Faerie Miscreant", |d| {
             // CR 603.4 — "if you control another", asked as it triggers and again as it resolves.
             let another = R::HasName(d.name.into()).and(R::ControlledByYou).and(R::OtherThanSource);
@@ -642,7 +643,6 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         }),
         ("Faerie Vandal", on_second_draw),
         ("Fanatic of Xenagos", tribute_as_it_enters),
-        ("Fading Hope", removal_first),
         ("Farhaven Elf", may_search),
         ("Fireball", |d| any_number(&mut d.effect)),
         ("Force of Vigor", |d| one_verb(&mut d.effect)),

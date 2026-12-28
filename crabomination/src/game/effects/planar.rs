@@ -536,19 +536,19 @@ impl GameState {
         }
     }
 
-    /// `ExtraManaOnLandTap` granted off the battlefield, for a permanent `p`
-    /// taps: a face-up plane's, and `p`'s this-turn emblems' (Selesnya Loft
-    /// Gardens), each with the seat its filter calls "you".
-    pub(in crate::game) fn extra_mana_off_board(&self, p: usize) -> Vec<(CardId, &StaticEffect, usize)> {
+    /// `ExtraManaOnLandTap` granted off the battlefield: a face-up plane's, and
+    /// the emblems' that last a while (Selesnya Loft Gardens, A Display of My
+    /// Dark Power), each with the seat its filter calls "you".
+    pub(in crate::game) fn extra_mana_off_board(&self) -> Vec<(CardId, &StaticEffect, usize)> {
         let planes = self.plane_statics().map(|(c, e)| (c.id, e, c.controller));
-        let emblems = self.players[p].emblems.iter().flat_map(|e| e.statics.iter()).map(|sa| (CardId(0), &sa.effect, p));
+        let emblems = self.all_emblem_statics().map(|(q, sa)| (CardId(0), &sa.effect, q));
         planes.chain(emblems).filter(|(_, e, _)| matches!(e, StaticEffect::ExtraManaOnLandTap { .. })).collect()
     }
 
-    /// What a plane does that the state-blind gather drops: gated and live-filtered keyword
+    /// What a plane or a scheme does that the state-blind gather drops: gated and live-filtered keyword
     /// grants, and Two Streams Facility's waterfall (+2/+0 and haste).
     pub(in crate::game) fn push_plane_effects(&self, plane: &CardInstance, out: &mut Vec<ContinuousEffect>) {
-        if !plane.definition.is_plane() {
+        if !plane.definition.is_plane() && !plane.definition.is_scheme() {
             return;
         }
         // The grants the state-blind path drops: gated ones (Prahv) and those

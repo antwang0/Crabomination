@@ -2318,6 +2318,9 @@ pub enum StaticEffect {
         #[serde(default)]
         include_self: bool,
     },
+    /// "If a source you control would deal damage, it deals that much plus
+    /// `amount` instead" (I Call for Slaughter): to anything, whatever the source.
+    YourSourcesDealExtraDamage { amount: u32 },
     /// CR 614 — "If a [color] instant or sorcery spell you control would deal
     /// damage, it deals double that damage instead" (Fire Servant). Applies
     /// only while the damage source is a *spell* of that color with one of the

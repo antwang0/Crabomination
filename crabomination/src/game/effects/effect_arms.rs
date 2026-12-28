@@ -665,6 +665,7 @@ pub(super) fn arm_group(effect: &Effect) -> u8 {
         | E::StaticsThisTurn { .. } | E::StaticsUntilYourNextTurn { .. } | E::TriggersThisTurn { .. }
         | E::TriggersUntilYourNextTurn { .. } | E::SkipTurns { .. } | E::SkipNextCombatPhase { .. }
         | E::SkipCombatPhasesOfNextTurn { .. } | E::TakeExtraTurn { .. } | E::PowerUpLockedDuringExtraTurn { .. }
+        | E::SetSchemeInMotionAgain { .. } | E::NextSchemesSetInMotion { .. } | E::LockUntilYourNextTurn { .. } | E::MayTapTotalPower { .. }
         | E::NoSchemesDuringExtraTurn { .. } | E::AdditionalCombatPhase { .. } | E::ChooseCombatThisTurn { .. }
         | E::ChooseBlocksThisTurn { .. } | E::ChooseBlocksThisCombat { .. } | E::AdditionalCombatPhaseAfterMain { .. }
         | E::AdditionalCombatPhaseOnly { .. } | E::AdditionalEndStep { .. } | E::AdditionalBeginningPhase { .. }

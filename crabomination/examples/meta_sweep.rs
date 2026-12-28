@@ -206,6 +206,7 @@
 //!   meta_sweep designated  it is day, and another seat is the monarch with the initiative: only a card that speaks of them cares
 //!   meta_sweep quickened  a noncreature permanent brought to life does what it did (CR 205.1b)
 //!   meta_sweep overtime  what is in play a turn later, that turn an extra one or after everyone else's ("until your next turn")
+//!   meta_sweep overheard  the same of cards discarded, exiled, milled, taken out of a graveyard and phased out
 //!   meta_sweep witnessed  how many batches a "one or more" watcher hears of what died, left and came, where more than one: to be read (CR 608.2c)
 //!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
@@ -1646,6 +1647,7 @@ const EVERY_CARD: &[&str] = &[
     "designated",
     "quickened",
     "overtime",
+    "overheard",
     "witnessed",
     "nextslot",
     "offturn",
@@ -1914,6 +1916,7 @@ fn main() {
                     "designated" => arrangements::designated(&def, ev),
                     "quickened" => arrangements::quickened(&def, ev),
                     "overtime" => arrangements::overtime(&def, ev),
+                    "overheard" => arrangements::overheard(&def, ev),
                     "witnessed" => arrangements::witnessed(&def, ev),
                     "yesterday" => earlier::yesterday(&def, ev),
                     "renamed" => earlier::renamed(&def, ev),
