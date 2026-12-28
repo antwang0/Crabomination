@@ -4199,9 +4199,11 @@ mod tests {
             let got = net.forward_policy_kind(s, kinds[i] as usize).expect("engine");
             assert!((got - want[i]).abs() < 1e-4, "state {i} kind {}: engine {got} vs candle {}", kinds[i], want[i]);
         }
-        // And the kind rows actually move the logit.
-        let shared = net.forward_policy(&states[3]).unwrap();
-        assert!((net.forward_policy_kind(&states[3], 7).unwrap() - shared).abs() > 1e-3);
+        // And the kind rows actually move the logit (of some state: the trunk's own weights aren't seeded).
+        let moved = |(s, &k): (&EncodedState, &u8)| {
+            (net.forward_policy_kind(s, k as usize).unwrap() - net.forward_policy(s).unwrap()).abs() > 1e-3
+        };
+        assert!(states.iter().zip(&kinds).any(moved));
     }
 
     /// The action head's parity surface: random weights in candle,

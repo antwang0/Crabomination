@@ -770,3 +770,54 @@ fn printed_additional_costs_are_paid_out_of_any_zone() {
     // {U}{U}, waterbend {5}.
     assert!(escape(&g, spirit, None, Color::Blue, 6).is_none() && escape(&g, spirit, None, Color::Blue, 7).is_some());
 }
+
+/// CR 120.1 — damage is dealt to creatures, planeswalkers, battles and players: none to a Vehicle nobody crews, crewed later or not.
+#[test]
+fn a_noncreature_permanent_is_dealt_no_damage() {
+    let mut g = table();
+    let copter = ready(&mut g, 1, catalog::smugglers_copter());
+    let hit = Effect::DealDamage { to: Selector::ExactObjects(vec![copter]), amount: crabomination::effect::Value::Const(5) };
+    resolve(&mut g, &hit, CardId(0), 0);
+    let c = g.battlefield_find(copter).unwrap();
+    assert!(c.damage == 0 && !c.dealt_damage_this_turn);
+}
+
+/// CR 601.2a, 601.2f — a spell flashed back has left the graveyard as its cost is counted (Furygale Flocking), and "or pay {3}{B}"
+/// is all of it (Eaten Alive).
+#[test]
+fn a_flashback_counts_and_pays_as_from_the_hand() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    let [flock, eaten] = [catalog::furygale_flocking(), catalog::eaten_alive()].map(|d| bury(&mut g, 0, d));
+    bury(&mut g, 0, catalog::grizzly_bears());
+    let foe = Target::Permanent(ready(&mut g, 1, catalog::grizzly_bears()));
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![flock, eaten]) }, CardId(0), 0);
+    // {8}{R}{R} less {1} for the other sorcery; {B} and {3}{B}.
+    for (card_id, target, color, mana) in [(flock, None, Color::Red, 9), (eaten, Some(foe), Color::Black, 5)] {
+        for (short, ok) in [(1, false), (0, true)] {
+            let mut g = g.clone();
+            g.priority.player_with_priority = 0;
+            g.players[0].mana_pool.add(color, mana - short);
+            let cast = A::CastFlashback { card_id, target: target.clone(), additional_targets: vec![], mode: None, x_value: None };
+            assert_eq!(g.perform_action(cast).is_ok(), ok, "{mana} less {short}");
+        }
+    }
+}
+
+/// CR 601.2c — a person flashing back a strive spell is asked for the next target, if they can pay for it.
+#[test]
+fn a_person_strives_from_the_graveyard() {
+    let mut g = pod(2);
+    let fleet = bury(&mut g, 0, catalog::launch_the_fleet());
+    let bears = [0; 2].map(|_| ready(&mut g, 0, catalog::grizzly_bears()));
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![fleet]) }, CardId(0), 0);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    for (mana, asked) in [(1, false), (2, true)] {
+        let mut g = g.clone();
+        g.priority.player_with_priority = 0;
+        g.players[0].mana_pool.add(crabomination::mana::Color::White, mana);
+        let target = Some(Target::Permanent(bears[0]));
+        g.perform_action(A::CastFlashback { card_id: fleet, target, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        assert_eq!(g.pending_decision.is_some(), asked, "{mana} mana");
+    }
+}

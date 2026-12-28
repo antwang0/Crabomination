@@ -27086,10 +27086,7 @@ impl GameState {
                 && !countered.contains(card_id)
             {
                 countered.push(*card_id);
-            }
-        }
-        for e in events {
-            if let GameEvent::CounterRemoved { card_id, counter_type: crate::card::CounterType::Oil, count } = e
+            } else if let GameEvent::CounterRemoved { card_id, counter_type: crate::card::CounterType::Oil, count } = e
                 && *count > 0
                 && let Some(p) = self.battlefield_find(*card_id).or_else(|| self.died_card_snapshots.get(card_id)).map(|c| c.controller)
                 && !self.players[p].oil_activity_this_turn

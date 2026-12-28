@@ -2688,6 +2688,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                     reduction += state.players[caster]
                         .graveyard
                         .iter()
+                        .filter(|c| c.id != card.id)
                         .filter(|c| c.definition.name == card.definition.name)
                         .count() as u32;
                 }
@@ -3014,6 +3015,7 @@ fn self_cost_reduction_from_card(
         let count = state.players[caster]
             .graveyard
             .iter()
+            .filter(|c| c.id != card.id)
             .filter(|c| state.evaluate_requirement_on_card(filter, c, caster))
             .count();
         reduction = reduction.saturating_add(count as u32);
@@ -3162,6 +3164,7 @@ fn self_cost_reduction_from_card(
                 let n = state.players[caster]
                     .graveyard
                     .iter()
+                    .filter(|c| c.id != card.id)
                     .filter(|c| state.evaluate_requirement_on_card(filter, c, caster))
                     .count() as u32;
                 reduction = reduction.saturating_add(n.saturating_mul(*per));
@@ -3330,6 +3333,7 @@ fn self_cost_reduction_from_card(
         let n = state.players[caster]
             .graveyard
             .iter()
+            .filter(|c| c.id != card.id)
             .filter(|c| c.definition.is_creature())
             .count() as u32;
         reduction = reduction.saturating_add(n);
@@ -3338,6 +3342,7 @@ fn self_cost_reduction_from_card(
         let types: crate::fxhash::HashSet<crate::card::CardType> = state.players[caster]
             .graveyard
             .iter()
+            .filter(|c| c.id != card.id)
             .flat_map(|c| c.definition.card_types.iter().cloned())
             .collect();
         reduction = reduction.saturating_add(types.len() as u32);
@@ -15236,14 +15241,7 @@ impl GameState {
                         .filter(|t| {
                             let with: Vec<Target> = additional_targets.iter().chain([t]).cloned().collect();
                             cost(&with) <= base
-                                || self.surcharged_slot_affordable(
-                                    card_id,
-                                    target,
-                                    additional_targets,
-                                    t.clone(),
-                                    mode,
-                                    x_value,
-                                )
+                                || self.surcharged_slot_affordable(cast, t.clone())
                         })
                         .collect()
                 }
@@ -15254,14 +15252,7 @@ impl GameState {
                 && self.find_card_anywhere(card_id).is_some_and(|c| c.definition.cost_per_extra_target.is_some());
             if !candidates.is_empty()
                 && (!surcharged
-                    || self.surcharged_slot_affordable(
-                        card_id,
-                        target,
-                        additional_targets,
-                        candidates[0].clone(),
-                        mode,
-                        x_value,
-                    ))
+                    || self.surcharged_slot_affordable(cast, candidates[0].clone()))
             {
                 self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
                     decision: crate::decision::Decision::ChooseTarget {
@@ -16906,7 +16897,6 @@ impl GameState {
         if let Some(extra) = self.flash_surcharge_for(p, &card) {
             cost.symbols.extend(extra.symbols.iter().cloned());
         }
-        cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
         self.settle_cast_cost(p, &card, (target.as_ref(), &additional_targets), None, crate::card::Zone::Command, &mut cost);
         apply_spell_cost_floor(self, &mut cost);
 
@@ -17466,7 +17456,6 @@ impl GameState {
         if let Some(extra) = self.flash_surcharge_for(p, &card) {
             mana_cost.symbols.extend(extra.symbols.iter().cloned());
         }
-        mana_cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
         let from = match self.casting_hop.filter(|(id, _)| *id == card.id) {
             Some((_, crate::game::HopFrom::Graveyard)) => crate::card::Zone::Graveyard,
             Some((_, crate::game::HopFrom::Exile)) => crate::card::Zone::Exile,

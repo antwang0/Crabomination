@@ -2064,6 +2064,15 @@ impl GameState {
         {
             return;
         }
+        // CR 120.1 — nor is a permanent that is neither a creature, a planeswalker nor a battle.
+        if let EntityRef::Permanent(id) = ent
+            && !self.permanent_is_creature(id)
+            && self.battlefield_find(id).is_some_and(|c| {
+                !c.definition.is_battle() && !self.computed_has_card_type(c, crate::card::CardType::Planeswalker)
+            })
+        {
+            return;
+        }
         // CR 510.2 — combat damage a replacement rerouted here is still combat
         // damage: the noncombat-only arms below skip it, and the caller has
         // already scaled it once (CR 614.5).

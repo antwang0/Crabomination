@@ -21,7 +21,8 @@
 //!                       without paying its mana cost as an effect resolves
 //!   meta_sweep escaped, plotted  ... or by an escape, or plotted
 //!                       (`WATCHED=1`, for any of these: among permanents that
-//!                       hear, tax and discount what is cast and aimed)
+//!                       hear, tax and discount what is cast and aimed;
+//!                       `landed`, `minted`: what enters)
 //!   meta_sweep blink    a source that left and came back in response is a new
 //!                       object: the same as one back afterwards (CR 400.7)
 //!   meta_sweep blinksubj  ... so is the permanent that entered
@@ -41,6 +42,9 @@
 //!                       (CR 613.1f)
 //!   meta_sweep landed   cast (X = 0) or played, a permanent enters as one put onto
 //!                       the battlefield does; "if you cast it" differs rightly
+//!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
+//!                       sacrificed leaves what a destroyed one does
+//!   meta_sweep raised, flickered  ... or from the graveyard, or exiled and back
 //!   meta_sweep minted   a token copy enters and lives as the card does (CR 707.2)
 //!   meta_sweep recopied  ... and a copy of a copy as a copy of the card does
 //!   meta_sweep touched   ... and nothing done to the original shows on it
@@ -509,6 +513,8 @@ fn with(def: &CardDefinition, ev: &str) -> Board {
     // `ASK=1`: a person sits in seat 0, and is asked.
     static ASK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ASK.get_or_init(|| std::env::var_os("ASK").is_some()) { g.players[b.me].wants_ui = true; }
+    // `ASK=2`: one who pays by hand too, as at the client.
+    if std::env::var("ASK").is_ok_and(|a| a == "2") { g.players[b.me].manual_mana = true; }
     g.decider = Box::new(Yes);
     if ev == "etb" {
         let src = g.add_card_to_hand(b.me, def.clone());
@@ -909,10 +915,27 @@ fn after(b: &mut Board, ev: &str) -> Option<()> {
     Some(())
 }
 
+/// Permanents that hear, double, tax and grow what enters.
+fn watch_entries(g: &mut GameState, seat: [usize; N]) {
+    use catalog as c;
+    let mine: [Card; 9] = [
+        c::impact_tremors, c::hardened_scales, c::panharmonicon, c::soul_warden, c::tireless_tracker, c::lotus_cobra,
+        c::setessan_champion, c::corpse_knight, c::good_fortune_unicorn,
+    ];
+    let theirs: [Card; 3] = [c::authority_of_the_consuls, c::suture_priest, c::blind_obedience];
+    for (seat, cards) in [(seat[0], &mine[..]), (seat[1], &theirs[..])] {
+        for card in cards {
+            let id = g.add_card_to_battlefield(seat, card());
+            g.clear_sickness(id);
+        }
+    }
+}
+
 /// The card resolves (or is played), or an effect puts it there.
 fn landed(def: &CardDefinition) -> Option<Vec<String>> {
     let run = |cast: bool| {
         let mut b = with(def, "etb");
+        if std::env::var_os("WATCHED").is_some() { watch_entries(&mut b.g, b.seat); }
         for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
         if cast {
             let play = if def.is_land() { GameAction::PlayLand(b.src) } else {
@@ -932,12 +955,87 @@ fn landed(def: &CardDefinition) -> Option<Vec<String>> {
     diff(run(false)?, run(true)?)
 }
 
+/// Permanents that hear a death, and what the creature had on it.
+fn watch_deaths(g: &mut GameState, seat: [usize; N]) {
+    use catalog as c;
+    let mine: [Card; 7] = [c::blood_artist, c::zulaport_cutthroat, c::grim_haruspex, c::syr_konrad_the_grim, c::pitiless_plunderer, c::the_ozolith, c::fecundity];
+    let theirs: [Card; 2] = [c::blood_artist, c::yahenni_undying_partisan];
+    for (seat, cards) in [(seat[0], &mine[..]), (seat[1], &theirs[..])] {
+        for card in cards {
+            let id = g.add_card_to_battlefield(seat, card());
+            g.clear_sickness(id);
+        }
+    }
+}
+
+/// Destroyed, or dead of damage, of having no toughness left, or sacrificed.
+fn perished(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
+    use crabomination::effect::{Duration, Value};
+    if !def.is_creature() { return None; }
+    let run = |other: bool| {
+        let mut b = with(def, "die");
+        watch_deaths(&mut b.g, b.seat);
+        b.g.battlefield_find_mut(b.src)?.add_counters(CounterType::PlusOnePlusOne, 2);
+        b.g.computed_permanent(b.src)?;
+        let what = || Selector::Target(0);
+        let effect = match how {
+            _ if !other => Effect::Destroy { what: what() },
+            "burnt" => Effect::DealDamage { to: what(), amount: Value::Const(99) },
+            "shrunk" => Effect::PumpPT { what: what(), power: Value::ZERO, toughness: Value::Const(-99), duration: Duration::EndOfTurn },
+            _ => Effect::SacrificeSelected { what: what() },
+        };
+        let e = b.g.resolve_effect(&effect, &EffectContext::for_spell(b.me, Some(Target::Permanent(b.src)), 0, 0)).ok()?;
+        b.g.dispatch_triggers_for_events(&e);
+        let e = b.g.check_state_based_actions();
+        b.g.dispatch_triggers_for_events(&e);
+        if !drain(&mut b.g) { return None; }
+        let mut out = digest(&b.g, &b.seat, &[]);
+        out.push(portrait(&b.g, b.src));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// Put onto the battlefield from the hand, or raised from the graveyard, or exiled and returned.
+fn raised(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
+    let run = |other: bool| {
+        let mut b = with(def, "etb");
+        if std::env::var_os("WATCHED").is_some() { watch_entries(&mut b.g, b.seat); }
+        let ctx = EffectContext::for_spell(b.me, Some(Target::Permanent(b.src)), 0, 0);
+        let this = || Selector::Target(0);
+        if !other {
+            arrive(&mut b.g, b.me, b.src)?;
+        } else {
+            let (i, me) = (b.g.players[b.me].hand.iter().position(|c| c.id == b.src)?, b.me);
+            let card = b.g.players[me].hand.remove(i);
+            let effect = if how == "raised" {
+                b.g.players[me].graveyard.push(card);
+                let to = crabomination::effect::ZoneDest::Battlefield { controller: crabomination::effect::PlayerRef::You, tapped: false };
+                Effect::Move { what: this(), to }
+            } else {
+                b.src = b.g.add_card_to_battlefield(me, def.clone());
+                Effect::ExileAndReturnUnderYourControl { what: this() }
+            };
+            let ctx = EffectContext { targets: vec![Target::Permanent(b.src)], ..ctx };
+            let e = b.g.resolve_effect(&effect, &ctx).ok()?;
+            b.g.dispatch_triggers_for_events(&e);
+            b.g.check_state_based_actions();
+        }
+        if !drain(&mut b.g) { return None; }
+        let mut out = digest(&b.g, &b.seat, &[b.src]);
+        out.push(portrait(&b.g, b.src));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}
+
 /// The card enters, or a token copy of it does; then `ev`.
 fn minted(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     let run = |token: bool| {
         let b = base();
         let mut g = b.g.clone();
         g.decider = Box::new(Yes);
+        if std::env::var_os("WATCHED").is_some() { watch_entries(&mut g, b.seat); }
         let model = g.add_card_to_battlefield(b.me, def.clone());
         let known: Vec<CardId> = g.battlefield.iter().map(|c| c.id).collect();
         let src = if token {
@@ -1458,7 +1556,12 @@ const EVERY_CARD: &[&str] = &[
     "flashback",
     "flashed",
     "free",
+    "flickered",
     "plotted",
+    "raised",
+    "burnt",
+    "shrunk",
+    "given",
     "grounded",
     "grown",
     "halved",
@@ -1622,6 +1725,8 @@ fn main() {
                         "self" => beside(&def, 1, &mode),
                         _ => deaf(&def, ev, &mode),
                     },
+                    "burnt" | "shrunk" | "given" => if ev == "etb" { perished(&def, &mode) } else { None },
+                    "raised" | "flickered" => if ev == "etb" { raised(&def, &mode) } else { None },
                     "quit" => leave::quit(&def, ev),
                     "parted" => leave::parted(&def, ev),
                     "returned" => if matches!(ev, "etb" | "self") { None } else { leave::returned(&def, ev) },
