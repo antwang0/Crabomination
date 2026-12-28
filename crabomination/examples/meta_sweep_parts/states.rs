@@ -237,3 +237,40 @@ pub fn fees(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     }
     (!out.is_empty()).then_some(out)
 }
+
+/// `tagged`: what the client says an ability of a permanent costs is what it takes, with nothing about, {2} more on it, or {2} less.
+pub fn tagged(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let mut b = with(def, ev);
+    let (me, src) = (b.me, b.src);
+    b.g.battlefield_find_mut(src)?.attached_to = None;
+    b.g.battlefield.retain(|c| c.id == src || c.definition.is_creature());
+    let mut out = vec![];
+    for (about, extra) in [("", None), ("under a Suppression Field", Some(catalog::suppression_field())), ("by Zirda", Some(catalog::zirda_the_dawnwaker()))] {
+        let mut g = b.g.clone();
+        if let Some(d) = extra { g.add_card_to_battlefield(me, d); }
+        for c in crabomination::mana::Color::ALL { g.players[me].mana_pool.add(c, 9); }
+        g.players[me].mana_pool.add_colorless(20);
+        let view = crabomination::server::view::project(&g, me);
+        let seen = view.battlefield.iter().find(|c| c.id == src)?;
+        for (what, a) in activations(&g, me, src, def) {
+            if what.starts_with("mana") { continue; }
+            let label = match &a {
+                GameAction::ActivateAbility { ability_index, .. } => {
+                    let Some(v) = seen.abilities.iter().find(|v| v.index == *ability_index && !v.is_mana) else { continue };
+                    v.cost_label.split(", ").next().unwrap_or("").to_string()
+                }
+                GameAction::Equip { .. } => seen.equip_label.trim_start_matches("Equip ").trim_start_matches("Fortify ").to_string(),
+                _ => continue,
+            };
+            let symbols = label.split(['{', '}']).filter(|t| !t.is_empty());
+            let price: u32 = symbols.map(|t| t.parse().unwrap_or(if matches!(t, "W" | "U" | "B" | "R" | "G" | "C" | "S" | "X") || t.contains('/') { 1 } else { 0 })).sum();
+            let mut h = g.clone();
+            let had = h.players[me].mana_pool.total();
+            if h.perform_action(a.clone()).is_err() { continue; }
+            let Some(n) = had.checked_sub(h.players[me].mana_pool.total()) else { continue };
+            // One for X, which Zirda can take off again.
+            if n != price && !(about == "by Zirda" && label.contains('X')) { out.push(format!("{what} [{label}] {about}: takes {n}")); }
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}

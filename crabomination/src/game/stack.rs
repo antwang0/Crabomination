@@ -9839,8 +9839,11 @@ impl GameState {
                 if self.computed_is_creature(c) {
                     return Some(c.id);
                 }
-                if !c.definition.is_equipment() {
-                    return self.battlefield.find_by_id(attached).is_none().then_some(c.id);
+                if !c.definition.is_equipment() && self.made_equipment(c).is_none() {
+                    // CR 704.5p — what isn't an Equipment any more (Bludgeon Brawl gone) is attached to nothing.
+                    let was_gear = c.definition.is_artifact() || c.definition.is_land();
+                    let stays = c.definition.has_fortify().is_some() || !was_gear;
+                    return (!stays || self.battlefield.find_by_id(attached).is_none()).then_some(c.id);
                 }
                 // Layer-aware: an animated land (Quirion Druid) is a legal
                 // host, and a creature that lost the type stops being one.

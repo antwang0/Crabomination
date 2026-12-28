@@ -2236,6 +2236,10 @@ pub struct KnownCard {
     pub id: CardId,
     pub name: String,
     pub cost: ManaCost,
+    /// What casting it from where it is, for its mana cost, takes now where that isn't `cost`: taxes, discounts and a commander's tax in
+    /// it, those that go by its targets left out.
+    #[serde(default)]
+    pub price: Option<ManaCost>,
     pub card_types: Vec<CardType>,
     pub needs_target: bool,
     /// True when the slot-0 target pick may be declined ("up to N targets"

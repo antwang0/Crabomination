@@ -350,6 +350,9 @@ impl GameState {
         // CR 118.8d — a Spree spell's modes are paid for whatever the cast costs.
         let modes = super::cast_aim::mode_costs(&card_def.effect, &aim.picks);
         let owes_its_own = billed.is_some();
+        if !owes_its_own && self.alternative_costs_barred() {
+            return Ok(());
+        }
         let mut cost = billed.unwrap_or_default();
         cost.symbols.extend(modes.symbols);
         // A free or paid cast is a cast: the caster's taxes and discounts apply (CR 118.9d;
@@ -443,6 +446,38 @@ impl GameState {
         bill.reduce_generic(less);
         crate::game::actions::apply_spell_cost_floor(self, &mut bill);
         bill
+    }
+
+    /// CR 601.2f — what a way to cast `spell` for `cost` is offered at: taxes, discounts and floors in it, X left standing. Nothing is
+    /// aimed yet, so a target's own share isn't there.
+    pub(crate) fn cast_price(&self, seat: usize, spell: &crate::card::CardInstance, zone: Zone, cost: &ManaCost) -> ManaCost {
+        use crate::mana::ManaSymbol;
+        let (xs, rest): (Vec<_>, Vec<_>) = cost.symbols.iter().copied().partition(|s| *s == ManaSymbol::X);
+        let mut price = self.immediate_cast_bill(spell, seat, zone, &ManaCost { symbols: rest }, 0, (None, &[]), 0);
+        price.gather_generic();
+        price.symbols.splice(0..0, xs);
+        price
+    }
+
+    /// [`Self::cast_price`] of a card in its owner's hand or command zone, unless it is what is printed.
+    pub(crate) fn price_where_it_is(&self, card: &crate::card::CardInstance) -> Option<ManaCost> {
+        let def = &card.definition;
+        if def.is_land() || def.no_mana_cost {
+            return None;
+        }
+        let owner = &self.players[card.owner];
+        let mut cost = def.cost.clone();
+        let zone = if owner.hand.iter().any(|c| c.id == card.id) {
+            Zone::Hand
+        } else if owner.commanders.contains(&card.id) && owner.command.iter().any(|c| c.id == card.id) {
+            cost.add_generic(self.commander_tax_for(card).0);
+            Zone::Command
+        } else {
+            return None;
+        };
+        let mut printed = def.cost.clone();
+        printed.gather_generic();
+        Some(self.cast_price(card.owner, card, zone, &cost)).filter(|price| *price != printed)
     }
 
     /// CR 707.12 — copy card `id` wherever it now is and offer the copy as a

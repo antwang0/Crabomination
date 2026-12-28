@@ -602,8 +602,7 @@ impl GameState {
 
         // CR 601.2c — Flagbearer: an opponent's Flagbearer must be chosen when
         // the slot can take it, so it outranks every other candidate here.
-        for fb in self.flagbearer_candidates(controller) {
-            let t = Target::Permanent(fb);
+        for t in self.flagbearer_candidates(controller) {
             if is_legal(&t) {
                 return Some(t);
             }

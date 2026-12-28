@@ -286,3 +286,139 @@ fn a_flashback_is_captured_by_the_consulate() {
     drain_stack(&mut g);
     assert_eq!((life(&g, 2), on_board(&g, bear)), (20, false));
 }
+
+/// CR 704.5p, 702.16d: what was an Equipment only for a Bludgeon Brawl is attached to nothing without it, or to a creature with
+/// protection from it.
+#[test]
+fn gear_for_a_brawl_falls_off_after_it() {
+    let worn = |part: fn(&mut GameState, crabomination::card::CardId, crabomination::card::CardId)| {
+        let mut g = pod(2);
+        let brawl = ready(&mut g, 0, catalog::bludgeon_brawl());
+        let (ring, bear) = (ready(&mut g, 0, catalog::sol_ring()), ready(&mut g, 0, catalog::grizzly_bears()));
+        flood(&mut g, 0);
+        g.perform_action(GameAction::Equip { equipment: ring, target: bear }).expect("equip {1}");
+        drain_stack(&mut g);
+        assert_eq!(pt(&g, bear), (3, 2));
+        part(&mut g, brawl, bear);
+        (g.battlefield_find(ring).unwrap().attached_to.is_some(), pt(&g, bear))
+    };
+    assert_eq!(worn(|_, _, _| ()), (true, (3, 2)));
+    assert_eq!(worn(|g, brawl, _| destroy(g, brawl)), (false, (2, 2)));
+    let shield = |g: &mut GameState, _, bear| {
+        let kw = crabomination::card::Keyword::ProtectionFromCardType(crabomination::card::CardType::Artifact);
+        resolve(g, &Effect::GrantKeyword { what: Selector::This, keyword: kw, duration: Duration::EndOfTurn }, bear, 0);
+        g.check_state_based_actions();
+    };
+    assert_eq!(worn(shield), (false, (2, 2)));
+}
+
+/// CR 601.2b, 601.2f: {2/G}{2/G} paid {G}{G} is two mana, and a Trinisphere asks for the third.
+#[test]
+fn a_trinisphere_counts_a_twobrid_as_it_is_paid() {
+    for (sphere, green, red, left) in [
+        (false, 2, 0, Some(0)), (true, 2, 0, None), (true, 3, 0, Some(0)), (true, 1, 2, Some(0)), (true, 0, 3, None), (true, 0, 4, Some(0)),
+    ] {
+        let mut g = pod(2);
+        if sphere { ready(&mut g, 1, catalog::trinisphere()); }
+        let card = hand(&mut g, 0, catalog::wildgrowth_archaic());
+        g.players[0].mana_pool = ManaPool::default();
+        g.players[0].mana_pool.add(Color::Green, green);
+        g.players[0].mana_pool.add(Color::Red, red);
+        let cast = GameAction::CastSpell { card_id: card, target: None, additional_targets: vec![], mode: None, x_value: None };
+        let paid = g.perform_action(cast).is_ok().then(|| g.players[0].mana_pool.total());
+        assert_eq!(paid, left, "{sphere} {green} {red}");
+    }
+}
+
+/// CR 601.2f: a way to cast is offered at the price it takes, taxes and discounts in it.
+#[test]
+fn a_label_names_what_is_paid() {
+    use crabomination::net::HandCardView;
+    let labels = |with: Option<crabomination::card::CardDefinition>| {
+        let mut g = pod(2);
+        if let Some(d) = with { ready(&mut g, 1, d); }
+        let lark = hand(&mut g, 0, catalog::vesperlark());
+        let bolt = bury(&mut g, 0, catalog::firebolt());
+        let spy = bury(&mut g, 0, catalog::baithook_angler());
+        let v = crabomination::server::view::project(&g, 0);
+        let me = &v.players[0];
+        let evoke = me.hand.iter().find_map(|c| match c { HandCardView::Known(k) if k.id == lark => Some(k.alt_cost_label.clone()), _ => None });
+        let grave = |id| me.graveyard.iter().find(|c| c.id == id).unwrap();
+        let mana = |c: &Option<crabomination::mana::ManaCost>| c.as_ref().unwrap().cmc();
+        (evoke.unwrap(), mana(&grave(bolt).flashback_cost), mana(&grave(spy).disturb_cost))
+    };
+    assert_eq!(labels(None), ("{1}{W}".into(), 5, 2));
+    assert_eq!(labels(Some(catalog::sphere_of_resistance())), ("{2}{W}".into(), 6, 3));
+    assert_eq!(labels(Some(catalog::helm_of_awakening())), ("{W}".into(), 4, 1));
+    // The back of an Angler is an Aura-less creature: Thalia lets it be, and taxes the Firebolt.
+    assert_eq!(labels(Some(catalog::thalia_guardian_of_thraben())), ("{1}{W}".into(), 6, 2));
+}
+
+/// CR 602.2b, 601.2f: an ability is labelled with what it takes, equip among them.
+#[test]
+fn an_ability_is_labelled_with_its_price() {
+    let labels = |with: Option<(usize, crabomination::card::CardDefinition)>| {
+        let mut g = pod(2);
+        if let Some((seat, d)) = with { ready(&mut g, seat, d); }
+        let (hatchling, maul) = (ready(&mut g, 0, catalog::figure_of_destiny()), ready(&mut g, 0, catalog::loxodon_warhammer()));
+        let v = crabomination::server::view::project(&g, 0);
+        let at = |id| v.battlefield.iter().find(|c| c.id == id).unwrap();
+        (at(hatchling).abilities[2].cost_label.clone(), at(maul).equip_label.clone())
+    };
+    let six = "{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}";
+    assert_eq!(labels(None), (six.into(), "Equip {3}".into()));
+    assert_eq!(labels(Some((1, catalog::suppression_field()))), (format!("{{2}}{six}"), "Equip {5}".into()));
+    assert_eq!(labels(Some((0, catalog::auriok_steelshaper()))), (six.into(), "Equip {2}".into()));
+    let table = |with: bool| {
+        let mut g = pod(2);
+        let table = ready(&mut g, 0, catalog::bargaining_table());
+        g.players[1].hand.clear();
+        for _ in 0..3 { hand(&mut g, 1, catalog::island()); }
+        if with { ready(&mut g, 1, catalog::suppression_field()); }
+        let v = crabomination::server::view::project(&g, 0);
+        v.battlefield.iter().find(|c| c.id == table).unwrap().abilities[0].cost_label.clone()
+    };
+    assert_eq!((table(false), table(true)), ("{3}, {T}".into(), "{5}, {T}".into()));
+}
+
+/// CR 601.2f, 903.8: a card in hand, and a commander, is shown with the price it has now where that isn't what is printed.
+#[test]
+fn a_card_shows_its_price() {
+    let mut g = pod(3);
+    let bear = hand(&mut g, 0, catalog::grizzly_bears());
+    let act = hand(&mut g, 0, catalog::blasphemous_act());
+    let chief = g.seat_commanders(0, vec![catalog::isamaru_hound_of_konda()])[0];
+    let price = |g: &GameState, id| {
+        let v = crabomination::server::view::project(g, 0);
+        v.players[0].hand.iter().chain(&v.players[0].command).find_map(|c| match c {
+            crabomination::net::HandCardView::Known(k) if k.id == id => Some(k.price.as_ref().map(|p| p.summary())),
+            _ => None,
+        }).unwrap()
+    };
+    assert_eq!((price(&g, bear), price(&g, act), price(&g, chief)), (None, None, None));
+    for _ in 0..3 { ready(&mut g, 1, catalog::grizzly_bears()); }
+    assert_eq!(price(&g, act).as_deref(), Some("{5}{R}"));
+    g.commander_cast_count.insert(chief, 2);
+    let printed = g.players[0].command[0].definition.cost.cmc();
+    ready(&mut g, 1, catalog::sphere_of_resistance());
+    assert_eq!((price(&g, bear).as_deref(), price(&g, act).as_deref()), (Some("{2}{G}"), Some("{6}{R}")));
+    let v = crabomination::server::view::project(&g, 0);
+    let crabomination::net::HandCardView::Known(k) = &v.players[0].command[0] else { panic!() };
+    assert_eq!(k.price.as_ref().unwrap().cmc(), printed + 4 + 1);
+}
+
+/// CR 602.2b: cycling and ninjutsu are labelled with their taxes and discounts too.
+#[test]
+fn cycling_is_labelled_with_its_price() {
+    let label = |with: &[fn() -> crabomination::card::CardDefinition]| {
+        let mut g = pod(2);
+        for d in with { ready(&mut g, 0, d()); }
+        let dragon = hand(&mut g, 0, catalog::eternal_dragon());
+        crabomination::server::view::project(&g, 0).players[0].hand.iter().find_map(|c| match c {
+            crabomination::net::HandCardView::Known(k) if k.id == dragon => Some(k.landcycling_cost_label.clone()),
+            _ => None,
+        }).unwrap()
+    };
+    assert_eq!((label(&[]), label(&[catalog::suppression_field])), ("{2}".to_string(), "{4}".to_string()));
+    assert_eq!(label(&[catalog::fluctuator, catalog::suppression_field]), "{2}");
+}

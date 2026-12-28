@@ -934,7 +934,7 @@ fn project_player(
                 if c.face_down && c.definition.is_conspiracy() && player_seat != viewer_seat {
                     HandCardView::Hidden { id: c.id }
                 } else {
-                    HandCardView::Known(known_card(c))
+                    HandCardView::Known(known_card_in(c, Some(state)))
                 }
             })
             .collect(),
@@ -1158,13 +1158,9 @@ fn known_card(card: &CardInstance) -> KnownCard {
 }
 
 fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) -> KnownCard {
-    // Fluctuator — the label must show what the player will actually pay, typecycling too.
-    let discounted = |mut c: crate::mana::ManaCost| {
-        let discount = state.map_or(0, |st| st.cycling_cost_reduction(card.controller));
-        if discount > 0 {
-            c.reduce_generic(discount);
-        }
-        c
+    let discounted = |c: crate::mana::ManaCost| match state {
+        Some(st) => st.cycling_price(card.owner, card.id, &c),
+        None => c,
     };
     let cycling_cost = card
         .definition
@@ -1207,7 +1203,11 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
     // so the client offers the alt-cast affordance on every hand card.
     let alt_cost = state
         .and_then(|st| st.effective_alternative_cost(card.owner, card.id))
-        .or_else(|| card.definition.alternative_cost.clone());
+        .or_else(|| card.definition.alternative_cost.clone())
+        .map(|a| match state {
+            Some(st) => crate::card::AlternativeCost { mana_cost: st.cast_price(card.owner, card, crate::card::Zone::Hand, &a.mana_cost), ..a },
+            None => a,
+        });
     // CR 902.5 / 315.5 — command-zone abilities (a Vanguard avatar's, a
     // face-up conspiracy's such as Sovereign's Realm) travel with the card
     // view so the client can activate them where they live. A hand card's
@@ -1241,6 +1241,7 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
         id: card.id,
         name: card.definition.name.to_string(),
         cost: card.definition.cost.clone(),
+        price: state.filter(|_| !card.face_down).and_then(|st| st.price_where_it_is(card)),
         card_types: card.definition.card_types.clone(),
         needs_target: cursor_needs_target(&card.definition.effect),
         target_optional: card.definition.effect.target_slot_optional(0, None),
@@ -1375,7 +1376,14 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
             .definition
             .split
             .as_ref()
-            .map(|sp| format_mana_cost_for_label(&sp.right.cost))
+            .map(|sp| match state {
+                Some(st) => {
+                    let half = crate::game::cast_cost::half_spell_probe(card, None, &sp.right.cost, &sp.right.card_types);
+                    st.cast_price(card.owner, &half, crate::card::Zone::Hand, &sp.right.cost)
+                }
+                None => sp.right.cost.clone(),
+            })
+            .map(|cost| format_mana_cost_for_label(&cost))
             .unwrap_or_default(),
         split_right_needs_target: card
             .definition
@@ -1525,6 +1533,7 @@ fn graveyard_entry(
     state: &GameState,
     seat: usize,
 ) -> GraveyardCardView {
+    let priced = |c: &crate::mana::ManaCost| state.cast_price(seat, card, crate::card::Zone::Graveyard, c);
     GraveyardCardView {
         id: card.id,
         name: card.definition.name.to_string(),
@@ -1554,7 +1563,7 @@ fn graveyard_entry(
                 if less > 0 {
                     c.reduce_generic(less);
                 }
-                c
+                priced(&c)
             }),
         needs_target: cursor_needs_target(&card.definition.effect),
         retrace: state.effective_retrace(card, seat),
@@ -1562,15 +1571,18 @@ fn graveyard_entry(
         bestow_cost: card.definition.has_bestow().cloned(),
         buyback_cost: card.definition.has_buyback().cloned(),
         disturb_cost: card.definition.keywords.iter().find_map(|k| match k {
-            crate::card::Keyword::Disturb(c) => Some(c.clone()),
+            crate::card::Keyword::Disturb(c) => {
+                let back = crate::game::cast_cost::disturb_probe(card);
+                Some(state.cast_price(seat, &back, crate::card::Zone::Graveyard, c))
+            }
             _ => None,
         }),
         // CR 702.187 — Mayhem is castable only if this seat discarded the card
         // this turn (the same gate `cast_flashback` enforces).
         mayhem_cost: state.effective_mayhem_cost(seat, card).filter(|_| {
             state.players[seat].discarded_this_turn.contains(&card.id)
-        }),
-        harmonize_cost: card.definition.harmonize_cost().cloned(),
+        }).map(|c| priced(&c)),
+        harmonize_cost: card.definition.harmonize_cost().map(&priced),
         scavenge_cost: state.effective_scavenge_cost(seat, card),
         // Printed then granted, so `index` is what `ActivateAbility` takes;
         // only the ones usable from here.
@@ -1671,10 +1683,10 @@ fn counted_pt(card: &CardInstance) -> (i32, i32) {
 fn equip_label_of(card: &CardInstance, state: &GameState) -> Option<String> {
     let d = &card.definition;
     if let Some(c) = d.has_fortify() {
-        return Some(format!("Fortify {}", c.summary()));
+        return Some(format!("Fortify {}", state.equip_price(card, c).summary()));
     }
     let printed = d.has_equip().or(d.equip_filtered_cost.as_ref().map(|(_, c)| c)).filter(|_| d.is_equipment()).cloned();
-    printed.or_else(|| state.granted_equipment(card).map(|(c, _)| c)).map(|c| format!("Equip {}", c.summary()))
+    printed.or_else(|| state.made_equipment(card)).map(|c| format!("Equip {}", state.equip_price(card, &c).summary()))
 }
 
 fn project_permanent(
@@ -2293,7 +2305,13 @@ fn project_abilities_with_granted(
             }
             AbilityView {
                 index: i,
-                cost_label: ability_cost_label(a, Some(&card.definition)),
+                cost_label: match state {
+                    // Only a tax could make a {T}: Add {G} dearer, and none is on mana but Damping Sphere's kin.
+                    Some(st) if !a.mana_cost.symbols.is_empty() || !is_auto_handled_mana_ability(&a.effect) => {
+                        ability_cost_label(&st.priced_ability(card.controller, card.id, a), Some(&card.definition))
+                    }
+                    _ => ability_cost_label(a, Some(&card.definition)),
+                },
                 effect_label: ability_row_text(&a.effect),
                 needs_target: cursor_needs_target(&a.effect),
                 target_optional: a.effect.target_slot_optional(0, None),

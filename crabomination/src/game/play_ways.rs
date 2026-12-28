@@ -197,22 +197,23 @@ impl GameState {
                 GameAction::CastSpellSacrificeReduce { card_id, sacrifices, target, additional_targets, mode: None, x_value: None }
             }, out);
         }
+        let price = |m: &crate::mana::ManaCost| self.cycling_price(seat, card_id, m).summary();
         // CR 702.29 — printed or granted. The probe says whether the mana is there.
         let cycles = def.keywords.iter().find_map(|k| match k {
-            Keyword::Cycling(m) => Some(m.summary()),
+            Keyword::Cycling(m) => Some(price(m)),
             Keyword::CyclingLife(n) => Some(format!("pay {n} life")),
             _ => None,
         });
-        if let Some(cost) = cycles.or_else(|| self.granted_cycling_for(seat, c).map(|m| m.summary())) {
+        if let Some(cost) = cycles.or_else(|| self.granted_cycling_for(seat, c).map(|m| price(&m))) {
             let act = GameAction::Cycle { card_id, x_value: None };
             self.offer(template, c, WayZone::Hand, format!("Cycle: {cost}"), false, act.clone(), act, out);
         }
         let types = def.keywords.iter().find_map(|k| match k {
-            Keyword::Landcycling(m, _) => Some(m.summary()),
-            Keyword::Typecycling(spec) => Some(spec.0.summary()),
+            Keyword::Landcycling(m, _) => Some(price(m)),
+            Keyword::Typecycling(spec) => Some(price(&spec.0)),
             _ => None,
         });
-        if let Some(cost) = types.or_else(|| self.granted_typecycling_for(c).map(|(m, _)| m.summary())) {
+        if let Some(cost) = types.or_else(|| self.granted_typecycling_for(c).map(|(m, _)| price(&m))) {
             let act = GameAction::Landcycle { card_id };
             self.offer(template, c, WayZone::Hand, format!("Cycle for a card of its type: {cost}"), false, act.clone(), act, out);
         }
@@ -227,6 +228,18 @@ impl GameState {
                 }
             }
         }
+    }
+
+    /// [`GameState::cast_price`] as a label has it.
+    fn price(&self, seat: usize, spell: &CardInstance, zone: WayZone, cost: &crate::mana::ManaCost) -> String {
+        use crate::card::Zone;
+        let zone = match zone {
+            WayZone::Graveyard => Zone::Graveyard,
+            WayZone::Exile => Zone::Exile,
+            WayZone::Command => Zone::Command,
+            _ => Zone::Hand,
+        };
+        self.cast_price(seat, spell, zone, cost).summary()
     }
 
     /// CR 702.102a — both halves at once, from the hand only: the left's targets, then the right's.
@@ -265,7 +278,7 @@ impl GameState {
         let (card_id, def) = (c.id, &c.definition);
         // `buried_face_ways` has the graveyard's.
         for (face, effect, action) in Self::other_faces(c).into_iter().filter(|_| zone != WayZone::Graveyard) {
-            let label = format!("Cast {} {}", face.definition.name, face.definition.cost.summary());
+            let label = format!("Cast {} {}", face.definition.name, self.price(seat, &face, zone, &face.definition.cost));
             let aim = |(at, more): Aimed, _: bool| aimed_face(action.clone(), at, more);
             self.offer_cast(template, seat, c, zone, label, effect, aim, out);
         }
@@ -282,7 +295,7 @@ impl GameState {
                 alternative: true,
                 pitch_card: None,
             };
-            self.offer(template, c, zone, format!("Cast for {} instead", alt.mana_cost.summary()), false, act.clone(), act, out);
+            self.offer(template, c, zone, format!("Cast for {} instead", self.price(seat, c, zone, &alt.mana_cost)), false, act.clone(), act, out);
         }
         if let Some(cost) = def.has_kicker() {
             let label = format!("Cast kicked {}", cost.summary());
@@ -305,7 +318,7 @@ impl GameState {
         self.bestow_ways(template, c, zone, out);
         if def.has_morph_ability() {
             let act = GameAction::CastFaceDown { card_id };
-            self.offer(template, c, zone, "Cast it face down {3}".into(), false, act.clone(), act, out);
+            self.offer(template, c, zone, format!("Cast it face down {}", self.face_down_total_cost(seat, c, 0).summary()), false, act.clone(), act, out);
         }
         self.delve_way(template, seat, c, zone, out);
         let helpers = self.convoke_helpers(seat, c);
@@ -346,23 +359,26 @@ impl GameState {
         }
         let mut plain = |label: String, act: GameAction| self.offer(template, c, zone, label, false, act.clone(), act, out);
         if let Some(room) = def.room.as_deref() {
-            plain(format!("Cast {} {}", room.right.name, room.right.cost.summary()), A::CastRoomDoor { card_id, right: true });
+            plain(format!("Cast {} {}", room.right.name, self.price(seat, c, zone, &room.right.cost)), A::CastRoomDoor { card_id, right: true });
         }
         if let Some(small) = def.prototype.as_deref() {
-            plain(format!("Cast prototyped {}", small.cost.summary()), A::CastPrototype { card_id, target: None, additional_targets: vec![], mode, x_value });
+            plain(format!("Cast prototyped {}", self.price(seat, c, zone, &small.cost)), A::CastPrototype { card_id, target: None, additional_targets: vec![], mode, x_value });
         }
         // An alternative cost with an aim of its own (overload has none) is left to the hand.
         if let Some(alt) = def.alternative_cost.as_ref().filter(|a| !a.from_graveyard && !a.mana_cost.symbols.is_empty()) {
             let act = A::CastSpellAlternative { card_id, pitch_card: None, target: None, additional_targets: vec![], mode, x_value };
-            plain(format!("Cast for {} instead", alt.mana_cost.summary()), act);
+            plain(format!("Cast for {} instead", self.price(seat, c, zone, &alt.mana_cost)), act);
         }
         self.mutate_ways(template, seat, c, zone, out);
     }
 
     fn bestow_ways(&self, template: &GameState, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
         let Some(cost) = c.definition.has_bestow() else { return };
+        let mut aura = c.clone();
+        aura.bestowed = true;
+        let price = self.price(c.owner, &aura, zone, cost);
         for b in self.battlefield.iter().filter(|b| self.computed_is_creature(b)) {
-            let label = format!("Bestow {}: {}", cost.summary(), b.definition.name);
+            let label = format!("Bestow {price}: {}", b.definition.name);
             let act = GameAction::CastBestow {
                 card_id: c.id,
                 target: Some(Target::Permanent(b.id)),
@@ -410,6 +426,8 @@ impl GameState {
         };
         let cost = if zone == WayZone::Command { commander() } else { self.hand_ninjutsu_cost(seat, c).or_else(commander) };
         let Some(cost) = cost.filter(|_| !self.attacking().is_empty()) else { return };
+        let mut cost = self.ninjutsu_total(seat, c.id).unwrap_or(cost);
+        cost.gather_generic();
         for a in self.attacking() {
             let Some(b) = self.battlefield_find(a.attacker).filter(|b| b.controller == seat) else { continue };
             let act = GameAction::Ninjutsu { ninja: c.id, returning: b.id };
@@ -427,7 +445,7 @@ impl GameState {
             for on_top in [true, false] {
                 let act = GameAction::CastMutate { card_id: c.id, target: b.id, on_top, x_value: None };
                 let side = if on_top { "over" } else { "under" };
-                let label = format!("Mutate {} {side} {}", cost.summary(), b.definition.name);
+                let label = format!("Mutate {} {side} {}", self.price(seat, c, zone, cost), b.definition.name);
                 self.offer(template, c, zone, label, false, act.clone(), act, out);
             }
         }
@@ -442,7 +460,7 @@ impl GameState {
             self.mutate_ways(template, seat, c, WayZone::Graveyard, out);
         }
         if let Some(split) = def.has_split().filter(|s| s.aftermath) {
-            let label = format!("Aftermath {}", split.right.cost.summary());
+            let label = format!("Aftermath {}", self.price(seat, c, WayZone::Graveyard, &split.right.cost));
             self.offer_cast(template, seat, c, WayZone::Graveyard, label, &split.right.effect, |(target, additional_targets), _| {
                 GameAction::CastAftermath { card_id, target, additional_targets, mode: None, x_value: None }
             }, out);
@@ -471,7 +489,7 @@ impl GameState {
     fn buried_face_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
         for (face, effect, action) in Self::other_faces(c) {
             let Some((_, grant)) = self.buried_grant(seat, &action) else { continue };
-            let cost = face.definition.cost.summary();
+            let cost = self.price(seat, &face, WayZone::Graveyard, &face.definition.cost);
             let label = match grant {
                 super::lent_cast::FaceGrant::Escape { cards, .. } => format!("Escape {}: {cost}, exile {cards}", face.definition.name),
                 _ => format!("Cast {} {cost}", face.definition.name),
@@ -485,7 +503,7 @@ impl GameState {
         let (card_id, effect) = (c.id, &c.definition.effect);
         self.lent_way(template, seat, c, WayZone::Exile, "Cast it", out);
         if c.owner == seat && self.is_foretold(c) && !c.definition.is_land() {
-            let label = c.definition.foretell_cost.as_ref().map_or("Cast it foretold".into(), |m| format!("Cast it foretold {}", m.summary()));
+            let label = c.definition.foretell_cost.as_ref().map_or("Cast it foretold".into(), |m| format!("Cast it foretold {}", self.price(seat, c, WayZone::Exile, m)));
             self.offer_cast(template, seat, c, WayZone::Exile, label, effect, |(target, additional_targets), _| {
                 GameAction::CastForetold { card_id, target, additional_targets, mode: None, x_value: None }
             }, out);
@@ -499,7 +517,7 @@ impl GameState {
                 self.offer(template, c, WayZone::Exile, "Play it".into(), false, act.clone(), act, out);
                 return;
             }
-            let label = format!("Cast it {}", c.definition.cost.summary());
+            let label = format!("Cast it {}", self.price(seat, c, WayZone::Exile, &c.definition.cost));
             self.offer_cast(template, seat, c, WayZone::Exile, label, effect, |(target, additional_targets), _| {
                 GameAction::CastAdventureCreature { card_id, target, additional_targets, mode: None, x_value: None }
             }, out);
@@ -689,13 +707,7 @@ impl GameState {
                 (*card_id, format!("Tap {n} to cast it"), self.flashback_tappers(p, c), n, n)
             }
             A::CastSpellBargain { card_id, sacrifice: None, .. } => {
-                use crate::card::CardType::{Artifact, Enchantment};
-                let spare = |b: &&CardInstance| {
-                    b.controller == p
-                        && self.sacrificeable_for_cost(b)
-                        && (b.is_token || self.computed_has_card_type(b, Artifact) || self.computed_has_card_type(b, Enchantment))
-                };
-                let spares = self.battlefield.iter().filter(spare).map(|b| b.id).collect();
+                let spares = self.battlefield.iter().filter(|b| self.bargains_away(p, b)).map(|b| b.id).collect();
                 (*card_id, "Bargain: sacrifice an artifact, enchantment or token".into(), spares, 1, 1)
             }
             A::CastHarmonize { card_id, tap_creature: None, .. } => {

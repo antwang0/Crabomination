@@ -273,6 +273,40 @@ impl GameState {
         self.action_lock_rejection_of(p, &probe, self.cast_lock_scan(), Some(card)).is_some()
     }
 
+    /// CR 118.9 — Htbr: nobody casts for an alternative cost, or for none.
+    pub(crate) fn alternative_costs_barred(&self) -> bool {
+        self.battlefield
+            .iter()
+            .any(|c| self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::NoAlternativeCosts)))
+    }
+
+    /// Does this cast leave the card's mana cost unpaid? A face's own cost (an adventure, a split half) is a mana cost,
+    /// and a kicker or a buyback is paid beside one.
+    pub(crate) fn skips_mana_cost(&self, action: &crate::game::GameAction) -> bool {
+        use crate::game::GameAction as A;
+        match action {
+            A::CastBestow { .. }
+            | A::CastFaceDown { .. }
+            | A::CastForetold { .. }
+            | A::CastMutate { .. }
+            | A::CastPlotted { .. }
+            | A::CastSpellAlternative { .. }
+            | A::CastSpellGrantedAlternative { .. }
+            | A::CastFlashback { .. }
+            | A::CastFlashbackTap { .. }
+            | A::CastMayhem { .. }
+            | A::CastHarmonize { .. }
+            | A::CastDisturb { .. }
+            | A::CastEscape { .. }
+            | A::CastFromCommandZone { alternative: true, .. } => true,
+            // A grant to play it for its own cost is stamped with that cost.
+            A::CastFromZoneWithoutPaying { card_id, .. } => self
+                .find_card_anywhere(*card_id)
+                .is_some_and(|c| c.granted_alt_cast_cost_eot.as_ref() != Some(&c.definition.cost)),
+            _ => false,
+        }
+    }
+
     /// Both checks for a cast that doesn't route through the hand path —
     /// flashback, escape, foretell, retrace, harmonize, an alternative cost, a
     /// may-play grant — and the locks on the zone it comes from (Grafdigger's

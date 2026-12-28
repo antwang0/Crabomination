@@ -1283,6 +1283,10 @@ pub enum StaticEffect {
     /// least one Flagbearer on the battlefield if able. Enforced at cast /
     /// activation time by `flagbearer_violation`.
     FlagbearersMustBeTargeted,
+    /// "You are a Flagbearer" (Enroll in the Coalition): a player to be chosen as one.
+    ControllerIsFlagbearer,
+    /// "You can bargain any permanent instead of just artifacts, enchantments, and tokens" (Dan, Shrewd Trader).
+    ControllerBargainsAnyPermanent,
     /// CR 119.7 — the players `target` names can't gain life (Erebos, God of
     /// the Dead: each opponent). `compute_battlefield` sets their
     /// `Player.cannot_gain_life` each recompute, and `adjust_life` drops
@@ -4801,6 +4805,8 @@ pub enum StaticEffect {
     /// the Falling Leaf. Symmetric: gated at the cast dispatch for *every*
     /// seat that isn't the active player, including the static's controller.
     PlayersCastOnlyOnOwnTurn,
+    /// CR 118.9 — "Players can't cast spells by paying alternative costs or without paying their mana costs" (Htbr).
+    NoAlternativeCosts,
     /// "During your turn, your opponents can't cast spells or activate
     /// abilities of artifacts, creatures, or enchantments." Grand Abolisher.
     /// Blocks both the cast dispatch (like `OpponentsCantCastDuringYourTurn`)

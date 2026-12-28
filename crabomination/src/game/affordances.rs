@@ -2515,7 +2515,7 @@ impl GameState {
                     || d.equip_filtered_cost.is_some()
                     || d.has_fortify().is_some()
                     || d.has_reconfigure().is_some()
-                    || self.granted_equipment(c).is_some()
+                    || self.made_equipment(c).is_some()
             })
             .filter(|c| {
                 let lands = c.definition.has_fortify().is_some();

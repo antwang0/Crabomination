@@ -9245,6 +9245,8 @@ impl GameState {
                         .any(|a| crate::game::actions::is_mana_ability(&a.effect)),
 
                     R::Warped => card.warped,
+                    R::Bargained => card.bargained,
+                    R::ExiledByWarp => self.warped_into_exile(card.id),
                     R::HasPhyrexianManaInCost => card.definition.cost.has_phyrexian(),
                     // Mitotic Manipulation — "if it has the same name as a permanent".
                     R::SameNameAsAPermanent => {
@@ -10623,6 +10625,8 @@ impl GameState {
                 .any(|a| crate::game::actions::is_mana_ability(&a.effect)),
 
             R::Warped => card.warped,
+            R::Bargained => card.bargained,
+            R::ExiledByWarp => self.warped_into_exile(card.id),
             // CR 603.4 — entered this turn (hidden-zone cards are never
             // stamped, so this is false off the battlefield).
             R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),

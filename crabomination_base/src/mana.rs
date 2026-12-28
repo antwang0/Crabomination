@@ -294,6 +294,15 @@ pub struct AskedMana {
 }
 
 impl ManaCost {
+    /// One {N} in front for all the generic there is: how a cost is written.
+    pub fn gather_generic(&mut self) {
+        let generic = self.symbols.iter().map(|s| if let ManaSymbol::Generic(n) = s { *n } else { 0 }).sum();
+        self.symbols.retain(|s| !matches!(s, ManaSymbol::Generic(_)));
+        if generic > 0 {
+            self.symbols.insert(0, ManaSymbol::Generic(generic));
+        }
+    }
+
     /// This cost with `n` of its generic mana demanded as `pip`s.
     pub fn with_generic_as(&self, pip: ManaSymbol, n: u32) -> Option<ManaCost> {
         if n == 0 {

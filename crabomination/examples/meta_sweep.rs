@@ -93,6 +93,8 @@
 //!   meta_sweep shut     no ability of it can be activated past a Null Rod, a Pithing Needle, split second .. (CR 602.5a)
 //!   meta_sweep fees     what makes activated abilities dearer, or cheaper, is asked of equip, crew and cycling too (CR 118.7)
 //!   meta_sweep barred   whichever way it is cast, a rule about casting is asked: a name forbidden, one spell a turn, {1} more, three at least
+//!   meta_sweep labelled  ... and the price it is offered at is the price it takes (CR 601.2f)
+//!   meta_sweep tagged   ... and so is the price of a permanent's ability (CR 602.2b)
 //!   meta_sweep ways     what is done as a cost, by a state-based action or out of another zone is heard all the same (CR 118.12)
 //!   meta_sweep minus    power below 0 counts as 0 (CR 107.1b)
 //!   meta_sweep snuffed  a triggered ability that was countered did nothing (CR 701.6a)
@@ -1403,6 +1405,8 @@ const EVERY_CARD: &[&str] = &[
     "asked",
     "astray",
     "barred",
+    "labelled",
+    "tagged",
     "blinktgt",
     "buried",
     "carried",
@@ -1540,7 +1544,8 @@ fn main() {
                 "paired" | "tokened" => together::AT_ONCE.to_vec(),
                 "strangers" => events().into_iter().chain(["dying"]).collect(),
                 "ways" => ways::events(),
-                "barred" => carried::ZONES.to_vec(),
+                "barred" | "labelled" => carried::ZONES.to_vec(),
+                "tagged" => vec!["upkeep"],
                 "shut" | "fees" => vec!["upkeep", "etb", "die"],
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
@@ -1648,6 +1653,8 @@ fn main() {
                     "midcast" => if ev == "self" { partly::midcast(&def) } else { None },
                     "carried" => carried::carried(&def, ev),
                     "barred" => carried::barred(&def, ev),
+                    "labelled" => carried::labelled(&def, ev),
+                    "tagged" => states::tagged(&def, ev),
                     "halved" => partly::halved(&def, ev),
                     "stacked" => partly::stacked(&def, ev),
                     "buried" => subject::buried(&def, ev),

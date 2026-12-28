@@ -15499,7 +15499,8 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
     let equipment_grant = state
         .battlefield
         .iter()
-        .any(|c| c.gather_scan_bits() & crate::card::gather_spec::ARTIFACTS_ARE_EQUIPMENT != 0);
+        .any(|c| c.gather_scan_bits() & crate::card::gather_spec::ARTIFACTS_ARE_EQUIPMENT != 0)
+        || state.equipment_is_lent();
     // A granted crew (Kotori, Swift Reconfiguration) needs the layers; ask
     // them only on a board where something grants one — Captain Rex
     // Nebula's until-end-of-turn crew 2 rides the instance's EOT bag (a
@@ -15523,7 +15524,7 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
             m |= sink::SADDLE;
         }
         if (def.is_equipment() && (def.has_equip().is_some() || def.equip_filtered_cost.is_some()))
-            || (equipment_grant && state.granted_equipment(c).is_some())
+            || (equipment_grant && state.made_equipment(c).is_some())
         {
             m |= sink::EQUIP;
         }
@@ -18081,7 +18082,7 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
             && eq.definition.equip_filtered_cost.as_ref().is_some_and(|(f, _)| {
                 state.evaluate_requirement_static(f, &Target::Permanent(target), seat, None)
             });
-        if !printed && !filtered_only && state.granted_equipment(eq).is_none() {
+        if !printed && !filtered_only && state.made_equipment(eq).is_none() {
             continue;
         }
         // Skip if already on the chosen target (no point re-equipping), and

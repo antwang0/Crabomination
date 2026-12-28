@@ -505,6 +505,8 @@ pub enum CreatureType {
     Penguin,
     // The Theros challenge decks.
     Head, Reveler,
+    // Heroes of the Realm (Optimus Prime, Inspiring Leader).
+    Autobot,
 }
 
 impl CreatureType {
@@ -588,6 +590,8 @@ pub enum ArtifactSubtype {
     Infinity, Stone,
     // Star Trek: Starfleet Communicator.
     Communicator,
+    // Unknown Event (The Countess of Counterspells).
+    Nail,
 }
 
 /// Enchantment subtypes.
@@ -4291,6 +4295,10 @@ pub enum SelectionRequirement {
     /// CR 702.185 — the permanent was cast for its warp cost (its `warped` flag
     /// is set). Backs Full Bore's "if it was cast for its warp cost" rider.
     Warped,
+    /// The exiled card is there because it was warped (CR 702.185a), and may be cast on a later turn (Frie, Displaced in Time).
+    ExiledByWarp,
+    /// The spell was cast bargained (CR 702.166; Dan, Shrewd Trader).
+    Bargained,
     /// The permanent's mana value ties the lowest among all nonland permanents
     /// on the battlefield (Culling Scales' "with the lowest mana value").
     LowestManaValueAmongNonland,

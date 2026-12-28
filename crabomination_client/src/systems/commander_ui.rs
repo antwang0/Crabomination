@@ -24,7 +24,7 @@ use std::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use crabomination::card::CardId;
 use crabomination::game::TurnStep;
-use crabomination::mana::{ManaCost, ManaSymbol};
+use crabomination::mana::ManaCost;
 use crabomination::net::{ClientView, CommanderDamageEntry, HandCardView, PlayerView};
 
 use crate::MainCamera;
@@ -52,29 +52,10 @@ pub fn commander_tax(casts: u32) -> u32 {
     2 * casts
 }
 
-/// `cost` with the commander tax folded into its generic pip, so `{2}{G}`
-/// after one cast reads `{4}{G}` rather than `{2}{G}{2}`. X stays first and
-/// every non-generic pip keeps its printed order.
-pub fn taxed_cost(cost: &ManaCost, casts: u32) -> ManaCost {
-    let generic = cost.generic_total() + commander_tax(casts);
-    let xs = cost.symbols.iter().filter(|s| matches!(s, ManaSymbol::X)).copied();
-    let rest = cost
-        .symbols
-        .iter()
-        .filter(|s| !matches!(s, ManaSymbol::X | ManaSymbol::Generic(_)))
-        .copied();
-    let mut symbols: Vec<ManaSymbol> = xs.collect();
-    if generic > 0 {
-        symbols.push(ManaSymbol::Generic(generic));
-    }
-    symbols.extend(rest);
-    ManaCost { symbols }
-}
-
 /// The command-zone badge text: the full next-cast cost, plus the tax share
 /// once there is one — `{2}{G}` fresh, `{4}{G} (+2 tax)` after one cast.
-pub fn command_zone_cost_label(cost: &ManaCost, casts: u32) -> String {
-    let full = taxed_cost(cost, casts).summary();
+pub fn command_zone_cost_label(price: &ManaCost, casts: u32) -> String {
+    let full = price.summary();
     match commander_tax(casts) {
         0 => full,
         tax => format!("{full} (+{tax} tax)"),
@@ -258,7 +239,7 @@ fn command_zone_cost_labels(cv: &ClientView) -> HashMap<CardId, String> {
                 && p.commanders.contains(&k.id)
             {
                 let casts = commander_cast_count(p, &k.name);
-                out.insert(k.id, command_zone_cost_label(&k.cost, casts));
+                out.insert(k.id, command_zone_cost_label(k.price.as_ref().unwrap_or(&k.cost), casts));
             }
         }
     }
@@ -637,7 +618,7 @@ mod tests {
     use crabomination::card::{CardDefinition, CardType, Keyword, Supertype};
     use crabomination::format::Format;
     use crabomination::game::{Attack, AttackTarget, GameState, game_with_format};
-    use crabomination::mana::{Color as ManaColor, cost, g, generic};
+    use crabomination::mana::{cost, g, generic};
     use crabomination::server::view::project;
 
     fn commander(name: &'static str, power: i32) -> CardDefinition {
@@ -664,24 +645,10 @@ mod tests {
     }
 
     #[test]
-    fn taxed_cost_folds_tax_into_the_generic_pip() {
-        let c = cost(&[generic(2), g()]);
-        assert_eq!(taxed_cost(&c, 0).summary(), "{2}{G}");
-        assert_eq!(taxed_cost(&c, 1).summary(), "{4}{G}");
-        // No printed generic: the tax becomes one.
-        let green = cost(&[g(), g()]);
-        assert_eq!(taxed_cost(&green, 2).summary(), "{4}{G}{G}");
-        // X stays in front of the folded generic.
-        let x = ManaCost { symbols: vec![ManaSymbol::Colored(ManaColor::Red), ManaSymbol::X] };
-        assert_eq!(taxed_cost(&x, 1).summary(), "{X}{2}{R}");
-    }
-
-    #[test]
     fn command_zone_label_names_the_tax_only_once_there_is_one() {
         let c = cost(&[generic(2), g()]);
         assert_eq!(command_zone_cost_label(&c, 0), "{2}{G}");
-        assert_eq!(command_zone_cost_label(&c, 1), "{4}{G} (+2 tax)");
-        assert_eq!(command_zone_cost_label(&c, 3), "{8}{G} (+6 tax)");
+        assert_eq!(command_zone_cost_label(&c, 1), "{2}{G} (+2 tax)");
     }
 
     /// Partners each carry their own tax (CR 903.8 counts per commander).
@@ -694,6 +661,9 @@ mod tests {
         let labels = command_zone_cost_labels(&cv);
         assert_eq!(labels[&ids[0]], "{6}{G} (+4 tax)");
         assert_eq!(labels[&ids[1]], "{2}{G}");
+        // What else is laid on the cast, or taken off it, is in the price.
+        st.add_card_to_battlefield(1, crabomination::catalog::sphere_of_resistance());
+        assert_eq!(command_zone_cost_labels(&project(&st, 0))[&ids[0]], "{7}{G} (+4 tax)");
     }
 
     #[test]

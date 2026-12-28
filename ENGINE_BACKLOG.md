@@ -202,10 +202,25 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 
 Claimed: the 🟡 rows of INCOMPLETE_CARDS' five rulings lists; the mb2 rows of `preview_gaps.py` (`decks::playtest_x`); tests `recent_b::leftovers_{a..}`; pod seeds 37500-37599.
 
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-ninth, `01WRuXc3oC` routine) — what a permanent has been through
+## LANDED 2026-12-28 (`modern_decks` two-hundred-fifty-ninth, `01WRuXc3oC` routine) — the same thing done another way, and what a label says it costs
 
-Claimed: pod seeds 37400-37499; tests `recent_b::states_{a..}`; `meta_sweep` relations in `meta_sweep_parts/states.rs` (sized, grown, hueless, grounded, turned, anew,
-nextday, minus, snuffed, ...); cards `decks::{playtest_w,unsets_c}` (cmb2, ph17-22, ptg, hho, h17, unh, ust, unf rows of `preview_gaps.py --all`).
+Claimed: pod seeds 37400-37499; tests `recent_b::{states_a,playtest_w}`. Relations in `meta_sweep_parts/{states,ways,printed,carried}.rs`: `turned`, `anew`, `nextday`, `minus`,
+`snuffed`, `shut`, `fees`, `sized`, `grown`, `hueless`, `grounded`, `ways`, `barred`, `labelled`, `tagged`. **Those that ask the same event or cast by a sibling path paid;
+those about what a permanent has been through were dry.**
+
+- ✅ **CR 118.12, 603.2e: a card exiled by a cost, off the stack or off a library is heard** (`game/exile_watch.rs`: Ketramose, Laelia, The War Doctor, Rakshasa Vizier).
+- ✅ **CR 702.29e: landcycling is cycling** (Stabilizer, Fluctuator, New Perspectives, cards cycled this turn): `cycling_is_shut_off`, `pay_cycling_mana`, `discard_to_cycle`.
+- ✅ **CR 601.2f by every way to cast:** a face-down spell and a disturbed back meet Sphere, Ugin and Trinisphere; a bestowed one is an Aura (Thalia, creature-only mana, Steel Golem;
+  CR 702.103b); life paid for a Phyrexian pip and a {2/G} paid {G} count for what mana they are under a Trinisphere (`pay_phyrexian`, `mono_hybrids_settled`).
+- ✅ **CR 601.2c:** a Flagbearer is chosen whatever the cast; an alternative cast checks every target. **CR 601.3:** Meddling Mage stops an Adventure creature out of exile.
+- ✅ **CR 613.4c:** a perpetual +N/+N is over a base size set later. **CR 704.5p:** gear that was gear for a Bludgeon Brawl falls off after it (`made_equipment`).
+- ✅ Bloodthorn Flail's discard owes the activation tax, and a person picks it. "Tap N" costs remember what was tapped (`remembers_tapped`).
+- ✅ **The price offered is the price taken.** `cast_price`, `priced_ability` (`game/ability_cost.rs`, the total `activate_ability` pays) and `equip_price` write every label: ways to cast,
+  flashback, disturb, harmonize, mayhem, evoke, split halves, activated abilities, equip. `KnownCard::price` puts a gold chip on a hand card that costs other than it prints, and the
+  command-zone badge knows more than the commander tax. `labelled` and `tagged` hold it over the catalog; their rows left are X, emerge and a target's own discount.
+- ✅ Eleven cards, `decks::playtest_w`. Statics for them: `NoAlternativeCosts` (Htbr; CR 118.9), `ControllerIsFlagbearer`, `ControllerBargainsAnyPermanent`; `R::{Bargained,ExiledByWarp}`.
+- ⚠ An Aura or a "creature you don't control" Aura the sweep hangs on your own creature falls off at the first state-based check: `ways` rows of an Aura going are that.
+- 💡 What `preview_gaps.py --all` has left is acorn and playtest text that needs a mana symbol ({Z}, {L}, {C/P}), a guild, a booster or a real-world fact.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-eighth, `01WRuXc4yR` routine) — a spell cast as an effect resolves is a spell, and what a person could not activate
 

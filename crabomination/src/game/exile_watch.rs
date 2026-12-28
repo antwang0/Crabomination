@@ -25,6 +25,12 @@ fn listens(def: &CardDefinition) -> bool {
 }
 
 impl GameState {
+    /// CR 702.185a — is this card in exile for having been warped? Asked of the card there, not of what it was as it left.
+    pub(crate) fn warped_into_exile(&self, id: CardId) -> bool {
+        use crate::card::MayPlayDuration::WhileExiledFromALaterTurn;
+        self.exile.iter().any(|c| c.id == id && c.may_play_until.is_some_and(|m| m.duration == WhileExiledFromALaterTurn))
+    }
+
     fn exile_snapshot(&self) -> ExileWatch {
         ExileWatch {
             exiled: self.exile.iter().map(|c| c.id).collect(),
