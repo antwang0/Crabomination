@@ -453,3 +453,23 @@ fn a_bear_plots_out_of_the_hand() {
     // {3}{R}, two less; {4}{G}{G}, no less.
     assert_eq!((plot(top, 3), plot(top, 4), plot(held, 1)), (None, Some(0), Some(1)));
 }
+
+/// CR 601.2f: escape, and a card lent out of exile, are shown at what they take.
+#[test]
+fn escape_and_a_loan_are_priced() {
+    let shown = |with: Option<crabomination::card::CardDefinition>| {
+        let mut g = pod(2);
+        if let Some(d) = with { ready(&mut g, 1, d); }
+        let ox = bury(&mut g, 0, catalog::ox_of_agonas());
+        let bear = g.add_card_to_exile(0, catalog::grizzly_bears());
+        let lend = Effect::GrantMayPlay {
+            what: Selector::ExactObjects(vec![bear]), duration: crabomination::card::MayPlayDuration::EndOfThisTurn,
+            to_owner: false, exile_after: false, pay_own_cost: true, any_color: false,
+        };
+        resolve(&mut g, &lend, ox, 0);
+        let v = crabomination::server::view::project(&g, 0);
+        let escape = v.players[0].graveyard.iter().find(|c| c.id == ox).unwrap().escape.as_ref().map(|(c, _)| c.cmc());
+        (escape, v.exile.iter().find(|c| c.id == bear).unwrap().may_play_alt_cost)
+    };
+    assert_eq!((shown(None), shown(Some(catalog::sphere_of_resistance()))), ((Some(2), Some(2)), (Some(3), Some(3))));
+}

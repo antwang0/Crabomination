@@ -274,3 +274,126 @@ pub fn tagged(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     }
     (!out.is_empty()).then_some(out)
 }
+
+/// `offered`: what the engine takes from a seat, at some target, mode and X, is in what the client offers a person there (CR 601.2, 602.2).
+pub fn offered(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let mut b = with(def, if ev == "die" { "etb" } else { ev });
+    let (me, src) = (b.me, b.src);
+    if ev == "die" {
+        let i = b.g.players[me].hand.iter().position(|c| c.id == src)?;
+        let c = b.g.players[me].hand.remove(i);
+        b.g.players[me].graveyard.push(c);
+    }
+    if ev == "upkeep" { b.g.battlefield_find_mut(src)?.attached_to = None; }
+    let p = &mut b.g.players[me];
+    for c in crabomination::mana::Color::ALL { p.mana_pool.add(c, 9); }
+    p.mana_pool.add_colorless(20);
+    (p.wants_ui, p.manual_mana) = (true, true);
+    let g = &b.g;
+    let mut acts: Vec<(String, GameAction)> = activations(g, me, src, def).into_iter().filter(|(n, _)| !n.starts_with("mana")).collect();
+    let modes = |e: &Effect| if let Effect::ChooseMode(m) = e { (0..m.len()).map(Some).chain([None]).collect() } else { vec![None] };
+    for x in [None, Some(1), Some(2)] {
+        for (i, a) in def.activated_abilities.iter().enumerate().filter(|(_, a)| !format!("{:?}", a.effect).contains("Mana")) {
+            for mode in modes(&a.effect) {
+                let (target, additional_targets) = g.auto_targets_for_effect_all_slots_sourced(&a.effect, me, mode, Some(src));
+                acts.push((format!("ability {i}"), GameAction::ActivateAbility { card_id: src, ability_index: i, target, additional_targets, x_value: x, mode }));
+            }
+        }
+        if ev != "etb" { continue; }
+        for mode in modes(&def.effect) {
+            let (target, additional_targets) = g.auto_targets_for_effect_all_slots_sourced(&def.effect, me, mode, Some(src));
+            acts.push(("cast".into(), GameAction::CastSpell { card_id: src, target, additional_targets, mode, x_value: x }));
+        }
+    }
+    let v = crabomination::server::view::project(g, me);
+    let mut out: Vec<String> = vec![];
+    for (what, a) in acts {
+        let listed = match &a {
+            GameAction::ActivateAbility { ability_index, .. } => {
+                [&v.activatable_abilities, &v.activatable_graveyard].iter().any(|l| l.contains(&(src, *ability_index))) || v.hand_activatable.contains(&src)
+            }
+            GameAction::ActivateLoyaltyAbility { ability_index, .. } => v.activatable_loyalty.contains(&(src, *ability_index)),
+            _ => v.offers(src, true),
+        };
+        if listed || out.iter().any(|o| o.starts_with(&what)) { continue; }
+        let mut h = g.clone();
+        (h.players[me].wants_ui, h.players[me].manual_mana) = (false, false);
+        if h.perform_action(a.clone()).is_ok() { out.push(format!("{what}: {}", format!("{a:?}").chars().take(230).collect::<String>())); }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// `permits`: after what it does, every other card the engine now lets a seat play, from any player's zones, is offered to a person there.
+pub fn permits(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let said = format!("{def:?}");
+    if !["MayPlay", "PlayFrom", "CastFrom", "Flashback", "Harmonize", "LibraryTop", "FromTop", "FromGraveyard", "HandOf", "Playable", "Escape", "Retrace", "Foretell", "Plot"].iter().any(|w| said.contains(w)) {
+        return None;
+    }
+    let mut b = with(def, ev);
+    let me = b.me;
+    for c in crabomination::mana::Color::ALL { b.g.players[me].mana_pool.add(c, 9); }
+    if def.is_instant() || def.is_sorcery() {
+        if ev != "etb" { return None; }
+        let mode = matches!(def.effect, Effect::ChooseMode(_)).then_some(0);
+        let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots_sourced(&def.effect, me, mode, Some(b.src));
+        b.g.perform_action(GameAction::CastSpell { card_id: b.src, target, additional_targets, mode, x_value: Some(3) }).ok()?;
+    } else {
+        fire(&mut b, ev)?;
+    }
+    if !drain(&mut b.g) { return None; }
+    for _ in 0..60 {
+        if b.g.active_player_idx == me && matches!(b.g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) && b.g.stack.is_empty() && b.g.player_with_priority() == me { break; }
+        pass(&mut b.g)?;
+    }
+    if !matches!(b.g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) || b.g.active_player_idx != me { return None; }
+    let g = &mut b.g;
+    let p = &mut g.players[me];
+    p.mana_pool = Default::default();
+    for c in crabomination::mana::Color::ALL { p.mana_pool.add(c, 9); }
+    p.mana_pool.add_colorless(20);
+    p.lands_played_this_turn = 0;
+    (p.wants_ui, p.manual_mana) = (true, true);
+    let g = &b.g;
+    let mut there: Vec<(&str, CardId)> = g.exile.iter().map(|c| ("exile", c.id)).collect();
+    for (i, p) in g.players.iter().enumerate() {
+        let mine = i == me;
+        there.extend(p.graveyard.iter().map(|c| (if mine { "graveyard" } else { "their graveyard" }, c.id)));
+        there.extend(p.library.first().map(|c| (if mine { "library" } else { "their library" }, c.id)));
+        if !mine { there.extend(p.hand.iter().map(|c| ("their hand", c.id))); }
+    }
+    let v = crabomination::server::view::project(g, me);
+    let mut out: Vec<String> = vec![];
+    for (zone, id) in there {
+        if v.offers(id, true) { continue; }
+        let c = g.find_card_anywhere(id)?;
+        let effect = &c.definition.effect;
+        let mode = matches!(effect, Effect::ChooseMode(_)).then_some(0);
+        let (target, additional_targets) = g.auto_targets_for_effect_all_slots_sourced(effect, me, mode, Some(id));
+        let (card_id, x_value) = (id, None);
+        let more = || additional_targets.clone();
+        let acts = if c.definition.is_land() {
+            vec![GameAction::PlayLand(id), GameAction::PlayLandFromGraveyard(id)]
+        } else {
+            vec![
+                GameAction::CastSpell { card_id, target: target.clone(), additional_targets: more(), mode, x_value },
+                GameAction::CastFromZoneWithoutPaying { card_id, target: target.clone(), additional_targets: more(), mode, x_value },
+                GameAction::CastFlashback { card_id, target: target.clone(), additional_targets: more(), mode, x_value },
+                GameAction::CastSpellAlternative { card_id, pitch_card: None, target: target.clone(), additional_targets: more(), mode, x_value },
+                GameAction::CastRetrace { card_id, target: target.clone(), additional_targets: more(), mode, x_value },
+                GameAction::CastHarmonize { card_id, tap_creature: None, target: target.clone(), additional_targets: more(), mode, x_value },
+                GameAction::CastPlotted { card_id, target: target.clone(), additional_targets: more(), mode, x_value },
+                GameAction::CastForetold { card_id, target, additional_targets: more(), mode, x_value },
+            ]
+        };
+        for a in acts {
+            let mut h = g.clone();
+            (h.players[me].wants_ui, h.players[me].manual_mana) = (false, false);
+            let what = format!("{a:?}");
+            if h.perform_action(a).is_ok() {
+                out.push(format!("{} {zone}: {}", c.definition.name, what.split([' ', '(']).next().unwrap_or("")));
+                break;
+            }
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}

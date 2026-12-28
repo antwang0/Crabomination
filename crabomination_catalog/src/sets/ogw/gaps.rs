@@ -144,8 +144,8 @@ pub fn mirrorpool() -> CardDefinition {
                 sac_cost: true,
                 effect: Effect::CopySpellMayChooseTargets {
                     what: target_filtered(
-                        R::HasCardType(CardType::Instant)
-                            .or(R::HasCardType(CardType::Sorcery))
+                        R::IsSpellOnStack
+                            .and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)))
                             .and(R::ControlledByYou),
                     ),
                     count: Value::Const(1),

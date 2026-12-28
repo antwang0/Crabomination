@@ -494,7 +494,10 @@ fn exile_entry(
             .and(card.granted_alt_cast_cost_eot.as_ref())
             // It names a hidden card's mana value.
             .filter(|_| !hidden)
-            .map(|c| c.cmc()),
+            .map(|c| {
+                let holder = card.may_play_until.map_or(card.owner, |m| m.player);
+                state.cast_price(holder, card, crate::card::Zone::Exile, c).cmc()
+            }),
         mana_value: if hidden { 0 } else { card.definition.cost.cmc() },
         // Valgavoth — the card is playable from exile for life equal to its
         // mana value while its claiming source is on the battlefield.
@@ -1496,7 +1499,7 @@ fn named_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
 /// A player-facing label for an alternative cost: the mana plus any non-mana
 /// riders (return-to-hand / sacrifice / pitch / life), so a {0}-mana cost like
 /// Escape Detection's "return a blue creature" still reads in the cast prompt.
-fn format_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
+pub(crate) fn format_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
     let mut parts: Vec<String> = Vec::new();
     let mana = format_mana_cost_for_label(&a.mana_cost);
     if !mana.is_empty() {
@@ -1516,6 +1519,9 @@ fn format_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
     }
     if let Some((_, n)) = &a.tap_creatures {
         parts.push(format!("Tap {n} creature{}", if *n == 1 { "" } else { "s" }));
+    }
+    for (what, n) in &a.discard_filters {
+        parts.push(format!("Discard {}", super::cost_words::cards(what, *n)));
     }
     if a.life_cost > 0 {
         parts.push(format!("Pay {} life", a.life_cost));
@@ -1547,8 +1553,7 @@ fn graveyard_entry(
         // cost) to instants/sorceries in the graveyard. Catalyst Stone shifts
         // what is paid, so surface the adjusted cost.
         flashback_cost: card
-            .definition
-            .has_flashback()
+            .effective_flashback()
             .cloned()
             .or_else(|| {
                 (state.effective_jump_start(card, seat)
@@ -1556,6 +1561,7 @@ fn graveyard_entry(
                 .then(|| card.definition.cost.clone())
             })
             .or_else(|| state.graveyard_flashback_grant(seat, card))
+            .or_else(|| state.graveyard_beam_me_up_grant(seat, card).then(|| card.definition.cost.clone()))
             .map(|mut c| {
                 let (less, more) = state.flashback_cost_shift(seat, card);
                 if more > 0 {
@@ -1568,7 +1574,7 @@ fn graveyard_entry(
             }),
         needs_target: cursor_needs_target(&card.definition.effect),
         retrace: state.effective_retrace(card, seat),
-        escape: state.effective_escape(card, seat),
+        escape: state.effective_escape(card, seat).map(|(cost, cards)| (priced(&cost), cards)),
         bestow_cost: card.definition.has_bestow().cloned(),
         buyback_cost: card.definition.has_buyback().cloned(),
         disturb_cost: card.definition.keywords.iter().find_map(|k| match k {
@@ -1583,7 +1589,7 @@ fn graveyard_entry(
         mayhem_cost: state.effective_mayhem_cost(seat, card).filter(|_| {
             state.players[seat].discarded_this_turn.contains(&card.id)
         }).map(|c| priced(&c)),
-        harmonize_cost: card.definition.harmonize_cost().map(priced),
+        harmonize_cost: card.effective_harmonize().map(priced),
         scavenge_cost: state.effective_scavenge_cost(seat, card),
         // Printed then granted, so `index` is what `ActivateAbility` takes;
         // only the ones usable from here.
