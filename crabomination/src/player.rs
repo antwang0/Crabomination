@@ -888,7 +888,7 @@ pub struct PlayerData {
     #[serde(default)]
     pub multicolored_spells_cast_this_turn: u32,
     /// Churning Reservoir's gate: an oil counter left one of this player's
-    /// permanents this turn, or an oil-countered permanent of theirs hit a
+    /// permanents this turn, or anyone's oil-countered permanent hit a
     /// graveyard. Reset at cleanup.
     #[serde(default)]
     pub oil_activity_this_turn: bool,

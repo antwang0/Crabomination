@@ -7,9 +7,46 @@ use super::types::Target;
 use crate::card::CardInstance;
 use crate::mana::ManaCost;
 
+/// Every target a spell being cast has chosen: its first, and the rest.
+#[derive(Clone, Copy)]
+pub struct Aims<'a> {
+    first: Option<&'a Target>,
+    rest: &'a [Target],
+}
+
+impl<'a> Aims<'a> {
+    pub fn iter(self) -> impl Iterator<Item = &'a Target> {
+        self.first.into_iter().chain(self.rest)
+    }
+
+    /// How many different permanents and players they are.
+    pub(crate) fn distinct(self) -> u32 {
+        self.iter().enumerate().filter(|(i, t)| !self.iter().take(*i).any(|u| u == *t)).count() as u32
+    }
+}
+
+impl<'a> From<Option<&'a Target>> for Aims<'a> {
+    fn from(first: Option<&'a Target>) -> Self {
+        Aims { first, rest: &[] }
+    }
+}
+
+impl<'a> From<(Option<&'a Target>, &'a [Target])> for Aims<'a> {
+    fn from((first, rest): (Option<&'a Target>, &'a [Target])) -> Self {
+        Aims { first, rest }
+    }
+}
+
+impl<'a> From<(Option<&'a Target>, &'a Vec<Target>)> for Aims<'a> {
+    fn from((first, rest): (Option<&'a Target>, &'a Vec<Target>)) -> Self {
+        Aims { first, rest }
+    }
+}
+
 impl GameState {
     /// Add the generic and colored taxes (Thalia, Sphere of Resistance, the
-    /// Invasion Leeches) a cast of `card` by `p` pays, before its reductions.
+    /// Invasion Leeches, strive, Hinata) a cast of `card` by `p` pays, before
+    /// its reductions.
     pub(crate) fn add_spell_taxes(
         &self,
         p: usize,
@@ -20,6 +57,10 @@ impl GameState {
     ) {
         cost.add_generic(super::actions::extra_cost_for_spell_targets(self, p, card, target, additional));
         cost.symbols.extend(super::actions::colored_spell_tax_for_spell(self, p, card).symbols);
+        if !additional.is_empty() {
+            cost.symbols.extend(super::actions::strive_cost_for_spell(card, additional.len()).symbols);
+        }
+        cost.add_generic(super::actions::per_target_cost_shift(self, p, (target, additional).into()).0);
     }
 }
 
@@ -271,11 +312,11 @@ impl GameState {
         cost: &mut ManaCost,
     ) {
         self.add_spell_taxes(p, probe, target, additional, cost);
-        let less = super::actions::cost_reduction_for_spell_full(self, p, probe, target, from_graveyard, false);
+        let less = super::actions::cost_reduction_for_spell_full(self, p, probe, (target, additional), from_graveyard, false);
         if less > 0 {
             cost.reduce_generic(less);
         }
-        super::actions::apply_colored_cost_statics(self, p, probe, target, cost);
+        super::actions::apply_colored_cost_statics(self, p, probe, (target, additional), cost);
     }
 }
 

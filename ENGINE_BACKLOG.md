@@ -203,9 +203,30 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 Claimed: tests `recent_b::thin_ice_{a..}` (forecast, aura swap, ripple, gravestorm, haunt, transfigure and their kin; shared turns, subgames); the writable `unk`, `cmb2`, `hho`, `ugl` rows of
 `preview_gaps.py --all` (`decks::playtest_y`, tests `recent_b::playtest_y`); pod seeds 37600-37699.
 
-## CLAIMED 2026-12-28 (`modern_decks` two-hundred-sixtieth, `01WRuXc5yS` routine) — the rows the rulings passes left
+## LANDED 2026-12-28 (`modern_decks` two-hundred-sixtieth, `01WRuXc5yS` routine) — a spell on its way to the stack, and the engine cut where it was one piece
 
-Claimed: the 🟡 rows of INCOMPLETE_CARDS' five rulings lists; the mb2 rows of `preview_gaps.py` (`decks::playtest_x`); tests `recent_b::leftovers_{a..}`; pod seeds 37500-37599.
+Tests `recent_b::leftovers_{a,b}`. Pod seeds 37500-37599 claimed.
+
+💡 **The method: two routes to one thing.** List what one route calls and the other doesn't (a script over the function bodies), then read the difference. Casting from the hand against every other
+way of casting, combat damage against the rest, a land from the hand against one from the graveyard: each had a hole. A static read only in noncombat code, or a flag spent only by the hand path, is a lead by itself.
+
+- ✅ **CR 202.3e: a mana value asked as a spell is announced counts its X** (`scratch.announcing_x`, read by `face_view_of`): Lurrus, Thryx, protection from a mana value (Haktos), and
+  `mana_value_lock` for Void Winnower, Lavinia, Angel of Eternal Dawn, Sanctum Prelate, Living Breakthrough. The locks ask the **face** cast (`spell_announced`): Stomp is two, a face-down spell nothing.
+- ✅ **CR 601.3b: "as though it had flash" is for every way to cast a spell** (`timing_bars`): under a Leyline of Anticipation nothing evoked, overloaded, face down, foretold, disturbed, in exile, nor a sorcery half
+  could be cast at instant speed. Teferi's "sorcery spells" let creatures in.
+- ✅ **"The next spell you cast this turn"** (Quicken, a granted convoke or improvise) is spent by the next one however it is cast (`spend_next_spell_grants`), not by one from the hand alone.
+- ✅ **CR 601.3, 205.4e: "cast only during combat", ".. before blockers", a legendary sorcery's legend** bind a flashback, an escape and an alternative cost (`cast_window_open`).
+- ✅ **CR 613.7: a keyword lost until end of turn is lost at a timestamp.** What gained indestructible after a Shadowspear didn't have it, nor an Equipment's hexproof. "Loses hexproof" takes "hexproof from blue".
+- ✅ **"If a card was put into exile this turn"** (Ennis, Ashiok's Nightmares) is counted by the zone (`CardPile::arrivals`); Rest in Peace, a hand, hideaway and most of a library weren't. Ranar hears a hand exiled face down, and a plot.
+- ✅ A mana value read off a library or graveyard is `zone_mana_value` (split cards, Rooms) in some twenty effects; "each opponent" of a source that has left is its ability's controller's, not seat 0's.
+- ✅ **Rescue Retriever** shields attacking Soldiers in combat. City in a Bottle, Cornered Market and a land's own mana cost hold for a land from the graveyard.
+- ✅ **CR 601.2f: what a spell's targets do to its cost reads every target, on every way to cast** (`Aims`): Killian, Spellwild Ouphe, Head of the Class and "costs less if it targets" read the first; Battlefield
+  Thaumaturge counted one; strive, Hinata and Terror of the Peaks' life were billed from the hand, the command zone and an alternative cost alone.
+- ✅ **CR 700.13: a triggered ability that targets an opponent, or what is theirs, is a crime**; so is an ability whose second target is, and a reinforce. A card of theirs outside a graveyard isn't.
+- ✅ **Tallies off the events**: a counter put on something this turn (Wakka, by proliferate), oil activity (anyone's oiled permanent), "destroyed by an opponent" (Cobra Trap, Karmic Justice, by any verb that destroys).
+- ✅ Tempt with Mayhem's caster's copies resolve first; the foes of a friend-or-foe spell sacrifice at once.
+- 🔧 **`run_effect_body` is 47 functions** behind `effect_arms::arm_group`, and **the pod's deck lists are the crate `crabomination_decks`** (PERF, "the effect match cut in 47").
+- 🔎 Dry: statics behind a "while" wrapper (66 variants, every reader peels), emblem statics (27), a direct `tapped = true`, a shuffle or a counter that goes round its door, a seat that defaults to 0.
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-fifty-ninth, `01WRuXc3oC` routine) — the same thing done another way, and what a label says it costs
 

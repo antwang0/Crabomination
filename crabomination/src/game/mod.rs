@@ -1619,12 +1619,6 @@ pub struct DamageRedirect {
 /// damage event writes on an ordinary board.
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct TurnRegistries {
-    /// Permanents that gained one or more counters this turn: bumped by
-    /// `Effect::AddCounter`'s resolver, reset in `do_cleanup`. Read by
-    /// `Predicate::SourceGainedCounterThisTurn` (Fractal Tender's end-step rider).
-    /// `#[serde(default)]` for snapshot back-compat.
-    #[serde(default)]
-    pub permanents_gained_counter_this_turn: crate::game::types::IdSet<CardId>,
     /// (permanent, placer) for each +1/+1 counter placement this turn — Kid
     /// Loki's "you've put one or more +1/+1 counters on". Cleared at cleanup.
     #[serde(default)]
@@ -1657,7 +1651,8 @@ pub struct TurnRegistries {
     #[serde(default)]
     pub(crate) counter_put_this_turn: Vec<(CardId, u8)>,
     /// (permanent, dispatch batches that put counters on it this turn) —
-    /// `Predicate::SubjectsFirstCountersThisTurn`. Cleared at cleanup.
+    /// `Predicate::SubjectsFirstCountersThisTurn` and, for any at all,
+    /// `SourceGainedCounterThisTurn`. Cleared at cleanup.
     #[serde(default)]
     pub(crate) counter_batches: Vec<(CardId, u8)>,
     /// CR 702.132a — (spell, assister) for each spell another player paid
@@ -10132,7 +10127,6 @@ impl GameState {
         if let Some(card_mut) = self.battlefield_find_mut(cid) {
             card_mut.add_counters(CounterType::PlusOnePlusOne, n);
         }
-        self.turn.permanents_gained_counter_this_turn.insert(cid);
         events.push(crate::game::GameEvent::CounterAdded {
             card_id: cid,
             counter_type: CounterType::PlusOnePlusOne,
@@ -12551,7 +12545,6 @@ impl GameState {
                         counter_type: kind,
                         count: scaled, placer: self.resolution_causer,
                     });
-                    self.turn.permanents_gained_counter_this_turn.insert(id);
                 }
             }
         }
@@ -15206,7 +15199,7 @@ impl GameState {
         lists = mix(
             lists,
             t.p1p1_put_this_turn.len() as u64
-                | (t.permanents_gained_counter_this_turn.len() as u64) << 16
+                | (t.counter_batches.len() as u64) << 16
                 | (t.turned_face_up_this_turn.len() as u64) << 32
                 | (t.fought_this_turn.len() as u64) << 48,
         );
@@ -27085,6 +27078,15 @@ impl GameState {
                 countered.push(*card_id);
             }
         }
+        for e in events {
+            if let GameEvent::CounterRemoved { card_id, counter_type: crate::card::CounterType::Oil, count } = e
+                && *count > 0
+                && let Some(p) = self.battlefield_find(*card_id).or_else(|| self.died_card_snapshots.get(card_id)).map(|c| c.controller)
+                && !self.players[p].oil_activity_this_turn
+            {
+                self.players[p].oil_activity_this_turn = true;
+            }
+        }
         for id in countered {
             match self.turn.counter_batches.iter().position(|(c, _)| *c == id) {
                 Some(i) if self.turn.counter_batches[i].1 >= 2 => {}
@@ -30321,6 +30323,7 @@ impl GameState {
                 }
                 _ => None,
             }));
+            became.extend(self.note_crime(controller, &target_slots));
             // CR 603.3b — heard in place, queued past the depth (`hear_targeting`).
             self.hear_targeting(became);
             // CR 702.21a — Ward triggers on becoming the target of an opponent's spell
@@ -36819,6 +36822,7 @@ fn static_effect_shields_damage(effect: &crate::effect::StaticEffect) -> bool {
         | SE::PreventAllDamageToYourCreatureTokens
         | SE::PreventAllDamageToYourCreatures
         | SE::PreventAllDamageToCreatures
+        | SE::PreventAllDamageToAttackingMatching { .. }
         | SE::PreventDamageBetweenSharedColorCreatures
         | SE::PreventDamageToYourCreaturesFromYourSources
         | SE::PreventThisDamageToMatching { .. }
@@ -39210,7 +39214,6 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::IsSource
         | R::TurnedFaceUpThisTurn
         | R::FoughtThisTurn
-        | R::GainedCounterThisTurn
         | R::YouPutPlusOneCounterOnThisTurn
         | R::YouPutCounterOnThisTurn
         // A counter-count threshold (Runadi's "three or more +1/+1 counters").

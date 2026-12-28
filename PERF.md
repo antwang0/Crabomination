@@ -2343,6 +2343,27 @@ reading eight of the 185 found the first three, and reading three of the
 fourteen in one file found the fourth. **Read the file with the most hits
 first: a filter's false positives cluster, because they share a helper.**
 
+## Build time — the effect match cut in 47, measured 2026-12-28
+
+`run_effect_body`, one match of 1,049 arms, is `run_effects_01`..`_47` behind
+`effects/effect_arms.rs::arm_group` (exhaustive: a new `Effect` has to name one).
+
+```text
+touch one arm; cargo build -p crabomination --lib       before             after
+  stable                                          44.6 / 42.8 / 44.7   29.4 / 25.3 / 24.6 s
+  scripts/fast.sh                                 54.0 / 50.2 / 44.0   25.0 / 22.0 / 22.6 s
+debug frame of the match                          1.7 MB (414 pages) a call, nested calls each
+recent_b in one process, 4 threads   user         32.4 / 30.6          29.6 / 28.5 s
+                                     sys          10.6 /  9.2           3.1 /  3.0 s
+                                     wall         12.5 / 10.9           9.0 /  8.8 s
+callgrind Ir, profiling-fast, seed 1   fixed      1,604,474,302        1,603,730,670   -0.05 %
+  (--games 6; sealed 1)                cube       4,885,205,996        4,882,445,899   -0.06 %
+                                       sealed        37,627,323           37,617,378   -0.03 %
+```
+
+Games identical. `profiling-fast` needs `cargo build -j2` in a 15 GB container
+(rustc peaks at 12 GB on the engine; `-j4` was killed): 822 s after, 851 s before.
+
 ## Build time — Cranelift refuted, and what turning incremental off costs, measured 2026-12-27
 
 `scripts/fast.sh test -p crabomination_tests --test recent_b --no-run`, four cores, one body edited in
@@ -2664,7 +2685,8 @@ integration binaries**, and its spread does not order by file size either (the
 266-line file was the slowest of the second round).
 
 **So: do not split `effects/mod.rs` (38.2 k lines), `game/mod.rs` (28.6 k) or
-`actions.rs` (18.8 k) for build time.** There may be other reasons to split
+`actions.rs` (18.8 k) by file for build time.** (One giant *function* is another matter: "the
+effect match cut in 47", above.) There may be other reasons to split
 them — reviewability, merge conflicts with a concurrent session — but the
 iteration loop is not one, and a mechanical move of a 34.7 k-line `impl
 GameState` block is not free of risk.

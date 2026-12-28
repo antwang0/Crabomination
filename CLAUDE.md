@@ -73,7 +73,8 @@ root.
   header) and pulls in all of Bevy.
 - **Build `profiling-fast`/`overflow` with nothing else compiling** — two rustc
   on the engine is a memcg OOM (`signal: 9`) that cargo reports as a compile
-  failure. Warm: 9m41s; cold or contended: ~40 min. `rm -rf
+  failure. Warm: 9m41s; cold or contended: ~40 min. `-j2` when the box has 16 GB
+  or less (rustc peaks at 12 GB on the engine). `rm -rf
   target/*/incremental` between profile switches.
 - Callgrind is cheap and contention-immune (`--games 6`: ~25 s `cube`, ~10 s
   `fixed`), so run pools in parallel. The build is the cost of an A/B, not the
