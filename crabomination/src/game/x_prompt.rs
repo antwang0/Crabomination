@@ -65,7 +65,10 @@ impl GameState {
             }
             A::CastHarmonize { .. } => card.effective_harmonize()?.clone(),
             A::CastMayhem { .. } => self.effective_mayhem_cost(p, card)?,
-            A::CastEscape { .. } => self.effective_escape(card, p)?.0,
+            A::CastEscape { exile_cards, .. } => match self.escape_paid_with(p, card, exile_cards) {
+                Ok(paid) => paid.cost,
+                Err(_) => self.effective_escape(card, p)?.0,
+            },
             A::CastAdventure { .. } => def.has_adventure()?.cost.clone(),
             A::CastOmen { .. } => def.has_omen()?.cost.clone(),
             A::CastSpellBack { .. } => def.back_face.as_ref()?.cost.clone(),

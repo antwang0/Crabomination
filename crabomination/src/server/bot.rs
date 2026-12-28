@@ -14684,7 +14684,8 @@ fn cast_candidates_all<'a>(
         } else if fodder.len() < n as usize {
             // Everything there may escape (Underworld Breach): the cheapest go, for a card worth more than any of them.
             let given = commander && c.definition.has_escape().is_none();
-            let Some(cards) = given.then(|| state.least_escape_cards(seat, c, n)).flatten() else { continue };
+            let least = given.then(|| state.least_escape_cards(seat, c, n)).flatten();
+            let Some(cards) = least.or_else(|| commander.then(|| state.lent_escape_cards(seat, c)).flatten()) else { continue };
             let mv = |id: &CardId| gy.iter().find(|o| o.id == *id).map_or(0, |o| o.definition.cost.cmc());
             if cards.iter().any(|id| mv(id) >= c.definition.cost.cmc().max(1)) {
                 continue;
@@ -14704,10 +14705,16 @@ fn cast_candidates_all<'a>(
         } else {
             (None, vec![])
         };
+        // A card with an escape of its own, under Underworld Breach: the other way too.
+        let lent = commander.then(|| state.lent_escape_cards(seat, c)).flatten().filter(|l| *l != exile_cards).map(|exile_cards| {
+            let (target, additional_targets) = (target.clone(), additional_targets.clone());
+            (GameAction::CastEscape { card_id: c.id, exile_cards, target, additional_targets, mode: None, x_value: None }, false)
+        });
         let action = GameAction::CastEscape {
             card_id: c.id, exile_cards, target, additional_targets, mode: None, x_value: None,
         };
         castable.push((action, false));
+        castable.extend(lent);
     }
     });
     // The other faces of a buried card, by whatever lets it be cast from there (`game/lent_cast.rs`).

@@ -606,7 +606,7 @@ impl GameState {
     }
 
     /// CR 702.138 — the other graveyard cards an escape can exile.
-    fn escape_fodder(&self, seat: usize, card: &CardInstance) -> Vec<CardId> {
+    pub(crate) fn escape_fodder(&self, seat: usize, card: &CardInstance) -> Vec<CardId> {
         let filter = card.definition.escape_exile_filter.as_ref();
         self.players[seat]
             .graveyard
@@ -666,7 +666,18 @@ impl GameState {
                 let Some(c) = held(card_id) else { return Ok(false) };
                 let Some((_, n)) = self.effective_escape(c, p) else { return Ok(false) };
                 let fodder = self.escape_fodder(p, c);
+                let lent = c.definition.has_escape().and_then(|(cost, _)| Some((cost, self.lent_escape(c, p)?)));
                 match c.definition.escape_card_types() {
+                    // Two escapes: how many it exiles says which.
+                    _ if let Some((own, (cost, m, _))) = &lent => {
+                        let all: Vec<CardId> = self.players[p].graveyard.iter().filter(|o| o.id != c.id).map(|o| o.id).collect();
+                        let own = match c.definition.escape_card_types() {
+                            Some(t) => format!("cards with {t} card types among them for {}", own.summary()),
+                            None => format!("{n} others for {}", own.summary()),
+                        };
+                        let (few, most) = if c.definition.escape_card_types().is_some() { (1, all.len() as u32) } else { (n.min(*m), n.max(*m)) };
+                        (*card_id, format!("Escape: exile {own}, or {m} others for {}", cost.summary()), all, few as usize, most as usize)
+                    }
                     Some(t) => (*card_id, format!("Exile cards with {t} or more card types among them"), fodder.clone(), 1, fodder.len()),
                     None => (*card_id, format!("Exile {n} other cards from your graveyard"), fodder, n as usize, n as usize),
                 }

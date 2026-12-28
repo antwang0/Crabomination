@@ -347,9 +347,8 @@ impl GameState {
             }
         };
         for id in exiled {
-            if let Some(mut c) = Self::take_card(&mut self.players[p].graveyard, id) {
+            if let Some(c) = Self::take_card(&mut self.players[p].graveyard, id) {
                 self.note_exiled_from_graveyard(p, id, &mut events);
-                c.exiled_with = Some(card_id);
                 self.exile.push(c);
             }
         }

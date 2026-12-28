@@ -821,3 +821,48 @@ fn a_person_strives_from_the_graveyard() {
         assert_eq!(g.pending_decision.is_some(), asked, "{mana} mana");
     }
 }
+
+/// CR 702.138a (Underworld Breach, 2020-01-24) — a card with an escape of its own may be cast by the one it was given: what is
+/// exiled says which, and a person is offered both.
+#[test]
+fn a_card_with_two_escapes_uses_either() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::underworld_breach());
+    let uro = bury(&mut g, 0, catalog::uro());
+    let fuel = [0; 5].map(|_| bury(&mut g, 0, catalog::ornithopter()));
+    g.priority.player_with_priority = 0;
+    let cast = |n: usize| A::CastEscape {
+        card_id: uro, exile_cards: fuel[..n].to_vec(), target: None, additional_targets: vec![], mode: None, x_value: None,
+    };
+    let own = catalog::uro().has_escape().map(|(c, n)| (c.cmc(), n)).unwrap();
+    let mana = catalog::uro().cost.cmc();
+    assert!(own.0 != mana && own.1 == 5);
+    for (n, spent) in [(3, Some(mana)), (5, Some(own.0)), (4, None)] {
+        let mut g = g.clone();
+        for c in [Color::Blue, Color::Green] { g.players[0].mana_pool.add(c, 4); }
+        let done = g.perform_action(cast(n));
+        assert_eq!(done.is_ok(), spent.is_some(), "{n} exiled: {done:?}");
+        if let Some(spent) = spent { assert_eq!(g.players[0].mana_pool.total(), 8 - spent, "{n} exiled"); }
+    }
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    for c in [Color::Blue, Color::Green] { g.players[0].mana_pool.add(c, 4); }
+    g.perform_action(cast(0)).unwrap();
+    assert!(g.pending_decision.is_some(), "asked which it exiles");
+}
+
+/// CR 607.2 — what an Underworld Breach's escape exiles is not "exiled with" the spell: Abdel Adrian makes no Soldier for it.
+#[test]
+fn a_lent_escape_links_nothing() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::underworld_breach());
+    let abdel = bury(&mut g, 0, catalog::abdel_adrian_gorions_ward());
+    let exile_cards = (0..3).map(|_| bury(&mut g, 0, catalog::ornithopter())).collect();
+    for c in [crabomination::mana::Color::White; 5] { g.players[0].mana_pool.add(c, 1); }
+    g.priority.player_with_priority = 0;
+    g.perform_action(A::CastEscape { card_id: abdel, exile_cards, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(abdel).is_some());
+    let exiled = usize::from(!g.battlefield.iter().any(|c| c.definition.name == "Underworld Breach"));
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), exiled, "one for the Breach, if it went");
+}

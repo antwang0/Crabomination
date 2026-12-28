@@ -6173,20 +6173,6 @@ impl GameState {
         out
     }
 
-    /// CR 702.138 — the filter an escaping card puts on the graveyard cards
-    /// it exiles (`CardDefinition::escape_exile_filter`, Helbrute).
-    pub(crate) fn escape_exile_filter_of(
-        &self,
-        p: usize,
-        card_id: CardId,
-    ) -> Option<crate::card::SelectionRequirement> {
-        self.players[p]
-            .graveyard
-            .iter()
-            .find(|c| c.id == card_id)
-            .and_then(|c| c.definition.escape_exile_filter.clone())
-    }
-
     /// CR 614 — a permanent printed `enters_under_opponent_control` enters
     /// under the control of an opponent its owner chooses.
     pub(crate) fn apply_enters_under_opponent_control(&mut self, card_id: CardId) {
@@ -15957,46 +15943,12 @@ impl GameState {
             .position(|c| c.id == card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
         let card = self.players[p].graveyard[graveyard_pos].clone();
-        let (escape_cost, exile_count, once_grant) = self
-            .effective_escape_grant(&card, p)
-            .ok_or(GameError::SorcerySpeedOnly)?;
-        let (exile_cards, escape_permanent) = self.split_escape_permanent(p, &card, exile_cards)?;
-        let exile_cards = exile_cards.as_slice();
         if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        // The exile set must be exactly N distinct *other* graveyard cards.
-        let enough = match card.definition.escape_card_types() {
-            Some(types) => self.buried_types_among(p, exile_cards) >= types,
-            None => exile_cards.len() as u32 == exile_count,
-        };
-        if !enough {
-            return Err(GameError::SelectionRequirementViolated);
-        }
-        for cid in exile_cards {
-            if *cid == card_id
-                || !self.players[p].graveyard.iter().any(|c| c.id == *cid)
-            {
-                return Err(GameError::SelectionRequirementViolated);
-            }
-        }
-        let mut seen = exile_cards.to_vec();
-        seen.sort_unstable();
-        seen.dedup();
-        if seen.len() != exile_cards.len() {
-            return Err(GameError::SelectionRequirementViolated);
-        }
-        if let Some(filter) = self.escape_exile_filter_of(p, card_id)
-            && exile_cards.iter().any(|cid| {
-                !self.players[p]
-                    .graveyard
-                    .iter()
-                    .find(|c| c.id == *cid)
-                    .is_some_and(|c| self.requirement_on_graveyard_card(&filter, c, p, Some(card_id)))
-            })
-        {
-            return Err(GameError::SelectionRequirementViolated);
-        }
+        let crate::game::escape_extra::PaidEscape { cost: escape_cost, once: once_grant, cards: exile_cards, permanent: escape_permanent, own } =
+            self.escape_paid_with(p, &card, exile_cards)?;
+        let exile_cards = exile_cards.as_slice();
         // A graveyard/exile target the cursor couldn't pick.
         if self.pose_offboard_graveyard_cast_target(card_id, &target, mode, x_value, || GameAction::CastEscape {
             card_id,
@@ -16043,9 +15995,9 @@ impl GameState {
         for cid in exile_cards {
             if let Some(mut exiled) = Self::take_card(&mut self.players[p].graveyard, *cid) {
                 self.note_exiled_from_graveyard(p, *cid, &mut events);
-                // The escape cost's cards are "exiled with" the escaping card
-                // (Skyway Robber casts from among them).
-                exiled.exiled_with = Some(card_id);
+                if own {
+                    exiled.exiled_with = Some(card_id);
+                }
                 self.exile.push(exiled);
             }
         }

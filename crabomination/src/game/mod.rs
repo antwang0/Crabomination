@@ -12135,10 +12135,19 @@ impl GameState {
         card: &crate::card::CardInstance,
         p: usize,
     ) -> Option<(crate::mana::ManaCost, u32, Option<CardId>)> {
-        use crate::effect::StaticEffect;
-        if let Some((c, n)) = card.definition.has_escape() {
-            return Some((c.clone(), n, None));
+        match card.definition.has_escape() {
+            Some((c, n)) => Some((c.clone(), n, None)),
+            None => self.lent_escape(card, p),
         }
+    }
+
+    /// The escape something gives `card`, whether or not it has one of its own.
+    pub(crate) fn lent_escape(
+        &self,
+        card: &crate::card::CardInstance,
+        p: usize,
+    ) -> Option<(crate::mana::ManaCost, u32, Option<CardId>)> {
+        use crate::effect::StaticEffect;
         if let Some((_, n, fixed)) = self.granted_escape_eot.iter().find(|(id, ..)| *id == card.id) {
             // CR 118.6 — a granted escape cost "equal to its mana cost" is
             // unpayable on a card with none (Underworld Breach, 2020-01-24).
