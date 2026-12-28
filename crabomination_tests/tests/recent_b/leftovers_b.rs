@@ -1486,3 +1486,23 @@ fn a_bot_casts_an_instant_into_the_combat() {
         assert!(picks.iter().any(|a| matches!(a, A::CastSpell { card_id, .. } if *card_id == id)), "{name}: {picks:?}");
     }
 }
+
+/// CR 500.7 — a pod's bot takes an extra turn (Time Walk moved nothing its evaluator counts), but not one it loses the game at the end of.
+#[test]
+fn a_bot_wants_an_extra_turn() {
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, EvalWeights, HeuristicBot};
+    let casts = |card: CardDefinition, w: EvalWeights| {
+        let mut g = super::cmdr_kit::edh(3);
+        g.step = TurnStep::PostCombatMain;
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 5); }
+        let id = g.add_card_to_hand(0, card);
+        matches!(HeuristicBot::with_weights(w).next_action(&g, 0), Some(A::CastSpell { card_id, .. }) if card_id == id)
+    };
+    for w in [EvalWeights::commander(), EvalWeights::default()] {
+        assert!(casts(catalog::time_walk(), w));
+        assert!(casts(catalog::expropriate(), w));
+        assert!(!casts(catalog::final_fortune(), w));
+        assert!(!casts(catalog::last_chance(), w));
+    }
+}

@@ -269,6 +269,16 @@ way of casting, combat damage against the rest, a land from the hand against one
 - ✅ **A land tapped for mana is what it is now**: Crypt Ghast under Urborg, Nissa under Yavimaya. ⚠ `requirement_matches_card` reads the *printed* card: for one on the battlefield ask `evaluate_requirement_static_on`.
 - ✅ CR 120.1: nothing deals damage to a permanent that is no creature, planeswalker or battle. "Or pay {3}{B}", strive's asking and a graveyard counting itself, on a flashback. A sleeping play permission
   (`MAY_PLAY_DORMANT`) crashed every view of the table.
+- 💡 **What a bot never weighs, held against what the engine offers** (`meta_sweep unbotted | shunned | spurned | hoarded | sided`: cards, ways to play one, zones a permission opens, the one card in hand two rounds later,
+  whose thing each target is). It found the seven rows below; all of it for Commander seats only. ⚠ A switch in `EvalWeights` that a duel profile leaves off is off in the pods too: gate on `commander_game()` beside it.
+- ✅ **Pods: a permission to play a card was never used** (`may_play`, a duel switch): Hostage Taker, Gonti, Thief of Sanity and some forty more; a land so granted out of a graveyard. Nothing was ever plotted, reinforced or bloodrushed.
+- ✅ **Pods: whom an Aura is for** (`server/aura_side.rs`): Presence of Gond, Spawning Grounds, All That Glitters and sixty more went on an opponent's permanent, Hold for Ransom on the caster's. One that helps some hosts and
+  cripples the rest goes by the host (Bonds of Faith); "enchant land" finds a land.
+- ✅ **Pods: a commander is cast every way a card in hand is** (`commander_ways`): The Prismatic Bridge, a multikicked Batroc, bestow, a lent convoke; an {X} commander sizes its X.
+- ✅ **Pods: bites were refused as gifts to an opponent's creature** (`slot_is_for_them`: Nature's Way, Domri's Ambush, twenty-odd sorceries). X is a target's mana value (Entrancing Melody), as many as there are (By Force, Selective
+  Snare), the cards to give up (Haunting Misery), or only a discount (Torgaar, Dargo). Khalni Hydra's pips count.
+- ✅ **Pods: an instant is weighed against the combat it would decide** (`combat_ability::is_combat_spell`): Turn to Frog, Glorious Charge, Celestial Flare.
+- 🔎 Duels have the same holes in `polarity_misaimed`, `target_polarity_misaimed` and `is_beneficial_aura`; left alone while their nets are as trained.
 - 💡 New sweeps: `meta_sweep doubled | second | guised`, `ASK=2` (a person who pays by hand), and `burnt | shrunk | given | raised | flickered`.
 - 🔎 Dry: statics behind a "while" wrapper (66 variants, every reader peels), emblem statics (27), a direct `tapped = true`, a shuffle or a counter that goes round its door, a seat that defaults to 0, a second copy of each static (`second`), a push into a zone round its door.
 

@@ -19282,12 +19282,26 @@ fn permanent_material(state: &GameState, c: &crate::card::CardInstance, w: &Eval
     }
 }
 
+/// Pods, in the units of [`player_material`]: an extra turn banked is a card, a land drop and an attack (Time Walk was a card for
+/// nothing, and never cast); a turn at whose end `q` loses the game is the last (Final Fortune was cast like any other).
+fn turns_to_come(state: &GameState, q: usize) -> i32 {
+    if !state.commander_game() {
+        return 0;
+    }
+    let doomed = state.delayed_triggers.iter().any(|d| {
+        d.controller == q
+            && d.effect.any_nested(&|e| matches!(e, Effect::LoseGame { who: crate::effect::PlayerRef::You }))
+    });
+    10 * state.players[q].extra_turns.min(3) as i32 - if doomed { 500 } else { 0 }
+}
+
 /// The player terms of [`seat_material`]: hand, emblems, crown, initiative,
 /// life.
 fn player_material(state: &GameState, q: usize, w: &EvalWeights) -> i32 {
     let p = &state.players[q];
     let emblems: i32 = p.emblems.iter().map(|e| emblem_value(state, q, e)).sum();
-    let crown = i32::from(state.monarch == Some(q)) * 7 + i32::from(state.initiative == Some(q)) * 9;
+    let crown =
+        i32::from(state.monarch == Some(q)) * 7 + i32::from(state.initiative == Some(q)) * 9 + turns_to_come(state, q);
     (4 * p.hand.len() as i32 + emblems + crown) * w.unit + life_value(state.effective_life(q), w)
 }
 
@@ -27573,7 +27587,8 @@ fn eval_material_inner(
         // initiative-holder ventures on top of that. Priced above a single
         // hand card (4) because they keep paying until someone takes them.
         let crown = i32::from(state.monarch == Some(i)) * 7
-            + i32::from(state.initiative == Some(i)) * 9;
+            + i32::from(state.initiative == Some(i)) * 9
+            + turns_to_come(state, i);
         let material = (4 * p.hand.len() as i32 + emblems + crown) * w.unit
             + life_value(state.effective_life(i), w);
         if i == seat {
@@ -28419,6 +28434,8 @@ fn is_noop_cast(state: &GameState, seat: usize, f: &Finalist, w: &EvalWeights) -
                     mine(p.hand.len(), p.hand.iter().any(|c| c.id == card_id)),
                     mine(p.graveyard.len(), p.graveyard.iter().any(|c| c.id == card_id)),
                     p.emblems.len(),
+                    // Pods: an extra turn is something.
+                    if state.commander_game() { p.extra_turns } else { 0 },
                 )
             })
             .collect();
