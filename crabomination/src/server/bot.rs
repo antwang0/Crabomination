@@ -13235,6 +13235,12 @@ fn cast_candidates_all<'a>(
             } else {
                 target
             };
+            // A copy the legend rule takes at once is no play.
+            if let Some(Target::Permanent(id)) = &target
+                && state.token_copy_dies(mode_effect, 0, seat, *id)
+            {
+                continue;
+            }
             // `RF_AIM`: no bounce of our own creature for nothing, no second
             // answer on a permanent our own pending spell already handles.
             let target = if w.rating_fixes & RF_AIM != 0 {

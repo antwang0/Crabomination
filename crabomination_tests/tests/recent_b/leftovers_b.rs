@@ -1506,3 +1506,21 @@ fn a_bot_wants_an_extra_turn() {
         assert!(!casts(catalog::last_chance(), w));
     }
 }
+
+/// CR 704.5j — a pod's bot copies its Serra Angel, not the bigger legend it has already, and nothing where the legend is all there is.
+#[test]
+fn a_bot_does_not_copy_its_own_legend() {
+    use crabomination::server::bot::cast_proposals;
+    for card in [catalog::quasiduplicate, catalog::spitting_image, catalog::cackling_counterpart] {
+        let mut g = super::cmdr_kit::edh(3);
+        for _ in 0..6 { ready(&mut g, 0, catalog::island()); }
+        ready(&mut g, 0, catalog::sigarda_host_of_herons());
+        let id = g.add_card_to_hand(0, card());
+        let aims = |g: &GameState| {
+            cast_proposals(g, 0).iter().filter(|a| a.announced_card() == Some(id)).filter_map(|a| a.targets().0.cloned()).collect::<Vec<_>>()
+        };
+        assert_eq!(aims(&g), vec![], "{}", card().name);
+        let angel = ready(&mut g, 0, catalog::serra_angel());
+        assert_eq!(aims(&g), vec![Target::Permanent(angel)], "{}", card().name);
+    }
+}

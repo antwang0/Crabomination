@@ -1272,6 +1272,27 @@ impl GameState {
             if !crate::game::actions::ward_cost_is_trivial(w)))
     }
 
+    /// Pods, CR 704.5j: `eff` would make `seat` a token copy of a legend it has already (Quasiduplicate on its own commander, which was
+    /// its biggest creature).
+    pub(crate) fn token_copy_dies(&self, eff: &Effect, slot: u8, seat: usize, id: CardId) -> bool {
+        use crate::effect::{PlayerRef, Selector};
+        self.commander_game()
+            && eff.any_nested(&|e| match e {
+                Effect::CreateTokenCopyOf { who: PlayerRef::You, source, non_legendary: false, .. } => match source {
+                    Selector::Target(n) => *n == slot,
+                    Selector::TargetFiltered { slot: n, .. } => *n == slot,
+                    _ => false,
+                },
+                _ => false,
+            })
+            && self.computed_permanent(id).is_some_and(|cp| {
+                cp.supertypes().contains(&crate::card::Supertype::Legendary)
+                    && self.battlefield.iter().any(|c| {
+                        c.controller == seat && self.computed_permanent_on(c).is_some_and(|o| o.def.name == cp.def.name)
+                    })
+            })
+    }
+
     /// `eff` attaches an Aura its host is glad of.
     fn puts_a_boon(&self, eff: &Effect, source: Option<CardId>) -> bool {
         matches!(eff, Effect::Attach { .. })
@@ -1595,6 +1616,9 @@ impl GameState {
                     // 0 = wanted side, un-warded; 1 = wanted side, warded;
                     // 2 = the other side (a last resort, see `optional`).
                     let rank = |id: CardId, ctrl: usize| -> u8 {
+                        if self.token_copy_dies(eff, slot, controller, id) {
+                            return 2;
+                        }
                         // A teammate's is no victim, nor "yours" (CR 102.3).
                         let wanted = (side_fixed || (ctrl == controller) == prefer_friendly)
                             && (prefer_friendly || ctrl == controller || !self.same_team(ctrl, controller));
