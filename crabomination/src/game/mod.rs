@@ -20516,7 +20516,7 @@ impl GameState {
             // the printed list would not (Hellcat, Undying Vigilante): in as a later-timestamped layer-6 effect.
             Duration::Permanent => {
                 if let Some(c) = self.battlefield_find_mut(cid)
-                    && !c.definition.keywords.contains(&kw)
+                    && (kw.instances_add() || !c.definition.keywords.contains(&kw))
                 {
                     c.bake_grant().keywords.push(kw.clone());
                 }

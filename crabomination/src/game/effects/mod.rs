@@ -3079,8 +3079,8 @@ impl GameState {
                 // "Except it has vanishing 3 if that creature doesn't have
                 // vanishing" (Flesh Duplicate): a copied vanishing stands.
                 let vanishing = |k: &Keyword| matches!(k, Keyword::Vanishing(_));
-                if !(def.keywords.contains(kw) || vanishing(kw) && def.keywords.iter().any(vanishing)) {
-                    def.keywords.push(kw.clone());
+                if !(vanishing(kw) && def.keywords.iter().any(vanishing)) {
+                    kw.join(&mut def.keywords);
                 }
             }
             for t in &spec.extra_card_types {
@@ -26415,9 +26415,7 @@ impl GameState {
                     def.supertypes.push(crate::card::Supertype::Legendary);
                 }
                 for kw in extra_keywords.iter() {
-                    if !def.keywords.contains(kw) {
-                        def.keywords.push(kw.clone());
-                    }
+                    kw.join(&mut def.keywords);
                 }
                 if !remove_keywords.is_empty() {
                     def.keywords.retain(|k| !remove_keywords.contains(k));

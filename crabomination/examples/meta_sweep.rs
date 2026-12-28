@@ -42,6 +42,8 @@
 //!                       (CR 613.1f)
 //!   meta_sweep landed   cast (X = 0) or played, a permanent enters as one put onto
 //!                       the battlefield does; "if you cast it" differs rightly
+//!   meta_sweep doubled  a keyword printed twice, printed and given, or given
+//!                       twice, is two instances (CR 113.2c; one row an event)
 //!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
 //!                       sacrificed leaves what a destroyed one does
 //!   meta_sweep raised, flickered  ... or from the graveyard, or exiled and back
@@ -198,6 +200,8 @@ use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Ta
 use crabomination::game::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+#[path = "meta_sweep_parts/twice.rs"]
+mod twice;
 #[path = "meta_sweep_parts/leave.rs"]
 mod leave;
 #[path = "meta_sweep_parts/aim.rs"]
@@ -1531,6 +1535,7 @@ fn other_faces(def: &CardDefinition) -> Vec<CardDefinition> {
 
 /// The relations a card without an ability can break too. (One a line: two sessions add to it at once.)
 const EVERY_CARD: &[&str] = &[
+    "doubled",
     "abled",
     "agree",
     "aimed",
@@ -1732,6 +1737,7 @@ fn main() {
                     },
                     "burnt" | "shrunk" | "given" => if ev == "etb" { perished(&def, &mode) } else { None },
                     "raised" | "flickered" => if ev == "etb" { raised(&def, &mode) } else { None },
+                    "doubled" => twice::doubled(&def, ev),
                     "quit" => leave::quit(&def, ev),
                     "parted" => leave::parted(&def, ev),
                     "returned" => if matches!(ev, "etb" | "self") { None } else { leave::returned(&def, ev) },

@@ -925,3 +925,20 @@ fn a_keyword_had_twice_costs_the_less() {
     let card = g.players[0].graveyard.iter().find(|c| c.id == angel).unwrap();
     assert!(g.effective_scavenge_cost(0, card).is_some(), "embalm is not scavenge");
 }
+
+/// CR 113.2c — a keyword whose instances each work, given for good to a creature that has it, is a second one
+/// (annihilator 1 twice takes two permanents); a flyer given flying has flying.
+#[test]
+fn a_keyword_given_for_good_is_another_instance() {
+    use crabomination::card::Keyword as K;
+    let mut g = pod(2);
+    let def = CardDefinition { keywords: vec![K::Annihilator(1), K::Flying], ..catalog::grizzly_bears() };
+    let bear = ready(&mut g, 0, def);
+    for keyword in [K::Annihilator(1), K::Flying] {
+        let what = Selector::ExactObjects(vec![bear]);
+        resolve(&mut g, &Effect::GrantKeyword { what, keyword, duration: crabomination::effect::Duration::Permanent }, bear, 0);
+    }
+    let c = g.computed_permanent(bear).unwrap();
+    let n = |k: &K| c.keywords().iter().filter(|x| *x == k).count();
+    assert_eq!((n(&K::Annihilator(1)), n(&K::Flying)), (2, 1));
+}

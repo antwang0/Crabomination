@@ -3654,6 +3654,13 @@ impl Keyword {
         )
     }
 
+    /// Adds this to what `keywords` has: another instance where one counts ([`Self::instances_add`]), else the one.
+    pub fn join(&self, keywords: &mut Vec<Keyword>) {
+        if self.instances_add() || !keywords.contains(self) {
+            keywords.push(self.clone());
+        }
+    }
+
     /// "Loses hexproof", "can't have hexproof": does it take `self` too? "Hexproof from [quality]" is hexproof (CR 702.11d);
     /// "all 'bands with other' abilities" (CR 702.22) are lost whatever their quality.
     pub fn is_a(&self, named: &Keyword) -> bool {
@@ -9556,9 +9563,7 @@ impl CardDefinition {
             }
         }
         for kw in &augment.keywords {
-            if !def.keywords.contains(kw) {
-                def.keywords.push(kw.clone());
-            }
+            kw.join(&mut def.keywords);
         }
         let hosts = def
             .triggered_abilities
@@ -9615,9 +9620,7 @@ impl CardDefinition {
             }
         }
         for kw in &other.keywords {
-            if !def.keywords.contains(kw) {
-                def.keywords.push(kw.clone());
-            }
+            kw.join(&mut def.keywords);
         }
         def.triggered_abilities.extend(other.triggered_abilities.iter().cloned());
         def.activated_abilities.extend(other.activated_abilities.iter().cloned());
@@ -10749,9 +10752,7 @@ impl CardDefinition {
         def.triggered_abilities.extend(mode.triggered_abilities.iter().cloned());
         def.static_abilities.extend(mode.static_abilities.iter().cloned());
         for kw in &mode.keywords {
-            if !def.keywords.contains(kw) {
-                def.keywords.push(kw.clone());
-            }
+            kw.join(&mut def.keywords);
         }
         Some(def)
     }
@@ -14772,9 +14773,7 @@ impl CardInstance {
             def.static_abilities
                 .extend(comp.definition.static_abilities.iter().cloned());
             for kw in &comp.definition.keywords {
-                if !def.keywords.contains(kw) {
-                    def.keywords.push(kw.clone());
-                }
+                kw.join(&mut def.keywords);
             }
             def.take_abilities_beneath(&comp.definition);
         }
