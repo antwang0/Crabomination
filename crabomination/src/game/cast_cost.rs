@@ -7,6 +7,23 @@ use super::types::Target;
 use crate::card::CardInstance;
 use crate::mana::ManaCost;
 
+/// `cost`, which pays for `def`, with its X at `x`, in the mana that may be spent on it (Drain Life, Soul Burn).
+pub(crate) fn x_filled(def: &crate::card::CardDefinition, cost: ManaCost, x: u32) -> ManaCost {
+    use crate::mana::ManaSymbol;
+    if !cost.has_x() {
+        return cost;
+    }
+    let Some(c) = def.x_mana_color else { return cost.with_x_value(x) };
+    let mut paid = cost.with_x_value_colored(x, c);
+    // "Black and/or red mana on X": the printed pips come first, X's after them.
+    if let Some(also) = def.x_mana_also {
+        let printed = cost.symbols.iter().filter(|s| **s == ManaSymbol::Colored(c)).count();
+        let of_x = paid.symbols.iter_mut().rev().filter(|s| **s == ManaSymbol::Colored(c)).skip(printed);
+        of_x.for_each(|s| *s = ManaSymbol::Hybrid(c, also));
+    }
+    paid
+}
+
 /// Every target a spell being cast has chosen: its first, and the rest.
 #[derive(Clone, Copy)]
 pub struct Aims<'a> {
@@ -61,6 +78,47 @@ impl GameState {
             cost.symbols.extend(super::actions::strive_cost_for_spell(card, additional.len()).symbols);
         }
         cost.add_generic(super::actions::per_target_cost_shift(self, p, (target, additional).into()).0);
+        // CR 701.67 — a waterbend cost is an additional cost, paid here with mana (the hand cast names helpers).
+        let x = self.scratch.announcing_x.filter(|&(id, _)| id == card.id).map(|(_, x)| x);
+        if let Some((n, false)) = super::actions::waterbend_amount(&card.definition, x) {
+            cost.add_generic(n);
+        }
+    }
+
+    /// CR 601.2f — `cost`, whatever way `card` is cast from `from` for it, with what is added to it and then what is taken
+    /// off; the floor (Trinisphere) is the caller's, after any cut of its own.
+    pub(crate) fn settle_cast_cost<'a>(
+        &self,
+        p: usize,
+        card: &CardInstance,
+        aims: impl Into<Aims<'a>>,
+        x: Option<u32>,
+        from: crate::card::Zone,
+        cost: &mut ManaCost,
+    ) {
+        use crate::card::Zone;
+        let aims: Aims<'_> = aims.into();
+        self.add_spell_taxes(p, card, aims.first, aims.rest, cost);
+        cost.reduce_generic(super::actions::cost_reduction_for_spell_full(
+            self, p, card, aims, from == Zone::Graveyard, from == Zone::Exile,
+        ));
+        super::actions::apply_colored_cost_statics(self, p, card, aims, cost);
+        self.printed_cost_cuts(p, card, aims, x, cost);
+    }
+
+    /// What the spell itself takes off for what was announced: "costs {2} less for each permanent sacrificed this way"
+    /// (Dargo; the count rides the cast's X), "{1}{U} less if it targets an instant or sorcery spell" (Brush Off, any of its
+    /// targets).
+    pub(crate) fn printed_cost_cuts(&self, p: usize, card: &CardInstance, aims: Aims<'_>, x: Option<u32>, cost: &mut ManaCost) {
+        let def = &card.definition;
+        if def.self_cost_reduction_per_sacrificed {
+            cost.reduce_generic(x.unwrap_or(0).saturating_mul(def.self_cost_reduction_per_sacrificed_amount.max(1)));
+        }
+        if let Some((filter, less)) = &def.self_cost_reduction_cost_if_target
+            && aims.iter().any(|t| self.evaluate_requirement_static(filter, t, p, Some(card.id)))
+        {
+            cost.reduce_by_cost(less);
+        }
     }
 }
 

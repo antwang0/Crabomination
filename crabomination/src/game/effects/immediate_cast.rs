@@ -385,6 +385,7 @@ impl GameState {
                         .pool_before
                         .floating()
                         .saturating_sub(self.players[caster].mana_pool.floating());
+                    self.note_cast_payment_riders(caster, &receipt, &kind);
                     self.stamp_spent_colors(caster, cast_id, &receipt);
                     self.pay_life_cost(caster, receipt.side_effects.life_lost);
                 }
@@ -446,17 +447,7 @@ impl GameState {
         x: u32,
     ) -> ManaCost {
         let mut bill = if cost.has_x() { cost.with_x_value(x) } else { cost.clone() };
-        self.add_spell_taxes(caster, spell, target, more, &mut bill);
-        let discount = crate::game::actions::cost_reduction_for_spell_full(
-            self,
-            caster,
-            spell,
-            (target, more),
-            zone == Zone::Graveyard,
-            zone == Zone::Exile,
-        );
-        bill.reduce_generic(discount);
-        crate::game::actions::apply_colored_cost_statics(self, caster, spell, (target, more), &mut bill);
+        self.settle_cast_cost(caster, spell, (target, more), Some(x), zone, &mut bill);
         bill.reduce_generic(less);
         crate::game::actions::apply_spell_cost_floor(self, &mut bill);
         bill

@@ -75,6 +75,57 @@ impl GameState {
         (own_cost || !another).then_some(id)
     }
 
+    /// What `p` pays for the foretold or plotted `c` now, if it can be cast (CR 702.143c, 702.170d).
+    fn kept_cast_cost(&self, p: usize, c: &CardInstance) -> Option<crate::mana::ManaCost> {
+        if c.owner != p || c.definition.is_land() || self.cast_from_zone_blocked(p, &c.definition, crate::card::Zone::Exile) {
+            return None;
+        }
+        if self.is_foretold(c) {
+            return if self.foretold_this_turn.contains(&c.id) { None } else { self.foretold_cast_cost(c) };
+        }
+        let ripe = self.plotted_cards.contains(&c.id) && !self.plotted_this_turn.contains(&c.id);
+        (ripe && self.can_cast_sorcery_speed(p)).then(Default::default)
+    }
+
+    /// The foretold or plotted card `action` casts with an additional cost beside its own: kicked, a Spree's modes.
+    pub(crate) fn kept_hop_card(&self, p: usize, action: &GameAction) -> Option<(CardId, crate::mana::ManaCost)> {
+        use super::lent_cast::{LentKind, lent_kind};
+        let Some((id, LentKind::Added)) = lent_kind(action) else { return None };
+        let c = self.exile.iter().find(|c| c.id == id)?;
+        Some((id, self.kept_cast_cost(p, c)?))
+    }
+
+    /// Cast foretold or plotted `id` for `cost`, through the hand pipeline.
+    pub(crate) fn cast_kept(
+        &mut self,
+        p: usize,
+        (id, cost): (CardId, crate::mana::ManaCost),
+        cast: impl FnOnce(&mut Self) -> Result<Vec<GameEvent>, GameError>,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let at = self.exile.iter().position(|c| c.id == id).ok_or(GameError::CardNotInHand(id))?;
+        let original = self.exile[at].clone();
+        let foretold = self.is_foretold(&original);
+        let mut card = self.exile_remove_at(at);
+        card.face_down = false;
+        card.granted_alt_cast_cost_eot = Some(cost);
+        self.players[p].hand.push(card.clone());
+        let r = self.on_a_hop(&card, crate::game::HopFrom::Exile, true, cast);
+        if Self::take_card(&mut self.players[p].hand, id).is_some() {
+            let at = at.min(self.exile.len());
+            self.exile.insert(at, original);
+            return r;
+        }
+        if r.is_ok() {
+            if foretold {
+                self.foretold_casts_this_turn.insert(id);
+                self.granted_foretell_costs.retain(|(c, _)| *c != id);
+            } else {
+                self.plotted_cards.remove(&id);
+            }
+        }
+        r
+    }
+
     /// Cast exiled `id` by its permission, through the hand pipeline. A cast
     /// that fails, or stops to ask, leaves the card in exile as it was.
     pub(crate) fn cast_hopped_from_exile(
