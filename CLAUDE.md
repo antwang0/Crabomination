@@ -151,6 +151,15 @@ helpers, kits and hub sets, never another part's files. Rules are in
 `every_card_file_is_compiled_by_exactly_one_catalog_part` and
 `no_catalog_part_outgrows_its_siblings`.
 
+## Engine layout
+
+- **An effect's arm is in one of `GameState::run_effects_NN`** (`game/effects/mod.rs`), cut at about a thousand lines
+  each; `effects/effect_arms.rs::arm_group` says which. A new `Effect` fails to compile there until it names one. In one
+  function the match was a 1.7 MB frame a call in a debug build and 40 % of an engine edit's rebuild. Start another
+  function when the last is past ~1,000 lines.
+- **The pod's deck lists are the crate `crabomination_decks`** (their files stay in `crabomination/src/pod/`:
+  `decks.rs`, and `seats.rs` for the table), so an engine edit needn't read 12 MB of names again.
+
 ## Test suite conventions (`crabomination_tests`)
 
 The suite is a few grouped integration-test binaries in

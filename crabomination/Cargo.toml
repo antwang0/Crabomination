@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 crabomination_base = { path = "../crabomination_base" }
 crabomination_catalog = { path = "../crabomination_catalog" }
+crabomination_decks = { path = "../crabomination_decks" }
 crabomination_nn = { path = "../crabomination_nn" }
 thiserror = "2.0.21"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
