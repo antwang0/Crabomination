@@ -149,7 +149,13 @@ fn a_referee_allows_only_mana_costs() {
         flood(g, 0);
         g.perform_action(GameAction::CastSpellKicked { card_id: id, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None }).is_ok()
     };
-    for f in [&flashback as &dyn Fn(&mut crabomination::game::GameState) -> bool, &pitch, &free] {
+    let commander = |g: &mut crabomination::game::GameState, alternative: bool| {
+        let id = g.seat_commanders(0, vec![catalog::ragavan_nimble_pilferer()])[0];
+        flood(g, 0);
+        g.perform_action(GameAction::CastFromCommandZone { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None, alternative, pitch_card: None }).is_ok()
+    };
+    assert!(play(true, &|g| commander(g, false)));
+    for f in [&flashback as &dyn Fn(&mut crabomination::game::GameState) -> bool, &pitch, &free, &|g| commander(g, true)] {
         assert_eq!((play(false, f), play(true, f)), (true, false));
     }
     assert!(play(true, &kicked) && play(true, &|g| legal(g, catalog::grizzly_bears(), &[])));

@@ -261,7 +261,8 @@ impl GameState {
             | A::CastMayhem { .. }
             | A::CastHarmonize { .. }
             | A::CastDisturb { .. }
-            | A::CastEscape { .. } => true,
+            | A::CastEscape { .. }
+            | A::CastFromCommandZone { alternative: true, .. } => true,
             // A grant to play it for its own cost is stamped with that cost.
             A::CastFromZoneWithoutPaying { card_id, .. } => self
                 .find_card_anywhere(*card_id)

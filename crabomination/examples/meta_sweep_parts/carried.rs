@@ -206,7 +206,8 @@ fn spent(b: &Board, lock: Option<(CardDefinition, Option<&'static str>)>, action
 }
 
 /// `barred`: whichever way a card is cast, a rule about casting is asked: its name forbidden (Meddling Mage), one spell a turn (Rule of
-/// Law), {1} more (Sphere of Resistance), three mana at the least (Trinisphere). A row is a way round one (CR 601.2a, 601.2f, 601.3).
+/// Law), {1} more (Sphere of Resistance), three mana at the least (Trinisphere),
+/// no alternative costs (Htbr). A row is a way round one (CR 601.2a, 601.2f, 601.3).
 pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
     let (b, list) = rig(def, zone)?;
     let cast = |lock, action: &GameAction| spent(&b, lock, action);
@@ -227,6 +228,11 @@ pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
         names.extend([def.half_name(0), def.half_name(1)]);
         if !name.is_empty() && names.iter().all(|n| cast(Some((catalog::meddling_mage(), Some(n))), &action).is_some()) { out.push(format!("{what}: named {name}")); }
         if cast(Some((catalog::rule_of_law(), None)), &action).is_some() { out.push(format!("{what}: a second spell")); }
+        // An alternative cost, or none, and nothing else (CR 118.9).
+        let else_cost = ["alternative", "Cast for ", "flashback", "Flashback", "Bestow", "Mutate", "face down", "Cast it face down", "free", "Escape", "Cast it plotted", "Cast it foretold"]
+            .iter()
+            .any(|w| what.starts_with(w));
+        if cast(Some((catalog::htbr_racetrack_referee(), None)), &action).is_some() == else_cost { out.push(format!("{what}: under Htbr")); }
         match cast(Some((catalog::sphere_of_resistance(), None)), &action) {
             Some((_, m)) if m == n + 1 => {}
             m => out.push(format!("{what}: {n}, under a Sphere {:?}", m.map(|m| m.1))),
