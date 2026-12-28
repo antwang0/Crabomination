@@ -2109,6 +2109,61 @@ macro_rules! with_targets {
     };
 }
 
+/// The `x_value` of an action that has one, by whichever reference it is matched.
+macro_rules! x_of {
+    ($action:expr) => {{
+        use GameAction as A;
+        match $action {
+            A::CastSpell { x_value, .. }
+            | A::CastSpellKickers { x_value, .. }
+            | A::CastSpellKicked { x_value, .. }
+            | A::CastSpellMultikicked { x_value, .. }
+            | A::CastBestow { x_value, .. }
+            | A::CastSpellBuyback { x_value, .. }
+            | A::CastSpellEntwine { x_value, .. }
+            | A::CastForetold { x_value, .. }
+            | A::CastAdventure { x_value, .. }
+            | A::CastOmen { x_value, .. }
+            | A::CastGift { x_value, .. }
+            | A::CastAdventureCreature { x_value, .. }
+            | A::CastPrototype { x_value, .. }
+            | A::CastSplitRight { x_value, .. }
+            | A::CastSplitFused { x_value, .. }
+            | A::CastAftermath { x_value, .. }
+            | A::CastSpellCasualty { x_value, .. }
+            | A::CastSpellBargain { x_value, .. }
+            | A::CastSpellSpree { x_value, .. }
+            | A::CastSpellSpliced { x_value, .. }
+            | A::CastSpellSacrificeReduce { x_value, .. }
+            | A::CastSpellSquad { x_value, .. }
+            | A::CastSpellReplicate { x_value, .. }
+            | A::CastSpellConspire { x_value, .. }
+            | A::CastPlotted { x_value, .. }
+            | A::CastSpellBack { x_value, .. }
+            | A::CastPrepareSpell { x_value, .. }
+            | A::CastSpellConvoke { x_value, .. }
+            | A::CastSpellWaterbend { x_value, .. }
+            | A::CastSpellDelve { x_value, .. }
+            | A::CastSpellConvokeDelve { x_value, .. }
+            | A::CastSpellAlternative { x_value, .. }
+            | A::CastSpellGrantedAlternative { x_value, .. }
+            | A::CastFlashback { x_value, .. }
+            | A::CastMayhem { x_value, .. }
+            | A::CastHarmonize { x_value, .. }
+            | A::CastRetrace { x_value, .. }
+            | A::CastEscape { x_value, .. }
+            | A::CastFlashbackTap { x_value, .. }
+            | A::CastFromZoneWithoutPaying { x_value, .. }
+            | A::CastFromCommandZone { x_value, .. }
+            | A::ActivateAbility { x_value, .. }
+            | A::ActivateAbilityWaterbend { x_value, .. }
+            | A::ActivateLoyaltyAbility { x_value, .. }
+            | A::Cycle { x_value, .. } => Some(x_value),
+            _ => None,
+        }
+    }};
+}
+
 impl GameAction {
     /// True for actions a Revel-in-Silence lock forbids: casting any spell
     /// (every `Cast*` variant) or activating a loyalty ability.
@@ -2372,55 +2427,12 @@ impl GameAction {
 
     /// The X a cast or an activation leaves to be announced, to fill in.
     pub fn x_slot(&mut self) -> Option<&mut Option<u32>> {
-        use GameAction as A;
-        match self {
-            A::CastSpell { x_value, .. }
-            | A::CastSpellKickers { x_value, .. }
-            | A::CastSpellKicked { x_value, .. }
-            | A::CastSpellMultikicked { x_value, .. }
-            | A::CastBestow { x_value, .. }
-            | A::CastSpellBuyback { x_value, .. }
-            | A::CastSpellEntwine { x_value, .. }
-            | A::CastForetold { x_value, .. }
-            | A::CastAdventure { x_value, .. }
-            | A::CastOmen { x_value, .. }
-            | A::CastGift { x_value, .. }
-            | A::CastAdventureCreature { x_value, .. }
-            | A::CastPrototype { x_value, .. }
-            | A::CastSplitRight { x_value, .. }
-            | A::CastSplitFused { x_value, .. }
-            | A::CastAftermath { x_value, .. }
-            | A::CastSpellCasualty { x_value, .. }
-            | A::CastSpellBargain { x_value, .. }
-            | A::CastSpellSpree { x_value, .. }
-            | A::CastSpellSpliced { x_value, .. }
-            | A::CastSpellSacrificeReduce { x_value, .. }
-            | A::CastSpellSquad { x_value, .. }
-            | A::CastSpellReplicate { x_value, .. }
-            | A::CastSpellConspire { x_value, .. }
-            | A::CastPlotted { x_value, .. }
-            | A::CastSpellBack { x_value, .. }
-            | A::CastPrepareSpell { x_value, .. }
-            | A::CastSpellConvoke { x_value, .. }
-            | A::CastSpellWaterbend { x_value, .. }
-            | A::CastSpellDelve { x_value, .. }
-            | A::CastSpellConvokeDelve { x_value, .. }
-            | A::CastSpellAlternative { x_value, .. }
-            | A::CastSpellGrantedAlternative { x_value, .. }
-            | A::CastFlashback { x_value, .. }
-            | A::CastMayhem { x_value, .. }
-            | A::CastHarmonize { x_value, .. }
-            | A::CastRetrace { x_value, .. }
-            | A::CastEscape { x_value, .. }
-            | A::CastFlashbackTap { x_value, .. }
-            | A::CastFromZoneWithoutPaying { x_value, .. }
-            | A::CastFromCommandZone { x_value, .. }
-            | A::ActivateAbility { x_value, .. }
-            | A::ActivateAbilityWaterbend { x_value, .. }
-            | A::ActivateLoyaltyAbility { x_value, .. }
-            | A::Cycle { x_value, .. } => Some(x_value),
-            _ => None,
-        }
+        x_of!(self)
+    }
+
+    /// The X it announces.
+    pub fn x_announced(&self) -> Option<u32> {
+        x_of!(self).copied().flatten()
     }
 
     /// The targets a cast or an activation names: slot 0, then slots 1+.

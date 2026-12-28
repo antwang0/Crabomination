@@ -3068,7 +3068,7 @@ impl GameState {
                     .battlefield
                     .iter()
                     .filter(|c| c.controller == ctx.controller && !c.is_token && !self.is_land_now(c))
-                    .map(|c| c.definition.cost.cmc())
+                    .map(|c| self.zone_mana_value(c))
                     .collect();
                 let (mut best, mut run, mut last) = (0, 0, None);
                 for mv in curve {
@@ -3436,7 +3436,7 @@ impl GameState {
                 .scratch.exiled_card_ids_this_resolution
                 .last()
                 .and_then(|id| self.find_card_anywhere(*id))
-                .map(|c| c.definition.cost.cmc() as i32)
+                .map(|c| self.zone_mana_value(c) as i32)
                 .unwrap_or(0),
             Value::MaxCardsDiscardedThisEffectByAnyPlayer => self
                 .scratch.cards_discarded_per_player_this_resolution
@@ -4266,7 +4266,7 @@ impl GameState {
                 let Some(src) = ctx.source else { return 0 };
                 let mut seen: crate::fxhash::HashSet<u32> = crate::fxhash::HashSet::default();
                 for card in self.exile.iter().filter(|c| c.exiled_with == Some(src)) {
-                    seen.insert(card.definition.cost.cmc());
+                    seen.insert(self.zone_mana_value(card));
                 }
                 seen.len() as i32
             }
@@ -5920,11 +5920,9 @@ impl GameState {
                 let n = self.evaluate_value(at_least, ctx).max(0) as u32;
                 // `EachPlayer` = the player-agnostic printed wording ("if
                 // one or more cards were put into exile this turn" — Ennis,
-                // Debate Moderator): sum the per-player tallies.
+                // Debate Moderator): what the zone itself counted.
                 if matches!(who, crate::effect::PlayerRef::EachPlayer) {
-                    let total: u32 =
-                        self.players.iter().map(|p| p.cards_exiled_this_turn).sum();
-                    total >= n
+                    u32::from(self.exile.arrivals()) >= n
                 } else {
                     self.resolve_player(who, ctx)
                         .map(|p| self.players[p].cards_exiled_this_turn >= n)
@@ -6065,7 +6063,7 @@ impl GameState {
                     _ => return false,
                 };
                 self.find_card_anywhere(cid).is_some_and(|trig| {
-                    trig.definition.cost.cmc() == mv
+                    self.zone_mana_value(trig) == mv
                         || self.colors_here(trig).iter().any(|c| colors.contains(c))
                 })
             }
@@ -7368,7 +7366,7 @@ impl GameState {
         self.find_card_anywhere(id)
             .or_else(|| self.died_card_snapshots.get(&id))
             .or_else(|| self.leaves_bf_lki.get(&id))
-            .map(|c| c.definition.cost.cmc())
+            .map(|c| self.zone_mana_value(c))
     }
 
     /// CR 702.95 — `cid` is the creature `source` is paired with, or was as

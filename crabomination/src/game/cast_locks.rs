@@ -6,15 +6,14 @@
 use super::GameState;
 use super::actions::cast_static;
 use crate::card::{CardId, CardInstance, Predicate, Value};
-use crate::effect::PlayerRef;
-use crate::game::GameError;
+use crate::effect::{PlayerRef, StaticEffect};
+use crate::game::{GameAction, GameError};
 
 impl GameState {
     /// CR 101.2 — Memory Vessel's "can't play cards from their hand": a land
     /// play or a cast of a card in the acting player's hand while their
     /// `hand_locked_until_turn_of` is armed.
-    pub(crate) fn hand_play_lock_rejection(&self, action: &crate::game::GameAction) -> Option<GameError> {
-        use crate::game::GameAction;
+    pub(crate) fn hand_play_lock_rejection(&self, action: &GameAction) -> Option<GameError> {
         let p = self.priority.player_with_priority;
         let pl = self.players.get(p)?;
         if pl.hand_locked_until_turn_of.is_none() && pl.hand_cards_locked.is_empty() {
@@ -143,18 +142,6 @@ impl GameState {
             }
         }
 
-        // Living Breakthrough — an opponent locked this spell's mana value
-        // until their next turn.
-        if self.players.iter().enumerate().any(|(i, pl)| {
-            !pl.opponents_cant_cast_mv.is_empty()
-                && !self.same_team(i, p)
-                && pl
-                    .opponents_cant_cast_mv
-                    .contains(&card.definition.cost.cmc())
-        }) {
-            return Some(GameError::SpellNameLocked);
-        }
-
         // City in a Bottle — a symmetric play-lock binds every seat.
         if self.play_locked_for_all(p, card) {
             return Some(GameError::SpellNameLocked);
@@ -206,6 +193,59 @@ impl GameState {
         None
     }
 
+    /// `card` as the spell `action` makes of it (CR 601.2a-b): the face, a disturbed back, a nameless 2/2.
+    pub(crate) fn spell_announced<'a>(card: &'a CardInstance, action: &GameAction) -> std::borrow::Cow<'a, CardInstance> {
+        use std::borrow::Cow;
+        let face = match action {
+            GameAction::CastDisturb { .. } => Some(super::cast_cost::disturb_probe(card)),
+            GameAction::CastAftermath { .. } => card.definition.split.as_ref().map(|s| {
+                super::cast_cost::half_spell_probe(card, Some(card.definition.half_name(1)), &s.right.cost, &s.right.card_types)
+            }),
+            GameAction::CastPrototype { .. } | GameAction::CastFaceDown { .. } | GameAction::CastBestow { .. } => Self::as_cast(card, action),
+            _ => Self::other_face(card, action),
+        };
+        face.map_or(Cow::Borrowed(card), Cow::Owned)
+    }
+
+    /// CR 202.3e — the mana value `spell` has on the stack as `action` announces it. `None` while its X is still to be asked for.
+    fn announced_mana_value(&self, caster: usize, spell: &CardInstance, action: &GameAction) -> Option<u32> {
+        let x = action.x_announced();
+        if x.is_none() && spell.definition.cost.has_x() && self.seat_prompts(caster) {
+            return None;
+        }
+        Some(Self::spell_mana_value(spell, x.unwrap_or(0)))
+    }
+
+    /// The locks that ask a spell's mana value: Void Winnower, Lavinia, Angel of Eternal Dawn, Sanctum Prelate, Living Breakthrough.
+    pub(crate) fn mana_value_lock(&self, caster: usize, spell: &CardInstance, action: &GameAction) -> Option<GameError> {
+        let mv = self.announced_mana_value(caster, spell, action)?;
+        let creature = self.computed_is_creature(spell);
+        let mut lands = None;
+        let mut above_lands = || {
+            mv > *lands.get_or_insert_with(|| {
+                self.battlefield.iter().filter(|p| p.controller == caster && self.is_land_now(p)).count() as u32
+            })
+        };
+        let theirs = |seat: usize| !self.same_team(seat, caster);
+        if self.players.iter().enumerate().any(|(i, pl)| pl.opponents_cant_cast_mv.contains(&mv) && theirs(i)) {
+            return Some(GameError::SpellNameLocked);
+        }
+        let barred = self.battlefield.iter().any(|c| {
+            self.live_statics(c).iter().any(|sa| {
+                self.static_active_is(&sa.effect, c, |e| match e {
+                    StaticEffect::OpponentsCantCastEvenMv => mv % 2 == 0 && theirs(c.controller),
+                    StaticEffect::OpponentsCantCastAboveTurnsBegun => mv > self.turns_begun_by(caster) && theirs(c.controller),
+                    StaticEffect::NoncreatureSpellsWithChosenManaValueCantBeCast => !creature && c.chosen_number == Some(mv),
+                    _ => false,
+                }) || (matches!(sa.effect, StaticEffect::OpponentsCantCastNoncreatureAboveLandCount)
+                    && !creature
+                    && theirs(c.controller)
+                    && above_lands())
+            })
+        });
+        barred.then_some(GameError::SilencedThisTurn)
+    }
+
     /// CR 101.2 / 608.2 — every lock on a cast made while an effect resolves
     /// (cascade, discover, "cast it without paying"): the card and name locks
     /// plus the turn and board locks a priority cast meets in
@@ -220,7 +260,6 @@ impl GameState {
             || self.player_locked_to_sorcery_timing(p)
             // "Cast this spell only if …" binds a free cast too (Invoke Calamity picked Take the Bait, pod 34751).
             || self.cast_condition_met(p, card).is_err()
-            || (card.definition.cast_only_during_combat && !self.step.is_combat_phase())
         {
             return true;
         }
@@ -234,7 +273,7 @@ impl GameState {
             mode: None,
             x_value: None,
         };
-        self.action_lock_rejection(p, &probe, self.cast_lock_scan()).is_some()
+        self.action_lock_rejection_of(p, &probe, self.cast_lock_scan(), Some(card)).is_some()
     }
 
     /// CR 118.9 — Htbr: nobody casts for an alternative cost, or for none.
@@ -287,9 +326,28 @@ impl GameState {
         self.face_cast_lock(p, card)
     }
 
+    /// When in the turn, and beside whom, `p` may cast `def` at all: "cast this spell only during combat" (Cauldron Dance), "..
+    /// before blockers are declared" (Blaze of Glory), ".. after" (Flash Foliage), ".. before attackers are declared" (Master
+    /// Warcraft: up to an attacker on the board), ".. before combat or during combat before blockers are declared" (Berserker's
+    /// Frenzy); CR 205.4e, a legendary instant or sorcery.
+    pub(crate) fn cast_window_open(&self, p: usize, def: &crate::card::CardDefinition) -> bool {
+        use crate::TurnStep as S;
+        let combat = self.step.is_combat_phase();
+        let early = || matches!(self.step, S::Untap | S::Upkeep | S::Draw | S::PreCombatMain | S::BeginCombat | S::DeclareAttackers);
+        !(def.cast_only_during_combat && !combat
+            || def.cast_only_after_blockers && !(combat && self.blockers_declared)
+            || def.cast_only_before_blockers && (!combat || self.blockers_declared)
+            || def.cast_only_before_attackers && !(self.attacking.is_empty() && early())
+            || def.cast_only_before_blockers_step && (self.blockers_declared || !early()))
+            && self.legendary_spell_castable(p, def)
+    }
+
     /// CR 601.3 — "cast this spell only if …" / "you can't cast this spell unless …" binds a cast from any zone,
     /// a free one too (Rakdos, Lord of Riots from the command zone; Twice Upon a Time from exile).
     pub(crate) fn cast_condition_met(&self, p: usize, card: &CardInstance) -> Result<(), GameError> {
+        if !self.cast_window_open(p, &card.definition) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         let Some(cond) = &card.definition.cast_condition else { return Ok(()) };
         // "You may cast this from your graveyard, but not from anywhere else" (Haakon).
         if card.definition.keywords.contains(&crate::card::Keyword::GraveyardCast)

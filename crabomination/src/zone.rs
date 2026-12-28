@@ -276,9 +276,10 @@ pub struct CardPile {
     /// A player's library (set by [`CardPile::library`]). Every card this pile
     /// admits is stamped `in_library`; any other pile clears the stamp.
     library: bool,
-    /// Cards admitted to this library from another zone since the last
+    /// A library: cards admitted from another zone since the last
     /// [`take_arrivals`](Self::take_arrivals) — "one or more cards are put
-    /// into a library from anywhere" (Wan Shi Tong, All-Knowing).
+    /// into a library from anywhere" (Wan Shi Tong, All-Knowing). Exile:
+    /// cards put into it this turn (Ennis), dropped as the turn changes.
     arrivals: u16,
 }
 
@@ -415,6 +416,10 @@ impl CardPile {
             }
         } else {
             card.in_library = false;
+            // CR 111.7, 707.10 — a token or a copy is no card.
+            if !card.is_token {
+                self.arrivals = self.arrivals.saturating_add(1);
+            }
         }
     }
 
@@ -441,7 +446,7 @@ impl CardPile {
         cards.shuffle(rng);
     }
 
-    /// Cards put into this library from elsewhere since the last call.
+    /// Cards put into this pile from elsewhere since the last [`take_arrivals`](Self::take_arrivals).
     #[inline]
     pub fn arrivals(&self) -> u16 {
         self.arrivals
@@ -554,6 +559,40 @@ impl serde::Serialize for CardPile {
 impl<'de> serde::Deserialize<'de> for CardPile {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         CowBox::<Vec<CardInstance>>::deserialize(deserializer).map(CardPile::from)
+    }
+}
+
+/// Exile's serde: the cards, beside how many were put there this turn unless none was.
+pub mod exile_serde {
+    use super::{CardInstance, CardPile, CowBox};
+
+    #[derive(serde::Serialize)]
+    struct CountedRef<'a> {
+        arrivals: u16,
+        cards: &'a CowBox<Vec<CardInstance>>,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Wire {
+        Plain(CowBox<Vec<CardInstance>>),
+        Counted { arrivals: u16, cards: CowBox<Vec<CardInstance>> },
+    }
+
+    pub fn serialize<S: serde::Serializer>(pile: &CardPile, s: S) -> Result<S::Ok, S::Error> {
+        use serde::Serialize;
+        match pile.arrivals {
+            0 => pile.cards.serialize(s),
+            arrivals => CountedRef { arrivals, cards: &pile.cards }.serialize(s),
+        }
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<CardPile, D::Error> {
+        use serde::Deserialize;
+        Ok(match Wire::deserialize(d)? {
+            Wire::Plain(cards) => cards.into(),
+            Wire::Counted { arrivals, cards } => CardPile { arrivals, ..cards.into() },
+        })
     }
 }
 

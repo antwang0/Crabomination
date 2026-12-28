@@ -2513,6 +2513,7 @@ version = "0.1.0"
 dependencies = [
  "crabomination_base",
  "crabomination_catalog",
+ "crabomination_decks",
  "crabomination_nn",
  "ctor",
  "getrandom 0.4.4",
@@ -2699,6 +2700,14 @@ dependencies = [
  "web-sys",
  "winit",
  "winresource",
+]
+
+[[package]]
+name = "crabomination_decks"
+version = "0.1.0"
+dependencies = [
+ "crabomination_base",
+ "crabomination_catalog",
 ]
 
 [[package]]

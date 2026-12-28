@@ -1,0 +1,16 @@
+[package]
+name = "crabomination_decks"
+version = "0.1.0"
+edition = "2024"
+# The Commander pod's deck lists: 12 MB of factory names that name nothing in
+# the engine, so an engine edit needn't parse and resolve them again. The files
+# stay in `crabomination/src/pod/`; the engine re-exports them there.
+
+[dependencies]
+crabomination_base = { path = "../crabomination_base" }
+crabomination_catalog = { path = "../crabomination_catalog" }
+
+[lib]
+# Data only: no unit tests and no doctests to build a harness for.
+test = false
+doctest = false

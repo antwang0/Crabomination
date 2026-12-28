@@ -371,12 +371,10 @@ rounded off; no row here.
 
 ~95 wrong; about 60 put right (tests `recent_b::seated_rulings`). Open, each needing more than a swap:
 
-- 🟡 **A choice nobody is asked for**: 
-  Silent Hallcreeper (mode and target as the trigger goes on the stack);
-  Alms Collector ×2; Debt of Loyalty (which shield).
+- 🟡 **A choice nobody is asked for**: Alms Collector ×2; Debt of Loyalty (which shield).
 - 🟡 **A trigger or permission that is a flag**: Timothar ×2 with a token doubler;
   Fealty to the Realm.
-- 🟡 **Order and timing**: Tempt with Mayhem; Zndrsplt's Judgment and Divergent
+- 🟡 **Order and timing**: Zndrsplt's Judgment and Divergent
   Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider).
 - 🟡 **Copies**: Muddle (myriad once a copy);
   Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.
@@ -524,7 +522,6 @@ on existing primitives. What each rounds off:
 
 | Card | Approximation | What it needs |
 |---|---|---|
-| Mythos of Illuna | the {R}{G} fight runs inside the spell, not as the token's own ETB trigger — no window to respond between entry and fight | a token copy carrying a granted triggered ability |
 | Najeela, the Blade-Blossom | an opponent's Warrior attacking asks the "you may" (its controller gets the token); the headless seat declines | nothing — a strategy choice, noted |
 
 ## Inline approximations in seated cards (2026-12-01, `modern_decks` seventeenth)

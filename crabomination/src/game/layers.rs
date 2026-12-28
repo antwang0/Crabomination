@@ -1679,7 +1679,11 @@ fn compute_permanent_pass(
                     keywords.push(kw.clone());
                 }
             }
-            Modification::RemoveKeyword(kw) => keywords.retain(|k| !k.is_a(kw)),
+            // CR 613.7 — a keyword counter put since keeps its keyword.
+            Modification::RemoveKeyword(kw) => {
+                let since = !cold_pristine && card.keyword_counters_ts > effect.timestamp;
+                keywords.retain(|k| !k.is_a(kw) || since && card.keyword_counters.get(k).is_some_and(|&n| n > 0));
+            }
             Modification::CantHaveKeyword(kw) => {
                 keywords.retain(|k| !k.is_a(kw));
                 cant_have_keywords.push(kw.clone());

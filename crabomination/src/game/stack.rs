@@ -5916,6 +5916,9 @@ impl GameState {
             // Johann's once-per-turn top-of-library cast resets each turn.
             pl.cast_from_library_top_this_turn = false;
         }
+        if self.exile.arrivals() != 0 {
+            self.exile.take_arrivals();
+        }
         // Azor's "during that player's next turn" cast locks arm now (after the per-turn clear above); a
         // departed seat's are dropped.
         if !self.cast_locks_next_turn.is_empty() {
@@ -10772,7 +10775,7 @@ impl GameState {
             // (CR 614, Rest in Peace-style) isn't counted.
             if resolved == crate::card::Zone::Exile {
                 self.scratch.exiled_card_ids_this_resolution.push(id);
-                self.note_exiled_mana_value(card.printed_cmc());
+                self.note_exiled_mana_value(self.zone_mana_value(&card));
             }
             self.place_card_at_resolved_zone(card, resolved);
             self.on_left_battlefield(id, &mut events);

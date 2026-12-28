@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-deck residuals of the Commander pod decks, read off the card docs.
 
-For every `PodDeck` in `crabomination/src/pod/mod.rs::target_decks`, resolve
+For every `PodDeck` in `crabomination/src/pod/seats.rs::target_decks`, resolve
 its `*_COMMANDERS` / `*_MAIN` factory lists (`pod/decks.rs`) to the catalog
 factory and read that factory's `///` doc comment. A card whose doc names a
 gap — "Residual", "Approximation", "approximated", "not modelled", "is the
@@ -67,7 +67,7 @@ def deck_lists():
     for m in re.finditer(r"pub const ([A-Z0-9_]+): &\[CardFactory\] =\s*&\[(.*?)\];", src, re.S):
         body = re.sub(r"//[^\n]*", "", m.group(2))
         consts[m.group(1)] = [t.strip() for t in body.split(",") if t.strip()]
-    mod = (ROOT / "crabomination" / "src" / "pod" / "mod.rs").read_text(encoding="utf-8")
+    mod = (ROOT / "crabomination" / "src" / "pod" / "seats.rs").read_text(encoding="utf-8")
     body = mod[mod.index("pub fn target_decks"):]
     decks = []
     for m in re.finditer(

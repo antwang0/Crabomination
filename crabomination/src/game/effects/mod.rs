@@ -7,6 +7,7 @@
 //! [`GameEvent`]s.
 
 // Values over a selector's cards (Occult Epiphany, Sudden Salvation).
+mod effect_arms;
 mod digital;
 pub(crate) mod names;
 mod distinct_mv_return;
@@ -4761,7 +4762,75 @@ impl GameState {
         r
     }
 
+    /// `arm_group` sent `effect` to a function without its arm.
+    #[cold]
+    #[inline(never)]
+    fn no_effect_arm(effect: &Effect) -> Result<(), GameError> {
+        debug_assert!(false, "no arm for {effect:?}");
+        Ok(())
+    }
+
+    /// Resolve `effect` by the function that has its arm. The arms are cut into functions of about a thousand lines: in one they were
+    /// a frame of 1.7 MB in a debug build and 64 KB in a release one, a call. A new effect names its function in `arm_group`.
     fn run_effect_body(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect_arms::arm_group(effect) {
+            0 => self.run_effects_00(effect, ctx, events),
+            1 => self.run_effects_01(effect, ctx, events),
+            2 => self.run_effects_02(effect, ctx, events),
+            3 => self.run_effects_03(effect, ctx, events),
+            4 => self.run_effects_04(effect, ctx, events),
+            5 => self.run_effects_05(effect, ctx, events),
+            6 => self.run_effects_06(effect, ctx, events),
+            7 => self.run_effects_07(effect, ctx, events),
+            8 => self.run_effects_08(effect, ctx, events),
+            9 => self.run_effects_09(effect, ctx, events),
+            10 => self.run_effects_10(effect, ctx, events),
+            11 => self.run_effects_11(effect, ctx, events),
+            12 => self.run_effects_12(effect, ctx, events),
+            13 => self.run_effects_13(effect, ctx, events),
+            14 => self.run_effects_14(effect, ctx, events),
+            15 => self.run_effects_15(effect, ctx, events),
+            16 => self.run_effects_16(effect, ctx, events),
+            17 => self.run_effects_17(effect, ctx, events),
+            18 => self.run_effects_18(effect, ctx, events),
+            19 => self.run_effects_19(effect, ctx, events),
+            20 => self.run_effects_20(effect, ctx, events),
+            21 => self.run_effects_21(effect, ctx, events),
+            22 => self.run_effects_22(effect, ctx, events),
+            23 => self.run_effects_23(effect, ctx, events),
+            24 => self.run_effects_24(effect, ctx, events),
+            25 => self.run_effects_25(effect, ctx, events),
+            26 => self.run_effects_26(effect, ctx, events),
+            27 => self.run_effects_27(effect, ctx, events),
+            28 => self.run_effects_28(effect, ctx, events),
+            29 => self.run_effects_29(effect, ctx, events),
+            30 => self.run_effects_30(effect, ctx, events),
+            31 => self.run_effects_31(effect, ctx, events),
+            32 => self.run_effects_32(effect, ctx, events),
+            33 => self.run_effects_33(effect, ctx, events),
+            34 => self.run_effects_34(effect, ctx, events),
+            35 => self.run_effects_35(effect, ctx, events),
+            36 => self.run_effects_36(effect, ctx, events),
+            37 => self.run_effects_37(effect, ctx, events),
+            38 => self.run_effects_38(effect, ctx, events),
+            39 => self.run_effects_39(effect, ctx, events),
+            40 => self.run_effects_40(effect, ctx, events),
+            41 => self.run_effects_41(effect, ctx, events),
+            42 => self.run_effects_42(effect, ctx, events),
+            43 => self.run_effects_43(effect, ctx, events),
+            44 => self.run_effects_44(effect, ctx, events),
+            45 => self.run_effects_45(effect, ctx, events),
+            _ => self.run_effects_46(effect, ctx, events),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_00(
         &mut self,
         effect: &Effect,
         ctx: &EffectContext,
@@ -4799,6 +4868,7 @@ impl GameState {
                 card.exiled_with = ctx.source;
                 events.push(GameEvent::PermanentExiled { card_id: card.id });
                 self.exile.push(card);
+                self.note_exiled_from_hand_or_by(seat);
                 Ok(())
             }
 
@@ -5751,6 +5821,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_01(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ScrollRack => {
                 let p = ctx.controller;
@@ -6704,6 +6786,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_02(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::FlipUntilLossThenTokenCopies { what } => {
                 // Mirror March — CR 705.1: flip until a loss, then mint one
@@ -7656,6 +7750,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_03(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::OpponentRevealsPickToBattlefield { count, max_mv } => {
                 // Lonis — target opponent reveals top N; steal one nonland
@@ -7684,7 +7790,7 @@ impl GameState {
                     .filter(|c| {
                         c.definition.is_permanent()
                             && !c.definition.is_land()
-                            && c.definition.cost.cmc() <= cap
+                            && self.zone_mana_value(c) <= cap
                     })
                     .map(|c| (c.id, c.definition.name.to_string(), c.definition.cost.cmc()))
                     .collect();
@@ -8653,6 +8759,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_04(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ChooseModesCast { modes, .. } | Effect::ChooseModesByPoints { modes, .. } => {
                 // Cast-time multi-mode selection (Choreographed Sparks, Moment of
@@ -9646,6 +9764,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_05(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::DealDamage { to, amount } => {
                 let amt = self.evaluate_value(amount, ctx).max(0) as u32;
@@ -10378,9 +10508,7 @@ impl GameState {
                     .filter(|e| e.as_card_id() != Some(src_id))
                     .collect();
                 if *each_opponent {
-                    let controller =
-                        self.battlefield_find(src_id).map(|c| c.controller).unwrap_or(0);
-                    for opp in self.opponents_of(controller) {
+                    for opp in self.opponents_of(ctx.controller) {
                         recipients.push(EntityRef::Player(opp));
                     }
                 }
@@ -10616,6 +10744,18 @@ impl GameState {
                 });
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_06(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::SacrificeHalf { who, filter, rounded_up } => {
                 // CR 701.21a — each player sacrifices half of the permanents
@@ -11601,6 +11741,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_07(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ExileBottomOfGraveyard { who } => {
                 for p in self.resolve_players(who, ctx) {
@@ -12585,6 +12737,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_08(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::TurnFaceDown { what } | Effect::TurnFaceDownAs { what, .. } => {
                 // CR 708.2a/708.2b — `turn_face_down` stashes the real card and
@@ -13562,6 +13726,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_09(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::CoinFlipDestroyLoop { win, lose, repeat_cost } => {
                 // Crooked Scales — flip until a win destroys the opponent's
@@ -13872,7 +14048,7 @@ impl GameState {
                             let n = if *by_power {
                                 self.off_battlefield_pt(id, true).unwrap_or(c.definition.power).max(0) as u32
                             } else {
-                                c.definition.cost.cmc()
+                                self.zone_mana_value(c)
                             };
                             (id, n)
                         })
@@ -14562,6 +14738,18 @@ impl GameState {
                 self.opponent_chooses_permanent_then(filter, body, chooser.as_ref(), *theirs, *untargeted, effect, ctx, events)
             }
             Effect::ReturnTargetCardsAtRandom { count } => self.return_target_cards_at_random(count, ctx, events),
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_10(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
             Effect::BecomeFoodArtifact { what } => {
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(id) = ent.as_permanent_id() else { continue };
@@ -15194,6 +15382,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_11(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::AddMana { who, .. } if self.asks_mana_colors(who, ctx) => self.add_mana_asking(effect, ctx, events),
             Effect::AddManaAmongColorsOf { .. } if self.asks_mana_colors(&PlayerRef::You, ctx) => {
@@ -15990,7 +16190,7 @@ impl GameState {
                     let mana_value = self
                         .battlefield_find(saga)
                         .or_else(|| self.find_card_anywhere(saga))
-                        .map_or(0, |c| c.printed_cmc());
+                        .map_or(0, |c| self.zone_mana_value(c));
                     events.push(GameEvent::SagaFinalChapterResolved { player: ctx.controller, saga, mana_value });
                 }
                 Ok(())
@@ -16189,6 +16389,18 @@ impl GameState {
                     events,
                 )
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_12(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ChooseNumberEachPlayerSacrifices { max, filter } => {
                 use crate::decision::{Decision, DecisionAnswer};
@@ -17149,6 +17361,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_13(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::Vote { options, tally } => {
                 use crate::effect::VoteTally;
@@ -18118,6 +18342,18 @@ impl GameState {
                 let Some(pick) = picked.first().copied() else { return Ok(()) };
                 self.cast_picked_free(pick, crate::card::Zone::Exile, false, Some(filter), ctx, events)
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_14(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ReturnAnyNumberToHand { filter } => {
                 // Sweep. The controller picks any subset (min 0);
@@ -19098,6 +19334,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_15(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ShuffleGraveyardCardsIntoLibrary { who, filter, max, to_top } => {
                 
@@ -20098,6 +20346,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_16(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::WatchCombatDamageUntilYourNextTurn { what, body, to_player } => {
                 self.watch_combat_damage_until_your_next_turn(what, body, *to_player, ctx);
@@ -20215,36 +20475,10 @@ impl GameState {
                 Ok(())
             }
 
+            // CR 613.7 — at its own timestamp: what gains the keyword afterwards has it.
             Effect::LoseKeyword { what, keyword, duration } => {
-                let ids: Vec<_> = self
-                    .resolve_selector(what, ctx)
-                    .into_iter()
-                    .filter_map(|e| e.as_permanent_id())
-                    .collect();
-                for cid in ids {
-                    match duration {
-                        Duration::Permanent | Duration::EndOfTurn | Duration::EndOfCombat => {
-                            let Some(c) = self.battlefield_find_mut(cid) else { continue };
-                            let list = if matches!(duration, Duration::Permanent) {
-                                &mut c.removed_keywords
-                            } else {
-                                &mut c.removed_keywords_eot
-                            };
-                            if !list.contains(keyword) {
-                                list.push(keyword.clone());
-                            }
-                        }
-                        // "until your next untap step" (Ertai's Familiar's
-                        // phasing) — the EOT bag ended it a turn early.
-                        other => self.keyword_layer_effect(
-                            cid,
-                            crate::game::layers::Modification::RemoveKeyword(keyword.clone()),
-                            *other,
-                            ctx.controller,
-                            ctx.source.unwrap_or(CardId(0)),
-                        ),
-                    }
-                }
+                let ids = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id()).collect();
+                self.lose_keyword(ids, keyword.clone(), *duration, ctx);
                 Ok(())
             }
 
@@ -20260,22 +20494,13 @@ impl GameState {
                         matches!(k, K::Ward(_)) || k.is_protection() || k.is_hexproof()
                     }
                 };
-                let indefinite = matches!(duration, Duration::Permanent);
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     let cp = self.computed_permanent(cid);
                     let walks: Vec<crate::card::Keyword> =
                         cp.iter().flat_map(|cp| cp.keywords().iter()).filter(|k| family(k)).cloned().collect();
-                    let Some(c) = self.battlefield_find_mut(cid) else { continue };
-                    let list = if indefinite {
-                        &mut c.removed_keywords
-                    } else {
-                        &mut c.removed_keywords_eot
-                    };
                     for kw in walks {
-                        if !list.contains(&kw) {
-                            list.push(kw);
-                        }
+                        self.lose_keyword([cid].into_iter().collect(), kw, *duration, ctx);
                     }
                 }
                 Ok(())
@@ -21088,6 +21313,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_17(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ReplaceBasicLandType { what, duration } => {
                 // CR 612 / 305.7 — the from/to basic land types ride the
@@ -22027,6 +22264,18 @@ impl GameState {
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_18(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             // Call the Spirit Dragons — one pick per color in WUBRG order; a
             // multicolored permanent can be picked twice, so the win check
@@ -23027,6 +23276,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_19(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::GainControlWhileMonarch { what, monarch } => {
                 // CR 611.2c — the steal lasts while `monarch` is the monarch;
@@ -23139,6 +23400,7 @@ impl GameState {
                     card.known_to |= crate::card::seat_bit(p);
                     let cid = card.id;
                     self.exile.push(card);
+                    self.note_exiled_from_hand_or_by(p);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                 }
                 Ok(())
@@ -23994,6 +24256,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_20(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::CoffinReturn => {
                 let Some(src) = ctx.source else { return Ok(()) };
@@ -24443,6 +24717,7 @@ impl GameState {
                     card.known_to |= crate::card::seat_bit(p);
                     let cid = card.id;
                     self.exile.push(card);
+                    self.note_exiled_from_hand_or_by(p);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                 }
                 let reclaim: Vec<CardId> = self
@@ -24990,6 +25265,18 @@ impl GameState {
             Effect::ReturnOneYouControl { filter, keep_best } => {
                 self.return_one_you_control(filter, *keep_best, effect, ctx, events)
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_21(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ChooseOneAtRandomAmong { what, chosen, other } => {
                 let ids: Vec<CardId> = self
@@ -25970,6 +26257,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_22(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::Enlist => {
                 // CR 702.154a — tap a nonattacking, non-sick creature you
@@ -26541,8 +26840,8 @@ impl GameState {
                         ))
                     {
                         let underpaid = matches!(&self.stack[pos],
-                            StackItem::Spell { card, mana_spent, .. }
-                                if (*mana_spent as i32) < card.definition.cost.cmc() as i32);
+                            StackItem::Spell { card, mana_spent, x_value, .. }
+                                if (*mana_spent as i32) < Self::spell_mana_value(card, *x_value) as i32);
                         hit = Some((pos, underpaid));
                         break;
                     }
@@ -26900,6 +27199,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_23(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::CounterUnless { what, cost } => {
                 // CR 702.21 — Ward body. Find the topmost `Spell` (by
@@ -27874,6 +28185,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_24(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::PlayerReturnsPermanentsToHand { who, count, filter, up_to } => {
                 // Bounce analogue of `PlayerExilesPermanents`: the affected player
@@ -28201,7 +28524,7 @@ impl GameState {
                                 // CR 613 — "the greatest power" is computed.
                                 this.effective_power_on(c) as i64
                             } else {
-                                c.definition.cost.cmc() as i64
+                                this.zone_mana_value(c) as i64
                             }
                         })
                         .unwrap_or(i64::MIN)
@@ -28796,6 +29119,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_25(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::DeployCreatureFromHandAttacking { filter, return_to_hand_eot, same_defender } => {
                 // "with mana value less than that creature's" (Arni Metalbrow)
@@ -29690,6 +30025,18 @@ impl GameState {
                 }
                 step
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_26(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             e @ (Effect::Search { .. }
             | Effect::SearchPickedBy { .. }
@@ -30616,6 +30963,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_27(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::SearchSplitOpponentChooses {
                 opponent, count, opponent_picks, chosen_to, rest_to, filter, exact, any_names, unlike,
@@ -31388,8 +31747,15 @@ impl GameState {
                 // so the tail is one seat list and a suspend in run k splices the
                 // rest back like `ForEachOpponent` above.
                 let mut runs = Vec::with_capacity(2 * acceptors.len() + 1);
+                // Tempt with Mayhem's opponents copy first, so its caster's copies resolve first (ruling 2024-06-07).
+                let copies = body.copies_target_spell();
+                if copies {
+                    runs.extend(acceptors.iter().copied());
+                }
                 runs.push(ctx.controller);
-                runs.extend(acceptors.iter().copied());
+                if !copies {
+                    runs.extend(acceptors.iter().copied());
+                }
                 runs.extend(std::iter::repeat_n(ctx.controller, acceptors.len()));
                 let seated = |q: usize, e: &Effect| Effect::EachPlayerDoes { who: PlayerRef::Seat(q), body: Box::new(e.clone()) };
                 if let Some(declined) = declined {
@@ -31568,6 +31934,18 @@ impl GameState {
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_28(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::LookTopExileOneMayPlay { count, who, grant } => {
                 use crate::effect::LookExileGrant as G;
@@ -31596,7 +31974,7 @@ impl GameState {
                     .filter(|c| match grant {
                         G::CastFreeNonland => !c.definition.is_land(),
                         G::InstantSorceryMvAtMostCountFree => {
-                            (c.definition.is_instant() || c.definition.is_sorcery()) && c.definition.cost.cmc() as usize <= n
+                            (c.definition.is_instant() || c.definition.is_sorcery()) && self.zone_mana_value(c) as usize <= n
                         }
                         G::CreatureMayWhileExiled | G::CreatureMayThisTurn => self.computed_is_creature(c),
                         G::LegendaryCreatureFreeThisTurn => {
@@ -32507,7 +32885,7 @@ impl GameState {
                     .copied()
                     .filter(|id| {
                         self.players[opp].library.iter().find(|c| c.id == *id).is_some_and(|c| {
-                            (c.definition.cost.cmc() as i32) <= n
+                            (self.zone_mana_value(c) as i32) <= n
                         }) && self.evaluate_requirement_static(
                             filter,
                             &Target::Permanent(*id),
@@ -32535,6 +32913,18 @@ impl GameState {
                 self.shuffle_library(opp, events);
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_29(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::RevealTopTakeOnePerType { who, count } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
@@ -33018,6 +33408,7 @@ impl GameState {
                         card.face_down = true;
                         card.known_to |= crate::card::seat_bit(p);
                         self.exile.push(card);
+                        self.note_exiled_from_hand_or_by(p);
                     }
                 }
                 // Return them + draw at the next end step.
@@ -33504,6 +33895,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_30(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::LookTopMayRevealMatchToHandElseBottom { filter } => {
                 use crate::decision::{Decision, DecisionAnswer};
@@ -34012,6 +34415,7 @@ impl GameState {
                     });
                     card.exiled_with = Some(source);
                     self.exile.push(card);
+                    self.note_exiled_from_hand_or_by(opp);
                 }
                 Ok(())
             }
@@ -34468,6 +34872,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_31(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::GenesisWave => {
                 // Reveal top X, deploy permanents with MV ≤ X, rest to gy.
@@ -34485,7 +34901,7 @@ impl GameState {
                     .library
                     .iter()
                     .take(x as usize)
-                    .filter(|c| c.definition.is_permanent() && c.definition.cost.cmc() <= x)
+                    .filter(|c| c.definition.is_permanent() && self.zone_mana_value(c) <= x)
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
                 let all: Vec<CardId> = eligible.iter().map(|(id, _)| *id).collect();
@@ -35468,6 +35884,18 @@ impl GameState {
                 self.gain_protection_from_player(what, from, *duration, ctx);
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_32(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
             Effect::CantBeBlockedByPlayer { what, by, duration } => {
                 self.cant_be_blocked_by_player(what, by, *duration, ctx);
                 Ok(())
@@ -36465,6 +36893,18 @@ impl GameState {
             Effect::StampTokenCopyExceptions { artifact_subtypes, activated, triggered } => {
                 self.stamp_token_copy_exceptions(artifact_subtypes, activated, triggered, ctx, events)
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_33(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::Attach { what, to } => {
                 // CR 303.4a — the anchor may be a player ("enchant player":
@@ -37465,6 +37905,18 @@ impl GameState {
                 self.tapped_for_cost_power = Some(now.unwrap_or(*power));
                 self.run_effect(body, ctx, events)
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_34(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::WithTreasureManaSpent { amount, body } => {
                 self.scratch.treasure_mana_spent_to_activate = *amount;
@@ -38464,6 +38916,18 @@ impl GameState {
             Effect::AsPlayer { who, body } => self.run_as_player(who, body, ctx, events),
 
             Effect::ChooseOpponentThen { then } => self.choose_opponent_then(then, None, effect, ctx, events),
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_35(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
             Effect::ChooseOpponentLedBy { lead, then } => {
                 self.choose_opponent_then(then, Some(lead), effect, ctx, events)
             }
@@ -39370,6 +39834,18 @@ impl GameState {
                 });
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_36(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::SearchSplitWithOpponent { count, filter, mv_at_most_x, graveyard, denied, rest, denied_smallest } => {
                 let p = ctx.controller;
@@ -39387,7 +39863,7 @@ impl GameState {
                     .iter()
                     .take(self.library_search_window(p))
                     .chain(gy.iter())
-                    .filter(|c| c.definition.cost.cmc() <= cap && self.evaluate_requirement_on_card(filter, c, p))
+                    .filter(|c| self.zone_mana_value(c) <= cap && self.evaluate_requirement_on_card(filter, c, p))
                     .map(|c| (c.id, c.definition.name, c.definition.cost.cmc()))
                     .collect();
                 candidates.sort_by_key(|&(_, _, mv)| std::cmp::Reverse(mv));
@@ -39900,7 +40376,7 @@ impl GameState {
                     .iter()
                     .filter(|c| self.zone_mana_value(c) <= cap)
                     .filter(|c| self.evaluate_requirement_static_on(filter, c, me, ctx.source))
-                    .map(|c| (c.id, c.definition.name.to_string(), c.definition.cost.cmc(), c.controller != me))
+                    .map(|c| (c.id, c.definition.name.to_string(), self.zone_mana_value(c), c.controller != me))
                     .collect();
                 if cands.is_empty() {
                     return Ok(());
@@ -40342,6 +40818,18 @@ impl GameState {
                 self.clear_answer_log();
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_37(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::FactOrFiction { count, to_bottom, you_split, face_down } => {
                 self.note_pile_or_guess();
@@ -41312,6 +41800,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_38(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::BecomeCopyOfFor { what, source, duration, non_legendary } => {
                 // CR 707.2 — continuous copy: swap the definition now and
@@ -42257,6 +42757,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_39(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::NameCreatureType { what }
             | Effect::NameCreatureTypeBy { what, who: _ }
@@ -43254,6 +43766,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_40(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::PreventAllCombatDamageToPlayerAndWalkersThisTurn { who } => {
                 for p in self.resolve_players(who, ctx) {
@@ -44211,6 +44735,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_41(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::EachPlayerSacrificesGreatestManaValueUnlessPays => {
                 // Tariff — one pay-or-sacrifice per player, on their own
@@ -45165,6 +45701,18 @@ impl GameState {
                 );
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_42(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ExileSelfReturnTransformed
             | Effect::ExileSelfReturnTransformedToOwner
@@ -46091,6 +46639,18 @@ impl GameState {
             Effect::AddOneOfAChosenCounterToEach { filter } => {
                 self.add_one_of_a_chosen_counter_to_each(filter, ctx, events)
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_43(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::ExileTopAndGrantMayPlay {
                 who,
@@ -47080,6 +47640,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_44(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::LoseCardTypeUntilEot { what, card_type } => {
                 use crate::game::layers::{
@@ -48027,6 +48599,18 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_45(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
             Effect::Discover { n, filter } => {
                 // CR 701.57: exile cards from the top of the controller's
                 // library until a nonland card with MV ≤ n is exiled; the
@@ -48996,6 +49580,18 @@ impl GameState {
                 });
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
+        }
+    }
+
+    #[inline(never)]
+    fn run_effects_46(
+        &mut self,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        match effect {
 
             Effect::CastFreeParadigmCopy => {
                 // Find the original Paradigm-exiled card by id (the
@@ -49486,6 +50082,7 @@ impl GameState {
                 }
                 Ok(())
             }
+            _ => Self::no_effect_arm(effect),
         }
     }
 

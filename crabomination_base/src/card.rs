@@ -3654,9 +3654,11 @@ impl Keyword {
         )
     }
 
-    /// "Loses hexproof", "can't have hexproof": does it take `self` too? "Hexproof from [quality]" is hexproof (CR 702.11d).
+    /// "Loses hexproof", "can't have hexproof": does it take `self` too? "Hexproof from [quality]" is hexproof (CR 702.11d);
+    /// "all 'bands with other' abilities" (CR 702.22) are lost whatever their quality.
     pub fn is_a(&self, named: &Keyword) -> bool {
         self == named
+            || matches!((self, named), (Keyword::BandsWithOther(_), Keyword::BandsWithOther(_)))
             || matches!(named, Keyword::Hexproof)
                 && matches!(
                     self,

@@ -15,6 +15,9 @@ impl GameState {
     pub(crate) fn spell_quality_rejection(&self, spell: &CardInstance, caster: usize, t: &Target) -> Option<GameError> {
         let face = if spell.has_face_view() { spell.face_view(true) } else { None };
         let spell = face.as_ref().unwrap_or(spell);
+        // CR 202.3e — its mana value counts X, from the announcement on.
+        let with_x = if spell.definition.cost.has_x() { self.face_view_of(spell) } else { None };
+        let spell = with_x.as_ref().unwrap_or(spell);
         match *t {
             Target::Permanent(cid) if self.spell_protection_blocks(spell, caster, cid) => {
                 return Some(GameError::TargetHasProtection(cid));
