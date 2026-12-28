@@ -339,3 +339,23 @@ fn a_plaguecrafter_and_the_one_who_cannot() {
     assert!(in_graveyard(&g, 1, bear));
     assert_eq!([cards(&g, 0), cards(&g, 1), cards(&g, 2)], [had[0], had[1], had[2] - 1]);
 }
+
+/// CR 603.2c — several permanents one sentence exiles leave together: a "one or more" hears them once, one of them included.
+#[test]
+fn cr_603_2c_exiled_at_once_is_heard_once() {
+    for (name, spell) in [
+        ("Final Judgment", catalog::final_judgment as fn() -> CardDefinition),
+        ("Overwrite the Multiverse", catalog::overwrite_the_multiverse),
+        ("Beyond the Quiet", catalog::beyond_the_quiet),
+    ] {
+        let mut g = pod(2);
+        for _ in 0..5 {
+            g.add_card_to_library(0, catalog::forest());
+        }
+        let all = [catalog::sally_sparrow(), catalog::dour_port_mage(), catalog::grizzly_bears(), catalog::grizzly_bears()].map(|c| ready(&mut g, 0, c));
+        let had = cards(&g, 0);
+        cast(&mut g, spell(), &[]);
+        assert!(all.iter().all(|&id| exiled(&g, id)), "{name}");
+        assert_eq!((named(&g, "Clue"), cards(&g, 0) - had), (1, 1), "{name}");
+    }
+}

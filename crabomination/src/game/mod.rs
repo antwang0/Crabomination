@@ -2866,6 +2866,11 @@ pub struct ResolutionScratch {
     /// written only inside one.
     #[serde(skip)]
     pub(crate) exile_batch: Option<Vec<CardInstance>>,
+    /// What the open batch's departures did, for one dispatch as it closes: a
+    /// "one or more" hears them together (CR 603.2c). A Commander game's; a
+    /// duel's exiles are heard one by one, off `exile_batch`.
+    #[serde(skip)]
+    pub(crate) exile_events: Vec<crate::game::types::GameEvent>,
     /// CR 603.10a — "triggers an additional time" permanents that died in this
     /// step (snapshots): they still count for what died with them
     /// (`simultaneous_deaths.rs`). Written only as one dies.

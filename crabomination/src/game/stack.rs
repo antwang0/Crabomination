@@ -10797,6 +10797,11 @@ impl GameState {
             if let Some((card_id, controller)) = leaver {
                 events.push(GameEvent::CreatureLeftWithoutDying { card_id, controller });
             }
+            // One of several one effect exiles: heard with the rest of them.
+            if self.scratch.exile_batch.is_some() && self.commander_game() {
+                self.scratch.exile_events.append(&mut events);
+                return;
+            }
             let snap = if self.scratch.exile_batch.is_some() { self.died_card_snapshots.get(&id).cloned() } else { None };
             self.dispatch_triggers_for_events(&events);
             if let Some(snap) = snap
