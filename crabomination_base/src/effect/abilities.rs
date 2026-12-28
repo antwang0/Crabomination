@@ -4545,6 +4545,9 @@ pub enum StaticEffect {
         /// (Dauthi Voidwalker — its sac ability frees one for a free play).
         #[serde(default)]
         void_counter: bool,
+        /// "If a card or token would be put", "if a black or red permanent"; else a token dies past it (CR 111.1).
+        #[serde(default)]
+        tokens: bool,
         /// Link each exiled card back to this static's source
         /// (`exiled_with`), so "you may play cards exiled with this" can find
         /// them (Valgavoth, Terror Eater).

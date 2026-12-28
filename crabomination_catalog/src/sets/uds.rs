@@ -1517,7 +1517,7 @@ pub fn quash() -> CardDefinition {
         Effect::ExileAllCopiesOfTargetName {
             what: Selector::TargetFiltered {
                 slot: 0,
-                filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
+                filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).and(R::IsSpellOnStack),
             },
         },
     )

@@ -1226,6 +1226,14 @@ pub fn etb_loot() -> TriggeredAbility {
     ]))
 }
 
+/// "An instant or sorcery spell that targets only [this]".
+pub fn cast_targets_only_this() -> Predicate {
+    Predicate::All(vec![
+        cast_is_instant_or_sorcery(),
+        Predicate::CastSpellTargetsOnlyOneMatching(SelectionRequirement::OtherThanSource.negate()),
+    ])
+}
+
 /// Predicate matching "the just-cast spell is an instant or a sorcery".
 /// Built around `Selector::TriggerSource` — at the spell-cast site,
 /// `fire_spell_cast_triggers` binds the just-cast `CardId` to

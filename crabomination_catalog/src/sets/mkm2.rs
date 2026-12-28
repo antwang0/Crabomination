@@ -792,9 +792,7 @@ pub fn aurelias_vindicator() -> CardDefinition {
                     body: Box::new(Effect::ApplyToTargets {
                         min_targets: 0,
                         max_targets: 20,
-                        filter: R::Creature
-                            .and(R::OtherThanSource)
-                            .or(R::Creature.and(R::InGraveyard)),
+                        filter: R::Creature.and(R::OtherThanSource).and(R::OnBattlefield.or(R::InGraveyard)),
                         effect: Box::new(Effect::ExileWithSource { what: target_n(0) }),
                     }),
                 },

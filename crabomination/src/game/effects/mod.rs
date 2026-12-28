@@ -20617,7 +20617,7 @@ impl GameState {
                     .leaves_bf_lki
                     .get(&src)
                     .or_else(|| self.died_card_snapshots.get(&src))
-                    .is_some_and(|s| s.definition.subtypes.creature_types.contains(unless))
+                    .is_some_and(|s| s.definition.has_creature_type(*unless))
                 {
                     return Ok(());
                 }
@@ -20625,7 +20625,7 @@ impl GameState {
                     p.graveyard.iter().any(|c| {
                         c.id == src
                             && self.computed_is_creature(c)
-                            && !c.definition.subtypes.creature_types.contains(unless)
+                            && !c.definition.has_creature_type(*unless)
                     })
                 });
                 let Some(owner) = owner else { return Ok(()) };

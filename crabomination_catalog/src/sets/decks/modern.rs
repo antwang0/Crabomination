@@ -24432,13 +24432,14 @@ pub fn rest_in_peace() -> CardDefinition {
             opponents_only: false,
         })],
         static_abilities: vec![StaticAbility {
-            description: "If a card would be put into a graveyard from anywhere, exile it instead.",
+            description: "If a card or token would be put into a graveyard from anywhere, exile it instead.",
             effect: StaticEffect::ExileCardsBoundForGraveyard {
                 opponents_only: false,
                 own_only: false,
                 colors: None,
                 card_types: None,
                 void_counter: false,
+                tokens: true,
                 stamp_source: false,
             },
         }],
@@ -24465,6 +24466,7 @@ pub fn leyline_of_the_void() -> CardDefinition {
                 colors: None,
                 card_types: None,
                 void_counter: false,
+                tokens: false,
                 stamp_source: false,
             },
         }],
@@ -37072,7 +37074,7 @@ pub fn anafenza_the_foremost() -> CardDefinition {
             effect: StaticEffect::ExileDyingOpponentCreatures { when_you_do: None, tokens_too: false },
         }, StaticAbility {
             description: "If a creature card not on the battlefield would be put into an opponent's graveyard, exile that card instead.",
-            effect: StaticEffect::ExileCardsBoundForGraveyard { opponents_only: true, own_only: false, colors: None, card_types: Some(vec![CardType::Creature]), void_counter: false, stamp_source: false },
+            effect: StaticEffect::ExileCardsBoundForGraveyard { opponents_only: true, own_only: false, colors: None, card_types: Some(vec![CardType::Creature]), void_counter: false, tokens: false, stamp_source: false },
         }],
         ..Default::default()
     }
@@ -47709,6 +47711,7 @@ pub fn sanctifier_en_vec() -> CardDefinition {
                 colors: Some(vec![Color::Black, Color::Red]),
                 card_types: None,
                 void_counter: false,
+                tokens: true,
                 stamp_source: false,
             },
         }],
@@ -52652,7 +52655,8 @@ pub fn ocelot_pride() -> CardDefinition {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::types::TurnStep::End),
                 EventScope::YourControl,
-            ),
+            )
+            .with_filter(Predicate::LifeGainedThisTurnAtLeast { who: PlayerRef::You, at_least: Value::Const(1) }),
             effect: Effect::Seq(vec![
                 Effect::Ascend {
                     who: PlayerRef::You,
@@ -53651,6 +53655,7 @@ pub fn necrodominance() -> CardDefinition {
                     colors: None,
                     card_types: None,
                     void_counter: false,
+                tokens: true,
                 stamp_source: false,
                 },
             },

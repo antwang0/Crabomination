@@ -1071,7 +1071,7 @@ pub fn joust() -> CardDefinition {
         false,
         Effect::Seq(vec![
             Effect::If {
-                cond: Predicate::EntityMatches { what: your_creature(), filter: R::HasCreatureType(CreatureType::Knight) },
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::HasCreatureType(CreatureType::Knight) },
                 then: Box::new(Effect::PumpPT {
                     what: Selector::Target(0),
                     power: Value::Const(2),
@@ -1080,7 +1080,7 @@ pub fn joust() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-            Effect::Fight { attacker: Selector::Target(0), defender: theirs },
+            Effect::Fight { attacker: your_creature(), defender: theirs },
         ]),
     )
 }

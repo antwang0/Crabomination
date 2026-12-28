@@ -367,6 +367,7 @@ pub fn festival_of_embers() -> CardDefinition {
                     colors: None,
                     card_types: None,
                     void_counter: false,
+                tokens: true,
                 stamp_source: false,
                 },
             },

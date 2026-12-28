@@ -878,6 +878,14 @@ impl ComputedPermanent {
         self.flags & CREATURE_TYPES_SET != 0
     }
 
+    /// CR 702.73a — of type `ct` now: a changeling is of every one, unless a later effect set its types.
+    pub fn is_type(&self, ct: crate::card::CreatureType) -> bool {
+        let changeling = |s: &Self| {
+            s.def.keywords.contains(&Keyword::Changeling) || s.keywords().contains(&Keyword::Changeling)
+        };
+        self.subtypes().creature_types.contains(&ct) || (!self.creature_types_set() && changeling(self))
+    }
+
     /// CR 113.10b — the strip behind `lost_all_abilities` is only Blood Sun's
     /// "except mana abilities": the printed mana abilities still activate.
     pub fn keeps_mana_abilities(&self) -> bool {

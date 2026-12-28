@@ -21,7 +21,7 @@ pub fn artificial_evolution() -> CardDefinition {
         cost: cost(&[u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ReplaceCreatureTypeText {
-            what: target_filtered(R::Any.or(R::IsSpellOnStack)),
+            what: target_filtered(R::Permanent.or(R::IsSpellOnStack)),
             to: None,
         },
         ..Default::default()

@@ -1366,7 +1366,7 @@ impl GameState {
                         .filter(|_| {
                             self.computed_permanent(cid).is_some_and(|cp| {
                                 cp.card_types().contains(&crate::card::CardType::Creature)
-                                    && cp.subtypes().creature_types.contains(&crate::card::CreatureType::Hero)
+                                    && cp.is_type(crate::card::CreatureType::Hero)
                             })
                         })
                         .map(|c| c.controller),

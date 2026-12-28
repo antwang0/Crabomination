@@ -1,6 +1,8 @@
 //! Recent-set card tests (the newer half: new ones go here). Grouped into one integration-test binary to keep
 //! link time and `target/` size in check.
 
+mod bench_a;
+mod bench_b;
 mod cmdr_edhrec2;
 mod cmdr_edhrec3;
 mod cmdr_edhrec4;

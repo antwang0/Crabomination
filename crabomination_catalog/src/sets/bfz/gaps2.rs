@@ -800,7 +800,11 @@ pub fn kiora_master_of_the_depths() -> CardDefinition {
 pub fn zada_hedron_grinder() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![on_your_is_cast(Effect::CopyForEachOtherTargetableCreature)],
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::SpellCast, crate::card::EventScope::YourControl)
+                .with_filter(crate::effect::shortcut::cast_targets_only_this()),
+            effect: Effect::CopyForEachOtherTargetableCreature,
+        }],
         ..creature(
             "Zada, Hedron Grinder",
             cost(&[generic(3), r()]),

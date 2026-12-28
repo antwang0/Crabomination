@@ -130,6 +130,7 @@ pub fn forbidden_crypt() -> CardDefinition {
                     colors: None,
                     card_types: None,
                     void_counter: false,
+                    tokens: false,
                     stamp_source: false,
                 },
             },

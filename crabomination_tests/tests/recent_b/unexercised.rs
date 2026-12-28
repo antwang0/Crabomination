@@ -531,7 +531,9 @@ fn thaumaturgist_miner_and_assassin() {
     let assassin = ready(&mut g, 0, catalog::tsabos_assassin());
     let [elf, giant] = [ready(&mut g, 1, catalog::llanowar_elves()), ready(&mut g, 1, catalog::hill_giant())];
     ready(&mut g, 1, catalog::grizzly_bears());
-    assert!(!activate(&mut g, assassin, 0, &[perm(giant)]), "red is not the most common");
+    // "Destroy target creature if ..": red is not the most common, and the Giant stays.
+    assert!(activate(&mut g, assassin, 0, &[perm(giant)]) && on_board(&g, giant));
+    g.battlefield_find_mut(assassin).unwrap().tapped = false;
     assert!(activate(&mut g, assassin, 0, &[perm(elf)]) && !on_board(&g, elf));
 }
 

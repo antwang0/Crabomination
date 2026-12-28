@@ -3122,7 +3122,7 @@ impl GameState {
                 }) {
                     let Some(cp) = self.computed_permanent(c.id) else { continue };
                     if !cp.card_types().contains(&crate::card::CardType::Creature)
-                        || (skip_borg && cp.subtypes().creature_types.contains(&crate::card::CreatureType::Borg))
+                        || (skip_borg && cp.is_type(crate::card::CreatureType::Borg))
                     {
                         continue;
                     }
@@ -11270,6 +11270,9 @@ impl GameState {
             // Battlefield-state predicates can't be evaluated for library cards.
             // Zevlor's "when you next cast" gate reads the cast card here.
             R::SpellTargetsOnlyOneOpponentOrTheirs => self.spell_targets_only_one_opponent_or_theirs(card.id, controller),
+            // How a spell was cast, asked of the spell (Cryptic Pursuit's "from your hand").
+            R::SpellNotCastFromHand => self.stack.iter().any(|si| matches!(si, StackItem::Spell { card: c, .. } if c.id == card.id && !c.cast_from_hand)),
+            R::SpellNoManaSpent => self.stack.iter().any(|si| matches!(si, StackItem::Spell { card: c, mana_spent, .. } if c.id == card.id && *mana_spent == 0)),
             // What a cast spell targets, asked of the spell itself (Pearl-Ear's Auras).
             R::SpellTargetsMatching(_) | R::SpellTargetsCreature | R::SpellTargetsControllerOrControlled | R::SpellWithAnyTarget => {
                 self.stack.iter().any(|si| matches!(si, StackItem::Spell { card: c, .. } if c.id == card.id))
@@ -11278,7 +11281,7 @@ impl GameState {
             R::Tapped | R::TappedAsCastTarget | R::Untapped | R::Unattached | R::AttachedToYou
             | R::IsUnblocked | R::IsBlocked | R::InCombatWithSource
             | R::HasAbilityOnStack | R::HasTriggeredAbilityOnStack
-            | R::IsSpellOnStack | R::SpellNotCastFromHand | R::SpellNoManaSpent
+            | R::IsSpellOnStack
             | R::AbilityTargetsMatching(_)
             | R::SpellWouldDestroyALandYouControl
             | R::CastSorceryThisTurn

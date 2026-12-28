@@ -659,6 +659,7 @@ pub fn emet_selch_unsundered() -> CardDefinition {
                         colors: None,
                         card_types: None,
                         void_counter: false,
+                        tokens: true,
                         stamp_source: false,
                     },
                 },

@@ -9890,6 +9890,7 @@ pub fn dauthi_voidwalker() -> CardDefinition {
                 colors: None,
                 card_types: None,
                 void_counter: true,
+                tokens: false,
                 stamp_source: false,
             },
         }],
