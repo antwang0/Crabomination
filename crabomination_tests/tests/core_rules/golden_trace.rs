@@ -608,7 +608,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // permanents' abilities (`server/{seal,idle_value,combat_ability,answer_ability}.rs`); not bisected.
     // 2026-12-27: a small creature with a tap ability the bot would use stays
     // home from an attack (`tap_maker::wants_its_tap`; moved by it alone).
-    (3, 0x903_0001, Some(0), 1477, 211, 40),
+    // 2026-12-28: 1477 -> 1388 actions, 211 -> 195 plays, 40 -> 38 turns — a pod bot weighs what it never
+    // did (cards it may play from exile, plot, whom an Aura is for, bites, instants in combat, X targets;
+    // ENGINE_BACKLOG "two-hundred-sixtieth"); not bisected between them.
+    (3, 0x903_0001, Some(0), 1388, 195, 38),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a

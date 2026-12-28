@@ -20,6 +20,18 @@ pub(super) fn pick_foretell(state: &GameState, seat: usize) -> Option<GameAction
         .filter(|a| state.would_accept(a.clone()))
 }
 
+/// CR 702.170 — pods: with nothing better to do, plot the dearest card in hand that can be paid for, or the top card of the
+/// library (Fblthp, Lost on the Range): it is cast for nothing on a later turn. No bot ever plotted one.
+pub(super) fn pick_plot(state: &GameState, seat: usize) -> Option<GameAction> {
+    if !state.commander_game() || !state.can_cast_sorcery_speed(seat) {
+        return None;
+    }
+    let p = &state.players[seat];
+    let mut cards: Vec<_> = p.hand.iter().chain(p.library.first()).filter(|c| state.plot_total(seat, c.id).is_some()).collect();
+    cards.sort_by_key(|c| std::cmp::Reverse(c.definition.cost.cmc()));
+    cards.into_iter().map(|c| GameAction::Plot { card_id: c.id }).find(|a| state.would_accept(a.clone()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

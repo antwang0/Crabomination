@@ -48,6 +48,11 @@
 //!                       again: leads, where the first found wins
 //!   meta_sweep guised   beside a bestowed, an impending and a reconfigured
 //!                       creature, a card plays as beside three printed so
+//!   meta_sweep unbotted  castable from the hand, and no play of a pod's bot
+//!   meta_sweep shunned   a way of playing it that is offered to a person and never weighed by one
+//!   meta_sweep spurned   a zone a permission opens that a bot with nothing else to do plays nothing from
+//!   meta_sweep hoarded   the one card in hand, castable, that its bot has not cast two rounds of the table later
+//!   meta_sweep sided     whose things a pod's bot aims its casts at
 //!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
 //!                       sacrificed leaves what a destroyed one does
 //!   meta_sweep raised, flickered  ... or from the graveyard, or exiled and back
@@ -1584,6 +1589,10 @@ fn other_faces(def: &CardDefinition) -> Vec<CardDefinition> {
 /// The relations a card without an ability can break too. (One a line: two sessions add to it at once.)
 const EVERY_CARD: &[&str] = &[
     "doubled",
+    "unbotted",
+    "sided",
+    "shunned",
+    "hoarded",
     "guised",
     "second",
     "abled",
@@ -1603,6 +1612,7 @@ const EVERY_CARD: &[&str] = &[
     "tagged",
     "offered",
     "permits",
+    "spurned",
     "blinktgt",
     "buried",
     "carried",
@@ -1772,7 +1782,7 @@ fn main() {
                 "ways" => ways::events(),
                 "barred" | "labelled" => carried::ZONES.to_vec(),
                 "tagged" => vec!["upkeep"],
-                "permits" => vec!["upkeep", "etb", "damage", "act0", "act1", "act2"],
+                "permits" | "spurned" => vec!["upkeep", "etb", "damage", "act0", "act1", "act2"],
                 "shut" | "fees" | "offered" => vec!["upkeep", "etb", "die"],
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 "fresh" | "reentered" | "remanded" | "reprinted" | "restarted" | "newday" => vec!["etb", "self", "act0", "act1", "attack", "upkeep"],
@@ -1815,6 +1825,10 @@ fn main() {
                     "burnt" | "shrunk" | "given" => if ev == "etb" { perished(&def, &mode) } else { None },
                     "raised" | "flickered" => if ev == "etb" { raised(&def, &mode) } else { None },
                     "doubled" => twice::doubled(&def, ev),
+                    "hoarded" => if ev == if perm { "etb" } else { "self" } { ways::hoarded(&def) } else { None },
+                    "shunned" => if ev == if perm { "etb" } else { "self" } { ways::shunned(&def) } else { None },
+                    "sided" => if ev == if perm { "etb" } else { "self" } { ways::sided(&def) } else { None },
+                    "unbotted" => if ev == if perm { "etb" } else { "self" } { ways::unbotted(&def) } else { None },
                     "guised" => states::guised(&def, ev),
                     "second" => if ev == "etb" { twice::second(&def) } else { None },
                     "quit" => leave::quit(&def, ev),
@@ -1894,6 +1908,7 @@ fn main() {
                     "tagged" => states::tagged(&def, ev),
                     "offered" => states::offered(&def, ev),
                     "permits" => states::permits(&def, ev),
+                    "spurned" => states::spurned(&def, ev),
                     "halved" => partly::halved(&def, ev),
                     "stacked" => partly::stacked(&def, ev),
                     "buried" => subject::buried(&def, ev),

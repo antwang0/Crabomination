@@ -25,10 +25,24 @@ fn pact_cost(def: &CardDefinition) -> Option<&ManaCost> {
     })
 }
 
+/// "At the beginning of that turn's end step, you lose the game" (Final Fortune, Last Chance), with no way out: a pod bot cast one
+/// like any extra turn, and lost.
+fn loses_the_game(e: &Effect) -> bool {
+    match e {
+        Effect::LoseGame { who: crate::effect::PlayerRef::You } => true,
+        Effect::DelayUntil { body, .. } => loses_the_game(body),
+        Effect::Seq(steps) => steps.iter().any(loses_the_game),
+        _ => false,
+    }
+}
+
 /// False for a pact `seat` could not pay at its next upkeep, on top of the
 /// pact payments it already owes: one mana per mana source it controls (all
 /// untap first), and each colored pip needs that many sources of its color.
 pub(super) fn pact_payable(state: &GameState, seat: usize, def: &CardDefinition) -> bool {
+    if state.commander_game() && loses_the_game(&def.effect) {
+        return false;
+    }
     let Some(cost) = pact_cost(def) else {
         return true;
     };

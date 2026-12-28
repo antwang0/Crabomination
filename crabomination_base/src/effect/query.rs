@@ -5893,7 +5893,7 @@ impl Effect {
         }
     }
 
-    pub(crate) fn keyword_is_friendly(kw: &Keyword) -> bool {
+    pub fn keyword_is_friendly(kw: &Keyword) -> bool {
         // Most keywords benefit the bearer, so a grant defaults to a friendly
         // pick. The exceptions are the "can't act" / restriction keywords —
         // a "target creature can't block" grant should hit an *opponent's*

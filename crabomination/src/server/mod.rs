@@ -150,6 +150,7 @@ mod damage_pick;
 mod fight_pick;
 mod retaliation;
 mod aura_host;
+pub(crate) mod aura_side;
 pub(crate) mod trigger_order;
 mod loyalty_pick;
 mod life_draw;

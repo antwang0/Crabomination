@@ -1195,3 +1195,332 @@ fn a_sleeping_permission_is_shown_as_nobodys() {
     card.may_play_until = card.may_play_until.map(|m| crabomination::card::MayPlayPermission { player: MAY_PLAY_DORMANT, ..m });
     assert_eq!(shown(&g), (None, None));
 }
+
+/// CR 601.2a — a card flashed back is on the stack as its targets are named, and none of "up to four target cards from your graveyard":
+/// the engine's aim leaves it out, or the cast would be refused and never offered (Cathartic Parting).
+#[test]
+fn a_flashback_does_not_aim_at_itself() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::sol_ring());
+    let parting = bury(&mut g, 0, catalog::cathartic_parting());
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![parting]) }, CardId(0), 0);
+    bury(&mut g, 0, catalog::ornithopter());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Green, 2);
+    assert!(g.compute_hand_affordances(0).castable_graveyard.contains(&parting));
+}
+
+/// CR 601.2b-c — "X target …" for as many as there are and can be paid for, by a pod's bot: By Force, one with a rider (Volcanic
+/// Eruption), and one its creatures help cast (Return to the Ranks).
+#[test]
+fn a_bot_counts_its_x_targets() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let plays = |card: CardDefinition, land: fn() -> CardDefinition, lands: usize, set: &dyn Fn(&mut GameState)| {
+        let mut g = super::cmdr_kit::edh(3);
+        g.step = TurnStep::PostCombatMain;
+        for _ in 0..lands { ready(&mut g, 0, land()); }
+        set(&mut g);
+        let id = g.add_card_to_hand(0, card);
+        match HeuristicBot::new().next_action(&g, 0) {
+            Some(
+                A::CastSpell { card_id, x_value, additional_targets, .. }
+                | A::CastSpellConvoke { card_id, x_value, additional_targets, .. },
+            ) if card_id == id => (x_value, additional_targets.len() + 1),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(plays(catalog::by_force(), catalog::mountain, 5, &|g| for _ in 0..2 { ready(g, 1, catalog::sol_ring()); }), (Some(2), 2));
+    assert_eq!(plays(catalog::volcanic_eruption(), catalog::island, 6, &|g| for _ in 0..5 { ready(g, 1, catalog::mountain()); }), (Some(3), 3));
+    assert_eq!(plays(catalog::return_to_the_ranks(), catalog::plains, 2, &|g| {
+        for _ in 0..3 { ready(g, 0, catalog::ornithopter()); }
+        for _ in 0..2 { bury(g, 0, catalog::grizzly_bears()); }
+    }), (Some(2), 2));
+}
+
+/// CR 601.2f — a pod's bot casts what the card itself discounts: Khalni Hydra's pips, and Torgaar at full price or for as many tokens as
+/// the mana is short.
+#[test]
+fn a_bot_counts_the_spells_own_discount() {
+    use crabomination::server::bot::cast_proposals;
+    let casts = |card: CardDefinition, land: fn() -> CardDefinition, lands: usize, set: &dyn Fn(&mut GameState)| {
+        let mut g = super::cmdr_kit::edh(3);
+        for _ in 0..lands { ready(&mut g, 0, land()); }
+        set(&mut g);
+        let id = g.add_card_to_hand(0, card);
+        cast_proposals(&g, 0)
+            .into_iter()
+            .filter_map(|a| match a { A::CastSpell { card_id, x_value, .. } if card_id == id => Some(x_value), _ => None })
+            .collect::<Vec<_>>()
+    };
+    let elves = |g: &mut GameState| for _ in 0..3 { ready(g, 0, catalog::elvish_mystic()); };
+    assert_eq!(casts(catalog::khalni_hydra(), catalog::forest, 2, &elves), vec![None]);
+    assert_eq!(casts(catalog::khalni_hydra(), catalog::forest, 1, &elves), vec![]);
+    let two_tokens = |g: &mut GameState| {
+        for _ in 0..2 {
+            let id = ready(g, 0, catalog::ornithopter());
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+        }
+    };
+    assert_eq!(casts(catalog::torgaar_famine_incarnate(), catalog::swamp, 8, &two_tokens), vec![Some(0)]);
+    assert_eq!(casts(catalog::torgaar_famine_incarnate(), catalog::swamp, 5, &two_tokens), vec![Some(2)]);
+    assert_eq!(casts(catalog::torgaar_famine_incarnate(), catalog::swamp, 3, &two_tokens), vec![]);
+}
+
+/// CR 303.4 — a pod's bot enchants its own permanent with an Aura that gives it something, and theirs with one that takes away.
+#[test]
+fn a_bot_knows_whom_an_aura_is_for() {
+    use crabomination::server::bot::cast_proposals;
+    let hosts = |card: CardDefinition| {
+        let mut g = super::cmdr_kit::edh(3);
+        for land in [catalog::plains, catalog::island, catalog::swamp, catalog::mountain, catalog::forest] {
+            for _ in 0..3 { ready(&mut g, 0, land()); }
+        }
+        ready(&mut g, 0, catalog::grizzly_bears());
+        ready(&mut g, 1, catalog::serra_angel());
+        ready(&mut g, 1, catalog::forest());
+        let id = g.add_card_to_hand(0, card);
+        let mut whose: Vec<usize> = cast_proposals(&g, 0)
+            .iter()
+            .filter(|a| a.announced_card() == Some(id))
+            .filter_map(|a| match a.targets().0 { Some(Target::Permanent(t)) => g.battlefield_find(*t).map(|c| c.controller), _ => None })
+            .collect();
+        whose.dedup();
+        whose
+    };
+    for ours in [
+        catalog::presence_of_gond, catalog::commanders_authority, catalog::spawning_grounds, catalog::trace_of_abundance,
+        catalog::all_that_glitters, catalog::lofty_dreams, catalog::firebreathing, catalog::pentarch_ward, catalog::inviolability,
+        catalog::mantle_of_leadership, catalog::gnarled_scarhide,
+    ] {
+        assert_eq!(hosts(ours()), vec![0], "{}", ours().name);
+    }
+    for theirs in [
+        catalog::hold_for_ransom, catalog::bonds_of_faith, catalog::shifting_shadow, catalog::muzzle, catalog::boon_of_emrakul,
+        catalog::spiteful_shadows, catalog::tricksters_elk,
+    ] {
+        assert_eq!(hosts(theirs()), vec![1], "{}", theirs().name);
+    }
+}
+
+/// CR 903.8 — a pod's bot casts its commander every way a card in hand is cast: as its back face, with its kicker paid more than once, and
+/// convoked where something lends it convoke.
+#[test]
+fn a_bot_casts_its_commander_every_way() {
+    use crabomination::mana::Color;
+    use crabomination::server::bot::cast_proposals;
+    let ways = |card: CardDefinition, colors: &[Color], set: &dyn Fn(&mut GameState)| {
+        let mut g = super::cmdr_kit::edh(3);
+        let id = g.seat_commanders(0, vec![card])[0];
+        for &c in colors { g.players[0].mana_pool.add(c, 1); }
+        set(&mut g);
+        cast_proposals(&g, 0).into_iter().filter(|a| a.announced_card() == Some(id)).collect::<Vec<_>>()
+    };
+    let all = ways(catalog::esika_god_of_the_tree(), &Color::ALL, &|_| {});
+    assert!(all.iter().any(|a| matches!(a, A::CastSpellBack { .. })), "{all:?}");
+    let all = ways(catalog::batroc_the_leaper(), &[Color::Red; 8], &|_| {});
+    assert!(all.iter().any(|a| matches!(a, A::CastSpellMultikicked { times: 2.., .. })), "{all:?}");
+    let engineer = |g: &mut GameState, owed: u32| {
+        ready(g, 0, catalog::chief_engineer());
+        for _ in 0..4 { ready(g, 0, catalog::grizzly_bears()); }
+        let id = g.players[0].command[0].id;
+        g.commander_cast_count.insert(id, owed);
+    };
+    let helpers = |owed: u32| {
+        ways(catalog::hope_of_ghirapur(), &[], &|g| engineer(g, owed)).iter().find_map(|a| match a {
+            A::CastSpellConvoke { convoke_creatures, .. } => Some(convoke_creatures.len()),
+            _ => None,
+        })
+    };
+    assert_eq!((helpers(0), helpers(1)), (Some(1), Some(3)));
+}
+
+/// CR 702.51 — a pod's bot takes the convoked cast its mana alone won't pay for: from the hand, and its commander.
+#[test]
+fn a_bot_convokes() {
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    for zone in ["hand", "command"] {
+        let mut g = super::cmdr_kit::edh(3);
+        g.step = TurnStep::PostCombatMain;
+        let id = if zone == "hand" {
+            g.add_card_to_hand(0, catalog::emmara_voice_of_the_conclave())
+        } else {
+            g.seat_commanders(0, vec![catalog::emmara_voice_of_the_conclave()])[0]
+        };
+        for c in [Color::Green, Color::White] { g.players[0].mana_pool.add(c, 1); }
+        ready(&mut g, 0, catalog::grizzly_bears());
+        // Something small and castable beside it.
+        g.add_card_to_hand(0, catalog::ornithopter());
+        let picked = HeuristicBot::new().next_action(&g, 0).unwrap();
+        assert_eq!(picked.announced_card(), Some(id), "{zone}: {picked:?}");
+    }
+}
+
+/// CR 702.170 / 601.3e — a pod's bot plots with idle mana, from the hand and off the library (Fblthp), and plays what a permission lets
+/// it: Hostage Taker's catch out of exile, and a milled land out of the graveyard (Tablet of Discovery).
+#[test]
+fn a_bot_plots_and_plays_by_permission() {
+    use crabomination::card::MayPlayDuration;
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let table = |mana: &[(Color, u32)], set: &dyn Fn(&mut GameState) -> CardId| {
+        let mut g = super::cmdr_kit::edh(3);
+        g.step = TurnStep::PostCombatMain;
+        for &(c, n) in mana { g.players[0].mana_pool.add(c, n); }
+        let id = set(&mut g);
+        (HeuristicBot::new().next_action(&g, 0).unwrap(), id)
+    };
+    let may_play = |g: &mut GameState, id: CardId| {
+        let grant = Effect::GrantMayPlay {
+            what: Selector::ExactObjects(vec![id]), duration: MayPlayDuration::EndOfThisTurn, to_owner: false, exile_after: false,
+            pay_own_cost: true, any_color: false,
+        };
+        resolve(g, &grant, CardId(0), 0);
+    };
+    // {3}{G}{G}, and plot {3}{G}.
+    let (a, id) = table(&[(Color::Green, 4)], &|g| g.add_card_to_hand(0, catalog::railway_brawler()));
+    assert_eq!(a, A::Plot { card_id: id });
+    let (a, id) = table(&[(Color::Green, 2)], &|g| {
+        ready(g, 0, catalog::fblthp_lost_on_the_range());
+        let id = g.next_id();
+        g.players[0].add_to_library_top(id, catalog::grizzly_bears());
+        id
+    });
+    assert_eq!(a, A::Plot { card_id: id });
+    let (a, id) = table(&[(Color::White, 5)], &|g| {
+        let id = g.add_card_to_exile(1, catalog::serra_angel());
+        may_play(g, id);
+        id
+    });
+    assert!(matches!(a, A::CastFromZoneWithoutPaying { card_id, .. } if card_id == id), "{a:?}");
+    let (a, id) = table(&[], &|g| {
+        let id = bury(g, 0, catalog::forest());
+        may_play(g, id);
+        id
+    });
+    assert!(matches!(a, A::PlayLand(land) | A::PlayLandFromGraveyard(land) if land == id), "{a:?}");
+}
+
+/// CR 702.77 / 702.112 — a pod's bot with its Hill Giant in a fight with another reinforces it, or bloodrushes, once blocks are in.
+#[test]
+fn a_bot_discards_for_a_combat_trick() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    for card in [catalog::mosquito_guard, catalog::slaughterhorn] {
+        let mut g = super::cmdr_kit::edh(3);
+        let (ours, theirs) = (ready(&mut g, 0, catalog::hill_giant()), ready(&mut g, 1, catalog::hill_giant()));
+        let id = g.add_card_to_hand(0, card());
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(A::DeclareAttackers(vec![Attack { attacker: ours, target: AttackTarget::Player(1) }])).unwrap();
+        while g.step != TurnStep::DeclareBlockers { g.perform_action(A::PassPriority).unwrap(); }
+        g.perform_action(A::DeclareBlockers(vec![(theirs, ours)])).unwrap();
+        g.priority.player_with_priority = 0;
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 1); }
+        let mut bot = HeuristicBot::new();
+        let picks: Vec<_> = (0..2).map(|_| bot.next_action(&g, 0)).collect();
+        assert!(
+            picks.iter().flatten().any(|a| matches!(a,
+                A::Reinforce { card_id, .. } | A::ActivateAbility { card_id, .. } if *card_id == id)),
+            "{}: {picks:?}", card().name
+        );
+    }
+}
+
+/// CR 601.2b-c — what a pod's bot announces for spells it never cast: a bite's two targets, one on each side; the X that is a target's mana
+/// value; X targets that share a type; and X cards given up for it.
+#[test]
+fn a_bot_announces_bites_and_exact_xs() {
+    use crabomination::mana::Color;
+    use crabomination::server::bot::cast_proposals;
+    let cast = |card: CardDefinition| {
+        let mut g = super::cmdr_kit::edh(3);
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 3); }
+        let ours = ready(&mut g, 0, catalog::craw_wurm());
+        let theirs: Vec<CardId> =
+            [catalog::serra_angel(), catalog::hill_giant(), catalog::hill_giant()].into_iter().map(|c| ready(&mut g, 1, c)).collect();
+        bury(&mut g, 0, catalog::grizzly_bears());
+        let id = g.add_card_to_hand(0, card);
+        let all: Vec<A> = cast_proposals(&g, 0).into_iter().filter(|a| a.announced_card() == Some(id)).collect();
+        let Some(A::CastSpell { target, additional_targets, x_value, .. }) = all.first().cloned() else { panic!("{all:?}") };
+        let aims: Vec<Target> = target.into_iter().chain(additional_targets).collect();
+        let on = |t: &Target| matches!(t, Target::Permanent(id) if *id == ours) as usize * 10
+            + theirs.iter().position(|id| *t == Target::Permanent(*id)).map_or(0, |i| i + 1);
+        (aims.iter().map(on).collect::<Vec<_>>(), x_value)
+    };
+    for bite in [catalog::natures_way, catalog::venom_blast, catalog::hunters_edge] {
+        assert_eq!(cast(bite()).0, vec![10, 1], "{}", bite().name);
+    }
+    assert_eq!(cast(catalog::entrancing_melody()), (vec![1], Some(5)));
+    assert_eq!(cast(catalog::selective_snare()), (vec![2, 3], Some(2)));
+    assert_eq!(cast(catalog::haunting_misery()).1, Some(1));
+}
+
+/// CR 509.4 — a pod's bot casts an instant that decides a combat whose blocks are in: a new base power and toughness on their blocker, a
+/// whole-team pump, and, attacked by a Craw Wurm, the sacrifice of an attacker.
+#[test]
+fn a_bot_casts_an_instant_into_the_combat() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    for (card, defends) in
+        [(catalog::turn_to_frog(), false), (catalog::square_up(), false), (catalog::glorious_charge(), false), (catalog::celestial_flare(), true)]
+    {
+        let mut g = super::cmdr_kit::edh(3);
+        let (ours, theirs) = (ready(&mut g, 0, catalog::hill_giant()), ready(&mut g, 1, catalog::hill_giant()));
+        let wurm = ready(&mut g, 1, catalog::craw_wurm());
+        let name = card.name;
+        let id = g.add_card_to_hand(0, card);
+        let active = usize::from(defends);
+        (g.active_player_idx, g.priority.player_with_priority) = (active, active);
+        g.step = TurnStep::DeclareAttackers;
+        let attacker = if defends { wurm } else { ours };
+        g.perform_action(A::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(1 - active) }])).unwrap();
+        while g.step != TurnStep::DeclareBlockers { g.perform_action(A::PassPriority).unwrap(); }
+        g.perform_action(A::DeclareBlockers(if defends { vec![] } else { vec![(theirs, ours)] })).unwrap();
+        g.priority.player_with_priority = 0;
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 2); }
+        let mut bot = HeuristicBot::new();
+        let picks: Vec<_> = (0..2).filter_map(|_| bot.next_action(&g, 0)).collect();
+        assert!(picks.iter().any(|a| matches!(a, A::CastSpell { card_id, .. } if *card_id == id)), "{name}: {picks:?}");
+    }
+}
+
+/// CR 500.7 — a pod's bot takes an extra turn (Time Walk moved nothing its evaluator counts), but not one it loses the game at the end of.
+#[test]
+fn a_bot_wants_an_extra_turn() {
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, EvalWeights, HeuristicBot};
+    let casts = |card: CardDefinition, w: EvalWeights| {
+        let mut g = super::cmdr_kit::edh(3);
+        g.step = TurnStep::PostCombatMain;
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 5); }
+        let id = g.add_card_to_hand(0, card);
+        matches!(HeuristicBot::with_weights(w).next_action(&g, 0), Some(A::CastSpell { card_id, .. }) if card_id == id)
+    };
+    for w in [EvalWeights::commander(), EvalWeights::default()] {
+        assert!(casts(catalog::time_walk(), w));
+        assert!(casts(catalog::expropriate(), w));
+        assert!(!casts(catalog::final_fortune(), w));
+        assert!(!casts(catalog::last_chance(), w));
+    }
+}
+
+/// CR 704.5j — a pod's bot copies its Serra Angel, not the bigger legend it has already, and nothing where the legend is all there is.
+#[test]
+fn a_bot_does_not_copy_its_own_legend() {
+    use crabomination::server::bot::cast_proposals;
+    for card in [catalog::quasiduplicate, catalog::spitting_image, catalog::cackling_counterpart] {
+        let mut g = super::cmdr_kit::edh(3);
+        for _ in 0..6 { ready(&mut g, 0, catalog::island()); }
+        ready(&mut g, 0, catalog::sigarda_host_of_herons());
+        let id = g.add_card_to_hand(0, card());
+        let aims = |g: &GameState| {
+            cast_proposals(g, 0).iter().filter(|a| a.announced_card() == Some(id)).filter_map(|a| a.targets().0.cloned()).collect::<Vec<_>>()
+        };
+        assert_eq!(aims(&g), vec![], "{}", card().name);
+        let angel = ready(&mut g, 0, catalog::serra_angel());
+        assert_eq!(aims(&g), vec![Target::Permanent(angel)], "{}", card().name);
+    }
+}
