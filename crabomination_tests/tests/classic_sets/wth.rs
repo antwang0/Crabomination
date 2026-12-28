@@ -438,6 +438,7 @@ fn wave_of_terror_kills_the_current_curve_slot() {
     let one_drop = ready(&mut g, 1, catalog::rogue_elephant());
     g.active_player_idx = 0;
     g.turn_number = 3;
+    g.add_card_to_library(0, catalog::forest());
     g.step = TurnStep::Upkeep;
     g.priority.player_with_priority = 0;
     advance_to(&mut g, TurnStep::Draw);
