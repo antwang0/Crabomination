@@ -581,7 +581,7 @@ pub fn slippery_scoundrel() -> CardDefinition {
             crate::sets::ascend(),
             StaticAbility {
                 description: "Hexproof and can't be blocked while you have the city's blessing.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Hexproof,
                     condition: Predicate::HasCityBlessing {
                         who: PlayerRef::You,
@@ -590,7 +590,7 @@ pub fn slippery_scoundrel() -> CardDefinition {
             },
             StaticAbility {
                 description: "",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Unblockable,
                     condition: Predicate::HasCityBlessing {
                         who: PlayerRef::You,

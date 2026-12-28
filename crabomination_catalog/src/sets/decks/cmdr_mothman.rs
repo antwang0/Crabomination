@@ -172,7 +172,7 @@ pub fn agent_frank_horrigan() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         static_abilities: vec![StaticAbility {
             description: "Indestructible as long as it attacked this turn.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Indestructible,
                 condition: Predicate::SourceAttackedThisTurn,
             },
@@ -496,7 +496,7 @@ pub fn nightkin_ambusher() -> CardDefinition {
         })],
         static_abilities: vec![StaticAbility {
             description: "Can't be blocked as long as defending player has a rad counter.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Unblockable,
                 condition: Predicate::ValueAtLeast(Value::RadCountersAmong(PlayerRef::DefendingPlayer), Value::ONE),
             },

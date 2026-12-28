@@ -886,11 +886,11 @@ pub fn angelic_overseer() -> CardDefinition {
         static_abilities: vec![
             static_ab(
                 "As long as you control a Human, this creature has hexproof.",
-                StaticEffect::SelfHasKeywordIf { keyword: Keyword::Hexproof, condition: human() },
+                StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Hexproof, condition: human() },
             ),
             static_ab(
                 "As long as you control a Human, this creature has indestructible.",
-                StaticEffect::SelfHasKeywordIf { keyword: Keyword::Indestructible, condition: human() },
+                StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Indestructible, condition: human() },
             ),
         ],
         ..creature("Angelic Overseer", cost(&[generic(3), w(), w()]), vec![CreatureType::Angel], 5, 3)

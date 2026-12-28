@@ -235,11 +235,11 @@ pub fn jeskai_infiltrator() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Can't be blocked as long as you control no other creatures.",
-            effect: StaticEffect::GrantKeywordWhileControllerControlsAtMost {
-                filter: R::IsSource,
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Unblockable,
-                count_filter: R::Creature.and(R::OtherThanSource),
-                max: 0,
+                condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+                    R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
+                )))),
             },
         }],
         triggered_abilities: vec![TriggeredAbility {

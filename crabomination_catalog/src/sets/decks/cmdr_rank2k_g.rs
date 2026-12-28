@@ -244,7 +244,7 @@ pub fn enkira_hostile_scavenger() -> CardDefinition {
         ],
         static_abilities: vec![static_ab(
             "As long as Enkira is equipped, it must be blocked if able.",
-            StaticEffect::SelfHasKeywordIf {
+            StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::MustBeBlocked,
                 condition: Predicate::EntityMatches { what: Selector::This, filter: R::IsEquipped },
             },

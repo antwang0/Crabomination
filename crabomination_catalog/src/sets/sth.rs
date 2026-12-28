@@ -357,7 +357,7 @@ pub fn dream_prowler() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature can't be blocked as long as it's attacking alone.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Unblockable,
                 condition: Predicate::EntityMatches {
                     what: Selector::This,

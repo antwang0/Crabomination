@@ -766,7 +766,7 @@ pub fn dains_company() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature has lifelink as long as you control another Dwarf.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Lifelink,
                 condition: Predicate::SelectorExists(Selector::EachPermanent(
                     R::HasCreatureType(CreatureType::Dwarf).and(R::ControlledByYou).and(R::OtherThanSource),

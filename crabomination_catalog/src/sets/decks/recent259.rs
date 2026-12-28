@@ -43,7 +43,7 @@ pub fn living_conundrum() -> CardDefinition {
             StaticAbility {
                 description: "As long as there are no cards in your library, this creature \
                               has flying.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Flying,
                     condition: library_empty(),
                 },
@@ -51,7 +51,7 @@ pub fn living_conundrum() -> CardDefinition {
             StaticAbility {
                 description: "As long as there are no cards in your library, this creature \
                               has vigilance.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Vigilance,
                     condition: library_empty(),
                 },

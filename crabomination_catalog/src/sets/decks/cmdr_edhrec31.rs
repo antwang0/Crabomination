@@ -148,7 +148,7 @@ pub fn spiteful_prankster() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "During your turn, this creature has first strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::FirstStrike,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -295,7 +295,7 @@ pub fn teething_wurmlet() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature has deathtouch as long as you control three or more artifacts.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Deathtouch,
                 condition: Predicate::ValueAtLeast(Value::count(yours(R::Artifact)), Value::Const(3)),
             },

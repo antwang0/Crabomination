@@ -55,7 +55,7 @@ pub fn thrasta_tempests_roar() -> CardDefinition {
             },
             StaticAbility {
                 description: "Thrasta has hexproof as long as it entered the battlefield this turn.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Hexproof,
                     condition: Predicate::EntityMatches {
                         what: Selector::This,

@@ -14593,8 +14593,7 @@ pub fn static_effect_grants_keyword(
         | SE::GraveyardAnthem { keyword, .. }
         | SE::SelfHasKeywordWhile { keyword, .. }
         | SE::SelfHasKeywordWhilePredicate { keyword, .. }
-        | SE::SelfHasKeywordWhileCountersAtLeast { keyword, .. }
-        | SE::SelfHasKeywordIf { keyword, .. } => pred(keyword),
+        | SE::SelfHasKeywordWhileCountersAtLeast { keyword, .. } => pred(keyword),
         // Layer 4, but it reads as a computed changeling (`layers.rs`).
         SE::EveryCreatureType { .. } => pred(&Keyword::Changeling),
         SE::AnchorOrWaterfall => pred(&Keyword::Haste),
