@@ -120,3 +120,34 @@ fn protection_from_a_mana_value_counts_x() {
     assert!(seat_1_may(&g, catalog::craters_claws(), at.clone(), Some(2)));
     assert!(!seat_1_may(&g, catalog::craters_claws(), at, Some(1)));
 }
+
+/// CR 202.3e — "a permanent spell with mana value 2 or less" asks an X spell with its X (Lurrus' ruling 2020-04-17: {X}{W} for 1, not for 2).
+#[test]
+fn a_permission_by_mana_value_counts_x() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::lurrus_of_the_dream_den());
+    flood(&mut g, 0);
+    let card_id = bury(&mut g, 0, catalog::hangarback_walker());
+    let cast = |x| A::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: Some(x) };
+    assert!(g.clone().perform_action(cast(1)).is_ok());
+    assert!(g.clone().perform_action(cast(2)).is_err());
+}
+
+/// ... and so does a discount: Thryx takes {1} off a Hydroid Krasis for 3, none off one for 2 (ruling 2020-01-24).
+#[test]
+fn a_discount_by_mana_value_counts_x() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::thryx_the_sudden_storm());
+    let card_id = hand(&mut g, 0, catalog::hydroid_krasis());
+    let may = |x: u32, mana: u32| {
+        let mut g = g.clone();
+        for c in [Color::Green, Color::Blue] {
+            g.players[0].mana_pool.add(c, 1);
+        }
+        g.players[0].mana_pool.add_colorless(mana - 2);
+        g.perform_action(A::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: Some(x) }).is_ok()
+    };
+    assert!(may(3, 4) && !may(3, 3));
+    assert!(may(2, 4) && !may(2, 3));
+}

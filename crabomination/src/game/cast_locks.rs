@@ -209,7 +209,7 @@ impl GameState {
 
     /// CR 202.3e — the mana value `spell` has on the stack as `action` announces it. `None` while its X is still to be asked for.
     fn announced_mana_value(&self, caster: usize, spell: &CardInstance, action: &GameAction) -> Option<u32> {
-        let x = action.clone().x_slot().and_then(|x| *x);
+        let x = action.x_announced();
         if x.is_none() && spell.definition.cost.has_x() && self.seat_prompts(caster) {
             return None;
         }

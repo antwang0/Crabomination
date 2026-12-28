@@ -26,7 +26,7 @@ impl GameState {
             && c.granted_cast_surcharge_eot.is_none()
             && !c.definition.is_land()
             && self.may_play_usable(&m)
-            && (self.turn.granted_cast_mv_caps.is_empty() || self.granted_cast_under_cap(id, c.definition.cost.cmc()))
+            && (self.turn.granted_cast_mv_caps.is_empty() || self.granted_cast_under_cap(id, self.zone_mana_value(c)))
             && !self.cast_from_zone_blocked(p, &c.definition, crate::card::Zone::Exile))
         .then_some(m)
     }

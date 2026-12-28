@@ -849,7 +849,7 @@ impl GameState {
                 c.controller == p
                     && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::ZeroCostOncePerTurnMvAtMostSourceCounters(kind) => {
-                            card.definition.cost.cmc() <= c.counter_count(*kind)
+                            self.zone_mana_value(card) <= c.counter_count(*kind)
                         }
                         // Grenzo — the exile half is `free_exile_cast_waiver`.
                         crate::effect::StaticEffect::ZeroCostOncePerTurnFromAnywhere { filter } => {
@@ -7848,7 +7848,7 @@ impl GameState {
                         StaticEffect::GraveyardCastOncePerTurn { filter, mv_at_most_counters, .. }
                             if self.evaluate_requirement_on_card(filter, card, p)
                                 && mv_at_most_counters
-                                    .is_none_or(|k| card.definition.cost.cmc() <= c.counter_count(k)) =>
+                                    .is_none_or(|k| self.zone_mana_value(card) <= c.counter_count(k)) =>
                         {
                             Some((c.id, None))
                         }
@@ -16854,7 +16854,7 @@ impl GameState {
                     return Err(GameError::CardNotInHand(card_id));
                 }
                 if !self.turn.granted_cast_mv_caps.is_empty()
-                    && !self.granted_cast_under_cap(card_id, card_ref.definition.cost.cmc())
+                    && !self.granted_cast_under_cap(card_id, self.zone_mana_value(card_ref))
                 {
                     return Err(GameError::CardNotInHand(card_id));
                 }

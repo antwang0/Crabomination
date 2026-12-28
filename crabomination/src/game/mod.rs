@@ -2860,8 +2860,9 @@ pub struct ResolutionScratch {
     /// The face being cast off the top of the library costs life, not mana (`cast_face_off_the_top`).
     #[serde(skip)]
     pub(crate) face_for_life: bool,
-    /// The X of the spell being announced, for what asks its mana value before it is on the stack (CR 202.3e).
-    pub(crate) casting_x: u32,
+    /// The spell being announced and its X, for what asks its mana value before it is on the stack (CR 202.3e).
+    #[serde(skip)]
+    pub(crate) announcing_x: Option<(CardId, u32)>,
     /// The host an attachment's resolving trigger is about, once the attachment is on nothing (CR 608.2h).
     #[serde(skip)]
     pub(crate) host_then: Option<CardId>,
@@ -22417,6 +22418,15 @@ impl GameState {
     }
 
     fn perform_action_dispatch(&mut self, action: GameAction) -> Result<Vec<GameEvent>, GameError> {
+        let x = if action.is_cast() { action.x_announced().filter(|&x| x > 0) } else { None };
+        let Some((id, x)) = action.cast_card_id().zip(x) else { return self.dispatch_announced(action) };
+        let outer = self.scratch.announcing_x.replace((id, x));
+        let done = self.dispatch_announced(action);
+        self.scratch.announcing_x = outer;
+        done
+    }
+
+    fn dispatch_announced(&mut self, action: GameAction) -> Result<Vec<GameEvent>, GameError> {
         if self.is_game_over() {
             return Err(GameError::GameAlreadyOver);
         }
@@ -22482,10 +22492,6 @@ impl GameState {
             return Ok(Vec::new());
         }
         self.ask_or_pay(&action);
-        let x = if action.is_cast() { action.clone().x_slot().and_then(|x| *x).unwrap_or(0) } else { 0 };
-        if self.scratch.casting_x != x {
-            self.scratch.casting_x = x;
-        }
         let attack_mark = matches!(
             action,
             GameAction::DeclareAttackers(_)
@@ -23081,7 +23087,8 @@ impl GameState {
             _ => None,
         });
         let view = if card.has_face_view() { card.face_view(stack_x.is_some()) } else { None };
-        match stack_x {
+        let announced = || self.scratch.announcing_x.filter(|&(id, _)| id == card.id).map(|(_, x)| x);
+        match stack_x.or_else(announced) {
             Some(x) if x > 0 && view.as_ref().unwrap_or(card).definition.cost.has_x() => {
                 Some(view.as_ref().unwrap_or(card).view_with(|d| Self::count_stack_x(d, x)))
             }

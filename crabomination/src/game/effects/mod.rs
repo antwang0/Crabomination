@@ -10379,9 +10379,7 @@ impl GameState {
                     .filter(|e| e.as_card_id() != Some(src_id))
                     .collect();
                 if *each_opponent {
-                    let controller =
-                        self.battlefield_find(src_id).map(|c| c.controller).unwrap_or(0);
-                    for opp in self.opponents_of(controller) {
+                    for opp in self.opponents_of(ctx.controller) {
                         recipients.push(EntityRef::Player(opp));
                     }
                 }
