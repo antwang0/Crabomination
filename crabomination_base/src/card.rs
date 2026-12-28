@@ -6129,6 +6129,16 @@ impl SelectionRequirement {
             | Self::Planeswalker
             | Self::Land
             | Self::Nonland
+            // CR 109.2 — so does a subtype: "target Vehicle", "target Goblin".
+            | Self::HasCreatureType(_)
+            | Self::HasArtifactSubtype(_)
+            | Self::HasEnchantmentSubtype(_)
+            | Self::HasLandType(_)
+            | Self::HasPlaneswalkerType(_)
+            | Self::IsBasicLand
+            | Self::IsNonbasicLand
+            // "Target spell or permanent".
+            | Self::IsSpellOnStack
             // "Any target" (CR 115.4): a player is no card either.
             | Self::Player
             | Self::OpponentPlayer => true,
@@ -10140,8 +10150,9 @@ impl CardDefinition {
     pub fn is_legendary(&self) -> bool { self.supertypes.contains(&Supertype::Legendary) }
     pub fn is_basic(&self) -> bool { self.supertypes.contains(&Supertype::Basic) }
     pub fn is_snow(&self) -> bool { self.supertypes.contains(&Supertype::Snow) }
+    /// As printed; a changeling is of every type (CR 702.73a).
     pub fn has_creature_type(&self, ct: CreatureType) -> bool {
-        self.subtypes.creature_types.contains(&ct)
+        self.subtypes.creature_types.contains(&ct) || self.keywords.contains(&Keyword::Changeling)
     }
     pub fn has_land_type(&self, lt: LandType) -> bool {
         self.subtypes.land_types.contains(&lt)

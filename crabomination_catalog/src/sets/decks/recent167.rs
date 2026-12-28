@@ -295,7 +295,7 @@ pub fn adrenaline_jockey() -> CardDefinition {
         power: 3,
         toughness: 3,
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
                 effect: Effect::If {
                     cond: Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::Triggerer))),
@@ -305,7 +305,7 @@ pub fn adrenaline_jockey() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::Exhaust), EventScope::YourControl),
                 effect: Effect::AddCounter {

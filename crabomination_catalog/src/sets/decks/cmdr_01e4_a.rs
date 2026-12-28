@@ -8809,10 +8809,13 @@ pub fn tezzeret_master_of_metal() -> CardDefinition {
             loyalty(-3, Effect::LoseLife { who: target_filtered(R::OpponentPlayer), amount: count_mine(R::Artifact) }),
             loyalty(
                 -8,
-                Effect::GainControl {
-                    what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Artifact.or(R::Creature) },
-                    to: None,
-                    duration: Duration::Permanent,
+                Effect::TargetPlayerThen {
+                    filter: R::OpponentPlayer,
+                    then: Box::new(Effect::GainControl {
+                        what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Artifact.or(R::Creature) },
+                        to: None,
+                        duration: Duration::Permanent,
+                    }),
                 },
             ),
         ],

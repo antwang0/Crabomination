@@ -17969,7 +17969,7 @@ impl GameState {
             .iter()
             .filter(|c| {
                 self.computed_permanent_on(c)
-                    .is_some_and(|cp| cp.subtypes().creature_types.contains(&crate::card::CreatureType::Flagbearer))
+                    .is_some_and(|cp| cp.is_type(crate::card::CreatureType::Flagbearer))
             })
             .map(|c| Target::Permanent(c.id))
             .chain(self.battlefield.iter().filter(enrolled).map(|c| Target::Player(c.controller)))
@@ -18383,7 +18383,7 @@ impl GameState {
                 self.outside_commander_identity(tgt_controller, &src.colors)
             }
             Keyword::ProtectionFromCreatures => src_is_creature,
-            Keyword::ProtectionFromCreatureType(ty) => src.subtypes().creature_types.contains(ty),
+            Keyword::ProtectionFromCreatureType(ty) => src.is_type(*ty),
             Keyword::ProtectionFromMatching(f) => match lki {
                 Some(c) => self.evaluate_requirement_on_card(f, c, tgt_controller),
                 None => self.evaluate_requirement_static(f, &Target::Permanent(source), tgt_controller, None),

@@ -11706,7 +11706,7 @@ impl GameState {
                         &sa.effect
                         && c.controller == ctrl
                         && types.iter().any(|t| match (&source_cp, left) {
-                            (Some(cp), _) => cp.subtypes().creature_types.contains(t),
+                            (Some(cp), _) => cp.is_type(*t),
                             (None, Some((gone, _))) => self.card_off_battlefield_has_creature_type(gone, *t),
                             _ => false,
                         })
@@ -11786,7 +11786,7 @@ impl GameState {
     /// every "it never died" reader covers it. CR 616.1e — the owner orders it
     /// against an exile redirect; keeping the card is always their pick.
     pub(crate) fn graveyard_bottomed_for(&self, card: &crate::card::CardInstance) -> bool {
-        self.death_replacers(card.id).any(|c| {
+        !card.is_token && self.death_replacers(card.id).any(|c| {
             c.attached_to_player == Some(card.owner)
                 && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::EnchantedPlayersGraveyardCardsGoToLibraryBottom)
@@ -11824,10 +11824,12 @@ impl GameState {
                     colors,
                     card_types,
                     void_counter,
+                    tokens,
                     stamp_source,
                 } = &sa.effect
                 {
-                    let applies = (!opponents_only || !self.same_team(c.controller, owner))
+                    let applies = (*tokens || !card.is_token)
+                        && (!opponents_only || !self.same_team(c.controller, owner))
                         // Valgavoth, Terror Eater: "a card you didn't control".
                         && (!stamp_source || card.controller != c.controller)
                         && (!own_only || c.controller == owner)
@@ -11847,6 +11849,7 @@ impl GameState {
                 }
                 if matches!(sa.effect, StaticEffect::EnchantedPlayersGraveyardCardsGoToLibraryBottom)
                     && c.attached_to_player == Some(owner)
+                    && !card.is_token
                 {
                     redirects = true;
                 }
@@ -20370,7 +20373,13 @@ impl GameState {
             // CR 702.16 — protection from creatures prevents all damage from a
             // creature source (Spirit Mantle).
             ProtectionKind::Creatures => src_is_creature,
-            ProtectionKind::CreatureType(ty) => src_creature_types.contains(ty),
+            ProtectionKind::CreatureType(ty) => {
+                src_creature_types.contains(ty)
+                    || src_cp.map_or_else(
+                        || src_def.is_some_and(|d| d.has_creature_type(*ty)),
+                        |c| c.is_type(*ty),
+                    )
+            }
             ProtectionKind::Matching(f) => self.evaluate_requirement_static(
                 if colorless { faded.insert(f.as_if_colorless()) } else { f },
                 &Target::Permanent(source),
@@ -21737,7 +21746,7 @@ impl GameState {
                     atk_cp.keywords(),
                     atk_cp.colors,
                     atk_cp.power,
-                    |t| atk_cp.subtypes().creature_types.contains(t),
+                    |t| atk_cp.is_type(*t),
                 )
         })
     }
@@ -22077,7 +22086,7 @@ impl GameState {
                 }
                 // Burden of Proof — "can't block [creature type]s".
                 Keyword::CantBlockCreatureType(t)
-                    if atk_cp.is_some_and(|a| a.subtypes().creature_types.contains(t)) =>
+                    if atk_cp.is_some_and(|a| a.is_type(*t)) =>
                 {
                     return Some((line!(), GameError::CannotBlock(blocker.id)));
                 }
@@ -22110,7 +22119,7 @@ impl GameState {
             atk_kws,
             atk_colors,
             atk_power,
-            |t| atk_cp.is_some_and(|a| a.subtypes().creature_types.contains(t)),
+            |t| atk_cp.is_some_and(|a| a.is_type(*t)),
         ) {
             return Some((line!(), GameError::CannotBlock(blocker.id)));
         }
@@ -40105,7 +40114,7 @@ pub fn can_block_attacker_typed(
             }
             // Juggernaut (CR 509.1b): can't be blocked by a creature type.
             Keyword::CantBeBlockedByCreatureType(t)
-                if blocker_computed.subtypes().creature_types.contains(t) =>
+                if blocker_computed.is_type(*t) =>
             {
                 return false;
             }
@@ -40138,7 +40147,7 @@ pub fn can_block_attacker_typed(
                 return false;
             }
             Keyword::ProtectionFromCreatureType(ty)
-                if blocker_computed.subtypes().creature_types.contains(ty) =>
+                if blocker_computed.is_type(*ty) =>
             {
                 return false;
             }
@@ -40282,8 +40291,7 @@ fn blocker_matches_block_filter(
         R::HasNoAbilities => {
             blocker.definition.has_no_abilities_with(computed.keywords(), computed.lost_all_abilities)
         }
-        R::HasCreatureType(t) => computed.subtypes().creature_types.contains(t)
-            || computed.keywords().has_kw(&Keyword::Changeling),
+        R::HasCreatureType(t) => computed.is_type(*t),
         R::HasArtifactSubtype(a) => computed.subtypes().artifact_subtypes.contains(a),
         // Midnight Pathlighter — "except by legendary creatures".
         R::HasSupertype(s) => computed.supertypes().contains(s),

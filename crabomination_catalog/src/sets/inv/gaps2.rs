@@ -443,15 +443,21 @@ pub fn zanam_djinn() -> CardDefinition {
     }
 }
 
+/// "[Do it] to target [aim] if it's [so]": anything of the aim's kind may be named (CR 608.2c).
+fn if_it_is(aim: R, so: R, then: impl Fn(Selector) -> Effect) -> Effect {
+    Effect::If {
+        cond: Predicate::EntityMatches { what: Selector::Target(0), filter: so },
+        then: Box::new(then(target_filtered(aim))),
+        else_: Box::new(Effect::Noop),
+    }
+}
+
 /// Barrin's Unmaking — {1}{U}. Bounce a permanent of the most common colour.
 pub fn barrins_unmaking() -> CardDefinition {
     instant(
         "Barrin's Unmaking",
         cost(&[generic(1), u()]),
-        Effect::Move {
-            what: target_filtered(R::Permanent.and(R::SharesMostCommonColor)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        },
+        if_it_is(R::Permanent, R::SharesMostCommonColor, |what| Effect::Move { what, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
     )
 }
 
@@ -460,9 +466,7 @@ pub fn tsabos_assassin() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::SharesMostCommonColor)),
-            },
+            effect: if_it_is(R::Creature, R::SharesMostCommonColor, |what| Effect::DestroyNoRegen { what }),
             ..Default::default()
         }],
         ..creature(
@@ -778,12 +782,8 @@ pub fn overload() -> CardDefinition {
             cost(&[r()]),
             Effect::If {
                 cond: Predicate::SpellWasKicked,
-                then: Box::new(Effect::Destroy {
-                    what: target_filtered(R::Artifact.and(R::ManaValueAtMost(5))),
-                }),
-                else_: Box::new(Effect::Destroy {
-                    what: target_filtered(R::Artifact.and(R::ManaValueAtMost(2))),
-                }),
+                then: Box::new(if_it_is(R::Artifact, R::ManaValueAtMost(5), |what| Effect::Destroy { what })),
+                else_: Box::new(if_it_is(R::Artifact, R::ManaValueAtMost(2), |what| Effect::Destroy { what })),
             },
         )
     }
@@ -798,12 +798,8 @@ pub fn prohibit() -> CardDefinition {
             cost(&[generic(1), u()]),
             Effect::If {
                 cond: Predicate::SpellWasKicked,
-                then: Box::new(Effect::CounterSpell {
-                    what: target_filtered(R::IsSpellOnStack.and(R::ManaValueAtMost(4))),
-                }),
-                else_: Box::new(Effect::CounterSpell {
-                    what: target_filtered(R::IsSpellOnStack.and(R::ManaValueAtMost(2))),
-                }),
+                then: Box::new(if_it_is(R::IsSpellOnStack, R::ManaValueAtMost(4), |what| Effect::CounterSpell { what })),
+                else_: Box::new(if_it_is(R::IsSpellOnStack, R::ManaValueAtMost(2), |what| Effect::CounterSpell { what })),
             },
         )
     }

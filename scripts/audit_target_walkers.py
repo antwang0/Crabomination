@@ -102,7 +102,7 @@ INNER = {
     "accepts_player_target": "accepts_player_target_by_body",
     # The cast-time slot walk is a private inner `fn` too: the public half
     # folds the kicker/mode arguments in before recursing.
-    "target_filter_for_slot_in_mode_kicked": "eff_find",
+    "target_filter_for_slot_in_mode_kicked": "eff_says",
 }
 
 # (walker, wrapper) pairs whose omission has been reviewed and is deliberate.

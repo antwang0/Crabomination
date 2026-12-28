@@ -228,13 +228,24 @@ Claimed: pod seeds 37700-37799; tests `recent_b::{desk_a..,playtest_z}`, `core_r
   and Desperate Gambit were spent by the first of two simultaneous hits (`drop_spent_one_shots`). Glarecaster's two halves are one charge.
 - ✅ Rows of INCOMPLETE_CARDS: Whispersteel Dagger covers creatures that die later that turn (`CastOneFromGraveyardThisTurn`, on the turn's graveyard grants), Rescue from the Underworld returns both at once,
   Damping Engine is paid once a turn, Romulan Bird-of-Prey reads whether it is a creature, Sylvan Library knows what was drawn, Comeuppance covers a later planeswalker, a stolen Stalking Leonin has no quarry.
+- ✅ **Archenemy: 72 schemes there were none of** (`decks::schemes_b`, tests `recent_b::schemes_b`): the 2010 set's other half and Duskmourn Commander's; "the last two
+  schemes" was said of a list without them. A scheme's statics and triggers work from the command zone wherever a plane's do (`command_zone_abilities_active`), and a static that lasts a turn or until your next
+  one scales damage and doubles lands' mana (`all_emblem_statics`). New: `LockUntilYourNextTurn`, `SetSchemeInMotionAgain`, `NextSchemesSetInMotion`, `MayTapTotalPower`, `EventScope::ChosenPlayerTargeted`.
+  An abandoned scheme is a new object. `Selector::ControlledBy` with an X in its filter matched nothing.
+- ✅ **CR 608.2c: "Destroy target creature. Its controller …": 47 more cards did the second sentence first** (a Soul Warden saw what replaced her enter; Nature's Claim). What a permanent was (attacking, tapped,
+  damaged, whose) is known after it left. `a_removal_pays_last_and_one_search_is_one` finds the next one.
+- ✅ **CR 603.2c: what one sentence exiles is heard leaving once** ("one or more"), and "for each opponent, exile up to one", airbend several and phase out several are one instruction (`at_once::over_all`).
 - ⚡ `structural_audit::every_audit_gate_holds`: the gates that read the source took 674 s of CPU, now about 200: a brace matcher shared by 21 scripts (`scripts/rust_blocks.py`), and three scans that read a
   file once per card.
 - ✅ Temple of Khonshu (always tapped: no card is a Dimension yet), Land Station.
 - 💡 **The relations that paid ask a card that left what is still written on it:** `reprinted` (its definition), `fresh` and `reentered` (every other field), `restarted`, `remanded`. ⚠ A card's definition is
   written with `bake_grant`, never `definition_make_mut` or `set_definition`, unless it is a token or a copy that says so: only a baked one is taken back.
-- 🔎 Dry: `yesterday`, `spent`, `secondcombat`, `richer`, `pinned`, `unmoved`, `renamed` (a fortieth of the catalog each). `conferred`, `baked`, `armed`, `emblemed`, `spelled`: what is left is a scope that no Equipment, Aura or emblem
+- 🔎 Read over the whole catalog and dry since: `witnessed`, `overheard`. Left: Silver Surfer (its lands return tapped, so it goes card by card). Dry: `yesterday`, `spent`, `secondcombat`, `richer`, `pinned`, `unmoved`, `renamed` (a fortieth of the catalog each). `conferred`, `baked`, `armed`, `emblemed`, `spelled`: what is left is a scope that no Equipment, Aura or emblem
   has (an Equipment lending "whenever a creature you control deals combat damage", "when this leaves"; an emblem hearing a spell deal damage).
+- 💡 **Next, unclaimed: Vanguard (CR 902).** 98 avatars aren't in the game (29 of paper's, 69 of Magic Online's; `vanguard.rs` has eight and the shape), and no variant deals them. Schemes left approximate:
+  Bow to My Command asks the active opponent alone for creatures (its whole team may tap); Dance, Pathetic Marionette's revealed creatures wait in exile.
+- **Gates:** on the tree before the last merge: card programs 31,886 / 0 strict, `core_rules` 4,476 / 0 with the audit gates; release-fast typecheck clean. Pods with debug assertions and strict answers: seeds
+  37700-37719 plain, 37720-37799 with persons playing listed plays (`CRAB_POD_BARE LISTED PERSON SALT`, 272 games): 0 panics, 0 stalls, 0 unlisted. Not run: `--bench`, clippy.
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-sixty-first, `01WRuXc5hp` routine) — the same card by another door, and abilities lent out
 

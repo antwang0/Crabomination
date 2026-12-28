@@ -4161,7 +4161,7 @@ pub fn ethereal_absolution() -> CardDefinition {
             mana_cost: cost(&[generic(2), w(), b()]),
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(R::InGraveyard.and(R::ControlledByOpponent)),
+                    what: target_filtered(R::InOpponentGraveyard),
                     to: ZoneDest::Exile,
                 },
                 Effect::If {
