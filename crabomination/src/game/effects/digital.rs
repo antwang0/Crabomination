@@ -181,9 +181,7 @@ fn write_change(of: &Perpetual, def: &mut CardDefinition) {
             }
             continue;
         }
-        if !def.keywords.contains(k) {
-            def.keywords.push(k.clone());
-        }
+        k.join(&mut def.keywords);
     }
     for t in &of.creature_types {
         if !def.subtypes.creature_types.contains(t) {

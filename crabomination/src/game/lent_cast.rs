@@ -180,14 +180,15 @@ impl GameState {
     /// What `p` pays to cast buried `card` by flashback, unless that asks for more than mana.
     fn given_flashback(&self, p: usize, card: &CardInstance) -> Option<FaceGrant> {
         let def = &card.definition;
-        if !super::actions::flashback_additional_costs(def, 0).is_empty()
+        let second = self.flashback_as_given(p, card);
+        if second.is_none() && (!super::actions::flashback_additional_costs(def, 0).is_empty()
             || def.flashback_condition.as_ref().is_some_and(|c| {
                 !self.evaluate_predicate(c, &super::effects::EffectContext::for_spell(p, None, 0, 0))
-            })
+            }))
         {
             return None;
         }
-        let mut cost = card.effective_flashback().cloned().or_else(|| self.graveyard_flashback_grant(p, card))?;
+        let mut cost = second.or_else(|| card.effective_flashback().cloned()).or_else(|| self.graveyard_flashback_grant(p, card))?;
         let (less, more) = self.flashback_cost_shift(p, card);
         if more > 0 {
             cost.add_generic(more);
@@ -347,9 +348,8 @@ impl GameState {
             }
         };
         for id in exiled {
-            if let Some(mut c) = Self::take_card(&mut self.players[p].graveyard, id) {
+            if let Some(c) = Self::take_card(&mut self.players[p].graveyard, id) {
                 self.note_exiled_from_graveyard(p, id, &mut events);
-                c.exiled_with = Some(card_id);
                 self.exile.push(c);
             }
         }

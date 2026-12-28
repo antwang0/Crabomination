@@ -770,3 +770,312 @@ fn printed_additional_costs_are_paid_out_of_any_zone() {
     // {U}{U}, waterbend {5}.
     assert!(escape(&g, spirit, None, Color::Blue, 6).is_none() && escape(&g, spirit, None, Color::Blue, 7).is_some());
 }
+
+/// CR 120.1 — damage is dealt to creatures, planeswalkers, battles and players: none to a Vehicle nobody crews, crewed later or not.
+#[test]
+fn a_noncreature_permanent_is_dealt_no_damage() {
+    let mut g = table();
+    let copter = ready(&mut g, 1, catalog::smugglers_copter());
+    let hit = Effect::DealDamage { to: Selector::ExactObjects(vec![copter]), amount: crabomination::effect::Value::Const(5) };
+    resolve(&mut g, &hit, CardId(0), 0);
+    let c = g.battlefield_find(copter).unwrap();
+    assert!(c.damage == 0 && !c.dealt_damage_this_turn);
+}
+
+/// CR 601.2a, 601.2f — a spell flashed back has left the graveyard as its cost is counted (Furygale Flocking), and "or pay {3}{B}"
+/// is all of it (Eaten Alive).
+#[test]
+fn a_flashback_counts_and_pays_as_from_the_hand() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    let [flock, eaten] = [catalog::furygale_flocking(), catalog::eaten_alive()].map(|d| bury(&mut g, 0, d));
+    bury(&mut g, 0, catalog::grizzly_bears());
+    let foe = Target::Permanent(ready(&mut g, 1, catalog::grizzly_bears()));
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![flock, eaten]) }, CardId(0), 0);
+    // {8}{R}{R} less {1} for the other sorcery; {B} and {3}{B}.
+    for (card_id, target, color, mana) in [(flock, None, Color::Red, 9), (eaten, Some(foe), Color::Black, 5)] {
+        for (short, ok) in [(1, false), (0, true)] {
+            let mut g = g.clone();
+            g.priority.player_with_priority = 0;
+            g.players[0].mana_pool.add(color, mana - short);
+            let cast = A::CastFlashback { card_id, target: target.clone(), additional_targets: vec![], mode: None, x_value: None };
+            assert_eq!(g.perform_action(cast).is_ok(), ok, "{mana} less {short}");
+        }
+    }
+}
+
+/// CR 601.2c — a person flashing back a strive spell is asked for the next target, if they can pay for it.
+#[test]
+fn a_person_strives_from_the_graveyard() {
+    let mut g = pod(2);
+    let fleet = bury(&mut g, 0, catalog::launch_the_fleet());
+    let bears = [0; 2].map(|_| ready(&mut g, 0, catalog::grizzly_bears()));
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![fleet]) }, CardId(0), 0);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    for (mana, asked) in [(1, false), (2, true)] {
+        let mut g = g.clone();
+        g.priority.player_with_priority = 0;
+        g.players[0].mana_pool.add(crabomination::mana::Color::White, mana);
+        let target = Some(Target::Permanent(bears[0]));
+        g.perform_action(A::CastFlashback { card_id: fleet, target, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        assert_eq!(g.pending_decision.is_some(), asked, "{mana} mana");
+    }
+}
+
+/// CR 702.138a (Underworld Breach, 2020-01-24) — a card with an escape of its own may be cast by the one it was given: what is
+/// exiled says which, and a person is offered both.
+#[test]
+fn a_card_with_two_escapes_uses_either() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::underworld_breach());
+    let uro = bury(&mut g, 0, catalog::uro());
+    let fuel = [0; 5].map(|_| bury(&mut g, 0, catalog::ornithopter()));
+    g.priority.player_with_priority = 0;
+    let cast = |n: usize| A::CastEscape {
+        card_id: uro, exile_cards: fuel[..n].to_vec(), target: None, additional_targets: vec![], mode: None, x_value: None,
+    };
+    let own = catalog::uro().has_escape().map(|(c, n)| (c.cmc(), n)).unwrap();
+    let mana = catalog::uro().cost.cmc();
+    assert!(own.0 != mana && own.1 == 5);
+    for (n, spent) in [(3, Some(mana)), (5, Some(own.0)), (4, None)] {
+        let mut g = g.clone();
+        for c in [Color::Blue, Color::Green] { g.players[0].mana_pool.add(c, 4); }
+        let done = g.perform_action(cast(n));
+        assert_eq!(done.is_ok(), spent.is_some(), "{n} exiled: {done:?}");
+        if let Some(spent) = spent { assert_eq!(g.players[0].mana_pool.total(), 8 - spent, "{n} exiled"); }
+    }
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    for c in [Color::Blue, Color::Green] { g.players[0].mana_pool.add(c, 4); }
+    g.perform_action(cast(0)).unwrap();
+    assert!(g.pending_decision.is_some(), "asked which it exiles");
+}
+
+/// CR 607.2 — what an Underworld Breach's escape exiles is not "exiled with" the spell: Abdel Adrian makes no Soldier for it.
+#[test]
+fn a_lent_escape_links_nothing() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::underworld_breach());
+    let abdel = bury(&mut g, 0, catalog::abdel_adrian_gorions_ward());
+    let exile_cards = (0..3).map(|_| bury(&mut g, 0, catalog::ornithopter())).collect();
+    for c in [crabomination::mana::Color::White; 5] { g.players[0].mana_pool.add(c, 1); }
+    g.priority.player_with_priority = 0;
+    g.perform_action(A::CastEscape { card_id: abdel, exile_cards, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(abdel).is_some());
+    let exiled = usize::from(!g.battlefield.iter().any(|c| c.definition.name == "Underworld Breach"));
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), exiled, "one for the Breach, if it went");
+}
+
+/// CR 113.2c — a printed flashback and a given one are two, and either pays (Snapcaster Mage on a Faithless Looting). The given
+/// one asks for nothing but its mana: Lava Dart's own is a Mountain, and a person says which.
+#[test]
+fn a_flashback_of_its_own_or_the_one_it_was_given() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    let [looting, dart] = [catalog::faithless_looting(), catalog::lava_dart()].map(|d| bury(&mut g, 0, d));
+    let grant = Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![looting, dart]) };
+    resolve(&mut g, &grant, CardId(0), 0);
+    g.priority.player_with_priority = 0;
+    let flash = |card_id, target| A::CastFlashback { card_id, target, additional_targets: vec![], mode: None, x_value: None };
+    for (mana, can) in [(0, false), (1, true)] {
+        let mut g = g.clone();
+        g.players[0].mana_pool.add(Color::Red, mana);
+        assert_eq!(g.perform_action(flash(looting, None)).is_ok(), can, "{mana} mana");
+        assert_eq!(g.perform_action(flash(dart, Some(Target::Player(1)))).is_ok(), false, "no Mountain, no more mana");
+    }
+    // A Mountain or {R}: a person says.
+    let mountain = ready(&mut g, 0, catalog::mountain());
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(flash(dart, Some(Target::Player(1)))).unwrap();
+    for paid in [true, false] {
+        let mut g = g.clone();
+        g.submit_decision(DecisionAnswer::Bool(paid)).unwrap();
+        assert_eq!(g.battlefield_find(mountain).is_some(), paid);
+        assert_eq!(g.players[0].mana_pool.total(), u32::from(!paid));
+    }
+}
+
+/// CR 113.2c — so with cycling (Fetid Pools under Tectonic Reformation), miracle (Terminus under Lorehold), unearth, and a
+/// scavenge given to a card with a graveyard ability of another kind (Angel of Sanctions).
+#[test]
+fn a_keyword_had_twice_costs_the_less() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::tectonic_reformation());
+    let pools = g.add_card_to_hand(0, catalog::fetid_pools());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(A::Cycle { card_id: pools, x_value: None }).unwrap();
+
+    let mut g = pod(2);
+    let terminus = g.next_id();
+    g.players[0].add_to_library_top(terminus, catalog::terminus());
+    ready(&mut g, 0, catalog::lorehold_the_historian());
+    g.players[0].cards_drawn_this_turn = 0;
+    resolve(&mut g, &Effect::Draw { who: Selector::You, amount: crabomination::effect::Value::ONE }, CardId(0), 0);
+    drain_stack(&mut g);
+    let card = g.players[0].hand.iter().find(|c| c.id == terminus).expect("drawn");
+    assert_eq!(card.granted_alt_cast_cost_eot, catalog::terminus().miracle, "its own is the cheaper");
+
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::varolz_the_scar_striped());
+    let angel = bury(&mut g, 0, catalog::angel_of_sanctions());
+    let card = g.players[0].graveyard.iter().find(|c| c.id == angel).unwrap();
+    assert!(g.effective_scavenge_cost(0, card).is_some(), "embalm is not scavenge");
+}
+
+/// CR 113.2c — a keyword whose instances each work, given for good to a creature that has it, is a second one
+/// (annihilator 1 twice takes two permanents); a flyer given flying has flying.
+#[test]
+fn a_keyword_given_for_good_is_another_instance() {
+    use crabomination::card::Keyword as K;
+    let mut g = pod(2);
+    let def = CardDefinition { keywords: vec![K::Annihilator(1), K::Flying], ..catalog::grizzly_bears() };
+    let bear = ready(&mut g, 0, def);
+    for keyword in [K::Annihilator(1), K::Flying] {
+        let what = Selector::ExactObjects(vec![bear]);
+        resolve(&mut g, &Effect::GrantKeyword { what, keyword, duration: crabomination::effect::Duration::Permanent }, bear, 0);
+    }
+    let c = g.computed_permanent(bear).unwrap();
+    let n = |k: &K| c.keywords().iter().filter(|x| *x == k).count();
+    assert_eq!((n(&K::Annihilator(1)), n(&K::Flying)), (2, 1));
+}
+
+/// CR 702.29e — two landcyclings are two: Igneous Pouncer finds a Swamp or a Mountain, a person's pick; a bot's is the one it lacks.
+#[test]
+fn a_card_with_two_landcyclings_uses_either() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    let pouncer = g.add_card_to_hand(0, catalog::igneous_pouncer());
+    ready(&mut g, 0, catalog::swamp());
+    for d in [catalog::swamp(), catalog::mountain()] { g.add_card_to_library(0, d); }
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.priority.player_with_priority = 0;
+    let found = |g: &GameState| g.players[0].hand.iter().map(|c| c.definition.name).collect::<Vec<_>>();
+    let mut bot = g.clone();
+    bot.perform_action(A::Landcycle { card_id: pouncer }).unwrap();
+    drain_stack(&mut bot);
+    assert_eq!(found(&bot), ["Mountain"]);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    g.perform_action(A::Landcycle { card_id: pouncer }).unwrap();
+    g.submit_decision(DecisionAnswer::Amount(0)).unwrap();
+    drain_stack(&mut g);
+    if g.pending_decision.is_some() {
+        let swamp = g.players[0].library.iter().find(|c| c.definition.name == "Swamp").map(|c| c.id);
+        g.submit_decision(DecisionAnswer::Search(swamp)).unwrap();
+        drain_stack(&mut g);
+    }
+    assert_eq!(found(&g), ["Swamp"]);
+}
+
+/// CR 118.9a — of two alternative costs it was given (Henzie's blitz, Fist of Suns), a spell is cast for the one its caster names;
+/// unasked, for one they can pay.
+#[test]
+fn a_spell_given_two_alternative_costs_takes_either() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    for d in [catalog::henzie_toolbox_torre(), catalog::fist_of_suns()] { ready(&mut g, 0, d); }
+    let wurm = g.add_card_to_hand(0, catalog::craw_wurm());
+    g.priority.player_with_priority = 0;
+    let cast = A::CastSpellAlternative { card_id: wurm, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None };
+    let blitzed = |g: &GameState| g.computed_permanent(wurm).unwrap().keywords().contains(&crabomination::card::Keyword::Haste);
+    let mut bot = g.clone();
+    for c in Color::ALL { bot.players[0].mana_pool.add(c, 1); }
+    bot.perform_action(cast.clone()).unwrap();
+    drain_stack(&mut bot);
+    assert!(!blitzed(&bot), "five mana, one of each: Fist of Suns");
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    for c in Color::ALL { g.players[0].mana_pool.add(c, 4); }
+    g.perform_action(cast).unwrap();
+    for (pick, blitz) in [(0, true), (1, false)] {
+        let mut g = g.clone();
+        g.submit_decision(DecisionAnswer::Amount(pick)).unwrap();
+        while g.pending_decision.is_some() { g.submit_decision(DecisionAnswer::Bool(true)).unwrap(); }
+        drain_stack(&mut g);
+        assert_eq!(blitzed(&g), blitz);
+    }
+}
+
+/// CR 111.7, 603.6c — a token copy of a titan is put into the graveyard before it ceases to be: the graveyard is shuffled away.
+#[test]
+fn a_token_titan_shuffles_the_graveyard() {
+    let mut g = pod(2);
+    // Not legendary, for the two to be there at once.
+    let kozilek = ready(&mut g, 0, CardDefinition { supertypes: vec![], ..catalog::kozilek_butcher_of_truth() });
+    bury(&mut g, 0, catalog::grizzly_bears());
+    let what = Selector::ExactObjects(vec![kozilek]);
+    let mint = crabomination::effect::shortcut::token_copy_of(PlayerRef::You, crabomination::effect::Value::ONE, what);
+    resolve(&mut g, &mint, CardId(0), 0);
+    let token = g.battlefield.iter().find(|c| c.is_token).map(|c| c.id).unwrap();
+    g.remove_from_battlefield_to_exile(kozilek);
+    g.exile.retain(|c| c.id != kozilek);
+    let e = g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![token]) }, &crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0));
+    g.dispatch_triggers_for_events(&e.unwrap_or_default());
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(token).is_none());
+    assert!(g.players[0].graveyard.is_empty(), "the bear went with it");
+}
+
+/// CR 510.2 — combat damage is dealt all at once: Caduceus's shield is on or off by the life its controller had before their
+/// lifelinker's damage.
+#[test]
+fn a_life_total_shield_is_read_before_the_damage() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    let mut g = pod(2);
+    let staff = ready(&mut g, 1, catalog::caduceus_staff_of_hermes());
+    let nighthawk = ready(&mut g, 1, catalog::vampire_nighthawk());
+    g.battlefield_find_mut(staff).unwrap().attached_to = Some(nighthawk);
+    g.players[1].life = 29;
+    let wurm = ready(&mut g, 0, catalog::craw_wurm());
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.active_player_idx = 0;
+    g.perform_action(A::DeclareAttackers(vec![Attack { attacker: wurm, target: AttackTarget::Player(1) }])).unwrap();
+    while g.step != TurnStep::DeclareBlockers { g.perform_action(A::PassPriority).unwrap(); }
+    g.perform_action(A::DeclareBlockers(vec![(nighthawk, wurm)])).unwrap();
+    while g.step != TurnStep::PostCombatMain { g.perform_action(A::PassPriority).unwrap(); }
+    assert_eq!(g.players[1].life, 31);
+    assert_eq!(g.battlefield_find(nighthawk).map(|c| c.damage), Some(6), "no shield at 29, and it is big enough to live at 31");
+}
+
+/// CR 601.2 — a buried card whose cast stops to ask (is the {G} floating to pay for {2}?) lies where it lay until it is
+/// cast, as does one whose cast is refused.
+#[test]
+fn a_buried_cast_that_asks_stays_buried() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    let from_there = crabomination::card::AlternativeCost {
+        mana_cost: crabomination::mana::cost(&[crabomination::mana::generic(2)]),
+        from_graveyard: true,
+        ..Default::default()
+    };
+    let bear = bury(&mut g, 0, CardDefinition { alternative_cost: Some(from_there), ..catalog::grizzly_bears() });
+    let over = bury(&mut g, 0, catalog::forest());
+    for d in [catalog::swamp(), catalog::swamp()] { ready(&mut g, 0, d); }
+    let cast = A::CastSpellAlternative { card_id: bear, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None };
+    let lies = |g: &GameState| g.players[0].graveyard.iter().map(|c| c.id).collect::<Vec<_>>();
+    g.priority.player_with_priority = 0;
+    let mut broke = g.clone();
+    for c in broke.battlefield.iter_mut().filter(|c| c.definition.is_land()) { c.tapped = true; }
+    assert!(broke.perform_action(cast.clone()).is_err());
+    assert_eq!(lies(&broke), [bear, over], "refused");
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.perform_action(cast).unwrap();
+    let mut asked = 0;
+    while let Some(pd) = &g.pending_decision {
+        asked += 1;
+        assert_eq!(lies(&g), [bear, over], "{:?}", pd.decision);
+        let yes = match &pd.decision {
+            crabomination::decision::Decision::ChooseCards { candidates, min, .. } => {
+                DecisionAnswer::Cards(candidates.iter().take(*min as usize).map(|c| c.0).collect())
+            }
+            _ => DecisionAnswer::Bool(true),
+        };
+        g.submit_decision(yes).unwrap();
+        assert!(asked < 9);
+    }
+    assert!(asked > 0 && g.stack.iter().any(|i| matches!(i, StackItem::Spell { card, .. } if card.id == bear)));
+}

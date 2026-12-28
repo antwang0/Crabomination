@@ -117,28 +117,42 @@ impl GameState {
         used_type: Option<crate::card::CardType>,
         cast: impl FnOnce(&mut Self) -> Result<Vec<GameEvent>, GameError>,
     ) -> Result<Vec<GameEvent>, GameError> {
-        let at = self.graveyard_index(p, card_id);
-        let card = Self::take_card(&mut self.players[p].graveyard, card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        self.cast_out_of_graveyard(p, p, card_id, |_| {}, cast, |g, _| {
+            if let Some(t) = used_type {
+                g.players[p].graveyard_cast_types_this_turn.push(t);
+            }
+        })
+    }
+
+    /// `p` casts `card_id` out of `whose` graveyard as `cast` does it from the hand: `ready` is done to the card first, and `paid`
+    /// once it is cast. Refused, or waiting on a question (its replay takes this road again), it lies where it lay.
+    pub(crate) fn cast_out_of_graveyard(
+        &mut self,
+        p: usize,
+        whose: usize,
+        card_id: CardId,
+        ready: impl FnOnce(&mut crate::card::CardInstance),
+        cast: impl FnOnce(&mut Self) -> Result<Vec<GameEvent>, GameError>,
+        paid: impl FnOnce(&mut Self, &mut Vec<GameEvent>),
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let at = self.graveyard_index(whose, card_id);
+        let mut card = Self::take_card(&mut self.players[whose].graveyard, card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        let as_it_lay = card.clone();
+        ready(&mut card);
         self.players[p].hand.push(card);
         self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
         let mut r = cast(self);
         self.casting_hop = None;
-        if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
-            return r;
-        }
         match &mut r {
-            Err(_) => {
-                if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                    self.players[p].send_to_graveyard(card);
-                }
+            _ if Self::take_card(&mut self.players[p].hand, card_id).is_some() => {
+                self.reinsert_in_graveyard(whose, at, as_it_lay);
             }
             Ok(evs) => {
-                self.note_left_graveyard(p, card_id, evs);
-                if let Some(t) = used_type {
-                    self.players[p].graveyard_cast_types_this_turn.push(t);
-                }
+                self.note_left_graveyard(whose, card_id, evs);
+                paid(self, evs);
                 self.entered_from_graveyard_this_turn.insert(card_id);
             }
+            Err(_) => {}
         }
         r
     }
