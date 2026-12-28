@@ -48,6 +48,11 @@
 //!                       again: leads, where the first found wins
 //!   meta_sweep guised   beside a bestowed, an impending and a reconfigured
 //!                       creature, a card plays as beside three printed so
+//!   meta_sweep unbotted  castable from the hand, and no play of a pod's bot
+//!   meta_sweep shunned   a way of playing it that is offered to a person and never weighed by one
+//!   meta_sweep spurned   a zone a permission opens that a bot with nothing else to do plays nothing from
+//!   meta_sweep hoarded   the one card in hand, castable, that its bot has not cast two rounds of the table later
+//!   meta_sweep sided     whose things a pod's bot aims its casts at
 //!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
 //!                       sacrificed leaves what a destroyed one does
 //!   meta_sweep raised, flickered  ... or from the graveyard, or exiled and back
@@ -108,6 +113,9 @@
 //!   meta_sweep keyed, abled  ... and so does one whose creatures were given eight
 //!                       keywords, or an activated and a triggered ability
 //!   meta_sweep shifted  to a card that names a creature type, a changeling is one (CR 702.73a)
+//!   meta_sweep animated  an artifact that became a creature is one, as if printed so (CR 205.1b); in a graveyard it isn't
+//!   meta_sweep deeds     what each event changes, a listing for `scripts/audit_same_text.py`
+//!   meta_sweep stilled   ... and one that stopped being a creature is none
 //!   meta_sweep sized, grown, hueless, grounded  ... every creature 5/5, or 4 bigger, or without flying; everything colorless
 //!   meta_sweep turned   a permanent that transformed is one printed as its back (CR 712.8d)
 //!   meta_sweep anew, nextday  what was used or triggered on an earlier turn is there again on this one (CR 602.5b)
@@ -1581,6 +1589,10 @@ fn other_faces(def: &CardDefinition) -> Vec<CardDefinition> {
 /// The relations a card without an ability can break too. (One a line: two sessions add to it at once.)
 const EVERY_CARD: &[&str] = &[
     "doubled",
+    "unbotted",
+    "sided",
+    "shunned",
+    "hoarded",
     "guised",
     "second",
     "abled",
@@ -1588,6 +1600,9 @@ const EVERY_CARD: &[&str] = &[
     "aimed",
     "ally",
     "anew",
+    "animated",
+    "deeds",
+    "stilled",
     "annulled",
     "arted",
     "asked",
@@ -1597,6 +1612,7 @@ const EVERY_CARD: &[&str] = &[
     "tagged",
     "offered",
     "permits",
+    "spurned",
     "blinktgt",
     "buried",
     "carried",
@@ -1766,7 +1782,7 @@ fn main() {
                 "ways" => ways::events(),
                 "barred" | "labelled" => carried::ZONES.to_vec(),
                 "tagged" => vec!["upkeep"],
-                "permits" => vec!["upkeep", "etb", "damage", "act0", "act1", "act2"],
+                "permits" | "spurned" => vec!["upkeep", "etb", "damage", "act0", "act1", "act2"],
                 "shut" | "fees" | "offered" => vec!["upkeep", "etb", "die"],
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 "fresh" | "reentered" | "remanded" | "reprinted" | "restarted" | "newday" => vec!["etb", "self", "act0", "act1", "attack", "upkeep"],
@@ -1809,6 +1825,10 @@ fn main() {
                     "burnt" | "shrunk" | "given" => if ev == "etb" { perished(&def, &mode) } else { None },
                     "raised" | "flickered" => if ev == "etb" { raised(&def, &mode) } else { None },
                     "doubled" => twice::doubled(&def, ev),
+                    "hoarded" => if ev == if perm { "etb" } else { "self" } { ways::hoarded(&def) } else { None },
+                    "shunned" => if ev == if perm { "etb" } else { "self" } { ways::shunned(&def) } else { None },
+                    "sided" => if ev == if perm { "etb" } else { "self" } { ways::sided(&def) } else { None },
+                    "unbotted" => if ev == if perm { "etb" } else { "self" } { ways::unbotted(&def) } else { None },
                     "guised" => states::guised(&def, ev),
                     "second" => if ev == "etb" { twice::second(&def) } else { None },
                     "quit" => leave::quit(&def, ev),
@@ -1831,6 +1851,9 @@ fn main() {
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
                     "shifted" => bench_types::shifted(&def, ev),
+                    "animated" => bench_types::animated(&def, ev, true),
+                    "deeds" => bench_types::deeds(&def, ev),
+                    "stilled" => bench_types::animated(&def, ev, false),
                     "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "sized" | "grown" | "hueless" | "grounded" => printed::given(&def, ev, &mode),
                     "turned" => if ev == "self" { None } else { states::turned(&def, ev) },
                     "anew" | "nextday" => if matches!(ev, "etb" | "self") { None } else { states::anew(&def, ev, &mode) },
@@ -1885,6 +1908,7 @@ fn main() {
                     "tagged" => states::tagged(&def, ev),
                     "offered" => states::offered(&def, ev),
                     "permits" => states::permits(&def, ev),
+                    "spurned" => states::spurned(&def, ev),
                     "halved" => partly::halved(&def, ev),
                     "stacked" => partly::stacked(&def, ev),
                     "buried" => subject::buried(&def, ev),

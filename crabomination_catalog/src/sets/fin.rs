@@ -3167,7 +3167,7 @@ pub fn yuna_hope_of_spira() -> CardDefinition {
     let ward2 = || Keyword::Ward(WardCost::generic(2));
     let self_kw = |kw: Keyword| StaticAbility {
         description: "During your turn, Yuna has this keyword.",
-        effect: StaticEffect::SelfHasKeywordIf {
+        effect: StaticEffect::SelfHasKeywordWhilePredicate {
             keyword: kw,
             condition: Predicate::IsTurnOf(PlayerRef::You),
         },
@@ -5602,7 +5602,7 @@ pub fn freya_crescent() -> CardDefinition {
         toughness: 1,
         static_abilities: vec![StaticAbility {
             description: "Jump — During your turn, Freya Crescent has flying.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Flying,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -6046,14 +6046,14 @@ pub fn cloud_planets_champion() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "During your turn, while equipped, Cloud has double strike.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::DoubleStrike,
                     condition: equipped_this_turn(),
                 },
             },
             StaticAbility {
                 description: "During your turn, while equipped, Cloud has indestructible.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Indestructible,
                     condition: equipped_this_turn(),
                 },
@@ -8537,7 +8537,7 @@ pub fn kain_traitorous_dragoon() -> CardDefinition {
         toughness: 4,
         static_abilities: vec![StaticAbility {
             description: "Jump — During your turn, Kain has flying.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Flying,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },

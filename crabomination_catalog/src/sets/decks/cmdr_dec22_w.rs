@@ -1627,7 +1627,7 @@ pub fn cliffrunner_behemoth() -> CardDefinition {
     let has = |description, keyword, color| {
         static_ab(
             description,
-            StaticEffect::SelfHasKeywordIf { keyword, condition: controls(R::Permanent.and(R::HasColor(color))) },
+            StaticEffect::SelfHasKeywordWhilePredicate { keyword, condition: controls(R::Permanent.and(R::HasColor(color))) },
         )
     };
     CardDefinition {

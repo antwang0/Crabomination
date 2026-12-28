@@ -926,7 +926,7 @@ pub fn arisen_gorgon() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature has deathtouch as long as you control a Liliana planeswalker.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Deathtouch,
                 condition: Predicate::SelectorExists(Selector::EachPermanent(
                     R::HasPlaneswalkerType(PlaneswalkerSubtype::Liliana).and(R::ControlledByYou),
@@ -1196,7 +1196,7 @@ pub fn doc_ock_sinister_scientist() -> CardDefinition {
             },
             StaticAbility {
                 description: "As long as you control another Villain, Doc Ock has hexproof.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Hexproof,
                     condition: Predicate::SelectorExists(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Villain).and(R::ControlledByYou).and(R::OtherThanSource),

@@ -358,7 +358,7 @@ pub fn stampeding_horncrest() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature has haste as long as you control another Dinosaur.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Haste,
                 condition: Predicate::SelectorExists(Selector::EachPermanent(
                     R::HasCreatureType(CreatureType::Dinosaur).and(R::OtherThanSource).and(R::ControlledByYou),

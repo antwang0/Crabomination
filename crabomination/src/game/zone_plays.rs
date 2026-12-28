@@ -56,7 +56,7 @@ impl GameState {
     fn zone_cast(&self, template: &GameState, seat: usize, c: &CardInstance, from_library: bool) -> Option<ZonePlay> {
         let effect = &c.definition.effect;
         let (target, additional_targets) =
-            if effect.requires_target() { self.cast_probe_targets(effect, seat, None, false) } else { (None, Vec::new()) };
+            if effect.requires_target() { self.buried_probe_targets(c, effect, seat, None) } else { (None, Vec::new()) };
         let cast = GameAction::CastSpell { card_id: c.id, target, additional_targets, mode: None, x_value: None };
         self.zone_play(template, c, from_library, ZonePlayHow::Cast, cast)
     }

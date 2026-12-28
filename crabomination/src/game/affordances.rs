@@ -279,6 +279,27 @@ impl GameState {
         self.probe_targets(eff, seat, mode, kicked, None, None)
     }
 
+    /// [`Self::cast_probe_targets`] of `card` cast out of a graveyard: it is on the stack by then, and none of the "cards in your
+    /// graveyard" it may aim at (Cathartic Parting flashed back).
+    pub(crate) fn buried_probe_targets(
+        &self,
+        card: &CardInstance,
+        eff: &crate::effect::Effect,
+        seat: usize,
+        mode: Option<usize>,
+    ) -> (Option<crate::game::Target>, Vec<crate::game::Target>) {
+        let itself = crate::game::Target::Permanent(card.id);
+        let (first, more) = self.cast_probe_targets(eff, seat, mode, false);
+        if first.as_ref() != Some(&itself) && !more.contains(&itself) {
+            return (first, more);
+        }
+        let mut cast = self.clone();
+        for p in &mut cast.players {
+            Self::take_card(&mut p.graveyard, card.id);
+        }
+        cast.cast_probe_targets(eff, seat, mode, false)
+    }
+
     /// [`Self::cast_probe_targets`] of an ability of `source` ("another target creature", "power less than this
     /// creature's"), or with X known ("mana value X").
     fn probe_targets(
@@ -2225,7 +2246,7 @@ impl GameState {
             let def = &card.definition;
             let eff = &def.effect;
             let (target, additional_targets) = if eff.requires_target() {
-                self.cast_probe_targets(eff, seat, None, false)
+                self.buried_probe_targets(card, eff, seat, None)
             } else {
                 (None, Vec::new())
             };

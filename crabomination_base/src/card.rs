@@ -11690,7 +11690,6 @@ pub mod gather_spec {
     pub const GRANT_KEYWORD_TO_CHOSEN_TYPE: u64 = 1 << 29;
     pub const ANTHEM_FOR_COLOR_SHARED_WITH_LIBRARY_TOP: u64 = 1 << 30;
     pub const SET_BASE_PT_FOR_FILTER: u64 = 1 << 31;
-    pub const SELF_HAS_KEYWORD_IF: u64 = 1 << 32;
     pub const SELF_HAS_DRAFT_NOTED_KEYWORDS: u64 = 1 << 33;
     pub const SELF_IS_CREATURE_IF: u64 = 1 << 34;
     pub const ANNIHILATOR_PER_PLUS_ONE_COUNTER: u64 = 1 << 35;
@@ -11816,7 +11815,6 @@ pub fn static_effect_gather_bits(effect: &crate::effect::StaticEffect) -> u64 {
         // The player-scoped form is live-resolved beside them; the
         // `EachPermanent` form keeps its static path.
         SE::MatchingLoseAllAbilities { applies_to: crate::effect::Selector::ControlledBy { .. } } => g::SET_BASE_PT_FOR_FILTER,
-        SE::SelfHasKeywordIf { .. } => g::SELF_HAS_KEYWORD_IF,
         SE::SelfHasDraftNotedKeywords => g::SELF_HAS_DRAFT_NOTED_KEYWORDS,
         SE::SelfIsCreatureIf { .. } => g::SELF_IS_CREATURE_IF,
         SE::AnnihilatorPerPlusOneCounter => g::ANNIHILATOR_PER_PLUS_ONE_COUNTER,

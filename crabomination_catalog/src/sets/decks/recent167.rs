@@ -49,7 +49,7 @@ pub fn leonin_surveyor() -> CardDefinition {
         keywords: vec![Keyword::StartYourEngines],
         static_abilities: vec![StaticAbility {
             description: "During your turn, this creature has first strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::FirstStrike,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },

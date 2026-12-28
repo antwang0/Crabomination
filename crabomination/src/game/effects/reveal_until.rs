@@ -322,8 +322,7 @@ impl GameState {
             .resolve_selector(with, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
-            .and_then(|id| self.leaves_bf_lki.get(&id).or_else(|| self.find_card_anywhere(id)))
-            .map(|c| c.definition.card_types.clone())
+            .map(|id| self.card_types_as_it_was(id))
             .unwrap_or_default();
         let Some(filter) = types
             .into_iter()

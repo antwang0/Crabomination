@@ -5057,6 +5057,8 @@ impl GameState {
                 // "If the exiled card is a God card": the card in exile, not the
                 // permanent it was (a sleeping God had no God type).
                 let exiled_card = matches!(filter, SelectionRequirement::And(a, _) if **a == SelectionRequirement::InExile);
+                // "If a creature card is put into a graveyard this way" likewise.
+                let buried_card = matches!(filter, SelectionRequirement::And(a, _) if **a == SelectionRequirement::InGraveyard);
                 !ents.is_empty()
                     && ents.into_iter().all(|e| match e {
                         EntityRef::Permanent(cid) | EntityRef::Card(cid)
@@ -5065,6 +5067,14 @@ impl GameState {
                             self.exile
                                 .iter()
                                 .find(|c| c.id == cid)
+                                .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                        }
+                        EntityRef::Permanent(cid) | EntityRef::Card(cid)
+                            if buried_card && self.battlefield_find(cid).is_none() =>
+                        {
+                            self.players
+                                .iter()
+                                .find_map(|p| p.graveyard.iter().rev().find(|c| c.id == cid))
                                 .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
                         }
                         // CR 608.2h — the sacrificed permanent as it was.
@@ -9772,7 +9782,7 @@ impl GameState {
                         let mv = card.definition.cost.cmc();
                         self.evaluate_requirement_static_hinted(inner, target, controller, source, hint)
                             && !self.battlefield.iter().any(|o| {
-                                o.definition.cost.cmc() > mv
+                                self.zone_mana_value(o) > mv
                                     && self.evaluate_requirement_static_on(inner, o, controller, source)
                             })
                     }
@@ -9945,7 +9955,7 @@ impl GameState {
                         if !self.evaluate_requirement_static_hinted(inner, target, controller, source, hint) {
                             return false;
                         }
-                        let cand_mv = cand.definition.cost.cmc();
+                        let cand_mv = self.zone_mana_value(cand);
                         let cand_ctrl = cand.controller;
                         // Walk the same controller's permanents matching
                         // inner; reject if any has a strictly greater MV.
@@ -9958,7 +9968,7 @@ impl GameState {
                                     controller,
                                     source,
                                 )
-                                && other.definition.cost.cmc() > cand_mv
+                                && self.zone_mana_value(other) > cand_mv
                         })
                     }
                     // Power sibling of the MV variant above — "the greatest
@@ -10827,7 +10837,7 @@ impl GameState {
                         .battlefield
                         .iter()
                         .filter(|c| !self.is_land_now(c))
-                        .all(|c| c.definition.cost.cmc() >= card.definition.cost.cmc())
+                        .all(|c| self.zone_mana_value(c) >= card.definition.cost.cmc())
             }
             R::ManaValueAtMostDevotion(color) => {
                 card.definition.cost.cmc() <= self.devotion_to(controller, &[*color]).max(0) as u32

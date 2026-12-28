@@ -94,7 +94,7 @@ pub fn awestruck_cygnet() -> CardDefinition {
         intensify(Selector::CardsYouOwn(cygnet()), n(1)),
         Effect::ForEach { selector: each(yours(cygnet())), body: Box::new(molt(Selector::TriggerSource)) },
     ]);
-    let has = |keyword| StaticEffect::SelfHasKeywordIf { keyword, condition: grown(Selector::This) };
+    let has = |keyword| StaticEffect::SelfHasKeywordWhilePredicate { keyword, condition: grown(Selector::This) };
     CardDefinition {
         as_enters_effect: Some(molt(Selector::This)),
         triggered_abilities: vec![filtered(

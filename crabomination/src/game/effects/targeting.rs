@@ -553,10 +553,7 @@ impl GameState {
             .unwrap_or((controller + 1) % self.players.len());
         // An Aura says which side it is for in its bonus, not in its `Attach`: one
         // cast for free (cascade, a reanimated Aura's peers) went anywhere.
-        let boon_aura = matches!(eff, Effect::Attach { .. })
-            && avoid_source
-                .and_then(|id| self.find_card_anywhere(id))
-                .is_some_and(|c| crate::server::bot::is_beneficial_aura(&c.definition));
+        let boon_aura = self.puts_a_boon(eff, avoid_source);
         let prefer_friendly = boon_aura || eff.prefers_friendly_target();
         // Pods: a tap or "can't block" on the attack is for the attacked
         // player's blockers (`attack_clear.rs`).
@@ -1275,6 +1272,35 @@ impl GameState {
             if !crate::game::actions::ward_cost_is_trivial(w)))
     }
 
+    /// Pods, CR 704.5j: `eff` would make `seat` a token copy of a legend it has already (Quasiduplicate on its own commander, which was
+    /// its biggest creature).
+    pub(crate) fn token_copy_dies(&self, eff: &Effect, slot: u8, seat: usize, id: CardId) -> bool {
+        use crate::effect::{PlayerRef, Selector};
+        self.commander_game()
+            && eff.any_nested(&|e| match e {
+                Effect::CreateTokenCopyOf { who: PlayerRef::You, source, non_legendary: false, .. } => match source {
+                    Selector::Target(n) => *n == slot,
+                    Selector::TargetFiltered { slot: n, .. } => *n == slot,
+                    _ => false,
+                },
+                _ => false,
+            })
+            && self.computed_permanent(id).is_some_and(|cp| {
+                cp.supertypes().contains(&crate::card::Supertype::Legendary)
+                    && self.battlefield.iter().any(|c| {
+                        c.controller == seat && self.computed_permanent_on(c).is_some_and(|o| o.def.name == cp.def.name)
+                    })
+            })
+    }
+
+    /// `eff` attaches an Aura its host is glad of.
+    fn puts_a_boon(&self, eff: &Effect, source: Option<CardId>) -> bool {
+        matches!(eff, Effect::Attach { .. })
+            && source
+                .and_then(|id| self.find_card_anywhere(id))
+                .is_some_and(|c| crate::server::bot::aura_is_boon(self, &c.definition))
+    }
+
     /// Pick legal targets for every slot the effect uses, returning
     /// `(slot 0, Vec<slot 1..>)`, each the best legal pick per
     /// `auto_target_for_effect_avoiding`'s preferences (slots via
@@ -1579,7 +1605,8 @@ impl GameState {
                     // creature", and the whole-effect classifier reads the
                     // gift and calls the whole spell friendly, which had the
                     // bot stunning its own board.
-                    let prefer_friendly = eff.prefers_friendly_target_for_slot(slot, mode);
+                    let prefer_friendly = eff.prefers_friendly_target_for_slot(slot, mode)
+                        || self.commander_game() && self.puts_a_boon(eff, source);
                     // A filter that rules out a side settles it: "you don't control"
                     // makes every candidate the wanted one (Hate Mirage's token copies
                     // read as a gift and were never cast), and "you control" the other
@@ -1589,6 +1616,9 @@ impl GameState {
                     // 0 = wanted side, un-warded; 1 = wanted side, warded;
                     // 2 = the other side (a last resort, see `optional`).
                     let rank = |id: CardId, ctrl: usize| -> u8 {
+                        if self.token_copy_dies(eff, slot, controller, id) {
+                            return 2;
+                        }
                         // A teammate's is no victim, nor "yours" (CR 102.3).
                         let wanted = (side_fixed || (ctrl == controller) == prefer_friendly)
                             && (prefer_friendly || ctrl == controller || !self.same_team(ctrl, controller));

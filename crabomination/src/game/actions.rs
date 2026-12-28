@@ -10512,7 +10512,10 @@ impl GameState {
     /// CR 702.170a — what `p` pays to plot `card_id`; `None` if they can't.
     pub(crate) fn plot_total(&self, p: usize, card_id: CardId) -> Option<crate::mana::ManaCost> {
         if self.plots_off_library_top(p, card_id) {
-            return Some(self.players[p].library[0].definition.cost.clone());
+            // One with plot of its own may be plotted for either cost (Fblthp's ruling): the cheaper.
+            let def = &self.players[p].library[0].definition;
+            let own = def.plot_cost.as_ref().filter(|own| own.cmc() < def.cost.cmc());
+            return Some(own.unwrap_or(&def.cost).clone());
         }
         let mut cost = self.players[p].hand.iter().find(|c| c.id == card_id)?.definition.plot_cost.clone()?;
         // Doc Aurlock — "Plotting cards from your hand costs {2} less."

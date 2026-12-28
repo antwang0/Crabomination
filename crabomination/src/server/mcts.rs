@@ -1007,11 +1007,13 @@ impl MctsConfig {
         }
     }
 
-    /// [`Self::with_wide_check`]'s successor in FRA sealed: the same check,
-    /// averaged with a second look in 16 other worlds by players who read the
-    /// board with the value net (ladder `-vn16`, [`Self::verify_net`]).
-    /// Adopted 2026-12-27 for the client's and the lobby's FRA sealed duels
-    /// (ML_NOTES x86: 54.7 +- 1.4 against the wide check alone).
+    /// [`Self::with_wide_check`]'s successor: the same check, averaged with a
+    /// second look in 16 other worlds by players who read the board with the
+    /// value net (ladder `-vn16`, [`Self::verify_net`]). Adopted for the
+    /// client's and the lobby's duels: FRA sealed 2026-12-27 (ML_NOTES x86:
+    /// 54.7 +- 1.4 against the wide check alone), SOS sealed and Cube
+    /// 2026-12-28 (x87: 56.2 +- 1.4 and 53.0 +- 1.2 against
+    /// [`Self::with_overrule_check`]).
     pub fn with_two_bot_check(self) -> Self {
         Self { verify_net: 16, ..self.with_wide_check() }
     }
@@ -4935,6 +4937,8 @@ mod tests {
             ("-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2", fra.with_small_margin().with_wide_check()),
             // x86's A, the client's FRA sealed pilot since 2026-12-27.
             ("-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16", fra.with_small_margin().with_two_bot_check()),
+            // x87's A, the client's SOS sealed and Cube pilot since 12-28.
+            ("-pf-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16", sos.with_small_margin().with_two_bot_check()),
         ];
         for (suffix, built) in built {
             let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("an adopted A");

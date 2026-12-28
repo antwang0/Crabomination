@@ -393,11 +393,7 @@ impl GameState {
         let Some(id) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_card_id()) else {
             return Ok(());
         };
-        let types: Vec<crate::card::CardType> = self
-            .lki_snapshot(id)
-            .map(|c| c.definition.card_types.clone())
-            .or_else(|| self.find_card_anywhere(id).map(|c| c.definition.card_types.clone()))
-            .unwrap_or_default();
+        let types = self.card_types_as_it_was(id);
         let Some(filter) = types
             .into_iter()
             .map(SelectionRequirement::HasCardType)

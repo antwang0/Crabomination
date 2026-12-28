@@ -64,7 +64,7 @@ pub fn mobile_homestead() -> CardDefinition {
         keywords: vec![Keyword::Crew(2)],
         static_abilities: vec![StaticAbility {
             description: "This Vehicle has haste as long as you control a Mount.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Haste,
                 condition: controls_mount,
             },

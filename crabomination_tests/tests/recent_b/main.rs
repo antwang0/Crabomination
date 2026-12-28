@@ -3,6 +3,7 @@
 
 mod bench_a;
 mod bench_b;
+mod bench_c;
 mod cmdr_edhrec2;
 mod cmdr_edhrec3;
 mod cmdr_edhrec4;
