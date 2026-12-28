@@ -494,7 +494,10 @@ fn exile_entry(
             .and(card.granted_alt_cast_cost_eot.as_ref())
             // It names a hidden card's mana value.
             .filter(|_| !hidden)
-            .map(|c| c.cmc()),
+            .map(|c| {
+                let holder = card.may_play_until.map_or(card.owner, |m| m.player);
+                state.cast_price(holder, card, crate::card::Zone::Exile, c).cmc()
+            }),
         mana_value: if hidden { 0 } else { card.definition.cost.cmc() },
         // Valgavoth — the card is playable from exile for life equal to its
         // mana value while its claiming source is on the battlefield.
@@ -1571,7 +1574,7 @@ fn graveyard_entry(
             }),
         needs_target: cursor_needs_target(&card.definition.effect),
         retrace: state.effective_retrace(card, seat),
-        escape: state.effective_escape(card, seat),
+        escape: state.effective_escape(card, seat).map(|(cost, cards)| (priced(&cost), cards)),
         bestow_cost: card.definition.has_bestow().cloned(),
         buyback_cost: card.definition.has_buyback().cloned(),
         disturb_cost: card.definition.keywords.iter().find_map(|k| match k {
