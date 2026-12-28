@@ -2834,11 +2834,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 // `GameState::equip`).
                 StaticEffect::CostReductionTargetingHost { amount }
                     if src.controller == caster
-                        && card
-                            .definition
-                            .subtypes
-                            .enchantment_subtypes
-                            .contains(&crate::card::EnchantmentSubtype::Aura)
+                        && super::as_attached::is_aura_now(card)
                         && src.attached_to.is_some()
                         && aims.iter().any(|t| matches!(t, Target::Permanent(pid) if Some(*pid) == src.attached_to)) =>
                 {

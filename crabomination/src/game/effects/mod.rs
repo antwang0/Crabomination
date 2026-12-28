@@ -4275,7 +4275,7 @@ impl GameState {
             }) || self
                 .battlefield
                 .iter()
-                .any(|a| a.attached_to == Some(c.id) && a.definition.is_aura() && !self.same_team(a.controller, c.controller)))
+                .any(|a| a.attached_to == Some(c.id) && crate::game::as_attached::is_aura_now(a) && !self.same_team(a.controller, c.controller)))
         };
         cands.sort_by_cached_key(|c| {
             let mv = c.definition.cost.cmc() as i64;
@@ -40456,6 +40456,7 @@ impl GameState {
                 if let Some(c) = self.battlefield_find_mut(src) {
                     c.attached_to = host;
                     c.attached_to_player = host_seat.filter(|_| host.is_none());
+                    events.push(GameEvent::AttachmentMoved { attachment: src, attached_to: host });
                 }
                 Ok(())
             }
@@ -45038,7 +45039,7 @@ impl GameState {
                         let auras = self
                             .battlefield
                             .iter()
-                            .filter(|a| a.attached_to == Some(c.id) && a.definition.is_aura())
+                            .filter(|a| a.attached_to == Some(c.id) && crate::game::as_attached::is_aura_now(a))
                             .count() as u32;
                         (c.id, n.saturating_mul(auras))
                     })

@@ -9228,7 +9228,11 @@ impl GameState {
                         self.seat_controls_land_type(card.controller, *lt)
                     }
                     R::HasArtifactSubtype(a) => has_atype(a),
-                    R::HasEnchantmentSubtype(e) => card.definition.subtypes.enchantment_subtypes.contains(e),
+                    // A bestowed card is an Aura (CR 702.103b).
+                    R::HasEnchantmentSubtype(e) => {
+                        card.definition.subtypes.enchantment_subtypes.contains(e)
+                            || card.bestowed && *e == crate::card::EnchantmentSubtype::Aura
+                    }
                     R::HasPlaneswalkerType(pw) => card.definition.subtypes.planeswalker_subtypes.contains(pw),
                     R::IsToken => card.is_token,
                     R::RoomDoorUnlocked(bit) => card.unlocked_doors & bit != 0,
@@ -10611,7 +10615,10 @@ impl GameState {
                 self.seat_controls_land_type(card.controller, *lt)
             }
             R::HasArtifactSubtype(a) => card.definition.subtypes.artifact_subtypes.contains(a),
-            R::HasEnchantmentSubtype(e) => card.definition.subtypes.enchantment_subtypes.contains(e),
+            R::HasEnchantmentSubtype(e) => {
+                card.definition.subtypes.enchantment_subtypes.contains(e)
+                    || card.bestowed && *e == crate::card::EnchantmentSubtype::Aura
+            }
             R::HasPlaneswalkerType(pw) => card.definition.subtypes.planeswalker_subtypes.contains(pw),
             R::HasSpellSubtype(s) => card.definition.subtypes.spell_subtypes.contains(s),
             R::IsToken => card.is_token,

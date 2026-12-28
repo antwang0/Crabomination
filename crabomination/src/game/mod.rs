@@ -20373,7 +20373,7 @@ impl GameState {
                 && (c.definition.keywords.has_kw(&Keyword::UmbraArmor)
                     || (c.definition.keywords.has_kw(&Keyword::UmbraArmorWhileHostIsYours)
                         && host_controller == Some(c.controller))
-                    || (granted && c.definition.is_aura()))
+                    || (granted && as_attached::is_aura_now(c)))
                 // CR 113.10b.
                 && !self.lost_all_abilities(c.id)
         };

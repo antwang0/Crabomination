@@ -1079,3 +1079,25 @@ fn a_buried_cast_that_asks_stays_buried() {
     }
     assert!(asked > 0 && g.stack.iter().any(|i| matches!(i, StackItem::Spell { card, .. } if card.id == bear)));
 }
+
+/// CR 702.103b, 303.4 — a bestowed permanent is an Aura, and "becomes attached" as it resolves (Siona).
+#[test]
+fn a_bestowed_aura_becomes_attached() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::siona_captain_of_the_pyleas());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let satyr = g.add_card_to_hand(0, catalog::boon_satyr());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Green, 5);
+    g.perform_action(A::CastBestow { card_id: satyr, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None }).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(satyr).unwrap().attached_to, Some(bear));
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 1, "a Soldier");
+    // It counts as one: Kor Spiritdancer gets +2/+2 for it.
+    let kor = ready(&mut g, 0, catalog::kor_spiritdancer());
+    let was = g.computed_permanent(kor).unwrap().power;
+    g.battlefield_find_mut(satyr).unwrap().attached_to = Some(kor);
+    // Boon Satyr's own +4/+2 beside it.
+    assert_eq!(g.computed_permanent(kor).unwrap().power - was, 2 + 4);
+}

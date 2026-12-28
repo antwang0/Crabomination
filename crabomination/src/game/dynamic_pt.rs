@@ -686,7 +686,7 @@ impl GameState {
                 .unwrap_or((base_p, base_t)),
             crate::card::DynamicPt::BasePlusPerAttachedAura { base_p, base_t, per } => {
                 let n = self.battlefield.iter().filter(|c| {
-                    c.attached_to == Some(card.id) && c.definition.is_aura()
+                    c.attached_to == Some(card.id) && super::as_attached::is_aura_now(c)
                 }).count() as i32;
                 (base_p + n * per, base_t + n * per)
             }
@@ -700,7 +700,7 @@ impl GameState {
                     n += self.attached_equipment_count(card.id) as i32;
                 }
                 if auras {
-                    n += self.battlefield.iter().filter(|c| c.attached_to == Some(card.id) && c.definition.is_aura()).count()
+                    n += self.battlefield.iter().filter(|c| c.attached_to == Some(card.id) && super::as_attached::is_aura_now(c)).count()
                         as i32;
                 }
                 (base_p + n * per_p, base_t + n * per_t)

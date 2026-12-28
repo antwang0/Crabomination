@@ -5,10 +5,15 @@
 //! between attach and choice, as an "as" replacement requires.
 
 use super::{GameState, TempCopy};
-use crate::card::CardId;
+use crate::card::{CardId, CardInstance};
 use super::types::GameEvent;
 use crate::effect::{Effect, StaticEffect};
 use crate::game::effects::EffectContext;
+
+/// Is `c`, on the battlefield, an Aura? One by its printing, or a bestowed creature card (CR 702.103b).
+pub(crate) fn is_aura_now(c: &CardInstance) -> bool {
+    c.definition.is_aura() || c.bestowed
+}
 
 impl GameState {
     /// Does `attachment` make an "as attached" choice ([`apply_as_attached_choices`](Self::apply_as_attached_choices))?
@@ -42,7 +47,7 @@ impl GameState {
             .iter()
             .filter_map(|e| match *e {
                 GameEvent::AttachmentMoved { attachment, attached_to: Some(host) }
-                    if self.battlefield_find(attachment).is_some_and(|c| c.definition.is_aura()) =>
+                    if self.battlefield_find(attachment).is_some_and(|c| is_aura_now(c)) =>
                 {
                     Some(GameEvent::AuraAttached { aura: attachment, attached_to: host })
                 }

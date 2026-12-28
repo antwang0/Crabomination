@@ -3662,13 +3662,9 @@ impl GameState {
                             self.battlefield.find_by_id_mut(card_id)
                     {
                         aura.attached_to = Some(tid);
-                        // CR 303.4 — fire "an Aura you control became attached"
-                        // triggers (Siona). Only for true Auras, not bestowed
-                        // creature spells (which entered as creatures).
-                        if self.battlefield.find_by_id(card_id).is_some_and(|c| c.definition.is_aura())
-                        {
-                            events.push(GameEvent::AuraAttached { aura: card_id, attached_to: tid });
-                        }
+                        // "An Aura you control becomes attached" (Siona); a
+                        // bestowed permanent is one (CR 702.103b).
+                        events.push(GameEvent::AuraAttached { aura: card_id, attached_to: tid });
                     }
 
                     // Evoke: schedule a self-sacrifice trigger that resolves

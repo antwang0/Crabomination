@@ -2511,7 +2511,9 @@ pub(crate) fn requirement_matches_card_typed(
         }
         R::HasLandType(lt) => reads.land_types.unwrap_or(def.subtypes.land_types.as_slice()).contains(lt),
         R::HasArtifactSubtype(a) => def.subtypes.artifact_subtypes.contains(a),
-        R::HasEnchantmentSubtype(e) => def.subtypes.enchantment_subtypes.contains(e),
+        R::HasEnchantmentSubtype(e) => {
+            def.subtypes.enchantment_subtypes.contains(e) || card.bestowed && *e == crate::card::EnchantmentSubtype::Aura
+        }
         R::IsObject(id) => card.id == *id,
         // CR 113 — granted keywords are abilities, and a strip leaves none.
         R::HasNoAbilities => match keywords {
