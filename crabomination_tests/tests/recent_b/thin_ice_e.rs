@@ -27,8 +27,14 @@ const READS: [(&str, fn(&GameState, usize) -> i32); 4] = [
     ("grave", |g, s| g.players[s].graveyard.len() as i32),
 ];
 
-fn tally(g: &GameState) -> Vec<(String, i32)> {
+pub fn tally(g: &GameState) -> Vec<(String, i32)> {
     (0..2).flat_map(|s| READS.iter().map(move |(n, f)| (format!("{}{n}", ["", "their "][s]), f(g, s)))).collect()
+}
+
+/// What moved since `was`, as `life +1, their board -1`.
+pub fn moved(g: &GameState, was: &[(String, i32)]) -> String {
+    let diff = tally(g).into_iter().zip(was).filter(|(a, b)| a.1 != b.1).map(|(a, b)| format!("{} {:+}", a.0, a.1 - b.1));
+    diff.collect::<Vec<_>>().join(", ")
 }
 
 type Row = (CardDefinition, fn(&mut GameState), &'static str);
@@ -42,10 +48,9 @@ fn check(rows: Vec<Row>) {
         let was = tally(&g);
         act(&mut g);
         drain_stack(&mut g);
-        let diff: Vec<String> =
-            tally(&g).iter().zip(&was).filter(|(a, b)| a.1 != b.1).map(|(a, b)| format!("{} {:+}", a.0, a.1 - b.1)).collect();
-        if diff.join(", ") != expected {
-            wrong.push(format!("{name}: {} (not {expected}); {}", diff.join(", "), asked(&g)));
+        let did = moved(&g, &was);
+        if did != expected {
+            wrong.push(format!("{name}: {did} (not {expected}); {}", asked(&g)));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

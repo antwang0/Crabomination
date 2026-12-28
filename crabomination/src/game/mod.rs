@@ -399,6 +399,9 @@ pub fn two_player_game() -> GameState {
 /// cycle's, and no printed trigger index reaches either.
 pub(crate) const DONE_THIS_TURN_SLOT: usize = usize::MAX - 1;
 
+/// Where the slots of cast triggers granted to a permanent start (Folk Hero).
+pub(crate) const GRANTED_CAST_SLOTS: usize = 1 << 16;
+
 pub fn multi_player_game(n: usize) -> GameState {
     let players: Vec<_> = (0..n)
         .map(|i| crate::player::Player::new(i, format!("P{i}")))
