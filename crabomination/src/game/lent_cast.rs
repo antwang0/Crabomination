@@ -72,6 +72,9 @@ pub(crate) enum FaceGrant {
     Creature,
     /// An escape whose cost is "equal to the card's mana cost": the cards it exiles, the once-a-turn grant it spends.
     Escape { cards: u32, once: Option<CardId> },
+    /// CR 702.34a, 118.9a — flashback, for that cost: additional costs are paid beside it (a kicked Burst Lightning under
+    /// Snapcaster Mage, a delved Treasure Cruise).
+    Flashback { cost: crate::mana::ManaCost },
     /// "Until end of turn, you may cast [spells] from your graveyard" (Yawgmoth's Will).
     ThisTurn { exile_after: bool },
     /// "Once during each of your turns" (Kess): the permanent that says so, what it has sacrificed.
@@ -174,6 +177,27 @@ impl GameState {
         (cost == card.definition.cost).then_some(FaceGrant::Escape { cards, once })
     }
 
+    /// What `p` pays to cast buried `card` by flashback, unless that asks for more than mana.
+    fn given_flashback(&self, p: usize, card: &CardInstance) -> Option<FaceGrant> {
+        let def = &card.definition;
+        if !super::actions::flashback_additional_costs(def, 0).is_empty()
+            || def.flashback_condition.as_ref().is_some_and(|c| {
+                !self.evaluate_predicate(c, &super::effects::EffectContext::for_spell(p, None, 0, 0))
+            })
+        {
+            return None;
+        }
+        let mut cost = card.effective_flashback().cloned().or_else(|| self.graveyard_flashback_grant(p, card))?;
+        let (less, more) = self.flashback_cost_shift(p, card);
+        if more > 0 {
+            cost.add_generic(more);
+        }
+        if less > 0 {
+            cost.reduce_generic(less);
+        }
+        Some(FaceGrant::Flashback { cost })
+    }
+
     /// The buried card `action` casts otherwise than by its front for its mana cost, and what lets `p` do so.
     pub(crate) fn buried_grant(&self, p: usize, action: &GameAction) -> Option<(&CardInstance, FaceGrant)> {
         use GameAction as A;
@@ -219,8 +243,41 @@ impl GameState {
             .or_else(|| self.graveyard_cast_type_for(p, &spell).map(FaceGrant::Type))
             .or_else(|| self.graveyard_cast_source(p, &spell).map(|(grant, sacrifice)| FaceGrant::Source { grant, sacrifice }))
             .or_else(|| self.graveyard_creature_cast_for(p, &spell).then_some(FaceGrant::Creature))
-            .or_else(escape)?;
+            .or_else(escape)
+            .or_else(|| if kind == LentKind::Added { self.given_flashback(p, card) } else { None })?;
         Some((card, grant))
+    }
+
+    /// CR 700.2a, 601.2b — a plain cast of `card` from a graveyard or exile that names no modes though the spell has them
+    /// chosen as it is cast (Cryptic Command, a Spree): a person is asked, anyone else has the most they can pay for.
+    /// `None` when the plain cast is all there is to say.
+    pub(crate) fn cast_naming_modes(&mut self, card: &CardInstance, x_value: Option<u32>) -> Option<Result<Vec<GameEvent>, GameError>> {
+        let p = self.priority.player_with_priority;
+        if !super::effects::cast_aim::names_modes_as_cast(&card.definition.effect) {
+            return None;
+        }
+        let plain = GameAction::CastSpellSpree { card_id: card.id, spree_modes: vec![], target: None, additional_targets: vec![], x_value };
+        if self.buried_grant(p, &plain).is_none() && self.kept_hop_card(p, &plain).is_none() && self.exile_hop_card(p, &plain).is_none() {
+            return None;
+        }
+        let x = x_value.unwrap_or(0);
+        let asks = self.poses_to_person(p) && self.scratch.rehearsal.is_some();
+        let mut aim = if asks { self.aim_free_cast(p, card.id) } else { self.auto_cast_aim(card, p, x) };
+        while let Some(at) = aim {
+            let less = if asks { None } else { self.with_a_mode_less(card, p, x, &at) };
+            let cast = self.perform_action_dispatch(GameAction::CastSpellSpree {
+                card_id: card.id,
+                spree_modes: at.picks,
+                target: at.target,
+                additional_targets: at.more,
+                x_value,
+            });
+            if cast.is_ok() || less.is_none() {
+                return Some(cast);
+            }
+            aim = less;
+        }
+        Some(Err(GameError::TargetRequired))
     }
 
     /// The `n` other buried cards `p` misses least: none with an escape of its own, then lands, then the cheapest. An
@@ -262,10 +319,21 @@ impl GameState {
             }
         }
         let at = self.graveyard_index(p, card_id);
-        let Some(card) = Self::take_card(&mut self.players[p].graveyard, card_id) else { return Err(missing) };
+        let Some(mut card) = Self::take_card(&mut self.players[p].graveyard, card_id) else { return Err(missing) };
+        let was = card.granted_alt_cast_cost_eot.clone();
+        if let FaceGrant::Flashback { cost } = &grant {
+            card.granted_alt_cast_cost_eot = Some(cost.clone());
+        }
         self.players[p].hand.push(card.clone());
-        let cast = self.on_a_hop(&card, super::HopFrom::Graveyard, matches!(grant, FaceGrant::Lent { .. }), cast);
-        if cast.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
+        let lent = matches!(grant, FaceGrant::Lent { .. } | FaceGrant::Flashback { .. });
+        let cast = self.on_a_hop(&card, super::HopFrom::Graveyard, lent, cast);
+        let back = |g: &mut Self, mut c: CardInstance| {
+            if c.granted_alt_cast_cost_eot != was {
+                c.granted_alt_cast_cost_eot = was.clone();
+            }
+            g.reinsert_in_graveyard(p, at, c)
+        };
+        if cast.is_ok() && self.unhop_suspended(p, card_id, &back) {
             self.scratch.pending_escape_cards = picks;
             return cast;
         }
@@ -273,7 +341,7 @@ impl GameState {
             Ok(events) => events,
             Err(e) => {
                 if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                    self.reinsert_in_graveyard(p, at, card);
+                    back(self, card);
                 }
                 return Err(e);
             }
@@ -290,6 +358,9 @@ impl GameState {
                 && card.id == card_id
             {
                 (card.cast_from_graveyard, card.cast_from_hand, card.may_play_until) = (true, false, None);
+                if card.granted_alt_cast_cost_eot.is_some() {
+                    card.granted_alt_cast_cost_eot = None;
+                }
                 card.cast_from_escape = matches!(grant, FaceGrant::Escape { .. });
             }
         }
@@ -297,6 +368,7 @@ impl GameState {
         self.note_left_graveyard(p, card_id, &mut events);
         match grant {
             FaceGrant::Escape { once, .. } => self.players[p].graveyard_sac_cast_sources_this_turn.extend(once),
+            FaceGrant::Flashback { .. } => self.mark_spell_exiles_on_resolve(card_id),
             FaceGrant::ThisTurn { exile_after } | FaceGrant::Lent { exile_after } => {
                 if exile_after {
                     self.mark_spell_exiles_on_resolve(card_id);

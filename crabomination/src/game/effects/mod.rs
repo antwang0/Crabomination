@@ -2574,6 +2574,7 @@ impl GameState {
             uncounterable: false,
         });
         self.announce_new_targets(self.stack.len() - 1, &[], events);
+        events.push(GameEvent::SpellsCopied { copy: new_id, count: 1, controller: seat });
     }
 
     /// A single-target removal effect whose self-copies each want a different

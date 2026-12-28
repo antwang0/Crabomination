@@ -236,6 +236,13 @@ way of casting, combat damage against the rest, a land from the hand against one
 - ✅ **Rescue Retriever** shields attacking Soldiers in combat. City in a Bottle, Cornered Market and a land's own mana cost hold for a land from the graveyard.
 - ✅ **CR 601.2f: what a spell's targets do to its cost reads every target, on every way to cast** (`Aims`): Killian, Spellwild Ouphe, Head of the Class and "costs less if it targets" read the first; Battlefield
   Thaumaturge counted one; strive, Hinata and Terror of the Peaks' life were billed from the hand, the command zone and an alternative cost alone.
+- ✅ **One total cost for every way to cast** (`settle_cast_cost`, `printed_cost_cuts`): Dargo's and Torgaar's cut for what an escape sacrificed, a waterbend, Hatred's X life, the colours an X may be paid in.
+- ✅ **What mana says of the spell it pays for** (Cavern of Souls, Path of Ancestry, Opal Palace, Pyromancer's Goggles) holds for a foretold, plotted, retraced, escaped, impulse-cast and madness spell: every payment tells
+  `note_cast_payment_riders`, `finalize_cast` does the rest. So is "as you cast this spell" (Draconic Roar) asked there.
+- ✅ **CR 700.2a, 601.2b: modes chosen as a spell is cast** are named by a flashback, an escape, a foretold, plotted or lent card too (`cast_naming_modes`): Cryptic Command did one thing, a Spree its first for nothing.
+- ✅ **CR 118.9: a flashback, a foretold and a plotted card take additional costs** (`FaceGrant::Flashback`, `cast_kept`): a kicked Burst Lightning, a delved Treasure Cruise under Snapcaster Mage.
+- ✅ **CR 601.2c: as many targets as it asks for** (`miscounted_targets`), and none for a spell that names none, out of any zone. A chain spell's copy is "copied" (Archmage Emeritus).
+- 💡 **`WATCHED=1 meta_sweep flashback|zone|escaped|plotted`** seats permanents that hear, tax and discount beside the spell: 2,337 rows at first, all but a handful read against the card since.
 - ✅ **CR 700.13: a triggered ability that targets an opponent, or what is theirs, is a crime**; so is an ability whose second target is, and a reinforce. A card of theirs outside a graveyard isn't.
 - ✅ **Tallies off the events**: a counter put on something this turn (Wakka, by proliferate), oil activity (anyone's oiled permanent), "destroyed by an opponent" (Cobra Trap, Karmic Justice, by any verb that destroys).
 - ✅ Tempt with Mayhem's caster's copies resolve first; the foes of a friend-or-foe spell sacrifice at once.
