@@ -12961,4 +12961,22 @@ six games; 0.391 before, on the tree of 12-26).
 **x84** (`-rhm` on x83's check) was withdrawn before its first game, for x86: the net's bot reads it at -1.0.
 
 **x85, x83's check in SOS sealed and Cube** against their `-vf16-vp`: SOS 51.0 +- 1.7 and 51.0 +- 1.8, pooled 51.0 +- 1.2; Cube 51.2 and 51.2, pooled
-51.2 +- 1.2. Both reach down to 50, so **not proposed**; they keep `-vf16-vp`. The two-bot check has not been tried there.
+51.2 +- 1.2. Both reach down to 50, so **not proposed**; they keep `-vf16-vp`. The two-bot check did better there: x87.
+
+## x87: the check by two kinds of player in SOS sealed and Cube (2026-12-28, on the user's machine; `.ladder/x87`, rule written before the games)
+
+`...-pf-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16+evid` (x86's check) against those formats' pilot, `...-pf-anm5-ar-vf16-vp+evid`, paired, at most 1,440 games a cell:
+
+| format | first cell | second cell | pooled |
+|---|---|---|---|
+| SOS sealed (9103, 9121) | 57.0 +- 2.1 (1,060 games) | 55.4 +- 2.0 (1,160) | **56.2 +- 1.4** |
+| Cube (9131, 9151) | 53.1 +- 1.7 | 52.9 +- 1.7 | **53.0 +- 1.2** |
+
+Both SOS cells stopped early at |z| >= 3, so that number leans high. The rule (each format wholly above 50, no cell under 49.0) is met in both:
+**ADOPTED (12-28, the user's call)** for SOS sealed and Cube in the client's Hard and the lobby's duel bots, so every Sealed and Cube duel has
+`MctsConfig::with_two_bot_check`. Modern and the college decks are not measured and keep `-vf16-vp`. Later SOS and Cube matches play against
+`P-fp-ea-xs-pf-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16+evid`. x83's half alone had read 51.0 and 51.2 there (x85): the net players' look is what pays.
+
+Blunder set with the champion net, 6 runs a pilot: 121.5 of 135 against 120.8. The wait under the 2 s limit (plain build of 12-27, 4 SOS and 16 Cube games):
+12 threads mean 0.062 -> 0.146 s in SOS and 0.097 -> 0.211 in Cube, max 0.25 -> 0.57 and 0.56 -> 1.04; the lobby's 4 threads 0.150 -> 0.349 and
+0.217 -> 0.492, max 1.39 and 2.01.
