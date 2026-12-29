@@ -822,12 +822,13 @@ Each a small targeted feature; sweep batch by batch.
   Games on the local network list themselves in the menu (`server::discovery`,
   UDP); an invite (`invite.rs`) carries the server's address and the lobby's
   code. The host's table settings (`TableSettings`): cheats (off by default),
-  invite only, a ban on Universes Beyond, a Commander table's seats (2-4) and
+  invite only, a ban on Universes Beyond, a Commander table's seats (2-6) and
   highest bracket, a timer; and they can take someone off the table. After a
   match its players can go back to the table
   (`ClientMsg::PlayAgain`), and ask in whoever else is on the server
   (`ClientMsg::Invite`). A host can have the router let players in, by IPv4 or
   IPv6 (`server::port_map`, UPnP; `CRAB_UPNP=1` for the standalone server).
+  A game can be put aside and picked up days later (`server::aside`).
   Remaining ⏳: quick-match; a relay, for hosts whose router can't.
 - ✅ **The wire** (`server::wire`) — a version handshake (peers from before it
   still play, on the plain stream), zstd against the last 256 KB of the stream

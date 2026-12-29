@@ -73,14 +73,21 @@ impl Variant {
         }
     }
 
-    /// The seats a table can have for it, where there can be more than two.
+    /// The seats a Commander table can have for it.
     pub fn seats(self) -> std::ops::RangeInclusive<usize> {
         match self {
-            Self::None | Self::Planechase => 2..=4,
+            Self::None | Self::Planechase => 2..=6,
             Self::Archenemy => 3..=4,
             Self::TwoHeadedGiant => 4..=4,
             Self::Emperor => TEAMS * PER_TEAM..=TEAMS * PER_TEAM,
         }
+    }
+
+    /// The seats a table can have for it where the players make their decks: a
+    /// draft or Sealed.
+    pub fn limited_seats(self) -> std::ops::RangeInclusive<usize> {
+        let seats = self.seats();
+        *seats.start()..=(*seats.end()).min(4)
     }
 
     /// Whether a game for two can have it, as one with decks of sixty is.

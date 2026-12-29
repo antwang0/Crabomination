@@ -29,16 +29,21 @@ pub(crate) struct Player {
 impl Player {
     /// "3 games, the last one yesterday".
     pub(crate) fn about(&self, now: u64) -> String {
-        let when = match now.saturating_sub(self.last) / 86_400 {
-            0 => "today".to_string(),
-            1 => "yesterday".to_string(),
-            days @ 2..=30 => format!("{days} days ago"),
-            days => format!("{} ago", crate::ui_kit::count(days as usize / 30, "month")),
-        };
+        let when = days_ago(self.last, now);
         match self.games {
             1 => format!("1 game, {when}"),
             n => format!("{n} games, the last one {when}"),
         }
+    }
+}
+
+/// "yesterday", "3 days ago". Both are in seconds since 1970.
+pub(crate) fn days_ago(then: u64, now: u64) -> String {
+    match now.saturating_sub(then) / 86_400 {
+        0 => "today".to_string(),
+        1 => "yesterday".to_string(),
+        days @ 2..=30 => format!("{days} days ago"),
+        days => format!("{} ago", crate::ui_kit::count(days as usize / 30, "month")),
     }
 }
 

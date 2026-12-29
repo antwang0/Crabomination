@@ -531,6 +531,25 @@ stand-in.
 - 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
 
+## The next twelve (2026-12-29) — under way
+
+Asked for after "Twelve more". Protocol 13.
+
+1. **Continue another day.** ✅ `ClientMsg::PutAside` asks the table; once everybody who still plays agrees, the server
+   writes the game down and hangs up (`server::aside`: `aside-<code>.json` beside its journal, 50 games, 90 days). The
+   client keeps the code, the address and its seat's token (`asides.rs`), and comes back with `ClientMsg::TakeUp`, or by
+   any invite with that code. Someone who isn't back yet is waited for without a clock (`NO_HURRY`). A game nobody comes
+   back to after a crash is put aside too, rather than deleted.
+   Open: the one-time token is on one computer; a player at another one gets in by their name alone, and with the name
+   "Player" not at all.
+2. **The host leaves, the game goes on.** ✅ Whoever closes the game (or the window, or hosting) while others play on
+   their server is asked what becomes of it (`handover.rs`). The others are asked who can have it; everyone tries that
+   player's server first; then it gets the game as if it was put aside, and they come to it by themselves
+   (`server::handover`, `HandOver`). Until the new host has all of it, it goes on at the old one.
+   Open: a player in a browser can't come along (it needs another port and a web socket to try), so with one at the
+   table the game stays.
+3. **Five and six seats** at an online Commander table. ✅ A leaning view (`lean_pose`) keeps your own hand on screen.
+
 ## Twelve more (2026-12-29) — shipped, with residuals
 
 What was asked for after the first release. 2, 5, 7, 8, 10, 11 and 12 are protocol 12

@@ -91,7 +91,13 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// on the server ([`ClientMsg::Invite`]), and Two-Headed Giant
 /// ([`TableSettings::since`]). An older client reads what a watcher says as a
 /// notice, isn't offered a deal or shown one, and sees no table of the variant.
-pub const PROTOCOL: u32 = 12;
+///
+/// 13: five and six seats at a Commander table ([`TableSettings::seats`]). A
+/// game can be put aside and taken up another day ([`ClientMsg::PutAside`],
+/// [`ServerMsg::PutAside`], [`ClientMsg::TakeUp`]): not while someone at the
+/// table has an older client, which couldn't agree to it. Likewise for a game
+/// that moves to another player's computer when its host leaves ([`HandOver`]).
+pub const PROTOCOL: u32 = 13;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -246,6 +252,16 @@ pub enum ClientMsg {
     OfferDeal { to: usize, deal: Deal },
     /// The answer to the offer `id`. From whoever made it, a no takes it back.
     AnswerDeal { id: u64, accept: bool },
+    /// Mid-match: this player wants to put the game aside and go on another
+    /// day, or would rather not. It is put aside ([`ServerMsg::PutAside`]) once
+    /// everyone who is there wants to; one who doesn't ends the matter.
+    PutAside { yes: bool },
+    /// Before a match: go on with a game that was put aside, in the seat that
+    /// had `token` ([`ServerMsg::ResumeToken`]). If nobody has taken it up yet,
+    /// it is now, and waits for the others.
+    TakeUp { token: String },
+    /// Mid-match: the answer to [`ServerMsg::HandOver`].
+    HandOver { answer: HandOverAnswer },
     /// Lobby: tell whoever is on the server by this name, and at no table, that
     /// they are invited to the sender's ([`ServerMsg::Invited`],
     /// [`ServerMsg::Around`]).
@@ -757,10 +773,58 @@ pub struct AbsentSeat {
     pub absence: Absence,
 }
 
+/// The game's host is leaving, and the game goes on at the computer of one of its
+/// players: first one who would have it is found, whom the others can reach, and
+/// who then gets everything the host's server had about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HandOver {
+    /// Can the game go on at your computer? With `online`, someone comes from
+    /// outside the host's network.
+    Asked { by: String, online: bool },
+    /// See if you reach the server that seat `host` has started, at one of these
+    /// addresses. To everyone else than them.
+    Try { host: usize, at: Vec<String> },
+    /// For the new host: the game (`server::aside::Game`) and a piece of its
+    /// record. There is another one, unless this is the `last`.
+    Keep { game: String, record: String, last: bool },
+    /// It goes on at seat `host`'s server, at the address you reached it at: this
+    /// connection is done, and yours there begins with [`ClientMsg::TakeUp`].
+    Moved { host: usize, at: String, code: String, turn: u32 },
+    /// Nothing is asked of you any more.
+    Settled,
+}
+
+/// See [`HandOver`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HandOverAnswer {
+    /// It can, and I have a server running. These are its addresses for the
+    /// others, the best one first.
+    Host { at: Vec<String> },
+    /// It can't.
+    No,
+    /// The first of seat `host`'s addresses that I reached a server at.
+    Reached { host: usize, nth: Option<usize> },
+    /// I have all of it, or couldn't keep it.
+    Kept { ok: bool },
+}
+
+/// Putting the game aside, as the table decides on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AsideAsked {
+    /// Who asked for it.
+    pub by: usize,
+    /// Who still has to say so.
+    pub waiting: Vec<usize>,
+}
+
+/// In [`Absence::Gone`], for someone who has yet to come back to a game that was
+/// put aside: they have as long as they need.
+pub const NO_HURRY: u32 = u32::MAX;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Absence {
     /// Nobody has the seat. The player concedes in `seconds` unless they are
-    /// back.
+    /// back, or doesn't ([`NO_HURRY`]).
     Gone {
         seconds: u32,
         /// Who wants a bot to play for them ([`ClientMsg::VoteForBot`]).
@@ -790,7 +854,7 @@ impl AbsentSeat {
         let mut same = self.clone();
         match &mut same.absence {
             Absence::Gone { seconds, bot_in, .. } => {
-                *seconds = 0;
+                *seconds = if *seconds == NO_HURRY { NO_HURRY } else { 0 };
                 *bot_in = bot_in.map(|_| 0);
             }
             Absence::Idle { bot_in, .. } => *bot_in = bot_in.map(|_| 0),
@@ -851,6 +915,13 @@ pub enum ServerMsg {
         play_again: bool,
         #[serde(default)]
         series: Option<Standing>,
+        /// The code the game goes by if this server can keep it for another day
+        /// ([`ClientMsg::PutAside`]): in an invite, it brings a player back.
+        #[serde(default)]
+        code: Option<String>,
+        /// What is played, for who didn't come by way of its lobby.
+        #[serde(default)]
+        format: Option<LobbyFormat>,
     },
     /// The server couldn't read the client's last message, which this
     /// server's build doesn't know.
@@ -947,6 +1018,15 @@ pub enum ServerMsg {
     /// Every deal that is offered or holds, or was broken before it was over,
     /// whenever that changes ([`ClientMsg::OfferDeal`]).
     Deals { deals: Vec<DealView> },
+    /// Someone wants to put the game aside ([`ClientMsg::PutAside`]). `None`: no
+    /// longer.
+    AsideAsked { asked: Option<AsideAsked> },
+    /// The game is put aside, and this connection is done. With the seat's token
+    /// it goes on another day ([`ClientMsg::TakeUp`]). Also the answer to
+    /// [`ClientMsg::Resume`] by someone who was away when it was.
+    PutAside { code: String, turn: u32 },
+    /// The host is leaving: how the game goes on without them.
+    HandOver { step: HandOver },
     /// Lobby, to everyone at a table that waits for players: who else is on the
     /// server, and at no table ([`ClientMsg::Invite`]).
     Around { names: Vec<String> },
@@ -1031,6 +1111,7 @@ impl ServerMsg {
             | ServerMsg::Deals { .. }
             | ServerMsg::Around { .. }
             | ServerMsg::Invited { .. } => 12,
+            ServerMsg::AsideAsked { .. } | ServerMsg::PutAside { .. } | ServerMsg::HandOver { .. } => 13,
             _ => 0,
         }
     }
@@ -1049,11 +1130,15 @@ impl ServerMsg {
             ServerMsg::SpectatableList { matches } if !matches.iter().all(seen) => {
                 Some(ServerMsg::SpectatableList { matches: matches.iter().filter(|m| seen(m)).cloned().collect() })
             }
-            ServerMsg::Table { settings, play_again, series } if settings.since() > protocol => Some(ServerMsg::Table {
-                settings: TableSettings { variant: Variant::None, ..*settings },
-                play_again: *play_again,
-                series: *series,
-            }),
+            ServerMsg::Table { settings, play_again, series, format, .. } if settings.since() > protocol => {
+                Some(ServerMsg::Table {
+                    settings: TableSettings { variant: Variant::None, ..*settings },
+                    play_again: *play_again,
+                    series: *series,
+                    code: None,
+                    format: *format,
+                })
+            }
             ServerMsg::Absent { seats } if protocol < 12 && seats.iter().any(idle) => {
                 Some(ServerMsg::Absent { seats: seats.iter().filter(|a| !idle(a)).cloned().collect() })
             }

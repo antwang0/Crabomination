@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use crabomination::invite;
+use crabomination::server::handover::Handing;
 #[cfg(not(target_arch = "wasm32"))]
 use crabomination::server::{discovery, host::{HostOptions, LobbyHost}, lobby::left_a_game, port_map, tcp_client, ClientChannel};
 
@@ -145,8 +146,23 @@ pub(crate) type Router = std::convert::Infallible;
 /// The server this client runs for its network, if any. It outlives the match
 /// and the lobby: others may still be playing on it. "Stop Hosting" or
 /// quitting ends it.
-#[derive(Resource, Default)]
-pub(crate) struct Hosting(#[cfg(not(target_arch = "wasm32"))] Option<Hosted>);
+#[derive(Resource)]
+#[cfg_attr(target_arch = "wasm32", derive(Default))]
+pub(crate) struct Hosting {
+    #[cfg(not(target_arch = "wasm32"))]
+    on: Option<Hosted>,
+    /// Where it keeps its running matches, the games put aside, and tables with a
+    /// draft or decks being built.
+    #[cfg(not(target_arch = "wasm32"))]
+    dir: Option<std::path::PathBuf>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Default for Hosting {
+    fn default() -> Self {
+        Self { on: None, dir: dirs::data_dir().map(|d| d.join("crabomination").join("hosted_matches")) }
+    }
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 struct Hosted {
@@ -184,15 +200,15 @@ impl Hosting {
     /// this network or for the internet too. Returns where this client
     /// connects.
     pub(crate) fn start(&mut self, port: u16, player: &str, online: bool) -> Result<String, String> {
-        if let Some(hosted) = self.0.as_mut().filter(|hosted| hosted.port == port) {
+        if let Some(hosted) = self.on.as_mut().filter(|hosted| hosted.port == port) {
             hosted.let_in(online);
             return Ok(hosted.host.local_addr().to_string());
         }
-        self.0 = None;
+        self.on = None;
         let options = HostOptions {
             port,
             name: format!("{player}'s game"),
-            save_dir: hosted_matches(),
+            save_dir: self.dir.clone(),
             announce: true,
         };
         // Its bots play with the nets, as the ones you play here do.
@@ -208,17 +224,25 @@ impl Hosting {
             _ => format!("Can't host on port {port}: {e}"),
         })?;
         let addr = host.local_addr().to_string();
-        let mut hosted = Hosted { host, port, router: None };
+        // The system picks one for port 0.
+        let mut hosted = Hosted { port: host.local_addr().port(), host, router: None };
         hosted.let_in(online);
-        self.0 = Some(hosted);
+        self.on = Some(hosted);
         Ok(addr)
     }
 
     /// Before going back to a match or a table at `addr`: if this client was its
     /// server and went down with it, host again, which picks it up where it was.
     pub(crate) fn host_again(&mut self, addr: &str, player: &str, online: bool) {
+        if self.dir.as_deref().is_some_and(left_a_game) {
+            self.host_for(addr, player, online);
+        }
+    }
+
+    /// Host again if `addr` is this client's own server and it isn't on.
+    pub(crate) fn host_for(&mut self, addr: &str, player: &str, online: bool) {
         let Ok(at) = addr.parse::<std::net::SocketAddr>() else { return };
-        if !self.is_on() && at.ip().is_loopback() && hosted_matches().is_some_and(|d| left_a_game(&d)) {
+        if !self.is_on() && at.ip().is_loopback() {
             // An error is a server already on that port: the one to rejoin.
             if let Err(e) = self.start(at.port(), player, online) {
                 eprintln!("host: {e}");
@@ -227,12 +251,12 @@ impl Hosting {
     }
 
     pub(crate) fn stop(&mut self) {
-        self.0 = None;
+        self.on = None;
     }
 
     /// "Hosting on port 7777, 1 match being played", for the menu.
     pub(crate) fn summary(&self) -> Option<String> {
-        let port = self.0.as_ref()?.port;
+        let port = self.on.as_ref()?.port;
         let playing = match self.playing() {
             0 => String::new(),
             1 => ", 1 match being played".to_string(),
@@ -249,33 +273,154 @@ impl Hosting {
 
     /// How it goes with the router, if it was asked.
     pub(crate) fn router(&self) -> Option<Router> {
-        self.0.as_ref()?.router.as_ref().map(port_map::Opened::state)
+        self.on.as_ref()?.router.as_ref().map(port_map::Opened::state)
+    }
+
+    pub(crate) const CAN: bool = true;
+
+    /// With `dir` for what it keeps.
+    #[cfg(test)]
+    pub(crate) fn keeping(dir: std::path::PathBuf) -> Self {
+        Self { on: None, dir: Some(dir) }
+    }
+
+    /// Host for the other players of a game whose host leaves: on the usual port,
+    /// or on another one if something else is on that.
+    pub(crate) fn open_for_all(&mut self, player: &str, online: bool) -> Result<(), String> {
+        if let Some(hosted) = &mut self.on {
+            // Never less than it was.
+            if online {
+                hosted.let_in(true);
+            }
+            return Ok(());
+        }
+        let usual = self.start(DEFAULT_PORT, player, online);
+        usual.or_else(|_| self.start(DEFAULT_PORT + 10, player, online)).or_else(|_| self.start(0, player, online)).map(|_| ())
+    }
+
+    /// Where the others reach it, whichever network they are on: the best first.
+    pub(crate) fn addresses(&self) -> Vec<String> {
+        let Some(hosted) = &self.on else { return vec![] };
+        let on_our_port = |ip| std::net::SocketAddr::new(ip, hosted.port).to_string();
+        let near = discovery::local_ip().map_or_else(|| hosted.host.local_addr().to_string(), on_our_port);
+        let public = public_addr().map(|a| on_port(&a, hosted.port));
+        let opened = match self.router() {
+            Some(Router::Open(at)) => Some(at.to_string()),
+            _ => None,
+        };
+        [Some(near), public, opened].into_iter().flatten().collect()
+    }
+
+    /// Keep a game that came from another host, to go on with it here.
+    pub(crate) fn receive(&self, game: &str, record: &str) -> bool {
+        let Some(dir) = &self.dir else { return false };
+        let kept = crabomination::server::aside::Shelf::new(dir).receive(game, record);
+        kept.inspect_err(|e| eprintln!("host: can't keep a game: {e}")).is_ok()
+    }
+
+    /// Where we reach it ourselves.
+    pub(crate) fn local_addr(&self) -> Option<String> {
+        Some(self.on.as_ref()?.host.local_addr().to_string())
+    }
+
+    /// The others who play on it: all but the one whose seat has this `token`.
+    pub(crate) fn company(&self, token: Option<&str>) -> Vec<String> {
+        self.on.as_ref().map_or_else(Vec::new, |hosted| hosted.host.leaving().company(token))
+    }
+
+    /// Have their games go on at their computers. `by` is us.
+    pub(crate) fn hand_over(&self, token: Option<String>, by: String) -> Option<Handing> {
+        let hosted = self.on.as_ref()?;
+        let online = hosted.router.is_some() || public_addr().is_some();
+        Some(hosted.host.leaving().hand_over(token, by, online))
+    }
+
+    /// We stay after all.
+    pub(crate) fn stay(&self) {
+        if let Some(hosted) = &self.on {
+            hosted.host.leaving().stay();
+        }
     }
 
     /// Matches being played on it right now.
     pub(crate) fn playing(&self) -> usize {
-        self.0.as_ref().map_or(0, |hosted| hosted.host.playing())
+        self.on.as_ref().map_or(0, |hosted| hosted.host.playing())
     }
 
-    fn is_on(&self) -> bool {
-        self.0.is_some()
+    pub(crate) fn is_on(&self) -> bool {
+        self.on.is_some()
     }
 }
 
-/// Where a hosted server keeps its running matches, and tables with a
-/// draft or decks being built.
-#[cfg(not(target_arch = "wasm32"))]
-fn hosted_matches() -> Option<std::path::PathBuf> {
-    Some(dirs::data_dir()?.join("crabomination").join("hosted_matches"))
+/// Whether we reach another player's server. Dropping it calls it off.
+pub(crate) struct Reaching(#[cfg(not(target_arch = "wasm32"))] Mutex<mpsc::Receiver<Option<usize>>>);
+
+impl Reaching {
+    /// Try all these addresses at once.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn start(at: Vec<String>) -> Self {
+        let (tx, done) = mpsc::channel();
+        crate::menu::spawn_match_thread(move || {
+            let tries: Vec<_> =
+                at.into_iter().map(|a| std::thread::spawn(move || connect(&with_port(&a)).is_ok())).collect();
+            let _ = tx.send(tries.into_iter().position(|t| t.join().unwrap_or(false)));
+        });
+        Self(Mutex::new(done))
+    }
+
+    /// `None` until it is known: then the first of them where one answers.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn done(&self) -> Option<Option<usize>> {
+        match self.0.lock().unwrap_or_else(|p| p.into_inner()).try_recv() {
+            Ok(nth) => Some(nth),
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => Some(None),
+        }
+    }
+
+    /// A browser reaches a server at another port, and only through a web page's
+    /// kind of connection: it doesn't come along.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn start(_at: Vec<String>) -> Self {
+        Self()
+    }
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn done(&self) -> Option<Option<usize>> {
+        Some(None)
+    }
 }
 
 /// A browser can't listen for connections.
 #[cfg(target_arch = "wasm32")]
 impl Hosting {
+    pub(crate) const CAN: bool = false;
+    pub(crate) fn open_for_all(&mut self, _player: &str, _online: bool) -> Result<(), String> {
+        Err("Hosting isn't available in the browser version.".into())
+    }
+    pub(crate) fn addresses(&self) -> Vec<String> {
+        vec![]
+    }
+    pub(crate) fn receive(&self, _game: &str, _record: &str) -> bool {
+        false
+    }
+    pub(crate) fn local_addr(&self) -> Option<String> {
+        None
+    }
+    pub(crate) fn company(&self, _token: Option<&str>) -> Vec<String> {
+        vec![]
+    }
+    pub(crate) fn hand_over(&self, _token: Option<String>, _by: String) -> Option<Handing> {
+        None
+    }
+    pub(crate) fn stay(&self) {}
+    pub(crate) fn is_on(&self) -> bool {
+        false
+    }
     pub(crate) fn start(&mut self, _port: u16, _player: &str, _online: bool) -> Result<String, String> {
         Err("Hosting isn't available in the browser version.".into())
     }
     pub(crate) fn host_again(&mut self, _addr: &str, _player: &str, _online: bool) {}
+    pub(crate) fn host_for(&mut self, _addr: &str, _player: &str, _online: bool) {}
     pub(crate) fn stop(&mut self) {}
     pub(crate) fn summary(&self) -> Option<String> {
         None

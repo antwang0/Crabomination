@@ -18,7 +18,7 @@ duels and four-player Commander pods, and bots trained by self-play.
   ones, which have no oracle text to be checked against.
 - **Formats:** Modern, a Modern-style Cube, Sealed (Secrets of Strixhaven and
   Reality Fracture) and Draft, both against bots or online with friends, and
-  Commander for 2 to 4 players.
+  Commander for 2 to 6 players.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
   decision modals, a game log, undo/take-back, a guided first game (menu →
   Learn to Play), puzzles, a deck builder, and a portrait, playmat and card
@@ -142,6 +142,14 @@ joining games.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.
+- **Put Aside**, in the menu during a game (`Esc`), stops it to go on another day,
+  once everyone at the table agrees. It waits in your list under **Online**, where
+  **Continue** picks it up at the same turn. If you hosted it, that hosts it again;
+  otherwise the host has to be there first, and can send you a new invite.
+- If you host and have to go, closing the game asks what becomes of the others'
+  game: **Hand It Over** asks them who can have it, and moves it to the first
+  one that everybody can reach. They notice a second or two, and you can come
+  back to it there, under **Online**.
 - While a player is away, the others can pick **Let a Bot Play**. Once more
   than half of them have, and the player has been gone for ten seconds, a bot
   takes the seat instead of it conceding when the minute is up. The player gets

@@ -3,7 +3,8 @@
 //! meanwhile.
 //!
 //! A player who drops has [`MatchOptions::reconnect_grace`] to come back
-//! before they concede. Until then the others may have a bot take the seat
+//! before they concede, or as long as they need if the game was put aside and
+//! they have yet to come back to it (`aside`). Until then the others may have a bot take the seat
 //! ([`ClientMsg::VoteForBot`]): it sits down once more than half of those
 //! still playing want one, though never before the player has been gone for
 //! [`BOT_AFTER`], as most are back sooner. The seat stays theirs: whenever
@@ -23,7 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Bot;
 use crate::game::GameState;
-use crate::net::{Absence, AbsentSeat};
+use crate::net::{Absence, AbsentSeat, NO_HURRY};
 use crate::player::Player;
 
 /// How long a player has been gone at least when a bot sits down for them.
@@ -51,8 +52,9 @@ impl StandIn {
 /// A player who dropped, with no bot in their seat.
 struct Gone {
     since: Instant,
-    /// When they concede.
-    until: Instant,
+    /// When they concede. `None`: never, they have yet to come back to a game
+    /// that was put aside (`aside`).
+    until: Option<Instant>,
     /// Who wants a bot to play for them.
     votes: Vec<usize>,
 }
@@ -105,7 +107,18 @@ impl Chairs {
             _ => Vec::new(),
         };
         let since = Instant::now();
-        self.chairs[seat] = Some(Chair::Gone(Gone { since, until: since + grace, votes }));
+        self.chairs[seat] = Some(Chair::Gone(Gone { since, until: Some(since + grace), votes }));
+    }
+
+    /// `seat`'s player has yet to come back to a game that was put aside.
+    pub fn expect(&mut self, seat: usize) {
+        self.chairs[seat] = Some(Chair::Gone(Gone { since: Instant::now(), until: None, votes: Vec::new() }));
+    }
+
+    /// Whether `seat`'s player has as long as they need to come back: their
+    /// time to move hasn't begun.
+    pub fn no_hurry(&self, seat: usize) -> bool {
+        matches!(self.chairs.get(seat), Some(Some(Chair::Gone(Gone { until: None, .. }))))
     }
 
     /// `seat`'s player is back, if they were gone or a bot has their seat.
@@ -160,8 +173,8 @@ impl Chairs {
     /// Nobody was at the table for `long`. Nobody could be asked for a bot
     /// then, so it isn't taken off anyone's time.
     pub fn put_off(&mut self, long: Duration) {
-        for gone in self.gone_mut() {
-            gone.until += long;
+        for until in self.gone_mut().filter_map(|gone| gone.until.as_mut()) {
+            *until += long;
         }
     }
 
@@ -200,7 +213,7 @@ impl Chairs {
 
     /// Someone whose time is up, who is waited for no longer.
     pub fn time_up(&mut self, now: Instant) -> Option<usize> {
-        let (seat, _) = self.gone().find(|(_, gone)| gone.until <= now)?;
+        let (seat, _) = self.gone().find(|(_, gone)| gone.until.is_some_and(|until| until <= now))?;
         self.chairs[seat] = None;
         Some(seat)
     }
@@ -258,7 +271,7 @@ impl Chairs {
 
     /// When there is next something to do: a concession, or a bot.
     pub fn wake_at(&self, voters: &[usize]) -> Option<Instant> {
-        self.bots_at(voters).map(|(_, at)| at).chain(self.gone().map(|(_, gone)| gone.until)).min()
+        self.bots_at(voters).map(|(_, at)| at).chain(self.gone().filter_map(|(_, gone)| gone.until)).min()
     }
 
     /// What the table hears of it. Nothing where no bot can take over: the
@@ -274,7 +287,7 @@ impl Chairs {
         let absence = |chair: &Chair| match chair {
             Chair::Bot { .. } => Absence::Bot,
             Chair::Gone(gone) => Absence::Gone {
-                seconds: secs(gone.until),
+                seconds: gone.until.map_or(NO_HURRY, secs),
                 votes: counted(&gone.votes),
                 needed,
                 bot_in: bot_in(chair),
@@ -854,5 +867,63 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&replays);
+    }
+
+    /// A game that was put aside: it goes on from there under a version that
+    /// would have played it differently, nobody acts for the player who isn't
+    /// back yet, and it is put aside again once there is nobody at it.
+    #[test]
+    fn a_game_put_aside_waits_for_its_players() {
+        let dir = records("aside");
+        let path = dir.join("match.jsonl");
+        let human = |token: &str| SeatRecord::Human { token: token.into() };
+        let record = TableRecord {
+            format: LobbyFormat::Constructed,
+            settings: TableSettings::default(),
+            seats: vec![human("a"), human("b")],
+        };
+        let journal = Journal::new(path.clone(), record);
+        let keep = |again| Some(crate::server::aside::Keep { code: "ABCDE".into(), again });
+        let mut t = table(2, move |options| MatchOptions { journal: Some(journal), keep: keep(false), ..options });
+        t.say(0, ClientMsg::SubmitAuto(GameAction::PassPriority));
+        t.pass_until(1, |view| view.turn == 2 && view.priority == 1);
+        t.leave(0);
+        t.absent(1);
+        t.say(1, ClientMsg::PutAside { yes: true });
+        next_where(t.at(1), |m| matches!(m, ServerMsg::PutAside { turn: 2, .. }));
+        let outcome = t.game.join().unwrap();
+        assert!(outcome.aside && outcome.winner.is_none());
+
+        // The first turn went differently.
+        let written = std::fs::read_to_string(&path).unwrap();
+        let (before, after) = written.split_once("{\"turn\":{").expect("a second turn");
+        let other = after.replacen("\"life\":[20", "\"life\":[13", 1);
+        assert_ne!(other, after);
+        std::fs::write(&path, format!("{before}{{\"turn\":{{{other}")).unwrap();
+
+        for _ in 0..game_record::MAX_IDLE_RESTORES + 1 {
+            let saved = game_record::restore(&path, game_record::MAX_IDLE_RESTORES, |_, _| {}).unwrap();
+            assert_eq!((saved.drifted, saved.state.turn_number, saved.resumed.no_hurry), (None, 2, true));
+            let mut t = seat(saved.state, vec![SeatOccupant::Away, SeatOccupant::Away], move |options| MatchOptions {
+                journal: Some(saved.journal),
+                resumed: Some(saved.resumed),
+                keep: keep(true),
+                action_timeout: Some(Duration::from_millis(50)),
+                reconnect_grace: Duration::from_millis(300),
+                ..options
+            });
+            t.come_back(0);
+            let waits = t.absent(0);
+            assert!(
+                matches!(waits.as_slice(), [AbsentSeat { seat: 1, absence: Absence::Gone { seconds: NO_HURRY, .. } }]),
+                "{waits:?}"
+            );
+            thread::sleep(Duration::from_millis(400));
+            let moved = t.at(0).rx.try_iter().find(|m| matches!(m, ServerMsg::Update { .. } | ServerMsg::MatchOver { .. }));
+            assert!(moved.is_none(), "it is seat 1's turn, and they have all the time they need: {moved:?}");
+            t.leave(0);
+            assert!(t.game.join().unwrap().aside);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

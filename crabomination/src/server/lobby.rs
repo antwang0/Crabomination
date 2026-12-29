@@ -44,7 +44,9 @@ use crate::sideboard;
 use crate::stock_decks::{self, StockDeck};
 use crate::variant::Variant;
 
+use super::aside::{self, Keep, Shelf};
 use super::draft_table::{self, Built, DROPPED_PICK, Limit, Opening, Picking, Saved, TableDraft};
+use super::handover;
 use super::game_record::{self, Journal, SeatRecord, TableRecord};
 use super::talk;
 use super::{
@@ -255,6 +257,11 @@ struct RunningMatch<G> {
     /// The listing advertised to browsers; a private table isn't listed.
     info: SpectatableInfo,
     private: bool,
+    /// It was put aside before, and waits for whoever isn't back yet.
+    kept: bool,
+    /// Its record, and how it is told to go on elsewhere (`handover`).
+    record: Option<PathBuf>,
+    orders: mpsc::Sender<Option<Box<handover::Order>>>,
 }
 
 /// Sent by a finished match thread back to the driver ([`Finish`]).
@@ -264,6 +271,10 @@ struct MatchDone {
     winner: Option<Option<usize>>,
     /// [`MatchOutcome::shown`].
     shown: Vec<series::Cards>,
+    /// The match was put aside: its turn, and its record to keep.
+    aside: Option<(u32, PathBuf)>,
+    /// It goes on at another server, its table with it.
+    moved: bool,
 }
 
 /// Generate an unguessable resume token. Two freshly-seeded `RandomState`s
@@ -290,6 +301,9 @@ const NOBODY: &str = "Player";
 
 /// How many of those at no table a table hears of ([`ServerMsg::Around`]).
 const MOST_AROUND: usize = 50;
+
+/// The seats of a Commander table whose host hasn't said how many.
+const USUAL_POD: usize = 4;
 
 /// How many a table with these settings has ([`LobbyManager::tidy`]).
 fn seats_of(settings: TableSettings) -> usize {
@@ -1191,6 +1205,8 @@ pub struct LobbyManager {
     /// Who someone waiting for players has last heard is around
     /// ([`ServerMsg::Around`]).
     around: HashMap<ConnId, Vec<String>>,
+    /// The codes of the games that were put aside here.
+    aside: Vec<String>,
     /// Who may run bot seats.
     pub bot_policy: BotPolicy,
     /// The server's own [`TableSettings::move_seconds`], for a host who
@@ -1279,6 +1295,9 @@ impl LobbyManager {
             ClientMsg::Hello { .. }
             | ClientMsg::Pong { .. }
             | ClientMsg::Resume { .. }
+            | ClientMsg::TakeUp { .. }
+            | ClientMsg::PutAside { .. }
+            | ClientMsg::HandOver { .. }
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }
             | ClientMsg::SubmitAction(_)
@@ -1396,9 +1415,9 @@ impl LobbyManager {
         let fits = commander || asked.variant.for_two() || ((draft || sealed) && asked.variant.for_limited());
         let variant = if fits { asked.variant } else { Variant::None };
         // A draft and Sealed have what most tables have, with planes or not.
-        let sizes = variant.seats();
+        let sizes = if commander { variant.seats() } else { variant.limited_seats() };
         let usual = match format {
-            LobbyFormat::Commander => *sizes.end(),
+            LobbyFormat::Commander => USUAL_POD.clamp(*sizes.start(), *sizes.end()),
             _ if draft || sealed => *sizes.start(),
             _ => 0,
         };
@@ -1451,7 +1470,8 @@ impl LobbyManager {
     fn new_code(&self) -> String {
         loop {
             let code = crate::invite::lobby_code(random_u64());
-            let mut taken = self.lobbies.iter().map(|l| &l.code).chain(self.tables.values().map(|t| &t.code));
+            let open = self.lobbies.iter().map(|l| &l.code);
+            let mut taken = open.chain(self.tables.values().map(|t| &t.code)).chain(&self.aside);
             if !taken.any(|c| *c == code) {
                 return code;
             }
@@ -2415,6 +2435,9 @@ impl LobbyManager {
                 let message = match self.tables.values().find(|t| Some(&t.code) == code.as_ref()) {
                     Some(t) if t.ended.is_none() => "the game with that code has already started",
                     Some(_) => "the game with that code is over, and nobody has gone back to its table yet",
+                    None if code.as_ref().is_some_and(|code| self.aside.contains(code)) => {
+                        "that game was put aside, and only its players can go on with it"
+                    }
                     None => "no open lobby has that code",
                 };
                 let mut out = LobbyOutcome::default();
@@ -2660,6 +2683,8 @@ pub struct LobbyOptions {
     /// server is using is left alone, and this one then saves nothing.
     pub save_dir: Option<PathBuf>,
     pub activity: Arc<LobbyActivity>,
+    /// For whoever runs the server to have its matches go on elsewhere.
+    pub leaving: Arc<handover::Leaving>,
     /// Set to close every lobby and return. Matches being played go on, but
     /// nobody can come back to one or join it as a spectator.
     pub stop: Arc<AtomicBool>,
@@ -2672,6 +2697,7 @@ impl Default for LobbyOptions {
             bot_policy: BotPolicy::from_env(),
             save_dir: None,
             activity: Arc::default(),
+            leaving: Arc::default(),
             stop: Arc::default(),
         }
     }
@@ -2744,6 +2770,9 @@ pub fn serve_lobbies_with<G>(new_conns: mpsc::Receiver<(ConnId, SeatChannel, G)>
             while driver.serve_one(id) {}
         }
 
+        if let Some(wish) = driver.options.leaving.take() {
+            driver.hand_over(&wish);
+        }
         driver.note_activity();
         if saved.elapsed() >= SAVE_TABLES_EVERY {
             driver.save_tables();
@@ -2821,6 +2850,51 @@ impl<G> Driver<G> {
         activity.open.store(open.count(), Ordering::Relaxed);
         activity.playing.store(self.running.len(), Ordering::Relaxed);
         activity.waiting.store(self.channels.len(), Ordering::Relaxed);
+        self.options.leaving.note_company(self.running.keys().flat_map(|id| self.people(*id)).collect());
+    }
+
+    /// The token and the name of everyone who plays in this match, but for those
+    /// who never came.
+    fn people(&self, match_id: u64) -> Vec<(String, String)> {
+        let (Some(table), Some(running)) = (self.mgr.tables.get(&match_id), self.running.get(&match_id)) else {
+            return Vec::new();
+        };
+        let theirs = table.seats.iter().zip(&running.seat_guards).filter_map(|(seat, guard)| match seat {
+            TableSeat::Player(who) if guard.is_some() => Some((who.token.clone(), who.name.clone())),
+            _ => None,
+        });
+        theirs.collect()
+    }
+
+    /// Whoever runs this server leaves, or stays after all: tell the matches that
+    /// others play in.
+    fn hand_over(&self, wish: &handover::Wish) {
+        let Some(reports) = &wish.reports else {
+            for r in self.running.values() {
+                let _ = r.orders.send(None);
+            }
+            return;
+        };
+        let mut all = Vec::new();
+        for (id, r) in &self.running {
+            if !self.people(*id).iter().any(|(token, _)| Some(token) != wish.token.as_ref()) {
+                continue;
+            }
+            let Some(table) = self.mgr.tables.get(id) else { continue };
+            let leaving = table.seats.iter().position(|s| match s {
+                TableSeat::Player(who) => Some(&who.token) == wish.token.as_ref(),
+                TableSeat::Bot { .. } => false,
+            });
+            let (Some(game), Some(record)) = (game_of(table, 0), r.record.clone()) else {
+                all.push(handover::Report::failed("it isn't written down here"));
+                continue;
+            };
+            let order = handover::Order::new(wish, leaving, game, record);
+            all.push(order.report.clone());
+            let _ = r.orders.send(Some(Box::new(order)));
+        }
+        eprintln!("lobby: {} leaves; {} matches to hand over", wish.by, all.len());
+        *reports.lock().unwrap_or_else(|p| p.into_inner()) = Some(all);
     }
 
     /// Forget the matches that have ended: their tokens, and the slot guards
@@ -2831,6 +2905,15 @@ impl<G> Driver<G> {
             if let Some(was) = self.running.remove(&done.match_id) {
                 let guards = was.seats_here.into_iter().zip(was.seat_guards);
                 self.talking.extend(guards.filter_map(|(here, guard)| Some((here, guard?))));
+            }
+            if done.moved {
+                self.mgr.tables.remove(&done.match_id);
+                self.save_tables();
+                continue;
+            }
+            if let Some((turn, record)) = done.aside {
+                self.put_aside(done.match_id, turn, &record);
+                continue;
             }
             self.mgr.match_over(done.match_id, done.winner, Instant::now());
             self.mgr.bots_sideboard(done.match_id, &done.shown);
@@ -2886,6 +2969,14 @@ impl<G> Driver<G> {
         // the manager doesn't know.
         match msg {
             ClientMsg::Resume { token } => self.resume(id, &token),
+            ClientMsg::TakeUp { token } => self.take_up(id, &token),
+            ClientMsg::JoinByCode { code } => match self.seat_kept_for(id, &code) {
+                Some(token) => self.take_up(id, &token),
+                None => {
+                    let outcome = self.mgr.handle(id, ClientMsg::JoinByCode { code });
+                    self.apply(outcome);
+                }
+            },
             ClientMsg::ListSpectatable => {
                 let matches = self.running.values().filter(|r| !r.private).map(|r| r.info.clone()).collect();
                 self.tell(id, ServerMsg::SpectatableList { matches });
@@ -2908,7 +2999,17 @@ impl<G> Driver<G> {
     /// one its last connection held.
     fn resume(&mut self, id: ConnId, token: &str) {
         let Some(target) = self.registry.get(token) else {
-            self.tell(id, ServerMsg::LobbyError { message: "that match is over".into() });
+            // It may have been put aside while they were gone.
+            let msg = match self.shelf().and_then(|shelf| shelf.find(token)) {
+                Some(game) if !self.mgr.older.get(&id).is_some_and(|p| *p < 13) => {
+                    ServerMsg::PutAside { code: game.code, turn: game.turn }
+                }
+                Some(_) => ServerMsg::LobbyError {
+                    message: "that match was put aside for another day, and only a newer version of the game can go on with it".into(),
+                },
+                None => ServerMsg::LobbyError { message: "that match is over".into() },
+            };
+            self.tell(id, msg);
             return;
         };
         let (match_id, seat, reattach_tx) = (target.match_id, target.seat, target.reattach_tx.clone());
@@ -2926,6 +3027,94 @@ impl<G> Driver<G> {
                 self.registry.remove(token);
                 let _ = ch.tx.send(ServerMsg::LobbyError { message: "that match is over".into() });
                 self.channels.insert(id, (ch, guard));
+            }
+        }
+    }
+
+    /// The games put aside here.
+    fn shelf(&self) -> Option<Shelf> {
+        self.saves.as_ref().map(|dir| Shelf::new(&dir.path))
+    }
+
+    /// The match is put aside: its record at `record` and its table go on the
+    /// shelf.
+    fn put_aside(&mut self, match_id: u64, turn: u32, record: &Path) {
+        let kept = self.shelf().zip(self.mgr.tables.remove(&match_id)).and_then(|(shelf, table)| {
+            let game = game_of(&table, turn)?;
+            shelf.put(&game, record).inspect_err(|e| eprintln!("lobby: can't put {} aside: {e}", game.code)).ok()?;
+            eprintln!("lobby: game {} is put aside at turn {turn}", game.code);
+            Some(game.code)
+        });
+        match kept {
+            Some(code) => self.mgr.aside.push(code),
+            None => set_aside(record),
+        }
+    }
+
+    /// The token of the player who goes by `id`'s name in the game with this
+    /// code, if it was put aside and they aren't back at it: how someone comes
+    /// back who has it no longer, or is at another computer.
+    fn seat_kept_for(&self, id: ConnId, code: &str) -> Option<String> {
+        let code = crate::invite::normalize_lobby_code(code)?;
+        let name = self.mgr.name_of(id);
+        if name == NOBODY {
+            return None;
+        }
+        if let Some(game) = self.shelf()?.games().iter().find(|game| game.code == code) {
+            return game.token_of(&name).map(String::from);
+        }
+        let (match_id, table) = self.mgr.tables.iter().find(|(_, t)| t.code == code && t.ended.is_none())?;
+        let running = self.running.get(match_id).filter(|r| r.kept)?;
+        let mut theirs = table.seats.iter().zip(&running.seat_guards).filter_map(|(seat, guard)| match seat {
+            TableSeat::Player(who) if who.name == name && guard.is_none() => Some(who.token.clone()),
+            _ => None,
+        });
+        theirs.next().filter(|_| theirs.next().is_none())
+    }
+
+    /// `ClientMsg::TakeUp`: into the seat with `token`, of a match that goes
+    /// on from where it was put aside unless someone else has seen to that.
+    fn take_up(&mut self, id: ConnId, token: &str) {
+        // What gets the seat back if they lose the connection.
+        let theirs = ServerMsg::ResumeToken { token: token.into() };
+        if self.registry.contains_key(token) {
+            self.tell(id, theirs);
+            return self.resume(id, token);
+        }
+        // It may be put aside right now.
+        self.prune_finished();
+        let Some((shelf, game)) = self.shelf().and_then(|shelf| shelf.find(token).map(|game| (shelf, game))) else {
+            let message = "that game is no longer kept here".into();
+            return self.tell(id, ServerMsg::LobbyError { message });
+        };
+        let taken = || -> Result<_, String> {
+            let table = serde_json::from_value::<SavedTable>(game.table.clone()).map_err(|e| e.to_string())?;
+            let table = table.restore(Instant::now()).ok_or("its table can't be set up again")?;
+            let dir = self.saves.as_ref().ok_or("nothing is kept here")?;
+            let path = dir.new_path();
+            shelf.take(&game.code, &path).map_err(|e| e.to_string())?;
+            Ok((table, path))
+        };
+        let restored = taken().and_then(|(table, path)| match restore_journal(&path) {
+            Ok(r) => Ok((table, path, r)),
+            Err(e) => {
+                set_aside(&path);
+                Err(e)
+            }
+        });
+        self.mgr.aside.retain(|code| *code != game.code);
+        match restored {
+            Ok((mut table, path, r)) => {
+                table.ended = None;
+                self.launch_restored(path, r, Some(table));
+                self.save_tables();
+                self.tell(id, theirs);
+                self.resume(id, token);
+            }
+            Err(e) => {
+                eprintln!("lobby: can't take up {}: {e}", game.code);
+                let message = format!("that game can't be taken up again: {e}");
+                self.tell(id, ServerMsg::LobbyError { message });
             }
         }
     }
@@ -3054,20 +3243,13 @@ impl<G> Driver<G> {
     /// for whoever comes back to one.
     fn restore_saved(&mut self) {
         let mut tables = self.saves.as_mut().map(SaveDir::tables).unwrap_or_default();
+        self.mgr.aside = self.shelf().map(|shelf| shelf.games()).unwrap_or_default().into_iter().map(|g| g.code).collect();
         let Some(Ok(files)) = self.saves.as_ref().map(|dir| std::fs::read_dir(&dir.path)) else { return };
         let mut paths: Vec<PathBuf> =
             files.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| is_journal(p)).collect();
         paths.sort();
         for path in paths {
-            // The engine's stack: a replay resolves everything the match did.
-            let at = path.clone();
-            let restored = thread::Builder::new()
-                .name("crab-restore".into())
-                .stack_size(crate::server::ENGINE_STACK_BYTES)
-                .spawn(move || game_record::restore(&at, game_record::MAX_IDLE_RESTORES, |_, _| {}))
-                .map_err(|e| e.to_string())
-                .and_then(|t| t.join().unwrap_or_else(|_| Err("the replay panicked".into())));
-            match restored {
+            match restore_journal(&path) {
                 Ok(r) => {
                     let token = r.table.seats.iter().find_map(|s| match s {
                         SeatRecord::Human { token } => Some(token),
@@ -3124,6 +3306,7 @@ impl<G> Driver<G> {
             Some(e) => eprintln!("lobby: picked up {} at turn {turn}, short of its end: {e}", path.display()),
         }
         let note = match r.drifted {
+            None if r.resumed.no_hurry => format!("The game goes on from turn {turn}."),
             None => format!("The server restarted. The game goes on from turn {turn}."),
             Some(_) => format!("The server restarted as a new version, which could follow the game up to turn {turn}."),
         };
@@ -3162,6 +3345,7 @@ impl<G> Driver<G> {
             self.registry.insert(token.clone(), target);
         }
         let (spectate_tx, spectate_rx) = mpsc::channel::<Watcher>();
+        let (orders_tx, orders_rx) = mpsc::channel();
         let (humans, seats) = (m.tokens.len(), m.occupants.len());
         let here: Vec<Arc<()>> = (0..seats).map(|_| Arc::default()).collect();
         self.running.insert(match_id, RunningMatch {
@@ -3176,14 +3360,20 @@ impl<G> Driver<G> {
                 turn: m.state.turn_number,
             },
             private: m.settings.private,
+            kept: m.resumed.as_ref().is_some_and(|r| r.no_hurry),
+            record: m.journal.as_ref().map(|(path, _)| path.clone()),
+            orders: orders_tx,
         });
         eprintln!("lobby: starting {} match ({humans} human, {} bot)", m.format.label(), seats - humans);
 
         let (path, journal) = m.journal.unzip();
         // Dropped however the match thread ends, or if it never starts.
         let journal_file = path.zip(self.saves.as_ref().map(|dir| Arc::clone(&dir.lock)));
-        let finish = Finish { done_tx: self.done_tx.clone(), match_id, winner: None, shown: Vec::new(), journal: journal_file };
+        let finish = Finish { done_tx: self.done_tx.clone(), match_id, winner: None, shown: Vec::new(), aside: None, moved: false, journal: journal_file };
         let play_again = m.table.is_some();
+        // Its players had it kept before, or a server went down with it.
+        let again = m.resumed.is_some();
+        let keep = m.table.as_ref().map(|t| Keep { code: t.code.clone(), again });
         let series = m.table.as_ref().and_then(|t| t.series.as_ref()).map(|s| s.standing);
         self.mgr.tables.extend(m.table.map(|table| (match_id, table)));
         let options = MatchOptions {
@@ -3196,7 +3386,15 @@ impl<G> Driver<G> {
             },
             reattach_rx: Some(m.reattach_rx),
             spectate_rx: Some(spectate_rx),
-            reconnect_grace: if m.resumed.is_some() { RESTART_GRACE } else { RECONNECT_GRACE },
+            // One that was put aside has no restart to catch up with, and its
+            // players no hurry.
+            reconnect_grace: match &m.resumed {
+                Some(r) if !r.no_hurry => RESTART_GRACE,
+                _ => RECONNECT_GRACE,
+            },
+            keep,
+            orders: Some(orders_rx),
+            format: Some(m.format),
             stand_in: Some(self.stand_in(m.format, &m.state)),
             talk_after: Some(talk::After { lasts: talk::TALK_FOR, here }),
             journal,
@@ -3218,6 +3416,8 @@ impl<G> Driver<G> {
                 let mut outcome = run_match_with(state, occupants, vec![], options);
                 finish.winner = outcome.winner;
                 finish.shown = std::mem::take(&mut outcome.shown);
+                finish.aside = outcome.aside.then_some(outcome.final_turn);
+                finish.moved = outcome.moved;
                 drop(finish);
                 hook(format, started.elapsed(), outcome);
             });
@@ -3226,6 +3426,22 @@ impl<G> Driver<G> {
             eprintln!("lobby: could not spawn match thread; dropping match {match_id}");
         }
     }
+}
+
+/// What is written down of the game at `table` when it goes on another day, or at
+/// another server.
+fn game_of(table: &Table, turn: u32) -> Option<aside::Game> {
+    let saved = SavedTable::new(table, table.series.as_ref(), table.draft.as_ref(), Instant::now())?;
+    let players = table.seats.iter().enumerate().filter_map(|(seat, s)| match s {
+        TableSeat::Player(who) => Some((seat, who.name.clone(), who.token.clone())),
+        TableSeat::Bot { .. } => None,
+    });
+    Some(aside::Game {
+        code: table.code.clone(),
+        players: players.collect(),
+        turn,
+        table: serde_json::to_value(saved).ok()?,
+    })
 }
 
 /// `ch`, and what is gone once its connection is.
@@ -3250,6 +3466,9 @@ struct Finish {
     /// Once the match has come to its end.
     winner: Option<Option<usize>>,
     shown: Vec<series::Cards>,
+    /// The turn it was put aside in, if it was: the driver sees to its journal.
+    aside: Option<u32>,
+    moved: bool,
     /// With the directory's lock: a match that outlives its server
     /// ([`LobbyOptions::stop`]) still owns its file.
     journal: Option<(PathBuf, Arc<std::fs::File>)>,
@@ -3257,7 +3476,8 @@ struct Finish {
 
 impl Drop for Finish {
     fn drop(&mut self) {
-        if let Some((path, _)) = &self.journal {
+        let aside = self.aside.zip(self.journal.as_ref()).map(|(turn, (path, _))| (turn, path.clone()));
+        if let Some((path, _)) = self.journal.as_ref().filter(|_| aside.is_none()) {
             if thread::panicking() {
                 // Its last action is worth a look, and picking it up again
                 // would only panic again.
@@ -3266,7 +3486,14 @@ impl Drop for Finish {
                 let _ = std::fs::remove_file(path);
             }
         }
-        let _ = self.done_tx.send(MatchDone { match_id: self.match_id, winner: self.winner, shown: std::mem::take(&mut self.shown) });
+        let shown = std::mem::take(&mut self.shown);
+        let _ = self.done_tx.send(MatchDone {
+            match_id: self.match_id,
+            winner: self.winner,
+            shown,
+            aside,
+            moved: self.moved,
+        });
     }
 }
 
@@ -3322,9 +3549,13 @@ impl SaveDir {
 
     /// Where a new match keeps its record.
     fn new_journal(&self, table: TableRecord) -> (PathBuf, Journal) {
-        let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let path = self.path.join(format!("{JOURNAL_PREFIX}{ts}-{:016x}.jsonl", random_u64()));
+        let path = self.new_path();
         (path.clone(), Journal::new(path, table))
+    }
+
+    fn new_path(&self) -> PathBuf {
+        let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        self.path.join(format!("{JOURNAL_PREFIX}{ts}-{:016x}.jsonl", random_u64()))
     }
 
     fn table_file(&self, code: &str) -> PathBuf {
@@ -3391,6 +3622,18 @@ fn is_table(path: &Path) -> bool {
 
 fn is_file(path: &Path, start: &str, end: &str) -> bool {
     path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(start) && n.ends_with(end))
+}
+
+/// [`game_record::restore`], with the engine's stack: a replay resolves
+/// everything the match did.
+fn restore_journal(path: &Path) -> Result<game_record::Restored, String> {
+    let at = path.to_owned();
+    thread::Builder::new()
+        .name("crab-restore".into())
+        .stack_size(crate::server::ENGINE_STACK_BYTES)
+        .spawn(move || game_record::restore(&at, game_record::MAX_IDLE_RESTORES, |_, _| {}))
+        .map_err(|e| e.to_string())
+        .and_then(|t| t.join().unwrap_or_else(|_| Err("the replay panicked".into())))
 }
 
 /// Rename a journal nothing should pick up again, keeping it to look at.
@@ -4142,10 +4385,10 @@ mod tests {
         let (settings, state) = game(&mut m, LobbyFormat::Commander, third);
         assert_eq!((settings.seats, settings.lead), (3, 3), "two against one, at least");
         assert_eq!((state.archenemy, state.active_player_idx), (Some(2), 2));
-        // Without it the table is as large as it can be, and back.
+        // Without it the table keeps the seats it has.
         create(&mut m, 1, LobbyFormat::Commander, of(Variant::Emperor));
         let info = info_for(&m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings: of(Variant::None) }), ConnId(1));
-        assert_eq!((info.capacity, info.settings.seats), (4, 4));
+        assert_eq!((info.capacity, info.settings.seats), (6, 6));
     }
 
     /// The host brings a cube of their own: it is what the decks are dealt from,
@@ -4227,6 +4470,9 @@ mod tests {
         // An older client's settings don't say.
         let info = info_for(&set(&mut m, TableSettings { private: true, ..seats(0) }), ConnId(1));
         assert_eq!((info.capacity, info.settings.private), (3, true));
+        let info = info_for(&set(&mut m, seats(9)), ConnId(1));
+        assert_eq!((info.capacity, info.settings.seats, info.brackets.len()), (6, 6, 6), "six at most");
+        let info = info_for(&set(&mut m, seats(3)), ConnId(1));
         m.handle(ConnId(3), ClientMsg::JoinByCode { code: info.code });
         assert!(lobby_error(&set(&mut m, seats(2))).is_some(), "three players, two seats");
 
@@ -4999,7 +5245,7 @@ mod tests {
         assert!(matches!(list.cut_for(11), Some(ServerMsg::LobbyList { lobbies }) if lobbies.is_empty()));
         let why = lobby_error(&m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id: info.id })).unwrap();
         assert!(why.contains("Two-Headed Giant") && why.contains("update it"), "{why}");
-        let table = ServerMsg::Table { settings, play_again: true, series: None };
+        let table = ServerMsg::Table { settings, play_again: true, series: None, code: None, format: None };
         assert!(matches!(table.cut_for(11), Some(ServerMsg::Table { settings, .. }) if settings.variant == Variant::None));
     }
 
@@ -5525,6 +5771,7 @@ mod tests {
 
 #[cfg(test)]
 mod flood_tests {
+    use crate::net::{HandOver, HandOverAnswer};
     use super::tests::{names_of, swamps};
     use super::*;
 
@@ -5693,6 +5940,7 @@ mod flood_tests {
         /// Every connection's guard is one more of this.
         guard: Arc<()>,
         stop: Arc<AtomicBool>,
+        leaving: Arc<handover::Leaving>,
         next: u64,
     }
 
@@ -5706,9 +5954,11 @@ mod flood_tests {
         fn start(save_dir: Option<PathBuf>) -> Self {
             let (conns, new_conns) = mpsc::channel();
             let stop: Arc<AtomicBool> = Arc::default();
-            let options = LobbyOptions { save_dir, stop: Arc::clone(&stop), ..LobbyOptions::default() };
+            let leaving: Arc<handover::Leaving> = Arc::default();
+            let options =
+                LobbyOptions { save_dir, stop: Arc::clone(&stop), leaving: Arc::clone(&leaving), ..LobbyOptions::default() };
             thread::spawn(move || serve_lobbies_with(new_conns, options));
-            Self { conns, guard: Arc::default(), stop, next: 0 }
+            Self { conns, guard: Arc::default(), stop, leaving, next: 0 }
         }
 
         fn connect(&mut self) -> crate::server::ClientChannel {
@@ -5761,6 +6011,100 @@ mod flood_tests {
             if let Some(t) = pick(c.rx.recv_timeout(left).expect("still connected, and in time")) {
                 return t;
             }
+        }
+    }
+
+    /// Ann hosts and leaves; the game goes on at Cid's, whom Bob can reach, with
+    /// everybody's seat. Ann could come back to it.
+    #[test]
+    fn a_game_moves_to_another_host() {
+        let dirs = ["old", "new"].map(|which| {
+            std::env::temp_dir().join(format!("crab-move-{which}-{}-{:x}", std::process::id(), random_u64()))
+        });
+        let mut server = Served::start(Some(dirs[0].clone()));
+        let named = |server: &mut Served, name: &str| {
+            let c = server.connect();
+            c.tx.send(ClientMsg::JoinMatch { name: name.into() }).unwrap();
+            c
+        };
+        let all = ["Ann", "Bob", "Cid"].map(|name| named(&mut server, name));
+        let settings = TableSettings { allow_cheats: true, seats: 3, ..Default::default() };
+        all[0].tx.send(ClientMsg::CreateLobby { name: "pod".into(), format: LobbyFormat::Commander, settings }).unwrap();
+        let code = wait_for(&all[0], |m| if let ServerMsg::LobbyJoined { lobby, .. } = m { Some(lobby.code) } else { None });
+        for c in &all[1..] {
+            c.tx.send(ClientMsg::JoinByCode { code: code.clone() }).unwrap();
+        }
+        wait_for(&all[0], |m| matches!(&m, ServerMsg::LobbyJoined { lobby, .. } if lobby.players == 3).then_some(()));
+        all[0].tx.send(ClientMsg::StartLobby).unwrap();
+        let tokens = all.each_ref().map(|c| {
+            wait_for(c, |m| if let ServerMsg::ResumeToken { token } = m { Some(token) } else { None })
+        });
+        all[1].tx.send(cheat(5)).unwrap();
+        let life = |m| view(m).and_then(|v| v.players.iter().find(|p| p.life == 45).map(|p| p.name.clone()));
+        assert_eq!(wait_for(&all[0], life), "Bob");
+        assert_eq!(server.leaving.company(Some(&tokens[0])).len(), 2);
+
+        let step = |m| if let ServerMsg::HandOver { step } = m { Some(step) } else { None };
+        let answer = |c: &crate::server::ClientChannel, answer| c.tx.send(ClientMsg::HandOver { answer }).unwrap();
+        // Ann changes their mind once.
+        let handing = server.leaving.hand_over(Some(tokens[0].clone()), "Ann".into(), false);
+        let asked = HandOver::Asked { by: "Ann".into(), online: false };
+        for c in &all[1..] {
+            assert_eq!(wait_for(c, step), asked);
+        }
+        server.leaving.stay();
+        for c in &all {
+            assert_eq!(wait_for(c, step), HandOver::Settled);
+        }
+        let deadline = Instant::now() + HANGS;
+        while handing.progress() != Some(vec![handover::Progress::Over]) {
+            assert!(Instant::now() < deadline, "{:?}", handing.progress());
+            thread::sleep(Duration::from_millis(20));
+        }
+        let handing = server.leaving.hand_over(Some(tokens[0].clone()), "Ann".into(), false);
+        for c in &all[1..] {
+            assert_eq!(wait_for(c, step), asked);
+        }
+        answer(&all[1], HandOverAnswer::No);
+        answer(&all[2], HandOverAnswer::Host { at: vec!["nowhere:1".into(), "192.0.2.9:7777".into()] });
+        let seat_of = |c| wait_for(c, step);
+        let HandOver::Try { host, .. } = seat_of(&all[0]) else { panic!("to be tried") };
+        assert!(matches!(seat_of(&all[1]), HandOver::Try { .. }));
+        answer(&all[0], HandOverAnswer::Reached { host, nth: None });
+        answer(&all[1], HandOverAnswer::Reached { host, nth: Some(1) });
+        let HandOver::Keep { game, record, last: true } = seat_of(&all[2]) else { panic!("the game") };
+        assert!(!record.is_empty());
+        // What someone does now is for later.
+        all[1].tx.send(ClientMsg::Chat { text: "Bye, Ann".into() }).unwrap();
+        let shelf = Shelf::new(&dirs[1]);
+        assert_eq!(shelf.receive(&game, &record).unwrap().code, code);
+        answer(&all[2], HandOverAnswer::Kept { ok: true });
+        for (c, at) in all.iter().zip(["nowhere:1", "192.0.2.9:7777", ""]) {
+            assert_eq!(wait_for(c, step), HandOver::Moved { host, at: at.into(), code: code.clone(), turn: 1 });
+        }
+        let moved = Some(vec![handover::Progress::Moved("Cid".into())]);
+        while handing.progress() != moved || left_a_game(&dirs[0]) || !server.leaving.company(None).is_empty() {
+            assert!(Instant::now() < deadline, "nothing is left at Ann's");
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(Shelf::new(&dirs[0]).games().is_empty());
+        drop((all, server));
+
+        let mut server = Served::start(Some(dirs[1].clone()));
+        let c = named(&mut server, "Cid");
+        c.tx.send(ClientMsg::TakeUp { token: tokens[2].clone() }).unwrap();
+        let there = wait_for(&c, view);
+        assert_eq!((there.your_seat, there.players.iter().filter(|p| p.life == 45).count()), (host, 1));
+        let b = named(&mut server, "Bob");
+        b.tx.send(ClientMsg::TakeUp { token: tokens[1].clone() }).unwrap();
+        wait_for(&b, view);
+        let gone = wait_for(&c, |m| match m {
+            ServerMsg::Absent { seats } if seats.len() == 1 => Some(seats[0].absence.clone()),
+            _ => None,
+        });
+        assert!(matches!(gone, crate::net::Absence::Gone { seconds: crate::net::NO_HURRY, .. }), "Ann may come");
+        for dir in &dirs {
+            let _ = std::fs::remove_dir_all(dir);
         }
     }
 
@@ -5864,6 +6208,95 @@ mod flood_tests {
         assert_eq!(said, (0, "Good game!".into()));
         drop(a);
         server.holds(1);
+    }
+
+    /// Both agree to put their game aside. The server goes down, and another day
+    /// one of them has it taken up again: it stands where it stood, and waits for
+    /// the other, who comes back by its code.
+    #[test]
+    fn a_game_goes_on_another_day() {
+        let dir = std::env::temp_dir().join(format!("crab-aside-{}-{:x}", std::process::id(), random_u64()));
+        let mut server = Served::start(Some(dir.clone()));
+        let named = |server: &mut Served, name: &str| {
+            let c = server.connect();
+            c.tx.send(ClientMsg::JoinMatch { name: name.into() }).unwrap();
+            c
+        };
+        let [a, b] = ["Ann", "Bob"].map(|name| named(&mut server, name));
+        let settings = TableSettings { allow_cheats: true, ..Default::default() };
+        a.tx.send(ClientMsg::CreateLobby { name: "duel".into(), format: LobbyFormat::Constructed, settings }).unwrap();
+        let code = wait_for(&a, |m| if let ServerMsg::LobbyJoined { lobby, .. } = m { Some(lobby.code) } else { None });
+        b.tx.send(ClientMsg::JoinByCode { code: code.clone() }).unwrap();
+        wait_for(&a, |m| matches!(&m, ServerMsg::LobbyJoined { lobby, .. } if lobby.players == 2).then_some(()));
+        a.tx.send(ClientMsg::StartLobby).unwrap();
+        let token = |c: &crate::server::ClientChannel| {
+            wait_for(c, |m| if let ServerMsg::ResumeToken { token } = m { Some(token) } else { None })
+        };
+        let [a_token, b_token] = [&a, &b].map(token);
+        let kept_as = |m| if let ServerMsg::Table { code, .. } = m { Some(code) } else { None };
+        assert_eq!(wait_for(&a, kept_as), Some(code.clone()));
+        b.tx.send(cheat(5)).unwrap();
+        wait_for(&a, |m| view(m).filter(|v| v.players[1].life == 25));
+
+        a.tx.send(ClientMsg::PutAside { yes: true }).unwrap();
+        let asked = |m| if let ServerMsg::AsideAsked { asked } = m { Some(asked) } else { None };
+        assert_eq!(wait_for(&b, asked), Some(crate::net::AsideAsked { by: 0, waiting: vec![1] }));
+        b.tx.send(ClientMsg::PutAside { yes: true }).unwrap();
+        let aside = |m| if let ServerMsg::PutAside { code, turn } = m { Some((code, turn)) } else { None };
+        for c in [&a, &b] {
+            assert_eq!(wait_for(c, aside), (code.clone(), 1));
+        }
+        let shelf = Shelf::new(&dir);
+        let deadline = Instant::now() + HANGS;
+        while shelf.games().is_empty() || left_a_game(&dir) {
+            assert!(Instant::now() < deadline, "it is on the shelf, and nowhere else");
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(shelf.find(&b_token).unwrap().players.len(), 2);
+        drop((a, b, server));
+
+        // The old server lets go of the directory.
+        while !std::fs::File::open(dir.join("lock")).is_ok_and(|f| f.try_lock().is_ok()) {
+            assert!(Instant::now() < deadline, "the server is down");
+            thread::sleep(Duration::from_millis(20));
+        }
+        let mut server = Served::start(Some(dir.clone()));
+        // A client that was gone meanwhile looks for its match, and is told. That
+        // doesn't start it.
+        let a = named(&mut server, "Ann");
+        a.tx.send(ClientMsg::Resume { token: a_token.clone() }).unwrap();
+        assert_eq!(wait_for(&a, aside), (code.clone(), 1));
+        // Nor does someone who only knows the code.
+        let error = |m| if let ServerMsg::LobbyError { message } = m { Some(message) } else { None };
+        let eve = named(&mut server, "Eve");
+        eve.tx.send(ClientMsg::JoinByCode { code: code.clone() }).unwrap();
+        assert!(wait_for(&eve, error).contains("only its players"));
+        assert!(!shelf.games().is_empty());
+
+        a.tx.send(ClientMsg::TakeUp { token: a_token }).unwrap();
+        let back = wait_for(&a, view);
+        assert_eq!((back.your_seat, back.players[1].life), (0, 25));
+        let waited = wait_for(&a, |m| match m {
+            ServerMsg::Absent { seats } => seats.into_iter().find(|s| s.seat == 1).map(|s| s.absence),
+            _ => None,
+        });
+        assert!(matches!(waited, crate::net::Absence::Gone { seconds: crate::net::NO_HURRY, .. }), "{waited:?}");
+        assert!(shelf.games().is_empty() && left_a_game(&dir), "it is being played");
+
+        let b = named(&mut server, "Bob");
+        b.tx.send(ClientMsg::JoinByCode { code: code.clone() }).unwrap();
+        assert_eq!(token(&b), b_token);
+        assert_eq!(wait_for(&b, view).your_seat, 1);
+        assert_eq!(wait_for(&a, |m| if let ServerMsg::Absent { seats } = m { Some(seats) } else { None }), []);
+        // Both are there: nobody else is let in for having their name.
+        let other = named(&mut server, "Bob");
+        other.tx.send(ClientMsg::JoinByCode { code }).unwrap();
+        assert!(wait_for(&other, error).contains("already started"));
+        b.tx.send(ClientMsg::SubmitAction(crate::game::GameAction::Concede)).unwrap();
+        for c in [&a, &b] {
+            wait_for(c, |m| matches!(m, ServerMsg::MatchOver { .. }).then_some(()));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The match is over: both players go back to their table on new

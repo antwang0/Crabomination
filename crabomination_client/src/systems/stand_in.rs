@@ -4,10 +4,13 @@
 //! (`crabomination::server::stand_in`), and a chip beside their name while they
 //! are away or a bot has their seat. The player who does nothing is asked
 //! whether they are there, and has a button to take their seat back.
+//!
+//! Whoever has yet to come back to a game that was put aside (`crate::asides`)
+//! is waited for without a countdown, and can be sent the invite.
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use crabomination::net::{Absence, AbsentSeat, ClientMsg, ClientView};
+use crabomination::net::{Absence, AbsentSeat, ClientMsg, ClientView, NO_HURRY};
 
 use crate::net_plugin::{CurrentView, MatchEnded, NetOutbox, ServerLink};
 use crate::systems::game_ui::table_awareness::seat_label;
@@ -50,6 +53,11 @@ impl Away {
             let (line, votes) = match &s.absence {
                 Absence::Bot if ours => ("A bot is playing for you.".to_string(), None),
                 Absence::Bot => return None,
+                Absence::Gone { seconds: NO_HURRY, votes, needed, bot_in } => {
+                    let next = bot_in.as_ref().map(|s| format!(" {}", soon(s)));
+                    let next = next.unwrap_or_else(|| count(votes, *needed));
+                    (format!("{name} isn't back at the game yet.{next}"), Some(votes))
+                }
                 Absence::Gone { seconds, votes, needed, bot_in } => {
                     let next = match bot_in {
                         Some(seconds) => soon(seconds),
@@ -68,11 +76,9 @@ impl Away {
                 }
             };
             let vote = |votes: &Vec<usize>| Does::Vote { seat: s.seat, yes: !votes.contains(&cv.your_seat) };
-            Some(Waiting {
-                seat: s.seat,
-                line,
-                does: if ours { Some(Does::Play) } else { votes.filter(|_| playing).map(vote) },
-            })
+            let invite = matches!(s.absence, Absence::Gone { seconds: NO_HURRY, .. }).then_some(Does::Invite);
+            let does = if ours { Some(Does::Play) } else { votes.filter(|_| playing).map(vote) };
+            Some(Waiting { seat: s.seat, line, does: invite.filter(|_| playing).into_iter().chain(does).collect() })
         };
         self.seats.iter().filter_map(waiting).collect()
     }
@@ -84,7 +90,7 @@ struct Waiting {
     seat: usize,
     line: String,
     /// What we can do about it.
-    does: Option<Does>,
+    does: Vec<Does>,
 }
 
 /// What a button of the panel does.
@@ -94,6 +100,8 @@ pub enum Does {
     Vote { seat: usize, yes: bool },
     /// Say that we are here, or take our seat back from the bot.
     Play,
+    /// Copy the invite that brings them back.
+    Invite,
 }
 
 #[derive(Component)]
@@ -115,7 +123,7 @@ pub fn sync_away_panel(
     scale: Option<Res<UiScale>>,
     panel: Query<Entity, With<AwayPanel>>,
     mut lines: Query<(&AwayLine, &mut Text)>,
-    mut shown: Local<(Vec<(usize, Option<Does>)>, bool)>,
+    mut shown: Local<(Vec<(usize, Vec<Does>)>, bool)>,
 ) {
     let over = link.lost || ended.0.is_some();
     let waiting = match view.0.as_ref().filter(|_| !over) {
@@ -123,7 +131,7 @@ pub fn sync_away_panel(
         None => Vec::new(),
     };
     let width = windows.single().map_or(f32::MAX, |w| w.width() / scale.map_or(1.0, |s| s.0));
-    let show = (waiting.iter().map(|w| (w.seat, w.does)).collect(), width < NARROW);
+    let show = (waiting.iter().map(|w| (w.seat, w.does.clone())).collect(), width < NARROW);
     if panel.is_empty() != waiting.is_empty() || *shown != show {
         *shown = show;
         panel.iter().for_each(|e| commands.entity(e).despawn());
@@ -132,8 +140,9 @@ pub fn sync_away_panel(
                 Does::Vote { yes: false, .. } => ("Wait for Them", theme::BUTTON_NEUTRAL_BG, does),
                 Does::Vote { yes: true, .. } => ("Let a Bot Play", theme::BUTTON_PRIMARY_BG, does),
                 Does::Play => ("Play On", theme::BUTTON_PRIMARY_BG, does),
+                Does::Invite => ("Copy Invite", theme::BUTTON_PRIMARY_BG, does),
             };
-            Question { text: w.line, line: AwayLine(w.seat), buttons: w.does.map(button).into_iter().collect() }
+            Question { text: w.line, line: AwayLine(w.seat), buttons: w.does.into_iter().map(button).collect() }
         };
         spawn_questions(&mut commands, &fonts, AwayPanel, shown.1, waiting.into_iter().map(question).collect());
         return;
@@ -152,8 +161,31 @@ pub fn vote_for_a_bot(buttons: Query<(&Interaction, &Does), Changed<Interaction>
         outbox.submit_msg(match *does {
             Does::Vote { seat, yes } => ClientMsg::VoteForBot { seat, yes },
             Does::Play => ClientMsg::Here,
+            Does::Invite => continue,
         });
     }
+}
+
+/// "Copy Invite", which has a player's client take their own seat again
+/// (`crate::asides::Asides::join`).
+pub fn copy_invite(
+    buttons: Query<(&Interaction, &Does), Changed<Interaction>>,
+    link: Res<ServerLink>,
+    resume: Res<crate::net_plugin::ResumeInfo>,
+    hosting: Res<crate::online::Hosting>,
+    mut clipboard: ResMut<bevy::clipboard::Clipboard>,
+    mut log: ResMut<crate::game::GameLog>,
+) {
+    if !buttons.iter().any(|(i, does)| *i == Interaction::Pressed && *does == Does::Invite) {
+        return;
+    }
+    let (Some(code), Some(server)) = (&link.code, &resume.server_addr) else { return };
+    let (invite, _) = crate::online::invite_to(server, code, hosting.router().as_ref());
+    let said = match clipboard.set_text(invite.clone()) {
+        Ok(()) => format!("The invite is copied: {invite}. With it they join as always, and have their seat back."),
+        Err(_) => format!("Send them this invite: {invite}"),
+    };
+    log.push_colored(said, theme::TEXT_INFO);
 }
 
 /// How often the server is told that we are at the computer, thinking. It asks
@@ -223,7 +255,7 @@ mod tests {
             assert_eq!(waiting.len(), 1);
             let w = waiting.remove(0);
             assert_eq!(w.seat, 1);
-            let voted = w.does.map(|does| match does {
+            let voted = w.does.first().map(|does| match *does {
                 Does::Vote { seat: 1, yes } => !yes,
                 other => panic!("{other:?}"),
             });
@@ -245,6 +277,14 @@ mod tests {
         watching.your_seat = crabomination::net::SPECTATOR_SEAT;
         assert_eq!(line(&one, &watching, 100.0).1, None);
 
+        // Nobody counts down to someone who comes back another day.
+        let absence = Absence::Gone { seconds: NO_HURRY, votes: vec![], needed: 2, bot_in: None };
+        let aside = Away::heard(vec![AbsentSeat { seat: 1, absence }], 100.0);
+        let waits = aside.waited_for(&ann, 200.0).remove(0);
+        let does = vec![Does::Invite, Does::Vote { seat: 1, yes: true }];
+        assert_eq!(waits, Waiting { seat: 1, line: "Bob isn't back at the game yet.".into(), does });
+        assert_eq!(aside.waited_for(&out, 200.0).remove(0).does, []);
+
         // Once a bot plays, only their row says so.
         let away = Away::heard(vec![AbsentSeat { seat: 1, absence: Absence::Bot }], 100.0);
         assert_eq!(away.waited_for(&ann, 100.0), []);
@@ -260,7 +300,7 @@ mod tests {
             let absence = Absence::Idle { votes: votes.to_vec(), needed: 2, bot_in };
             Away::heard(vec![AbsentSeat { seat: 1, absence }], 100.0)
         };
-        let says = |away: &Away, you: usize| away.waited_for(&table(you), 101.0).pop().map(|w| (w.line, w.does));
+        let says = |away: &Away, you: usize| away.waited_for(&table(you), 101.0).pop().map(|w| (w.line, w.does.first().copied()));
         let vote = |yes| Some(Does::Vote { seat: 1, yes });
         let line = |rest: &str| format!("Bob hasn't done anything for a while.{rest}");
         assert_eq!(says(&idle(&[], None), 0), Some((line(""), vote(true))));

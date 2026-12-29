@@ -144,6 +144,21 @@ pub fn setup_quality_panel(
                         crate::systems::game_ui::SurrenderButtonLabel,
                     ));
                 });
+                // Online, where the server can keep the game.
+                row.spawn((
+                    Button,
+                    Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                        display: Display::None,
+                        ..default()
+                    },
+                    BackgroundColor(theme::BUTTON_NEUTRAL_BG),
+                    HoverTint::new(theme::BUTTON_NEUTRAL_BG),
+                    HoverTip::new("Go on with this game another day, if everyone at the table agrees. You find it under Online."),
+                    crate::asides::PutAsideButton,
+                    children![(Text::new("Put Aside"), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
+                ));
                 // While something was answered with "Always".
                 row.spawn((
                     Button,

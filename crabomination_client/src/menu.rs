@@ -100,6 +100,9 @@ pub enum Arrival {
     Create(MatchFormat),
     /// Go back to the table of the match that gave out this token.
     PlayAgain(String),
+    /// Go on with the game that was put aside, in the seat with this token
+    /// (`crate::asides`).
+    TakeUp(String),
 }
 
 /// Set by the menu when the player picks "Draft"; read by the draft
@@ -843,13 +846,14 @@ pub fn start_net_session_from_menu(world: &mut World) {
         .get_resource_mut::<PendingNetMode>()
         .and_then(|mut r| r.0.take())
         .unwrap_or((NetMode::LocalBot, MatchFormat::default()));
-    // A lobby's match is of the lobby's format; nothing in the menu chose it,
-    // and it was filed as Modern.
-    let format = world
-        .get_resource::<crate::net_plugin::LobbyState>()
-        .filter(|_| already_connected)
-        .and_then(|lobby| Some((&lobby.joined.as_ref()?.0).into()))
-        .unwrap_or(format);
+    // A server's match is of the format that says, or its lobby's; nothing in
+    // the menu chose it, and it was filed as Modern.
+    let said = |world: &World| {
+        let link = world.get_resource::<crate::net_plugin::ServerLink>().and_then(|link| link.format);
+        let lobby = || Some((&world.get_resource::<crate::net_plugin::LobbyState>()?.joined.as_ref()?.0).into());
+        link.or_else(lobby).filter(|_| already_connected)
+    };
+    let format = said(world).unwrap_or(format);
 
     // Stash the chosen format + mode kind so the game-over modal can
     // (a) launch an equivalent rematch without revisiting the menu,

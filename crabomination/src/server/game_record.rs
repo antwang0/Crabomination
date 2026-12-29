@@ -39,7 +39,8 @@
 //!   clock, a seat gone past its grace)
 //! - `{"rewind": {to, rng}}` after a take-back to before line `to` (lines
 //!   count from 0 after the start line)
-//! - `{"checkpoint": {why, rng, state}}` after a debug edit, or a take-back
+//! - `{"checkpoint": {why, rng, state}}` where a match is put aside (`aside`),
+//!   for a build that plays the record differently; after a debug edit, or a take-back
 //!   to a point the record doesn't know
 //! - `{"turn": {...}}` a [`Fingerprint`] when a new turn starts, so a replay
 //!   that drifts says where
@@ -495,6 +496,11 @@ pub(crate) fn clocks(left: &[Option<std::time::Duration>]) {
     }
 }
 
+/// Why a match that is put aside has a checkpoint ([`checkpoint`]): in case
+/// the next server plays the record differently. One that doesn't needs none,
+/// and what a state doesn't write down of itself stays with it.
+pub(crate) const ASIDE: &str = "aside";
+
 /// The state changed outside `perform_action` and outside the record's
 /// lines (a debug edit): record the whole of it.
 pub(crate) fn checkpoint(state: &GameState, why: &str) {
@@ -645,6 +651,7 @@ pub(super) fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut Gam
             state.rewind_to(back);
             state.rng.reseed(*rng);
         }
+        Line::Checkpoint { why, .. } if why == ASIDE => {}
         Line::Checkpoint { rng, state: cp, .. } => {
             *state = (**cp).clone();
             state.rng.reseed(*rng);
@@ -752,11 +759,12 @@ pub fn restore(
     if table.seats.len() != rec.start.players.len() {
         return Err(format!("{} seats for {} players", table.seats.len(), rec.start.players.len()));
     }
+    let aside = |l: &Line| matches!(l, Line::Checkpoint { why, .. } if why == ASIDE);
     let idle = rec
         .lines
         .iter()
         .rev()
-        .take_while(|l| !matches!(l, Line::Action { .. }))
+        .take_while(|l| !matches!(l, Line::Action { .. }) && !aside(l))
         .filter(|l| matches!(l, Line::Restored {}))
         .count();
     if idle >= max_idle {
@@ -778,12 +786,27 @@ pub fn restore(
     }
     let mut drifted = None;
     let mut lines = 0;
+    let mut skip_to = 0;
     for (i, line) in rec.lines.iter().enumerate() {
+        if i < skip_to {
+            continue;
+        }
         let before = state.clone();
         match apply_line(&rec, i, line, &mut state) {
             Ok(events) if stands[i] && !events.is_empty() => heard(&state, &events),
             Ok(_) => {}
             Err(e) => {
+                // Where it was put aside, it was written down whole.
+                let whole = rec.lines.iter().enumerate().skip(i).find_map(|(at, l)| match l {
+                    Line::Checkpoint { why, rng, state } if why == ASIDE => Some((at, *rng, state)),
+                    _ => None,
+                });
+                if let Some((at, rng, cp)) = whole {
+                    state = (**cp).clone();
+                    state.rng.reseed(rng);
+                    (skip_to, lines) = (at + 1, at + 1);
+                    continue;
+                }
                 state = before;
                 drifted = Some(e);
                 break;
@@ -812,7 +835,12 @@ pub fn restore(
         table,
         players: rec.players,
         // An undo point's id is at most the number of actions written.
-        resumed: Resumed { clock_left, undo_base: rec.lines.len() as u64, note: String::new() },
+        resumed: Resumed {
+            clock_left,
+            undo_base: rec.lines.len() as u64,
+            note: String::new(),
+            no_hurry: rec.lines[..lines - 1].iter().any(aside),
+        },
         journal: Journal { path: path.to_owned(), start: JournalStart::Continue { lines } },
         drifted,
     })

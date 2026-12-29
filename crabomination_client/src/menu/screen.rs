@@ -9,6 +9,7 @@ use bevy::ui::UiTransform;
 
 use super::*;
 use crate::dealing::{DeckChoice, DeckKind, own_deck};
+use crate::handover::Then;
 use crate::theme::{self, UiFonts};
 use crate::players::Players;
 use crate::updates::{NewVersion, Step};
@@ -43,7 +44,8 @@ impl Plugin for MenuPlugin {
             .init_resource::<NewVersion>()
             .init_resource::<crate::unfinished::Unfinished>()
             .init_resource::<Players>()
-            .add_systems(Startup, (crate::updates::look, crate::players::load))
+            .init_resource::<crate::asides::Asides>()
+            .add_systems(Startup, (crate::updates::look, crate::players::load, crate::asides::load))
             .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search, crate::unfinished::look))
             .add_systems(
                 OnExit(AppState::Menu),
@@ -81,6 +83,9 @@ impl Plugin for MenuPlugin {
                     refresh_hosting,
                     refresh_lan_games,
                     list_players,
+                    crate::asides::list_asides,
+                    crate::asides::forget_aside,
+                    continue_aside,
                     refresh_status,
                     refresh_download_progress,
                     offer_update,
@@ -545,7 +550,7 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
     };
     let pools = CardPool::ALL.map(|pool| (pool.label(), Setting::Pool(pool)));
     settings("Cards", |fields| fields.format.is_constructed(), &pools);
-    let sizes = [("2", 2), ("3", 3), ("4", 4), ("6", 6)].map(|(label, n)| (label, Setting::Players(n)));
+    let sizes = [("2", 2), ("3", 3), ("4", 4), ("5", 5), ("6", 6)].map(|(label, n)| (label, Setting::Players(n)));
     settings("Players", |fields| fields.format == MatchFormat::Commander, &sizes);
     let games = [("One Game", Setting::BestOfThree(false)), ("Best of Three", Setting::BestOfThree(true))];
     settings("Match", |fields| fields.format != MatchFormat::Commander, &games);
@@ -600,6 +605,7 @@ fn online_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 n.flex_basis = Val::Px(0.0);
             };
             let join = ui::panel(p, f, "Join a game", |j| {
+                j.spawn((column(6.0), crate::asides::AsidesPanel));
                 // Browsers can't search the network.
                 if NATIVE {
                     j.spawn((column(6.0), LanGamesPanel));
@@ -1324,8 +1330,7 @@ fn menu_actions(
     crashes: Query<Entity, With<CrashBanner>>,
     mut store: ResMut<crate::config::ConfigStore>,
     found: Res<NewVersion>,
-    mut exit: MessageWriter<AppExit>,
-    mut warned: Local<bool>,
+    mut bye: crate::handover::Bye,
 ) {
     let pressed = buttons.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, action)| *action);
     let entered = entered
@@ -1378,18 +1383,7 @@ fn menu_actions(
             found.skip();
             return;
         }
-        MenuAction::Restart => {
-            if online.hosting.playing() > 0 && !std::mem::replace(&mut *warned, true) {
-                online.status.0 =
-                    "People are still playing on your server, and a restart stops it. Press Restart Now again to do it.".into();
-                return;
-            }
-            match crate::install::restart() {
-                Ok(()) => _ = exit.write(AppExit::Success),
-                Err(why) => online.status.0 = format!("The new version didn't start: {why}. Close the game and open it again."),
-            }
-            return;
-        }
+        MenuAction::Restart => return bye.say(&online.hosting, Then::Restart),
         MenuAction::Draft => {
             // The draft reads its format on entry, and the match after it
             // takes the decks it leaves behind.
@@ -1429,17 +1423,9 @@ fn menu_actions(
         }
         MenuAction::AuditCards => return online.next_state.set(AppState::Audit),
         MenuAction::Host => return online.host(&fields, None),
-        MenuAction::StopHosting => return online.hosting.stop(),
+        MenuAction::StopHosting => return bye.say(&online.hosting, Then::StopHosting),
         MenuAction::Join => return online.join(&fields, &fields.join_addr),
-        MenuAction::Quit => {
-            if online.hosting.playing() > 0 && !std::mem::replace(&mut *warned, true) {
-                online.status.0 =
-                    "People are still playing on your server, and quitting stops it. Press Quit again to quit.".into();
-            } else {
-                exit.write(AppExit::Success);
-            }
-            return;
-        }
+        MenuAction::Quit => return bye.say(&online.hosting, Then::Quit),
     };
     pending.0 = Some((play, format));
     online.next_state.set(AppState::InGame);
@@ -1452,6 +1438,19 @@ fn join_lan_game(
 ) {
     if let Some((_, game)) = games.iter().find(|(i, _)| **i == Interaction::Pressed) {
         online.go(&fields, Ok((game.0.clone(), Arrival::OnlyGame)));
+    }
+}
+
+/// "Continue" on a game that was put aside. If it is kept here, host again.
+fn continue_aside(
+    mut online: GoOnline,
+    fields: Res<MenuFields>,
+    asides: Res<crate::asides::Asides>,
+    buttons: Query<(&Interaction, &crate::asides::ContinueButton), Changed<Interaction>>,
+) {
+    if let Some(game) = crate::asides::continued(&asides, &buttons) {
+        online.hosting.host_for(&game.addr, &sanitize_name(&fields.player_name), fields.host_online);
+        online.go(&fields, Ok((game.addr.clone(), Arrival::TakeUp(game.token.clone()))));
     }
 }
 

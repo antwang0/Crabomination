@@ -446,6 +446,12 @@ pub struct ServerLink {
     pub watchers: Vec<String>,
     /// What the players have promised one another.
     pub deals: Vec<crabomination::net::DealView>,
+    /// The game's code, if it can be put aside for another day.
+    pub code: Option<String>,
+    /// What is played, as the server says.
+    pub(crate) format: Option<crate::menu::MatchFormat>,
+    /// The table decides whether to.
+    pub aside: Option<crabomination::net::AsideAsked>,
     /// The game log says cheats are on.
     cheats_told: bool,
 }
@@ -601,11 +607,21 @@ pub struct Reconnect {
     asked: bool,
     /// The server's answer, if it is no.
     refused: Option<String>,
+    /// The game went on at another server (`crate::handover`): whose, "Bob's".
+    moved: Option<String>,
+}
+
+impl ResumeInfo {
+    /// The game goes on at `addr`, on `whose` computer.
+    pub(crate) fn move_to(&mut self, addr: String, whose: String) {
+        self.server_addr = Some(addr);
+        self.down = Some(Reconnect { moved: Some(whose), ..default() });
+    }
 }
 
 impl Default for Reconnect {
     fn default() -> Self {
-        Self { since: Instant::now(), tried: None, dial: None, asked: false, refused: None }
+        Self { since: Instant::now(), tried: None, dial: None, asked: false, refused: None, moved: None }
     }
 }
 
@@ -705,9 +721,10 @@ pub fn poll_net(
         ResMut<crate::replay::seen::Seen>,
         Option<Res<crate::menu::LatestSnapshot>>,
     ),
-    (active_format, speed): (
+    (active_format, speed, mut commands): (
         Option<Res<crate::systems::game_over::ActiveMatchFormat>>,
         Option<Res<crate::systems::animate::AnimationSpeed>>,
+        Commands,
     ),
     time: Res<Time>,
     mut blocking: ResMut<crate::game::BlockingState>,
@@ -723,6 +740,7 @@ pub fn poll_net(
     queue.extend(showing.pass(drained, watching, time.elapsed_secs_f64(), speed));
     // The end of the connection comes after what they have yet to see.
     let disconnected = disconnected && !showing.is_behind();
+    let mut put_aside = false;
     // Set when a game-state message arrives: the seat is ours (again).
     let mut got_game_msg = false;
     // A replay is made of what is seen here, unless the match has a record.
@@ -939,19 +957,14 @@ pub fn poll_net(
             // seat — and persist it so a crashed client can rejoin from the
             // menu after a relaunch.
             ServerMsg::ResumeToken { token } => {
-                if let Some(addr) = &resume.server_addr {
-                    // A lobby's format, or on a rejoin the one this line
-                    // was saved with.
-                    let format = match &lobby.joined {
-                        Some((info, _)) => crate::menu::MatchFormat::from(info).key(),
-                        None => active_format.as_ref().map(|f| f.0.key()).unwrap_or_default(),
-                    };
-                    crate::storage::save(
-                        RESUME_STORAGE_KEY,
-                        &format!("{addr}\n{token}\n{format}"),
-                    );
-                }
+                // A lobby's format, or on a rejoin the one this line was saved
+                // with, until the match says what it is.
+                let format = match &lobby.joined {
+                    Some((info, _)) => crate::menu::MatchFormat::from(info),
+                    None => active_format.as_ref().map(|f| f.0).unwrap_or_default(),
+                };
                 resume.token = Some(token);
+                save_seat(&resume, format);
             }
             // ── Lobby protocol → client-side mirror (rendered by the lobby
             //    browser UI) ────────────────────────────────────────────────
@@ -991,7 +1004,14 @@ pub fn poll_net(
                 link.version = Some(version);
                 link.build = build;
             }
-            ServerMsg::Table { settings, play_again, series } => {
+            ServerMsg::Table { settings, play_again, series, code, format } => {
+                if let Some(format) = format {
+                    let format = crate::menu::MatchFormat::at_table(format, settings.cards);
+                    save_seat(&resume, format);
+                    link.format = Some(format);
+                    commands.insert_resource(crate::systems::game_over::ActiveMatchFormat(format));
+                }
+                link.code = code;
                 link.table = Some(settings);
                 link.play_again = play_again;
                 link.series = series;
@@ -1002,6 +1022,16 @@ pub fn poll_net(
             }
             ServerMsg::Watchers { names } => link.watchers = names,
             ServerMsg::Deals { deals } => link.deals = deals,
+            ServerMsg::AsideAsked { asked } => link.aside = asked,
+            ServerMsg::PutAside { code, turn } => {
+                // Nothing to reconnect to, once the server hangs up.
+                resume.down = None;
+                put_aside = true;
+                commands.queue(move |world: &mut World| crate::asides::put_aside(world, code, turn));
+            }
+            ServerMsg::HandOver { step } => {
+                commands.queue(move |world: &mut World| crate::handover::step(world, step));
+            }
             ServerMsg::Around { names } => lobby.around = names,
             ServerMsg::Invited { by, code, lobby: info } => {
                 lobby.invited.retain(|i| i.code != code);
@@ -1043,10 +1073,17 @@ pub fn poll_net(
         if !link.lost {
             link.lost = true;
         }
-        if resume.token.is_some() && ended.0.is_none() && resume.down.as_ref().is_none_or(|d| d.asked) {
+        if resume.token.is_some() && !put_aside && ended.0.is_none() && resume.down.as_ref().is_none_or(|d| d.asked) {
             let down = resume.down.get_or_insert_default();
             down.asked = false;
         }
+    }
+}
+
+/// Write down the seat we could come back to, for "Rejoin Last Match".
+fn save_seat(resume: &ResumeInfo, format: crate::menu::MatchFormat) {
+    if let (Some(addr), Some(token)) = (&resume.server_addr, &resume.token) {
+        crate::storage::save(RESUME_STORAGE_KEY, &format!("{addr}\n{token}\n{}", format.key()));
     }
 }
 
@@ -1152,7 +1189,9 @@ pub fn maybe_reconnect(world: &mut World) {
                 Ok(()) => {
                     // In a browser this waits in the outbox until the socket
                     // is open.
-                    world.resource::<NetOutbox>().submit_msg(ClientMsg::Resume { token: token.clone() });
+                    let token = token.clone();
+                    let ask = if down.moved.is_some() { ClientMsg::TakeUp { token } } else { ClientMsg::Resume { token } };
+                    world.resource::<NetOutbox>().submit_msg(ask);
                     down.asked = true;
                 }
                 Err(e) => eprintln!("reconnect: {addr}: {e}"),
@@ -1472,7 +1511,11 @@ fn update_reconnect_banner(
 ) {
     let reconnecting = resume.down.is_some();
     let secs = resume.down.as_ref().map_or(0, |d| d.since.elapsed().as_secs());
-    let label = format!("⟳ Connection lost. Reconnecting… {}:{:02}", secs / 60, secs % 60);
+    let what = match resume.down.as_ref().and_then(|d| d.moved.as_ref()) {
+        Some(whose) => format!("The game goes on at {whose} computer. Connecting…"),
+        None => "Connection lost. Reconnecting…".into(),
+    };
+    let label = format!("⟳ {what} {}:{:02}", secs / 60, secs % 60);
     match (reconnecting, existing.iter().next()) {
         (true, None) => {
             let Some(fonts) = fonts else { return };

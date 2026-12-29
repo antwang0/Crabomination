@@ -11,6 +11,7 @@
 //! single thread. Transports (in-process channel bridge for singleplayer,
 //! TCP for networked play) wrap this with their own I/O.
 
+use std::collections::VecDeque;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,7 +19,9 @@ use std::time::{Duration, Instant};
 use crate::card::CardId;
 use crate::game::types::StackItem;
 use crate::game::{GameAction, GameState, TurnStep};
-use crate::net::{AbsentSeat, ClientMsg, DebugAction, GameEventWire, Mark, ServerMsg, TableSettings};
+use crate::net::{
+    AbsentSeat, ClientMsg, DebugAction, GameEventWire, HandOver, HandOverAnswer, Mark, ServerMsg, TableSettings,
+};
 use crate::snapshot::GameSnapshot;
 
 /// Shared snapshot sink: the actor stores the latest authoritative state
@@ -152,6 +155,8 @@ mod copy_key;
 mod team_attack;
 mod tap_maker;
 mod donate_draw;
+pub mod aside;
+pub mod handover;
 mod deals;
 mod draft_table;
 mod upkeep_recursion;
@@ -357,6 +362,8 @@ enum Inbox {
     FromSpectator(u64, String),
     /// The spectator with this number has gone.
     SpectatorLeft(u64),
+    /// See [`MatchOptions::orders`].
+    HandOver(Option<Box<handover::Order>>),
 }
 
 /// How many messages may wait for the actor. A forwarder past it blocks, then
@@ -498,6 +505,10 @@ pub struct MatchOutcome {
     /// Per-seat cards of the seat's deck that were in the open at the end
     /// ([`crate::sideboard::shown_by`]), for a bot to trade by.
     pub shown: Vec<crate::series::Cards>,
+    /// The match isn't over: it was put aside, to go on another day.
+    pub aside: bool,
+    /// Nor over because it goes on at another host's server (`handover`).
+    pub moved: bool,
 }
 
 /// How an eliminated player lost, inferred from their final state.
@@ -583,6 +594,8 @@ fn capture_outcome(state: &GameState) -> MatchOutcome {
             .map(|seat| state.battlefield.iter().filter(|c| c.controller == seat).count())
             .collect(),
         shown: (0..state.players.len()).map(|seat| crate::sideboard::shown_by(state, seat)).collect(),
+        aside: false,
+        moved: false,
     }
 }
 
@@ -625,6 +638,14 @@ pub struct MatchOptions {
     pub journal: Option<game_record::Journal>,
     /// The match is picked up where a record left it.
     pub resumed: Option<Resumed>,
+    /// Its players can put it aside for another day (`aside`): whoever runs it
+    /// then keeps its record. Only with a `journal`.
+    pub keep: Option<aside::Keep>,
+    /// Whoever runs it leaves: an order to go on elsewhere (`handover`), or
+    /// `None` when they stay after all.
+    pub orders: Option<mpsc::Receiver<Option<Box<handover::Order>>>>,
+    /// What its table's lobby plays.
+    pub format: Option<crate::net::LobbyFormat>,
 }
 
 impl Default for MatchOptions {
@@ -643,6 +664,9 @@ impl Default for MatchOptions {
             chess_clock: chess_clock_from_env(),
             journal: None,
             resumed: None,
+            keep: None,
+            orders: None,
+            format: None,
         }
     }
 }
@@ -657,6 +681,8 @@ pub struct Resumed {
     pub undo_base: u64,
     /// What to tell each player as they come back.
     pub note: String,
+    /// It was put aside: its players have as long as they need.
+    pub no_hurry: bool,
 }
 
 /// Run a match to completion on the current thread. Returns when the game
@@ -730,14 +756,19 @@ fn play(
         chess_clock,
         journal,
         resumed,
+        keep,
+        orders,
+        format,
     } = options;
     let n = occupants.len();
+    let keep = keep.filter(|_| journal.is_some());
     assert_eq!(n, state.players.len(), "occupant count must match player count");
     // Tell someone joining a networked table its rules, and a player whether
     // they can go back to it.
     let send_table = |tx: &mpsc::Sender<ServerMsg>, plays: bool| {
         if let Some(settings) = table {
-            let _ = tx.send(ServerMsg::Table { settings, play_again: play_again && plays, series });
+            let code = keep.as_ref().filter(|_| plays).map(|keep| keep.code.clone());
+            let _ = tx.send(ServerMsg::Table { settings, play_again: play_again && plays, series, code, format });
         }
     };
 
@@ -801,6 +832,8 @@ fn play(
     // What the players have promised each other. Beside the state, like the
     // undo history: the rules know nothing of it.
     let mut deals = deals::Deals::default();
+    // Whether they want to go on with the game another day.
+    let mut aside = aside::Aside::default();
 
     // Spectator channels get the Human broadcast stream (with a
     // spectator-safe view), and all they can do is talk. They keep an
@@ -842,7 +875,10 @@ fn play(
                 // Nobody at the other end, as after a drop: sends go nowhere.
                 seat_tx.push(Some(mpsc::channel().0));
                 bots.push(None);
-                chairs.leave(i, reconnect_grace);
+                match resumed.as_ref().is_some_and(|r| r.no_hurry) {
+                    true => chairs.expect(i),
+                    false => chairs.leave(i, reconnect_grace),
+                }
                 chairs.came_from_record(i);
                 human_seats += 1;
             }
@@ -913,6 +949,16 @@ fn play(
             }
         });
     }
+    if let Some(orders) = orders {
+        let forward_tx = merged_tx.clone();
+        thread::spawn(move || {
+            while let Ok(order) = orders.recv() {
+                if forward_tx.send(Inbox::HandOver(order)).is_err() {
+                    break;
+                }
+            }
+        });
+    }
     // A spare sender used to spawn forwarders for reattaching seats. Kept
     // only when reconnection is enabled; doubles as a keep-alive for the
     // merged channel. Non-reconnectable matches drop every `merged_tx` here
@@ -974,6 +1020,11 @@ fn play(
     // Hint searches per seat (`hint::HintJob`): prefetched when a human seat
     // comes to act, joined by its Hint key, cancelled once the game moves.
     let mut hint_jobs: Vec<Option<hint::HintJob>> = (0..n).map(|_| None).collect();
+
+    // On its way to another host (`handover`), and what came in while that one
+    // was given the game.
+    let mut handing: Option<handover::Handover> = None;
+    let mut held: VecDeque<Inbox> = VecDeque::new();
 
     loop {
         hint::cancel_stale(&mut hint_jobs, &state);
@@ -1098,6 +1149,58 @@ fn play(
                 absent_shown = absent;
             }
         }
+        if let Some(keep) = &keep {
+            match aside.decided(&voters, Instant::now()) {
+                Some(aside::Said::Agreed) => {
+                    game_record::clocks(&clock_left);
+                    return put_aside(&state, keep, seat_tx, spectator_tx);
+                }
+                Some(aside::Said::PlaysOn(why)) => broadcast_notice(&why, seat_tx, spectator_tx),
+                None => {}
+            }
+            if let Some(asked) = aside.news(&voters) {
+                send_to_all(ServerMsg::AsideAsked { asked }, seat_tx, spectator_tx);
+            }
+        }
+        if let Some(mut h) = handing.take() {
+            let to = |seat: usize, msg: ServerMsg| _ = seat_tx[seat].as_ref().map(|tx| tx.send(msg));
+            let people: Vec<usize> = (0..n).filter(|&i| connected[i]).collect();
+            match h.go_on(&people, &voters, Instant::now(), &to) {
+                handover::Now::Wait => handing = Some(h),
+                handover::Now::Fail(why) => {
+                    h.settle(&people, &to);
+                    h.order.report.say(handover::Progress::Failed(why));
+                }
+                handover::Now::Give(host, at) => {
+                    game_record::clocks(&clock_left);
+                    game_record::checkpoint(&state, game_record::ASIDE);
+                    let turn = state.turn_number;
+                    match give(&h.order, host, turn, seat_tx, merged_rx, &mut held) {
+                        Ok(()) => {
+                            let moved = |at| {
+                                let code = h.order.game.code.clone();
+                                ServerMsg::HandOver { step: HandOver::Moved { host, at, code, turn } }
+                            };
+                            to(host, moved(String::new()));
+                            at.into_iter().for_each(|(seat, at)| to(seat, moved(at)));
+                            let name = state.players[host].name.clone();
+                            send_to_all(
+                                ServerMsg::Notice { text: format!("The game goes on at {name}'s computer") },
+                                &[],
+                                spectator_tx,
+                            );
+                            h.order.report.say(handover::Progress::Moved(name));
+                            return MatchOutcome { moved: true, ..capture_outcome(&state) };
+                        }
+                        Err(why) => {
+                            let why = format!("{}'s computer {why}", state.players[host].name);
+                            h.not_there(why, Instant::now(), &to);
+                            handing = Some(h);
+                        }
+                    }
+                }
+            }
+        }
         let seat_deadline = chairs.wake_at(&voters);
         // How good each player's connection is, for the table to see.
         let networked = links.iter().any(Option::is_some);
@@ -1121,7 +1224,9 @@ fn play(
         // - all humans gone within the reconnect grace window: poll until
         //   the deadline, then end the match if no one reattached.
         // - otherwise: wait indefinitely (humans deciding mustn't time out).
-        let next: Option<Inbox> = if human_seats == 0 {
+        let next: Option<Inbox> = if let Some(msg) = held.pop_front() {
+            Some(msg)
+        } else if human_seats == 0 {
             match merged_rx.recv_timeout(BOT_DEADLOCK_TIMEOUT) {
                 Ok(msg) => Some(msg),
                 Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -1135,8 +1240,12 @@ fn play(
         } else if let Some(deadline) = disconnect_deadline {
             let now = Instant::now();
             if now >= deadline {
-                // Grace expired with no reattach — give up on the match.
-                return capture_outcome(&state);
+                // Grace expired with no reattach — give up on the match, unless
+                // it has been left like this before.
+                return match keep.as_ref().filter(|keep| keep.again) {
+                    Some(keep) => put_aside(&state, keep, seat_tx, spectator_tx),
+                    None => capture_outcome(&state),
+                };
             }
             match merged_rx.recv_timeout(deadline - now) {
                 Ok(msg) => Some(msg),
@@ -1169,7 +1278,7 @@ fn play(
                     }
                 }
                 let actor = awaited_seat(&state);
-                if actor < n && clock_left[actor].is_some() {
+                if actor < n && clock_left[actor].is_some() && !chairs.no_hurry(actor) {
                     clock_since = Some((actor, now));
                     if prev != Some(actor) {
                         // Broadcast every seat's remaining time so clients
@@ -1195,6 +1304,8 @@ fn play(
                 .chain(networked.then_some(links_due))
                 .chain(idle_at.iter().flatten().copied())
                 .chain(deals.wake_at())
+                .chain(aside.wake_at())
+                .chain(handing.as_ref().map(handover::Handover::wake_at))
                 .min();
             // Optional rope: bound the wait when a human seat must act. Not
             // while a take-back waits, and it starts over after.
@@ -1203,7 +1314,7 @@ fn play(
             }
             let rope_deadline = action_timeout.filter(|_| asked.is_none()).and_then(|t| {
                 let actor = awaited_seat(&state);
-                if actor < n && bots[actor].is_none() {
+                if actor < n && bots[actor].is_none() && !chairs.no_hurry(actor) {
                     let t = rope_length(t, ran_out[actor], connected[actor]);
                     if rope.map(|(s, _)| s) != Some(actor) {
                         rope = Some((actor, Instant::now()));
@@ -1374,6 +1485,9 @@ fn play(
                     absent_untold |= !absent_shown.is_empty();
                     if let Some(tx) = seat_tx[seat].as_ref() {
                         tell_newcomer(tx, watchers, &deals);
+                        if let Some(asked) = aside.stands() {
+                            let _ = tx.send(ServerMsg::AsideAsked { asked: Some(asked) });
+                        }
                     }
                 }
                 continue;
@@ -1407,6 +1521,22 @@ fn play(
                     let back = spectator_tx.get(at);
                     talk::say(crate::net::SPECTATOR_SEAT, name, &text, pace, back, seat_tx, spectator_tx);
                 }
+                continue;
+            }
+            Inbox::HandOver(order) => {
+                let to = |seat: usize, msg: ServerMsg| _ = seat_tx[seat].as_ref().map(|tx| tx.send(msg));
+                if let Some(h) = handing.take() {
+                    h.settle(&(0..n).collect::<Vec<_>>(), &to);
+                }
+                let Some(order) = order else { continue };
+                let too_old = |&i: &usize| links[i].as_ref().is_some_and(|link| link.protocol() < 13);
+                if let Some(old) = voters.iter().copied().find(too_old) {
+                    let why = format!("{} has a version of the game that can't move with it", state.players[old].name);
+                    order.report.say(handover::Progress::Failed(why));
+                    continue;
+                }
+                let names = state.players.iter().map(|p| p.name.clone()).collect();
+                handing = Some(handover::Handover::begin(*order, names, &voters, Instant::now(), &to));
                 continue;
             }
             Inbox::SpectatorLeft(id) => {
@@ -1677,6 +1807,30 @@ fn play(
                     broadcast_notice(&text, seat_tx, spectator_tx);
                 }
             }
+            ClientMsg::PutAside { yes } => {
+                let too_old = |&i: &usize| links[i].as_ref().is_some_and(|link| link.protocol() < 13);
+                let said = if keep.is_none() {
+                    Err("this server doesn't keep games for another day".to_string())
+                } else if !connected[seat] || state.players[seat].eliminated || chairs.is_away(seat) {
+                    Err("only those still playing can put the game aside".to_string())
+                } else if let Some(old) = voters.iter().copied().find(too_old) {
+                    let name = &state.players[old].name;
+                    Err(format!("{name}'s version of the game doesn't know how to put a game aside yet"))
+                } else {
+                    let names: Vec<String> = state.players.iter().map(|p| p.name.clone()).collect();
+                    aside.say(seat, yes, &names, Instant::now()).map_err(String::from)
+                };
+                match said {
+                    Err(why) => report_error(seat, &why, seat_tx),
+                    Ok(Some(aside::Said::PlaysOn(why))) => broadcast_notice(&why, seat_tx, spectator_tx),
+                    Ok(_) => {}
+                }
+            }
+            ClientMsg::HandOver { answer } => {
+                if let Some(h) = &mut handing {
+                    h.answer(seat, answer);
+                }
+            }
             ClientMsg::RequestHint => hint::request(&mut hint_jobs, &state, seat, seat_tx),
             ClientMsg::Chat { text } => {
                 let (name, back) = (&state.players[seat].name, seat_tx[seat].as_ref());
@@ -1698,6 +1852,7 @@ fn play(
             | ClientMsg::PlayAgain { .. }
             | ClientMsg::StartLobby
             | ClientMsg::Resume { .. }
+            | ClientMsg::TakeUp { .. }
             | ClientMsg::LeaveLobby
             | ClientMsg::SetLobbyDeck { .. }
             | ClientMsg::NextGame { .. }
@@ -1719,6 +1874,58 @@ fn play(
                     && handle.runner_seat() == seat
                 {
                     handle.deliver(request, action);
+                }
+            }
+        }
+    }
+}
+
+/// The match goes on another day: everyone hears where it is kept, and it ends
+/// without a winner. Its record gets the whole state, in case the server is
+/// another version of the game by then that plays it differently.
+fn put_aside(
+    state: &GameState,
+    keep: &aside::Keep,
+    seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
+    spectator_tx: &[mpsc::Sender<ServerMsg>],
+) -> MatchOutcome {
+    game_record::checkpoint(state, game_record::ASIDE);
+    let msg = ServerMsg::PutAside { code: keep.code.clone(), turn: state.turn_number };
+    send_to_all(msg, seat_tx, spectator_tx);
+    MatchOutcome { aside: true, ..capture_outcome(state) }
+}
+
+/// Give the game to seat `host`'s computer, and wait until it has it. Nothing
+/// else happens meanwhile: what comes in is `held` for later. An error says what
+/// the computer did.
+fn give(
+    order: &handover::Order,
+    host: usize,
+    turn: u32,
+    seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
+    inbox: &mpsc::Receiver<Inbox>,
+    held: &mut VecDeque<Inbox>,
+) -> Result<(), String> {
+    let pieces = order.pieces(turn).map_err(|e| {
+        eprintln!("match: can't read {}: {e}", order.record.display());
+        "couldn't be given the game".to_string()
+    })?;
+    let tx = seat_tx[host].as_ref().ok_or("is gone")?;
+    if !pieces.into_iter().all(|piece| tx.send(piece).is_ok()) {
+        return Err("is gone".into());
+    }
+    let until = Instant::now() + handover::KEEP_FOR;
+    loop {
+        let msg = inbox.recv_timeout(until.saturating_duration_since(Instant::now())).map_err(|_| "didn't answer")?;
+        match msg {
+            Inbox::FromSeat(seat, ClientMsg::HandOver { answer: HandOverAnswer::Kept { ok } }, _) if seat == host => {
+                return if ok { Ok(()) } else { Err("couldn't keep the game".into()) };
+            }
+            msg => {
+                let gone = matches!(msg, Inbox::Disconnected(seat, _) if seat == host);
+                held.push_back(msg);
+                if gone {
+                    return Err("is gone".into());
                 }
             }
         }

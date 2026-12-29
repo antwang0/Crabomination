@@ -23,6 +23,8 @@ use bevy::post_process::bloom::Bloom;
 use bevy::camera::Hdr;
 use bevy::{anti_alias::smaa::Smaa, prelude::*};
 
+mod asides;
+mod handover;
 mod audit;
 mod bot_runner;
 mod card;
@@ -332,6 +334,8 @@ fn main() {
                 // room, so the resize floor is raised to 1024×768 — below
                 // that the corner panels overlap and the hand clips.
                 .set(WindowPlugin {
+                    // `handover::close_window` does, unless others play here.
+                    close_when_requested: false,
                     primary_window: Some(Window {
                         title: systems::attention::TITLE.into(),
                         mode: match cfg_window_mode {
@@ -435,6 +439,9 @@ fn main() {
         .init_resource::<game::AbilityMenuState>()
         .init_resource::<HandMenuState>()
         .init_resource::<systems::report::ReportState>()
+        .init_resource::<handover::Goodbye>()
+        .init_resource::<handover::MovingOn>()
+        .add_systems(Update, (handover::close_window, handover::say_goodbye, handover::show_goodbye).chain())
         .init_resource::<systems::game_ui::SurrenderConfirm>()
         .insert_resource(initial_stops)
         .insert_resource(menu::CliBootHint(load_state_arg))
@@ -700,6 +707,15 @@ fn main() {
                 systems::takeback::answer_take_backs,
                 systems::stand_in::sync_away_panel,
                 systems::stand_in::vote_for_a_bot,
+                systems::stand_in::copy_invite,
+                asides::show_put_aside_button,
+                asides::press_put_aside_button,
+                asides::sync_aside_panel,
+                asides::answer_aside,
+                asides::forget_finished,
+                handover::go_along,
+                handover::sync_moving_panel,
+                handover::answer_moving,
                 systems::takeback::snap_rebuilt_table.after(sync_game_visuals),
             )
                 .run_if(in_state(AppState::InGame)),

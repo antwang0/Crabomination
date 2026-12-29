@@ -21,6 +21,7 @@ use crabomination::server::lobby::HOLD_SEAT_FOR;
 use crabomination::variant::Variant;
 
 use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
+use crate::asides::Asides;
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, Invitation, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
 use crate::online::{Dial, Reach, Router};
@@ -327,7 +328,11 @@ fn arrive(world: &mut World) {
                 Arrival::Browse => Awaited::Games,
                 Arrival::OnlyGame => Awaited::OnlyGame,
                 Arrival::Join(code) => {
-                    outbox.submit_msg(ClientMsg::JoinByCode { code });
+                    outbox.submit_msg(world.resource::<Asides>().join(code));
+                    Awaited::Seat
+                }
+                Arrival::TakeUp(token) => {
+                    outbox.submit_msg(ClientMsg::TakeUp { token });
                     Awaited::Seat
                 }
                 Arrival::Create(format) => {
@@ -346,6 +351,8 @@ fn arrive(world: &mut World) {
             let why = e.split(" (os error").next().unwrap_or(&e);
             let message = if why.contains("lookup") {
                 format!("There's no server called \"{}\". Check the address or invite.", req.addr)
+            } else if matches!(req.then, Arrival::TakeUp(_)) {
+                "Nobody hosts that game right now. Try again when someone does, or paste the invite they send you.".into()
             } else {
                 format!("Couldn't connect to {}: {why}.", req.addr)
             };
@@ -715,6 +722,7 @@ fn act(
     codes: Query<(Entity, &TextField), With<CodeField>>,
     mut clipboard: ResMut<bevy::clipboard::Clipboard>,
     mut muted: ResMut<Muted>,
+    asides: Res<Asides>,
     // A browser hands the clipboard over some frames later.
     mut pasting: Local<Option<bevy::clipboard::ClipboardRead>>,
 ) {
@@ -759,7 +767,7 @@ fn act(
         }
         Act::Create => new_game(fields.format, visit.new_table),
         Act::JoinCode => match codes.single().ok().and_then(|(_, code)| invite::parse(&code.text)) {
-            Some(JoinTarget::Code(code) | JoinTarget::Invite { code, .. }) => ClientMsg::JoinByCode { code },
+            Some(JoinTarget::Code(code) | JoinTarget::Invite { code, .. }) => asides.join(code),
             _ => {
                 lobby.last_error = Some("a code is five letters and digits, like K7QF2".into());
                 return;
@@ -939,6 +947,10 @@ mod tests {
 
     /// A client on the lobby screen, without the screen.
     fn visitor(host: &LobbyHost, name: &str, then: Arrival) -> App {
+        visitor_at(&host.local_addr().to_string(), name, then)
+    }
+
+    fn visitor_at(addr: &str, name: &str, then: Arrival) -> App {
         let mut app = App::new();
         app.add_plugins(bevy::state::app::StatesPlugin)
             .init_state::<AppState>()
@@ -953,8 +965,7 @@ mod tests {
             .init_resource::<ToBuild>()
             .add_message::<FieldEntered>();
         crate::net_plugin::init_poll_resources(app.world_mut());
-        let addr = host.local_addr().to_string();
-        app.insert_resource(PendingLobbyServer(Some(LobbyConnect { addr, name: name.into(), then, whom: None })))
+        app.insert_resource(PendingLobbyServer(Some(LobbyConnect { addr: addr.into(), name: name.into(), then, whom: None })))
             .add_systems(OnEnter(AppState::Lobby), connect_to_lobby_server)
             .add_systems(OnExit(AppState::Lobby), end_visit)
             .add_systems(Update, (watch_connection, remember_seat).chain().run_if(not(in_state(AppState::InGame))))
@@ -962,6 +973,7 @@ mod tests {
             .add_systems(OnEnter(AppState::Drafting), crate::systems::draft::begin)
             .add_systems(Update, crate::net_plugin::poll_net.run_if(in_state(AppState::Drafting)))
             .init_resource::<Players>()
+            .init_resource::<Asides>()
             .add_systems(Update, (note_players, forget_asked).run_if(on_a_visit))
             .add_systems(Update, watch_draft.run_if(in_state(AppState::Lobby).or_else(draft_is_online)))
             .add_systems(
@@ -1149,6 +1161,140 @@ mod tests {
         until(&mut ann, |w| players(w) == 2);
         let (info, me) = table(&ann);
         assert_eq!((me, info.member_names, info.held_seats), (0, vec!["Ann".to_string(), "Bob".into()], vec![]));
+    }
+
+    /// Ann hosts, and has to go: the game goes on at Bob's, who comes to it by
+    /// himself, and Ann can come back to it there.
+    #[test]
+    fn the_game_goes_on_when_its_host_leaves() {
+        use crate::handover::{self, Goodbye, MovingOn, Then};
+        use crate::online::Hosting;
+        let dir = std::env::temp_dir().join(format!("crab-client-move-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let [mut anns, bobs] = ["ann", "bob"].map(|who| Hosting::keeping(dir.join(who)));
+        let addr = anns.start(0, "Ann", false).unwrap();
+        let there = |name: &str, then, hosting| {
+            let mut app = visitor_at(&addr, name, then);
+            app.insert_resource(hosting)
+                .init_resource::<Goodbye>()
+                .init_resource::<MovingOn>()
+                .add_message::<AppExit>()
+                .add_message::<bevy::window::WindowCloseRequested>()
+                .add_systems(Update, (handover::close_window, handover::say_goodbye).chain())
+                .add_systems(
+                    Update,
+                    (crate::net_plugin::poll_net, handover::go_along, handover::answer_moving, crate::net_plugin::maybe_reconnect)
+                        .chain()
+                        .run_if(in_state(AppState::InGame)),
+                );
+            app
+        };
+        let mut ann = there("Ann", Arrival::Create(MatchFormat::default()), anns);
+        until(&mut ann, |w| players(w) == 1);
+        let mut bob = there("Bob", Arrival::OnlyGame, bobs);
+        for app in [&mut bob, &mut ann] {
+            until(app, |w| players(w) == 2);
+        }
+        press(&mut ann, Act::Start);
+        let at = |w: &World| w.resource::<ResumeInfo>().server_addr.clone();
+        let in_game = |w: &World| started(w) && w.resource::<crate::net_plugin::CurrentView>().0.is_some();
+        for app in [&mut ann, &mut bob] {
+            until(app, in_game);
+            app.world_mut().resource_mut::<NextState<AppState>>().set(AppState::InGame);
+        }
+        let company = |w: &World| w.resource::<Hosting>().company(w.resource::<ResumeInfo>().token.as_deref());
+        until(&mut ann, |w| company(w) == ["Bob"]);
+
+        // Closing the window asks.
+        let window = ann.world_mut().spawn_empty().id();
+        ann.world_mut().write_message(bevy::window::WindowCloseRequested { window });
+        until(&mut ann, |w| w.resource::<Goodbye>().is_open());
+        ann.world_mut().spawn((Interaction::Pressed, handover::Press::HandOver));
+        ann.update();
+        until(&mut bob, |w| w.resource::<MovingOn>().is_asked());
+        bob.world_mut().spawn((Interaction::Pressed, handover::Mine(true)));
+        // Both have their part in it.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while ann.world().resource::<Asides>().all().is_empty() {
+            assert!(Instant::now() < deadline, "the game moves");
+            bob.update();
+            ann.update();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let kept = ann.world().resource::<Asides>().all()[0].clone();
+        assert_eq!(crate::storage::load(RESUME_STORAGE_KEY), None, "nothing to rejoin");
+        until(&mut bob, |w| at(w).as_ref() != Some(&addr) && w.resource::<ResumeInfo>().down.is_none());
+        let bobs = bob.world().resource::<Hosting>().local_addr();
+        assert_eq!(at(bob.world()), bobs);
+        assert_eq!(bob.world().resource::<ResumeInfo>().down.is_none(), bob.world().resource::<Hosting>().playing() == 1);
+        assert_eq!(bob.world().resource::<Hosting>().company(None), ["Bob"]);
+        until(&mut ann, |w| !w.resource::<Goodbye>().is_open());
+        ann.update();
+        assert!(!ann.world().resource::<Messages<AppExit>>().is_empty());
+        drop(ann);
+
+        let mut ann = visitor_at(&kept.addr, "Ann", Arrival::TakeUp(kept.token.clone()));
+        until(&mut ann, in_game);
+        until(&mut bob, |w| w.resource::<Hosting>().company(None).len() == 2);
+        let mut hosting = bob.world_mut().resource_mut::<Hosting>();
+        assert!(!Goodbye::default().ask(&Hosting::default(), &ResumeInfo::default(), Then::Quit));
+        hosting.stop();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Both put their game aside, which each then has a way back to: Bob by the
+    /// invite, which finds him his seat.
+    #[test]
+    fn players_go_on_with_a_game_another_day() {
+        let dir = std::env::temp_dir().join(format!("crab-client-aside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let host = || {
+            let options = HostOptions { port: 0, name: "test".into(), save_dir: Some(dir.clone()), announce: false };
+            LobbyHost::start(options).unwrap()
+        };
+        let first = host();
+        let mut ann = visitor(&first, "Ann", Arrival::Create(MatchFormat::default()));
+        until(&mut ann, |w| players(w) == 1);
+        let mut bob = visitor(&first, "Bob", Arrival::OnlyGame);
+        for app in [&mut bob, &mut ann] {
+            until(app, |w| players(w) == 2);
+        }
+        press(&mut ann, Act::Start);
+        let in_game = |w: &World| started(w) && w.resource::<crate::net_plugin::CurrentView>().0.is_some();
+        for app in [&mut ann, &mut bob] {
+            until(app, in_game);
+        }
+        let say = |app: &App| app.world().resource::<NetOutbox>().submit_msg(ClientMsg::PutAside { yes: true });
+        say(&ann);
+        until(&mut bob, |w| w.resource::<ServerLink>().aside.is_some());
+        say(&bob);
+        let mut kept = [ann, bob].map(|mut app| {
+            until(&mut app, |w| !w.resource::<Asides>().all().is_empty());
+            assert_eq!(crate::storage::load(RESUME_STORAGE_KEY), None, "nothing to rejoin");
+            app.world().resource::<Asides>().all()[0].clone()
+        });
+        assert_eq!((kept[0].with.as_slice(), kept[1].with.as_slice()), (&["Bob".to_string()][..], &["Ann".to_string()][..]));
+        assert_eq!(kept[0].code, kept[1].code);
+        let format = |game: &crate::asides::Kept| MatchFormat::from_cli(&game.format);
+        assert_eq!((format(&kept[0]), format(&kept[1])), (Some(MatchFormat::default()), Some(MatchFormat::default())));
+        drop(first);
+
+        // The first server lets go of the directory in a moment.
+        let free = || std::fs::File::open(dir.join("lock")).is_ok_and(|f| f.try_lock().is_ok());
+        while !free() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let again = host();
+        let mut ann = visitor(&again, "Ann", Arrival::TakeUp(kept[0].token.clone()));
+        until(&mut ann, in_game);
+        assert_eq!(ann.world().resource::<ResumeInfo>().token.as_ref(), Some(&kept[0].token), "should the connection drop");
+        let mut bob = visitor(&again, "Robert", Arrival::Join(kept[1].code.clone()));
+        kept[1].addr = "elsewhere".into();
+        bob.world_mut().resource_mut::<Asides>().put(kept[1].clone());
+        until(&mut bob, in_game);
+        assert_eq!(bob.world().resource::<crate::net_plugin::CurrentView>().0.as_ref().unwrap().your_seat, 1);
+        assert_eq!(bob.world().resource::<ServerLink>().format, Some(MatchFormat::default()), "he saw no lobby");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A match goes on at the table: the loser says who goes first, and Bob

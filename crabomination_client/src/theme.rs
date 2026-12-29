@@ -552,6 +552,10 @@ pub mod layer {
     /// always on top.
     pub const ESCAPE_MENU: i32 = 100;
 
+    /// What becomes of the others' games when we close ours, which can come up
+    /// anywhere (`crate::handover::show_goodbye`).
+    pub const GOODBYE: i32 = 110;
+
     // ── The ordering contract, enforced at compile time ──────────────────
     //
     // The table's whole contract is its *order*; the numbers carry no
@@ -575,6 +579,7 @@ pub mod layer {
     const _: () = assert!(CHAT < TOP_PROMPT);
     const _: () = assert!(TOP_PROMPT < SCREEN_FLASH);
     const _: () = assert!(SCREEN_FLASH < ESCAPE_MENU);
+    const _: () = assert!(ESCAPE_MENU < GOODBYE);
 }
 
 #[cfg(test)]

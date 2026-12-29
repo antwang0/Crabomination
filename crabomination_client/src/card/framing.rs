@@ -228,6 +228,16 @@ pub fn lean_pose(seating: Seating, viewport: Vec2, ui_scale: f32, home: &Transfo
     let home_distance = home.translation.distance(home_target);
     let board = sample_board(seating, hand_zoom_for(viewport.y), &Spread::default());
     let (theirs, others): (Vec<Placed>, Vec<Placed>) = board.iter().partition(|c| c.seat == seat);
+    // A player has an eye on their hand while the others play: most of it stays
+    // in view, and by the pointer the camera comes home.
+    let hand: Vec<[Vec3; 8]> =
+        others.iter().filter(|c| c.role == Role::Hand && c.seat == 0).map(|c| corners(&c.transform, c.height)).collect();
+    let hand_shows = |cam: &Transform| {
+        let window = Rect::from_corners(Vec2::ZERO, viewport);
+        let projector = Projector::new(cam, viewport);
+        let shows = |c: &&[Vec3; 8]| projector.rect_of(*c).is_some_and(|r| window.contains(Vec2::new(r.center().x, r.min.y)));
+        hand.iter().filter(shows).count() * 3 >= hand.len() * 2
+    };
     let reference = theirs.iter().find(|c| c.reference)?.transform;
     let theirs = fit_cards(&theirs);
     let middles: Vec<([Vec3; 8], bool)> =
@@ -243,7 +253,11 @@ pub fn lean_pose(seating: Seating, viewport: Vec2, ui_scale: f32, home: &Transfo
             let target = (home_target + (reference.translation - home_target) * along).with_y(0.0);
             let cam = (0..=8)
                 .map(|step| pose(target, home_distance * LEAN_CLOSEST.lerp(1.0, step as f32 / 8.0)))
-                .find(|cam| clear(&theirs, cam, viewport, &hud) && clear(&middles, cam, viewport, &[]));
+                .find(|cam| {
+                    clear(&theirs, cam, viewport, &hud)
+                        && clear(&middles, cam, viewport, &[])
+                        && hand_shows(cam)
+                });
             if let Some(cam) = cam
                 && size(&cam) > best.0
             {
@@ -796,9 +810,9 @@ mod tests {
         }
     }
 
-    /// Leaning toward whoever's turn it is makes their cards larger, by a third
-    /// for most and a sixth at the least, for a player as for someone watching (run with `--nocapture` for
-    /// the sizes).
+    /// Leaning toward whoever's turn it is makes their cards larger: by a third
+    /// for most when someone watches, and by a sixth for a player, whose hand
+    /// has to stay in view (run with `--nocapture` for the sizes).
     #[test]
     fn a_lean_brings_the_active_board_closer() {
         println!("the active board's card px, home -> leaning");
@@ -820,7 +834,8 @@ mod tests {
                         grown.push(to / from);
                     }
                     println!("{line}");
-                    assert!(grown.iter().sum::<f32>() > 1.15 * grown.len() as f32, "{line}");
+                    let at_least = if watching { 1.15 } else { 1.08 };
+                    assert!(grown.iter().sum::<f32>() > at_least * grown.len() as f32, "{line}");
                 }
             }
         }

@@ -1122,10 +1122,13 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
     // Of decks that are made at the table.
     let made = draft && rules.draft || packs;
     let new = open && link.has_variants();
+    // An older server has four at most, but for an Emperor's six.
     let sizes = rules.variant.seats();
+    let more = pod && (link.speaks(13) || *sizes.start() > 4);
+    let sizes = if more { sizes } else { rules.variant.limited_seats() };
     // Nobody has said anything yet: the server's choice.
     let seats = match rules.seats {
-        0 if pod => *sizes.end() as u8,
+        0 if pod => 4.clamp(*sizes.start(), *sizes.end()) as u8,
         n => n.max(*sizes.start() as u8),
     };
     ToSet {

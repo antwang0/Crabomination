@@ -11,7 +11,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::lobby::{spawn_lobbies, ConnId, LobbyActivity, LobbyOptions};
-use super::{discovery, tcp_seat, ws_seat, SeatChannel};
+use super::{discovery, handover, tcp_seat, ws_seat, SeatChannel};
 
 /// The port players connect to unless told otherwise. Browsers use the next
 /// one (`crate::invite::browser_addr`).
@@ -39,6 +39,7 @@ pub struct LobbyHost {
     ws_port: Option<u16>,
     ipv6: bool,
     activity: Arc<LobbyActivity>,
+    leaving: Arc<handover::Leaving>,
     stop: Arc<AtomicBool>,
     announcer: Option<discovery::Announcer>,
 }
@@ -72,11 +73,13 @@ impl LobbyHost {
         let ws_listener_6 = ws_port.filter(|_| listener_6.is_some()).and_then(|p| listen_6(p).ok());
 
         let activity: Arc<LobbyActivity> = Arc::default();
+        let leaving: Arc<handover::Leaving> = Arc::default();
         let stop: Arc<AtomicBool> = Arc::default();
         let (conn_tx, conn_rx) = mpsc::channel::<NewConn>();
         let lobby = LobbyOptions {
             save_dir: options.save_dir,
             activity: Arc::clone(&activity),
+            leaving: Arc::clone(&leaving),
             stop: Arc::clone(&stop),
             ..LobbyOptions::default()
         };
@@ -101,7 +104,7 @@ impl LobbyHost {
             .transpose()
             .inspect_err(|e| eprintln!("host: LAN search won't find this game: {e}"))
             .unwrap_or_default();
-        Ok(Self { port, ws_port, ipv6, activity, stop, announcer })
+        Ok(Self { port, ws_port, ipv6, activity, leaving, stop, announcer })
     }
 
     /// Where a client on this machine connects.
@@ -128,6 +131,11 @@ impl LobbyHost {
     /// Whether LAN searches find it.
     pub fn is_announced(&self) -> bool {
         self.announcer.is_some()
+    }
+
+    /// To leave without ending the games that others play here.
+    pub fn leaving(&self) -> &handover::Leaving {
+        &self.leaving
     }
 
     /// Matches being played.
