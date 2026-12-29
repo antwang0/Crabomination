@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use crate::card::Table;
 use crate::ui_button::Interaction;
 use bevy::window::PrimaryWindow;
 use crabomination::card::CardId;
@@ -114,12 +115,12 @@ pub fn draw_active_seat_glow(
     if cv.game_over.is_some() {
         return;
     }
-    let n = cv.players.len();
-    if n <= 2 && cv.has_turn(cv.your_seat) {
+    let table = Table::of(cv);
+    if table.boards() <= 2 && cv.has_turn(cv.your_seat) {
         return;
     }
-    let spread = crate::card::Spread::of(&cv.battlefield, n);
-    let (min, max) = crate::card::layout::seat_board_outline(cv.active_player, cv.your_seat, n, &spread);
+    let spread = crate::card::Spread::of(&cv.battlefield, table);
+    let (min, max) = crate::card::layout::seat_board_outline(cv.active_player, table, &spread);
     // Gentle breathing so the outline reads as "live" without pulsing
     // hard enough to pull the eye during someone else's long turn.
     let breathe = motion.pulse(0.75 + 0.25 * (time.elapsed_secs() * 1.6).sin());
@@ -211,7 +212,7 @@ pub fn draw_target_arrow(
         return;
     }
     let Some(cv) = &view.0 else { return };
-    let (viewer, n_seats) = (cv.your_seat, cv.players.len());
+    let (viewer, n_seats, table) = (cv.your_seat, cv.players.len(), Table::of(cv));
 
     // Held a touch off the table so the arrow floats clearly above the cards.
     const ARROW_Y: f32 = 0.4;
@@ -228,7 +229,7 @@ pub fn draw_target_arrow(
         // A from-hand ability (Sureshot Sower) aims from the hand card.
         .or_else(|| targeting.pending_ability_source.and_then(hand_pos))
         .or_else(|| targeting.pending_equip_source.and_then(bf_pos))
-        .unwrap_or_else(|| player_hand_anchor(viewer, viewer, n_seats));
+        .unwrap_or_else(|| player_hand_anchor(viewer, table));
     source.y = ARROW_Y;
 
     // A player can be targeted via their 3-D table zone *or* their 2-D HUD
@@ -242,9 +243,9 @@ pub fn draw_target_arrow(
     let end = if let Ok(gid) = hovered_bf.single() {
         bf_pos(gid.0)
     } else if let Ok(zone) = hovered_zone.single() {
-        Some(player_hand_anchor(zone.0, viewer, n_seats))
+        Some(player_hand_anchor(zone.0, table))
     } else if let Some(seat) = hovered_chip_seat {
-        Some(player_hand_anchor(seat, viewer, n_seats))
+        Some(player_hand_anchor(seat, table))
     } else {
         cursor_on_plane(ARROW_Y, &windows, &camera_q)
     };
@@ -294,9 +295,9 @@ pub fn draw_legal_target_rings(
     // arrow snaps, and clickable as that player (`mirror_opponent_hand_hover`).
     // Their HUD panel pulses too, but it sits in a corner, away from the
     // table the player is looking at.
-    let n_seats = cv.players.len();
+    let (n_seats, table) = (cv.players.len(), Table::of(cv));
     for &seat in legal.players.iter().filter(|s| **s != cv.your_seat && **s < n_seats) {
-        let mut at = player_hand_anchor(seat, cv.your_seat, n_seats);
+        let mut at = player_hand_anchor(seat, table);
         at.y = crate::systems::kb_cursor::RING_Y;
         let key = ArrowKey::new(Cue::LegalTarget, End::Seat(seat), End::Seat(seat));
         arrows.ring(key, at, crate::systems::kb_cursor::LEGAL_PLAYER_RING_RADIUS, Vec3::Y, colour);
@@ -340,7 +341,7 @@ pub fn draw_drag_arrow(
     let spots = board.spots();
     let Some((from, clear)) = spots.chip(card, 0.18) else { return };
     const DRAG_Y: f32 = 0.3;
-    let (viewer, n_seats) = (cv.your_seat, cv.players.len());
+    let (n_seats, table) = (cv.players.len(), Table::of(cv));
     // What letting go here would pick, else the pointer on the table.
     let over_card = hovered_bf.iter().map(|g| g.0).find(|id| *id != card && release_clicks(mode, cv, *id));
     let over_seat = (mode == DragMode::Attack)
@@ -353,7 +354,7 @@ pub fn draw_drag_arrow(
             None => return,
         }
     } else if let Some(seat) = over_seat {
-        let mut at = player_hand_anchor(seat, viewer, n_seats);
+        let mut at = player_hand_anchor(seat, table);
         at.y = DRAG_Y;
         (at, true)
     } else {
@@ -516,8 +517,7 @@ pub fn draw_stack_arrows(
     }
     let spots = board.spots();
 
-    let viewer = cv.your_seat;
-    let n_seats = cv.players.len();
+    let (n_seats, table) = (cv.players.len(), Table::of(cv));
     let orange = Color::srgb(1.0, 0.6, 0.05);
 
     let len = cv.stack.len();
@@ -548,7 +548,7 @@ pub fn draw_stack_arrows(
                     .or_else(|| stack_pos.get(id).map(|p| p.1))
                     .map(|at| (End::Card(*id), at)),
                 Target::Player(idx) => (*idx < n_seats).then(|| {
-                    let mut p = player_hand_anchor(*idx, viewer, n_seats);
+                    let mut p = player_hand_anchor(*idx, table);
                     p.y = 0.2;
                     (End::Seat(*idx), p)
                 }),
@@ -579,10 +579,10 @@ pub fn draw_stack_arrows(
 
 /// Where an attack aimed at `target` lands: the defending player's spot at
 /// the edge of their board, or the planeswalker or battle's card.
-fn attack_end(target: AttackTarget, spots: &Spots, viewer: usize, n_seats: usize) -> Option<(End, Vec3)> {
+fn attack_end(target: AttackTarget, spots: &Spots, table: Table) -> Option<(End, Vec3)> {
     match target {
         AttackTarget::Player(seat) => {
-            let mut p = player_hand_anchor(seat, viewer, n_seats);
+            let mut p = player_hand_anchor(seat, table);
             p.y = 0.3;
             Some((End::Seat(seat), p))
         }
@@ -610,8 +610,7 @@ pub fn draw_attack_plan_arrows(
         return;
     }
 
-    let viewer = cv.your_seat;
-    let n_seats = cv.players.len();
+    let (n_seats, table) = (cv.players.len(), Table::of(cv));
     let yellow = Color::srgb(1.0, 0.84, 0.1);
     let spots = board.spots();
 
@@ -631,7 +630,7 @@ pub fn draw_attack_plan_arrows(
         // The attacker itself is marked by its combat chip (`combat_badge`,
         // which includes planned attackers), so here we only draw the arrow
         // to its chosen defender.
-        let Some((end, to)) = attack_end(*target, &spots, viewer, n_seats) else { continue };
+        let Some((end, to)) = attack_end(*target, &spots, table) else { continue };
         let key = ArrowKey::new(Cue::AttackPlan, End::Card(*attacker), end);
         arrows.arrow_trimmed(key, from, to, colour, 1.0, [clear, 0.0]);
         // A ring where the arrowheads of a multi-attacker plan converge, so
@@ -654,14 +653,13 @@ pub fn draw_declared_attack_arrows(
     mut arrows: ResMut<Arrows>,
 ) {
     let Some(cv) = &view.0 else { return };
-    let n_seats = cv.players.len();
+    let (n_seats, table) = (cv.players.len(), Table::of(cv));
     if n_seats <= 2 || cv.game_over.is_some() {
         return;
     }
     if !cv.battlefield.iter().any(|c| c.attacking && c.attack_target.is_some()) {
         return;
     }
-    let viewer = cv.your_seat;
     let spots = board.spots();
     for c in cv.battlefield.iter().filter(|c| c.attacking) {
         // The plan overlay already draws this attacker.
@@ -671,7 +669,7 @@ pub fn draw_declared_attack_arrows(
         let (Some(target), Some((from, clear))) = (c.attack_target, spots.chip(c.id, 0.18)) else {
             continue;
         };
-        let Some((end, to)) = attack_end(target, &spots, viewer, n_seats) else { continue };
+        let Some((end, to)) = attack_end(target, &spots, table) else { continue };
         let base = c.defending_player.map(seat_color).unwrap_or(Color::srgb(1.0, 0.35, 0.05));
         let key = ArrowKey::new(Cue::Attack, End::Card(c.id), end);
         arrows.arrow_trimmed(key, from, to, base.with_alpha(0.8), 0.85, [clear, 0.0]);

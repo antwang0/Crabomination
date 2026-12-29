@@ -8,6 +8,7 @@ pub mod page;
 
 use bevy::math::Affine2;
 use bevy::prelude::*;
+use crate::card::Table;
 use crabomination::look::Look;
 use crabomination::net::{ClientMsg, ClientView};
 
@@ -185,9 +186,9 @@ struct Mat;
 const MAT_LIGHT: f32 = 0.42;
 const CONTRAST_MAT_LIGHT: f32 = 0.18;
 
-/// What the mats on the table were laid for: the seats, the viewer's, how far
-/// the rows reach, the colors, and the pictures there were.
-type Laid = (usize, usize, Spread, ColorMode, Vec<Option<AssetId<Image>>>);
+/// What the mats on the table were laid for: who sits at it, how far the rows
+/// reach, the colors, and the pictures there were.
+type Laid = (Table, Spread, ColorMode, Vec<Option<AssetId<Image>>>);
 
 /// Lay the playmats out, each once its picture is there.
 fn lay_mats(
@@ -202,8 +203,8 @@ fn lay_mats(
     mut laid: Local<Option<Laid>>,
 ) {
     let Some(cv) = &view.0 else { return };
-    let n = cv.players.len();
-    asked.resize_with(n, Picture::default);
+    let table = Table::of(cv);
+    asked.resize_with(cv.players.len(), Picture::default);
     let seen: Vec<_> = asked
         .iter_mut()
         .enumerate()
@@ -212,11 +213,11 @@ fn lay_mats(
             if picture.of() != name {
                 *picture = Picture::new(name);
             }
-            (!name.is_empty()).then(|| pictures.get(picture)).flatten()
+            (!name.is_empty() && table.has(seat)).then(|| pictures.get(picture)).flatten()
         })
         .collect();
     let ids = seen.iter().map(|p| p.as_ref().map(|p| p.image.id())).collect();
-    let now = (n, cv.your_seat, Spread::of(&cv.battlefield, n), ColorMode::now(), ids);
+    let now = (table, Spread::of(&cv.battlefield, table), ColorMode::now(), ids);
     // Leaving a match cleared them.
     let missing = mats.is_empty() && seen.iter().any(Option::is_some);
     if laid.as_ref() == Some(&now) && !missing {
@@ -227,10 +228,10 @@ fn lay_mats(
     }
     for (seat, picture) in seen.into_iter().enumerate() {
         let Some(picture) = picture else { continue };
-        let (min, max) = crate::card::layout::seat_board_outline(seat, cv.your_seat, n, &now.2);
+        let (min, max) = crate::card::layout::seat_board_outline(seat, table, &now.1);
         let board = Rect::new(min.x, min.z, max.x, max.z);
         let part = middle_of(picture.art, board.size());
-        let light = if now.3.contrast { CONTRAST_MAT_LIGHT } else { MAT_LIGHT };
+        let light = if now.2.contrast { CONTRAST_MAT_LIGHT } else { MAT_LIGHT };
         let material = StandardMaterial {
             base_color: Color::srgb(light, light, light),
             base_color_texture: Some(picture.image),

@@ -1825,8 +1825,9 @@ pub fn update_opponent_stats_rows(
     link: Res<ServerLink>,
     muted: Res<crate::systems::reactions::Muted>,
     portraits: Res<crate::looks::Portraits>,
+    width: Res<super::hud::RowsWidth>,
 ) {
-    if !view.is_changed() && !link.is_changed() && !muted.is_changed() && !portraits.is_changed() {
+    if !view.is_changed() && !link.is_changed() && !muted.is_changed() && !portraits.is_changed() && !width.is_changed() {
         return;
     }
     let Ok(container) = container_q.single() else { return };
@@ -1835,19 +1836,19 @@ pub fn update_opponent_stats_rows(
     let opponents: Vec<_> = cv.players.iter().filter(|p| p.seat != cv.your_seat).collect();
     commands.entity(container).with_children(|col| {
         // Pods: "▶ You → Bob → Carol → Dave" over the rows.
-        super::table_awareness::spawn_turn_order_strip(col, &ui_fonts, cv);
+        super::table_awareness::spawn_turn_order_strip(col, &ui_fonts, cv, width.0);
         for p in opponents {
             col.spawn((
                 Node {
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(4.0),
-                    // A wrapping flex row with `align_items: Stretch` on the
-                    // parent column collapses to zero auto-height under taffy
-                    // (the whole panel rendered empty). Keep each opponent on a
-                    // single non-wrapping line with a guaranteed height; an
-                    // over-long row overflows left (the panel is right-anchored)
-                    // rather than vanishing.
+                    // What doesn't fit goes on a second line. The height is a
+                    // floor: a wrapping row whose parent stretches it has come
+                    // out with none.
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: Val::Px(3.0),
+                    max_width: Val::Px(width.0),
                     min_height: Val::Px(26.0),
                     padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
                     border: UiRect::all(Val::Px(2.0)),

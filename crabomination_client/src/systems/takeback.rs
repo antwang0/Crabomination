@@ -469,6 +469,7 @@ pub fn sync_asked_banner(
                 ..default()
             },
             AskedBanner,
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Question, rest: 86.0 },
             crate::systems::game_ui::InGameRoot,
             Pickable::IGNORE,
             GlobalZIndex(theme::layer::BANNER_URGENT),

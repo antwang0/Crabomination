@@ -3,6 +3,7 @@ pub mod arrows;
 pub mod attention;
 pub mod camera_zoom;
 pub mod eliminated;
+pub mod top_banners;
 pub mod table_cloth;
 pub mod table_tint;
 pub mod chat;

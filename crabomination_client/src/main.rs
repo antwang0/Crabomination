@@ -496,6 +496,12 @@ fn main() {
         // systems have painted them (`systems::focus`).
         .add_systems(PostUpdate, systems::focus::fade_card_overlays.before(bevy::ui::UiSystems::Prepare))
         .add_systems(PostUpdate, systems::ui::fade_in_hover_preview.before(bevy::ui::UiSystems::Prepare))
+        .add_systems(
+            PostUpdate,
+            systems::top_banners::place_top_banners
+                .after(bevy::ui::UiSystems::PostLayout)
+                .run_if(in_state(AppState::InGame)),
+        )
         // Combat, targeting and stack arrows, as geometry (`systems::arrows`).
         .init_resource::<systems::arrows::Arrows>()
         .add_systems(PostUpdate, systems::arrows::render_arrows)
@@ -767,7 +773,7 @@ fn main() {
                 update_opponent_stats_rows,
                 update_opponent_panel_tint,
                 (systems::recap::toggle_recap, systems::recap::sync_recap).chain().after(systems::recap::follow_the_others),
-                (position_log_below_opponents, fit_log_height, crate::systems::game_ui::toggle_game_log),
+                (crate::systems::game_ui::fit_opponent_panel, position_log_below_opponents, fit_log_height, crate::systems::game_ui::toggle_game_log),
                 update_hint,
                 update_phase_chart,
                 (press_log_buttons, draw_log_bar, draw_log).chain(),
@@ -976,8 +982,8 @@ fn main() {
             (
                 crate::systems::camera_zoom::adjust_camera_home_for_seats,
                 crate::systems::camera_zoom::camera_focus_hotkeys,
+                crate::systems::camera_zoom::lean_to_the_turn,
                 crate::systems::camera_zoom::camera_zoom,
-                crate::systems::eliminated::sync_eliminated_shrouds,
                 crate::systems::table_tint::sync_seat_tints,
                 crate::systems::table_tint::sync_seat_name_plates,
             )
@@ -1080,6 +1086,8 @@ fn main() {
                 .run_if(in_state(AppState::InGame)),
         )
         .init_resource::<systems::game_over::AutoRematchState>()
+        .init_resource::<systems::camera_zoom::CameraLean>()
+        .init_resource::<systems::game_ui::RowsWidth>()
         .init_resource::<systems::eliminated::OutPanelState>()
         .init_resource::<systems::match_stats::MatchStats>()
         .insert_resource(keybinds)
@@ -1385,7 +1393,7 @@ fn setup(
     let cloth = systems::table_cloth::ClothTexture(images.add(systems::table_cloth::cloth_texture()));
     let ground = Rect::from_center_size(Vec2::ZERO, Vec2::splat(90.0));
     commands.spawn((
-        Mesh3d(meshes.add(systems::table_cloth::table_mesh(ground, systems::table_cloth::play_area(0, 2, &Default::default())))),
+        Mesh3d(meshes.add(systems::table_cloth::table_mesh(ground, systems::table_cloth::play_area(card::Table::new(0, 2), &Default::default())))),
         MeshMaterial3d(materials.add(systems::table_cloth::cloth_material(colors::Tone::Felt.color(), &cloth))),
         GroundPlane,
         // It lies flat under everything; see `systems::shadows`.

@@ -1584,6 +1584,8 @@ pub fn reveal_popup(
     view: Res<CurrentView>,
     asset_server: Res<AssetServer>,
     ui_fonts: Res<UiFonts>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Res<UiScale>,
     mouse: Res<ButtonInput<MouseButton>>,
     mut shown: Local<Vec<(usize, String)>>,
 ) {
@@ -1598,30 +1600,35 @@ pub fn reveal_popup(
         if existing.is_empty() || *shown != state.cards {
             for e in &existing { commands.entity(e).despawn(); }
             shown.clone_from(&state.cards);
+            // Under the players' rows, a card is as tall as leaves it whole.
+            let window = windows.single().map_or(720.0, |w| w.height() / ui_scale.0);
+            let most = if state.cards.len() > 1 { 0.4 } else { 0.6 };
+            let size = ((window - 330.0) / POPUP_HEIGHT).clamp(0.3, most);
+            let across = Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            };
+            let place = crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Reveal, rest: 130.0 };
             commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Percent(50.0),
-                        top: Val::Percent(18.0),
+                .spawn((across, Pickable::IGNORE, RevealPopup, place))
+                .with_children(|p| {
+                    let panel = Node {
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(8.0),
                         padding: UiRect::all(Val::Px(10.0)),
+                        border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                         ..default()
-                    },
-                    BackgroundColor(theme::OVERLAY_BG_HEAVY),
-                    Pickable::IGNORE,
-                    RevealPopup,
-                ))
-                .with_children(|p| {
+                    };
+                    p.spawn((panel, BackgroundColor(theme::OVERLAY_BG_HEAVY), Pickable::IGNORE)).with_children(|p| {
                     p.spawn((
                         Text::new("Revealed from the top of a library (click to dismiss)"),
                         ui_fonts.tf(14.0),
                         TextColor(theme::ACCENT_ORANGE),
                         Pickable::IGNORE,
                     ));
-                    let size = if state.cards.len() > 1 { 0.4 } else { 0.6 };
                     p.spawn((Node { column_gap: Val::Px(10.0), ..default() }, Pickable::IGNORE)).with_children(|row| {
                         for (player, card) in &state.cards {
                             row.spawn((
@@ -1650,6 +1657,7 @@ pub fn reveal_popup(
                                 ));
                             });
                         }
+                    });
                     });
                 });
         }

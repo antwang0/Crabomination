@@ -10,6 +10,10 @@ use crate::systems::hover_tip::HoverTip;
 #[derive(Component)]
 pub struct TurnInfoText;
 
+/// The turn line's panel, top left.
+#[derive(Component)]
+pub struct TurnPanel;
+
 /// Flex-row container that holds the viewer's stat chips (name, life,
 /// hand, deck, graveyard). `update_player_stats_chips` rebuilds its
 /// children whenever the view changes — one tinted chip per stat,
@@ -113,6 +117,8 @@ pub const COLUMN_WIDTH: f32 = 240.0;
 /// prompt of four lines, a panel with two rows of chips, the buttons, and
 /// Chat and React online. With a stack over them it takes the log's place.
 pub const COLUMN_ROOM: f32 = 380.0;
+/// The least width of the other players' rows, UI px.
+const ROWS_LEAST: f32 = 300.0;
 /// The game log's least and greatest height, UI px.
 pub const LOG_HEIGHT: (f32, f32) = (80.0, 420.0);
 
@@ -327,6 +333,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 ..default()
             },
             BackgroundColor(theme::hud_bg()),
+            TurnPanel,
             InGameRoot,
         ))
         .with_children(|p| {
@@ -695,6 +702,33 @@ pub fn update_turn_text(
         let again = if cv.extra_phase { " (extra)" } else { "" };
         format!("Turn {} · {}{again} · {whose}", cv.turn, step_name(cv.step))
     };
+}
+
+/// Keep the players' rows clear of the turn line: what doesn't fit beside it
+/// goes on a second line of the same row.
+pub fn fit_opponent_panel(
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Res<UiScale>,
+    turn: Query<&bevy::ui::ComputedNode, With<TurnPanel>>,
+    mut rows: ResMut<RowsWidth>,
+) {
+    let (Ok(window), Ok(turn)) = (windows.single(), turn.single()) else { return };
+    // The two are 10 px from their sides of the window and 8 from each other;
+    // the rows' panel has 8 of its own on either side of them.
+    let beside = window.width() / ui_scale.0 - turn.size().x * turn.inverse_scale_factor() - 28.0;
+    rows.set_if_neq(RowsWidth((beside.max(ROWS_LEAST) - 16.0).round()));
+}
+
+/// How wide a row of the players' panel may be, UI px. It goes on each row
+/// rather than on the panel, whose height is that of its rows before they wrap
+/// if only the panel is held to a width.
+#[derive(Resource, Clone, Copy, PartialEq)]
+pub struct RowsWidth(pub f32);
+
+impl Default for RowsWidth {
+    fn default() -> Self {
+        RowsWidth(ROWS_LEAST - 16.0)
+    }
 }
 
 /// End the game log where the control column begins, and leave it out while

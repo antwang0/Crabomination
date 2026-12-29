@@ -55,6 +55,9 @@ pub enum SettingRow {
     WinMeter,
     /// What the others did, as your turn starts (`systems::recap`).
     TurnRecap,
+    /// The view leans to whoever's turn it is, in a pod
+    /// (`systems::camera_zoom::lean_to_the_turn`).
+    FollowTurn,
     /// A downloaded game asks for the latest version when it starts
     /// (`crate::updates`).
     Updates,
@@ -82,7 +85,7 @@ impl SettingRow {
         &[
             ("Cards", &[Self::FullArt, Self::WholeCards, Self::SortHand]),
             ("Colors", &[Self::ColorBlind, Self::HighContrast]),
-            ("Play", &[Self::Takebacks, Self::TurnRecap, Self::WinMeter, Self::Keys]),
+            ("Play", &[Self::Takebacks, Self::TurnRecap, Self::FollowTurn, Self::WinMeter, Self::Keys]),
             ("Downloads", &[Self::Updates]),
         ],
     ];
@@ -113,6 +116,7 @@ impl SettingRow {
             Self::Sound => "Sound",
             Self::WinMeter => "Win-chance meter (duels)",
             Self::TurnRecap => "Recap when your turn starts",
+            Self::FollowTurn => "View follows the turn",
             Self::Updates => "Look for new versions",
             Self::Keys => "Keyboard shortcuts",
         }
@@ -126,6 +130,7 @@ impl SettingRow {
             Self::Takebacks => "Undo your last action, in games against bots.",
             Self::WinMeter => "Shows how likely you are to win, as the computer sees it.",
             Self::TurnRecap => "What the others did since your last turn. Its key shows it at any time.",
+            Self::FollowTurn => "With three players or more, the view moves closer to the board of whoever's turn it is, and back when it is up to you.",
             Self::ReducedMotion => "Fewer shakes, flashes and moving cards.",
             _ => return None,
         })
@@ -330,6 +335,7 @@ pub fn update_setting_values(
             },
             SettingRow::WinMeter => on_off(play.win_meter).into(),
             SettingRow::TurnRecap => on_off(play.turn_recap).into(),
+            SettingRow::FollowTurn => on_off(play.follow_turn).into(),
             SettingRow::Updates => on_off(play.look_for_updates).into(),
             SettingRow::Keys => "Change…".into(),
         };
@@ -488,6 +494,11 @@ pub fn handle_setting_rows(
             SettingRow::TurnRecap => {
                 gameplay.turn_recap = !gameplay.turn_recap;
                 store.0.gameplay.turn_recap = gameplay.turn_recap;
+                dirty = true;
+            }
+            SettingRow::FollowTurn => {
+                gameplay.follow_turn = !gameplay.follow_turn;
+                store.0.gameplay.follow_turn = gameplay.follow_turn;
                 dirty = true;
             }
             SettingRow::Updates => {

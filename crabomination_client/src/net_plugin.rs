@@ -1353,6 +1353,7 @@ fn update_pending_cast_banner(
                         ..default()
                     },
                     PendingCastBanner,
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Prompt, rest: 64.0 },
                     crate::systems::game_ui::InGameRoot,
                     Pickable::IGNORE,
                     GlobalZIndex(crate::theme::layer::BANNER),
@@ -1416,6 +1417,7 @@ fn update_reconnect_banner(
                         ..default()
                     },
                     ReconnectBanner,
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Connection, rest: 120.0 },
                     crate::systems::game_ui::InGameRoot,
                     Pickable::IGNORE,
                     GlobalZIndex(crate::theme::layer::BANNER_URGENT),
@@ -1518,6 +1520,7 @@ fn update_rope_banner(
                         ..default()
                     },
                     RopeBanner,
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Clock, rest: 86.0 },
                     crate::systems::game_ui::InGameRoot,
                     Pickable::IGNORE,
                     GlobalZIndex(crate::theme::layer::BANNER_URGENT),
@@ -1694,14 +1697,13 @@ fn update_chess_clock_chip(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(52.0),
-                right: Val::Px(12.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::End,
-                row_gap: Val::Px(4.0),
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                column_gap: Val::Px(6.0),
                 ..default()
             },
             ChessClockChip,
+            crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Clock, rest: 52.0 },
             crate::systems::game_ui::InGameRoot,
             Pickable::IGNORE,
             GlobalZIndex(crate::theme::layer::BANNER_URGENT),

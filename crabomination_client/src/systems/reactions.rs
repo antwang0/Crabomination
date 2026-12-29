@@ -10,6 +10,7 @@
 //! Muting is this client's own doing: the muted player isn't told.
 
 use bevy::prelude::*;
+use crate::card::Table;
 use crabomination::net::{ClientMsg, ClientView};
 
 use crate::keybinds::{Action, Keybinds, key_text};
@@ -393,7 +394,7 @@ pub fn sync_bubbles(
     let at = |seat: usize| -> Option<Vec2> {
         let (cv, (camera, eye)) = (view.0.as_ref()?, camera.single().ok()?);
         let p = cv.players.get(seat)?;
-        let deck = crate::card::layout::deck_position(seat, cv.your_seat, cv.players.len());
+        let deck = crate::card::layout::deck_position(seat, Table::of(cv));
         let top = deck + Vec3::Y * crate::card::pile_height(p.library.size);
         let window = camera.logical_viewport_size()? / ui_scale.0;
         let over = theme::project_to_ui(camera, eye, &ui_scale, top)? - Vec2::Y * 18.0;

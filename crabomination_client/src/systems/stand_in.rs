@@ -9,7 +9,7 @@ use crabomination::net::{Absence, AbsentSeat, ClientMsg, ClientView};
 
 use crate::net_plugin::{CurrentView, MatchEnded, NetOutbox, ServerLink};
 use crate::systems::game_ui::table_awareness::seat_label;
-use crate::systems::takeback::Takeback;
+use crate::systems::top_banners::{Rank, TopBanner};
 use crate::theme::{self, HoverTint, UiFonts};
 use crate::ui_button::{Button, Interaction};
 
@@ -86,7 +86,6 @@ pub fn sync_away_panel(
     link: Res<ServerLink>,
     view: Res<CurrentView>,
     ended: Res<MatchEnded>,
-    takeback: Res<Takeback>,
     time: Res<Time>,
     fonts: Res<UiFonts>,
     windows: Query<&Window, With<PrimaryWindow>>,
@@ -106,10 +105,7 @@ pub fn sync_away_panel(
         *shown = show;
         panel.iter().for_each(|e| commands.entity(e).despawn());
         if !waiting.is_empty() {
-            // Under the panels along the top, and the take-back banner if
-            // that is up.
-            let top = if takeback.asked.is_some() { 130.0 } else { 98.0 };
-            spawn_panel(&mut commands, &fonts, &waiting, top, shown.1);
+            spawn_panel(&mut commands, &fonts, &waiting, shown.1);
         }
         return;
     }
@@ -122,10 +118,9 @@ pub fn sync_away_panel(
     }
 }
 
-fn spawn_panel(commands: &mut Commands, fonts: &UiFonts, waiting: &[Waiting], top: f32, narrow: bool) {
+fn spawn_panel(commands: &mut Commands, fonts: &UiFonts, waiting: &[Waiting], narrow: bool) {
     let column = Node {
         position_type: PositionType::Absolute,
-        top: Val::Px(top),
         width: Val::Percent(100.0),
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
@@ -133,7 +128,8 @@ fn spawn_panel(commands: &mut Commands, fonts: &UiFonts, waiting: &[Waiting], to
         padding: if narrow { BESIDE } else { UiRect::ZERO },
         ..default()
     };
-    let root = (AwayPanel, crate::systems::game_ui::InGameRoot, Pickable::IGNORE);
+    let banner = TopBanner { rank: Rank::Question, rest: 98.0 };
+    let root = (AwayPanel, banner, crate::systems::game_ui::InGameRoot, Pickable::IGNORE);
     commands.spawn((column, root, GlobalZIndex(theme::layer::BANNER_URGENT))).with_children(|column| {
         for w in waiting {
             let bar = Node {
@@ -234,7 +230,6 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<Time>()
             .init_resource::<MatchEnded>()
-            .init_resource::<Takeback>()
             .insert_resource(UiFonts::default())
             .insert_resource(CurrentView(Some(table(0))))
             .init_resource::<ServerLink>()

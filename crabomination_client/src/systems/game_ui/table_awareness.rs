@@ -18,6 +18,7 @@
 //! as [`TableAwarenessPlugin`].
 
 use bevy::prelude::*;
+use crate::card::Table;
 use crate::ui_button::{Button, Interaction};
 use crabomination::card::CardId;
 use crabomination::game::{AttackTarget, TurnStep};
@@ -519,6 +520,7 @@ pub(super) fn spawn_turn_order_strip(
     col: &mut ChildSpawnerCommands,
     ui_fonts: &UiFonts,
     cv: &ClientView,
+    width: f32,
 ) {
     if cv.players.len() <= 2 {
         return;
@@ -531,6 +533,8 @@ pub(super) fn spawn_turn_order_strip(
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: Val::Px(4.0),
+            flex_wrap: FlexWrap::Wrap,
+            max_width: Val::Px(width),
             min_height: Val::Px(20.0),
             padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
             ..default()
@@ -800,9 +804,8 @@ pub fn sync_attack_target_labels(
         return;
     };
     let Ok((camera, cam_xform)) = camera_q.single() else { return };
-    let n = cv.players.len();
     let screen_pos = |seat: usize| -> Option<Vec2> {
-        let mut anchor = crate::card::layout::player_hand_anchor(seat, cv.your_seat, n);
+        let mut anchor = crate::card::layout::player_hand_anchor(seat, Table::of(cv));
         anchor.y = 0.3;
         crate::theme::project_to_ui(camera, cam_xform, &ui_scale, anchor)
     };

@@ -3,6 +3,7 @@
 //! zones.
 
 use super::*;
+use crate::card::Table;
 use crabomination::net::{ClientView, PermanentView};
 
 use crate::looks::Looks;
@@ -212,14 +213,14 @@ pub fn apply_swap_front_material(
 /// crewed Vehicle or an animated land is a creature, and comes forward), at
 /// its slot, turned if `tapped`.
 fn resting_transform(cv: &ClientView, c: &PermanentView, tapped: bool) -> Transform {
-    let (seat, viewer, n_seats) = (c.controller, cv.your_seat, cv.players.len());
+    let (seat, table) = (c.controller, Table::of(cv));
     let back_row = in_back_row(c);
     let slot = if back_row {
-        back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, c.id, tapped)
+        back_row_card_transform(&cv.battlefield, seat, table, c.id, tapped)
     } else {
-        creature_card_transform(&cv.battlefield, seat, viewer, n_seats, c.id, tapped)
+        creature_card_transform(&cv.battlefield, seat, table, c.id, tapped)
     };
-    slot.unwrap_or_else(|| bf_card_transform(seat, viewer, n_seats, 0, 1, back_row, tapped))
+    slot.unwrap_or_else(|| bf_card_transform(seat, table, 0, 1, back_row, tapped))
 }
 
 /// Where a card that has left the hand or the battlefield is now, other
@@ -267,7 +268,7 @@ fn send_off(
     id: CardId,
     owner: usize,
 ) {
-    let (viewer, n_seats) = (cv.your_seat, cv.players.len());
+    let table = Table::of(cv);
     let mut card = commands.entity(entity);
     card.remove::<(HandCard, BattlefieldCard, TapState, CardHovered)>().insert(Animating);
     let to = match gone_to(cv, id) {
@@ -277,7 +278,7 @@ fn send_off(
                 speed: 1.5,
                 start_translation: from.translation,
                 start_rotation: from.rotation,
-                target_translation: graveyard_position(owner, viewer, n_seats, spread),
+                target_translation: graveyard_position(owner, table, spread),
                 target_rotation: pile_rotation(),
                 owner,
             });
@@ -290,16 +291,16 @@ fn send_off(
         // The pile lies face up toward the camera (`init_shared_assets`).
         GoneTo::Exile => {
             let top = Vec3::Y * (cv.exile.len() as f32 * DECK_CARD_Y_STEP);
-            Transform::from_translation(crate::card::exile_position(n_seats, spread) + top)
+            Transform::from_translation(crate::card::exile_position(table, spread) + top)
                 .with_rotation(Quat::from_rotation_x(-PI / 2.0))
         }
         GoneTo::Command { seat, slot, count } => {
-            crate::card::command_zone_card_transform(seat, viewer, n_seats, slot, count, spread)
+            crate::card::command_zone_card_transform(seat, table, slot, count, spread)
         }
         GoneTo::Library => {
             let size = cv.players.iter().find(|p| p.seat == owner).map_or(0, |p| p.library.size);
             let top = Vec3::Y * (crate::card::pile_height(size) + 0.5);
-            Transform::from_translation(deck_position(owner, viewer, n_seats) + top)
+            Transform::from_translation(deck_position(owner, table) + top)
                 .with_rotation(pile_rotation())
         }
     };
@@ -386,10 +387,10 @@ pub fn sync_game_visuals(
 ) {
     let Some(cv) = &view.0 else { return };
     let viewer = cv.your_seat;
-    let n_seats = cv.players.len();
+    let (n_seats, table) = (cv.players.len(), Table::of(cv));
     // How far a duel's crowded creature rows have pushed the piles beside
     // them.
-    let spread = crate::card::Spread::of(&cv.battlefield, n_seats);
+    let spread = crate::card::Spread::of(&cv.battlefield, table);
     // A spectator's `viewer` is the sentinel `SPECTATOR_SEAT`, which indexes no
     // real player — they have no hand or library of their own. Resolve the
     // viewer's hand/library through these panic-safe accessors so the board
@@ -414,7 +415,7 @@ pub fn sync_game_visuals(
         if pile.index >= size {
             commands.entity(entity).despawn();
         } else {
-            let base = deck_position(pile.owner, viewer, n_seats);
+            let base = deck_position(pile.owner, table);
             let y = pile.index as f32 * crate::card::pile_step(size) + 0.01;
             let pos = Vec3::new(base.x, y, base.z);
             rest_pile_at(&mut transform, &mut lift, pos);
@@ -429,7 +430,7 @@ pub fn sync_game_visuals(
             if current >= target_size {
                 continue;
             }
-            let base = deck_position(seat, viewer, n_seats);
+            let base = deck_position(seat, table);
             let rot = pile_rotation();
             for i in current..target_size {
                 let y = i as f32 * crate::card::pile_step(target_size) + 0.01;
@@ -484,7 +485,7 @@ pub fn sync_game_visuals(
             vis.set_if_neq(Visibility::Hidden);
         } else {
             vis.set_if_neq(Visibility::Visible);
-            let base = crate::card::exile_position(n_seats, &spread);
+            let base = crate::card::exile_position(table, &spread);
             let y = cv.exile.len() as f32 * DECK_CARD_Y_STEP + 0.01;
             rest_pile_at(&mut transform, &mut lift, Vec3::new(base.x, y, base.z));
         }
@@ -498,7 +499,7 @@ pub fn sync_game_visuals(
             vis.set_if_neq(Visibility::Hidden);
         } else {
             vis.set_if_neq(Visibility::Visible);
-            let base_pos = graveyard_position(gy.owner, viewer, n_seats, &spread);
+            let base_pos = graveyard_position(gy.owner, table, &spread);
             let y = arrived as f32 * DECK_CARD_Y_STEP + 0.01;
             rest_pile_at(&mut transform, &mut lift, Vec3::new(base_pos.x, y, base_pos.z));
         }
@@ -630,7 +631,7 @@ pub fn sync_game_visuals(
         .collect();
     // Top-of-deck position for the viewer (the start of fetch/tutor
     // animations).
-    let viewer_deck_base = deck_position(viewer, viewer, n_seats);
+    let viewer_deck_base = deck_position(viewer, table);
     let viewer_deck_top_y = crate::card::pile_height(viewer_lib_size) + 0.5;
     let viewer_deck_top = Vec3::new(viewer_deck_base.x, viewer_deck_top_y, viewer_deck_base.z);
     let viewer_deck_back_rot = pile_rotation();
@@ -647,7 +648,7 @@ pub fn sync_game_visuals(
                 anim.to_viewer.then_some(gid.0)
             }))
             .collect();
-        let deck_base = deck_position(viewer, viewer, n_seats);
+        let deck_base = deck_position(viewer, table);
         let deck_y = crate::card::pile_height(viewer_lib_size) + 0.5;
         let deck_pos = Vec3::new(deck_base.x, deck_y, deck_base.z);
         for (slot, card_view) in viewer_hand.iter().enumerate() {
@@ -655,7 +656,7 @@ pub fn sync_game_visuals(
             let HandCardView::Known(known) = card_view else { continue };
             let card_id = known.id;
             if has_entity.contains(&card_id) { continue; }
-            let target = hand_card_transform(viewer, viewer, n_seats, slot, hand_total, hand_zoom);
+            let target = hand_card_transform(viewer, table, slot, hand_total, hand_zoom);
             let front_mat = card_front_material(&known.name, &mut materials, &asset_server);
             // For MDFC cards (Pathways), paint the back-child with the
             // back face's Scryfall image instead of the cardback so a
@@ -772,7 +773,7 @@ pub fn sync_game_visuals(
             // Back from the stack (Remand, a cast taken back): to its place in
             // the fan. It hung over the table, out of the fan's reach.
             let slot = viewer_hand.iter().position(|c| c.id() == game_id.0).unwrap_or(0);
-            let target = hand_card_transform(viewer, viewer, n_seats, slot, hand_total, hand_zoom);
+            let target = hand_card_transform(viewer, table, slot, hand_total, hand_zoom);
             let turned = if flipped_marker.is_some() { Quat::from_rotation_y(PI) } else { Quat::IDENTITY };
             commands.entity(entity).remove::<(StackCard, CardHovered)>().insert((
                 HandCard { slot },
@@ -830,7 +831,7 @@ pub fn sync_game_visuals(
                 .iter()
                 .position(|c| c.id() == game_id.0)
                 .unwrap_or(hand_total.saturating_sub(1));
-            let target = hand_card_transform(viewer, viewer, n_seats, slot, hand_total, hand_zoom);
+            let target = hand_card_transform(viewer, table, slot, hand_total, hand_zoom);
             commands
                 .entity(entity)
                 .remove::<BattlefieldCard>()
@@ -872,8 +873,7 @@ pub fn sync_game_visuals(
             // fan is enlarged for readability.
             let target = hand_card_transform(
                 opp_seat,
-                viewer,
-                n_seats,
+                table,
                 opp_hand_size.saturating_sub(1),
                 opp_hand_size.max(1),
                 1.0,
@@ -948,7 +948,7 @@ pub fn sync_game_visuals(
                 // came from their library or graveyard (fetchland, tutor,
                 // reanimate, token). Animate from the top of their deck
                 // pile rather than from where their hand fan would be.
-                let opp_deck_base = deck_position(seat, viewer, n_seats);
+                let opp_deck_base = deck_position(seat, table);
                 let opp_deck_size = cv
                     .players
                     .iter()
@@ -1032,7 +1032,7 @@ pub fn sync_game_visuals(
             promoted.insert(hand_entity);
             (pos, rot)
         } else {
-            let base = deck_position(seat, viewer, n_seats);
+            let base = deck_position(seat, table);
             let lib_size = cv.players.iter().find(|p| p.seat == seat)
                 .map(|p| p.library.size).unwrap_or(0);
             let y = crate::card::pile_height(lib_size) + 0.5;
@@ -1145,12 +1145,12 @@ pub fn sync_game_visuals(
                 removed_opp_entities.insert(entity);
             }
         } else if visual_count < target_hand_size {
-            let base = deck_position(seat, viewer, n_seats);
+            let base = deck_position(seat, table);
             let deck_y = target_hand_size as f32 * DECK_CARD_Y_STEP + 0.5;
             let deck_pos = Vec3::new(base.x, deck_y, base.z);
             for slot in visual_count..target_hand_size {
                 // Opponent hand — zoom stays at 1.0.
-                let target = hand_card_transform(seat, viewer, n_seats, slot, target_hand_size, 1.0);
+                let target = hand_card_transform(seat, table, slot, target_hand_size, 1.0);
                 let back_mat = card_assets.back_of(seat);
                 let card_mesh = card_assets.card_mesh.clone();
                 let start_transform = Transform::from_translation(deck_pos);
@@ -1218,7 +1218,7 @@ pub fn sync_game_visuals(
                 continue;
             }
             // Opponent hand — zoom stays at 1.0.
-            let target = hand_card_transform(seat, viewer, n_seats, slot, target_hand_size, 1.0);
+            let target = hand_card_transform(seat, table, slot, target_hand_size, 1.0);
             if pos.distance(target.translation) > 0.001 {
                 commands
                     .entity(entity)
@@ -1295,7 +1295,7 @@ pub fn sync_game_visuals(
         if stack_card.is_some() { continue; }
         if !hand_ids.contains(&game_id.0) { continue; }
         let Some(new_slot) = viewer_hand.iter().position(|c| c.id() == game_id.0) else { continue };
-        let target = hand_card_transform(viewer, viewer, n_seats, new_slot, hand_total, hand_zoom);
+        let target = hand_card_transform(viewer, table, new_slot, hand_total, hand_zoom);
         let dist = (lift.base_translation - target.translation).length();
         if dist > 0.1 {
             // A flipped MDFC keeps its 180° face-flip through the slide —
@@ -1502,9 +1502,8 @@ pub fn sync_command_zone(
 ) {
     let Some(view) = cv.0.as_ref() else { return };
     let Some(card_assets) = card_assets else { return };
-    let viewer = view.your_seat;
-    let n_seats = view.players.len();
-    let spread = crate::card::Spread::of(&view.battlefield, n_seats);
+    let table = Table::of(view);
+    let spread = crate::card::Spread::of(&view.battlefield, table);
 
     // Collect every (CardId, owner, slot, zone size) currently in any
     // command zone, so the spawn loop can reuse the layout helper.
@@ -1536,7 +1535,7 @@ pub fn sync_command_zone(
             continue;
         };
         have.insert(game_id.0);
-        let target = crate::card::command_zone_card_transform(owner, viewer, n_seats, slot, count, &spread);
+        let target = crate::card::command_zone_card_transform(owner, table, slot, count, &spread);
         rest_pile_at(&mut transform, &mut lift, target.translation);
     }
 
@@ -1547,7 +1546,7 @@ pub fn sync_command_zone(
         }
         let hidden = want_name.get(card_id).map(|n| n.is_none()).unwrap_or(false);
         let name = want_name.get(card_id).cloned().flatten().unwrap_or_default();
-        let target = crate::card::command_zone_card_transform(*owner, viewer, n_seats, *slot, *count, &spread);
+        let target = crate::card::command_zone_card_transform(*owner, table, *slot, *count, &spread);
         let back_mat = card_assets.back_of(*owner);
         let front_mat = if hidden {
             back_mat.clone()
@@ -1728,7 +1727,7 @@ mod tests {
         assert_eq!(drawn(&mut app, bear), [card]);
         assert!(app.world().get::<StackCard>(card).is_none() && app.world().get::<HandCard>(card).is_some());
         let anim = app.world().get::<PlayCardAnimation>(card).expect("on its way");
-        let fan = hand_card_transform(0, 0, 2, 0, 1, 1.0);
+        let fan = hand_card_transform(0, Table::new(0, 2), 0, 1, 1.0);
         assert_eq!((anim.target_translation, anim.target_scale), (fan.translation, 1.0));
     }
 }

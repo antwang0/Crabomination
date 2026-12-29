@@ -12,6 +12,7 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
+use crate::card::Table;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::mesh::{Indices, PrimitiveTopology};
 
@@ -149,12 +150,13 @@ pub fn table_mesh(rect: Rect, area: Rect) -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-/// The play area a table of `n_seats` lights: every seat's board, from
+/// The play area a table lights: every board on it, from
 /// `layout::seat_board_outline`.
-pub fn play_area(viewer: usize, n_seats: usize, spread: &crate::card::Spread) -> Rect {
-    (0..n_seats.max(1))
+pub fn play_area(table: Table, spread: &crate::card::Spread) -> Rect {
+    table
+        .seated()
         .map(|seat| {
-            let (min, max) = crate::card::layout::seat_board_outline(seat, viewer, n_seats, spread);
+            let (min, max) = crate::card::layout::seat_board_outline(seat, table, spread);
             Rect::new(min.x, min.z, max.x, max.z)
         })
         .reduce(|a, b| a.union(b))

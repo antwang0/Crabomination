@@ -158,6 +158,7 @@ pub fn sync_hint_banner(
                         ..default()
                     },
                     HintBanner,
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Hint, rest: 104.0 },
                     crate::systems::game_ui::InGameRoot,
                     Pickable::IGNORE,
                     GlobalZIndex(theme::layer::BANNER),

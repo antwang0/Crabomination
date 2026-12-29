@@ -218,6 +218,9 @@ pub struct GameplayConfig {
     /// Say what the others did when your turn starts (`systems::recap`).
     /// Default: true.
     pub turn_recap: bool,
+    /// With three players or more, the view leans to the board of whoever's
+    /// turn it is (`systems::camera_zoom`). Default: true.
+    pub follow_turn: bool,
     /// Whole cards on the table, not their art under a large name
     /// (`card::table_face`). Default: false.
     pub whole_cards: bool,
@@ -254,6 +257,7 @@ impl Default for GameplayConfig {
             win_meter: true,
             full_art: true,
             turn_recap: true,
+            follow_turn: true,
             whole_cards: false,
             seen_intro: false,
             lesson_declined: false,

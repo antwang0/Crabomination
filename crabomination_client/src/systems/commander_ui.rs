@@ -22,6 +22,7 @@
 use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
+use crate::card::Table;
 use crabomination::card::CardId;
 use crabomination::game::TurnStep;
 use crabomination::mana::{ManaCost, ManaSymbol};
@@ -284,7 +285,7 @@ pub fn sync_command_zone_cost_badges(
     if let Some(cv) = view.0.as_ref() {
         for p in &cv.players {
             for (slot, entry) in p.command.iter().enumerate() {
-                let end = crate::card::command_zone_open_end(p.seat, cv.your_seat, cv.players.len(), slot, p.command.len());
+                let end = crate::card::command_zone_open_end(p.seat, Table::of(cv), slot, p.command.len());
                 open_end.insert(entry.id(), end);
             }
         }
@@ -469,6 +470,7 @@ pub fn sync_lethal_commander_warnings(
                         ..default()
                     },
                     LethalCommanderBanner(text.clone()),
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Danger, rest: 96.0 },
                     Pickable::IGNORE,
                     GlobalZIndex(BADGE_Z),
                     InGameRoot,

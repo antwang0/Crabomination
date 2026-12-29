@@ -21,6 +21,7 @@
 //! can move between regions quickly.
 
 use bevy::prelude::*;
+use crate::card::Table;
 use crabomination::card::CardId;
 
 use crate::card::{BattlefieldCard, GameCardId, HandCard, PlayerTargetZone};
@@ -455,7 +456,7 @@ pub fn mirror_opponent_hand_hover(
         let at = crate::systems::gizmos::cursor_on_plane(RING_Y, &windows, &camera_q)?;
         let n = cv.players.len();
         seats.into_iter().filter(|s| *s != cv.your_seat && *s < n).find(|s| {
-            let c = crate::card::layout::player_hand_anchor(*s, cv.your_seat, n);
+            let c = crate::card::layout::player_hand_anchor(*s, Table::of(cv));
             Vec2::new(at.x - c.x, at.z - c.z).length() <= LEGAL_PLAYER_RING_RADIUS
         })
     };
