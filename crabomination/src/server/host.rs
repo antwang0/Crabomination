@@ -3,7 +3,7 @@
 //! without its command line, telemetry and per-address limits.
 
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
@@ -37,6 +37,7 @@ pub struct HostOptions {
 pub struct LobbyHost {
     port: u16,
     ws_port: Option<u16>,
+    ipv6: bool,
     activity: Arc<LobbyActivity>,
     stop: Arc<AtomicBool>,
     announcer: Option<discovery::Announcer>,
@@ -66,6 +67,9 @@ impl LobbyHost {
             .inspect_err(|e| eprintln!("host: browsers can't join: {e}"))
             .ok();
         let ws_port = ws_listener.as_ref().and_then(|l| l.local_addr().ok()).map(|a| a.port());
+        // A machine without IPv6 has nobody to miss there.
+        let listener_6 = listen_6(port).ok();
+        let ws_listener_6 = ws_port.filter(|_| listener_6.is_some()).and_then(|p| listen_6(p).ok());
 
         let activity: Arc<LobbyActivity> = Arc::default();
         let stop: Arc<AtomicBool> = Arc::default();
@@ -83,10 +87,13 @@ impl LobbyHost {
             places: Arc::default(),
             stop: Arc::clone(&stop),
         };
-        if let Some(l) = ws_listener {
+        let ipv6 = listener_6.is_some();
+        for l in ws_listener.into_iter().chain(ws_listener_6) {
             accept.clone().spawn(l, ws_seat)?;
         }
-        accept.spawn(listener, tcp_seat)?;
+        for l in std::iter::once(listener).chain(listener_6) {
+            accept.clone().spawn(l, tcp_seat)?;
+        }
 
         let announcer = options
             .announce
@@ -94,7 +101,7 @@ impl LobbyHost {
             .transpose()
             .inspect_err(|e| eprintln!("host: LAN search won't find this game: {e}"))
             .unwrap_or_default();
-        Ok(Self { port, ws_port, activity, stop, announcer })
+        Ok(Self { port, ws_port, ipv6, activity, stop, announcer })
     }
 
     /// Where a client on this machine connects.
@@ -113,6 +120,11 @@ impl LobbyHost {
         self.ws_port
     }
 
+    /// Whether players can come by IPv6 as well.
+    pub fn takes_ipv6(&self) -> bool {
+        self.ipv6
+    }
+
     /// Whether LAN searches find it.
     pub fn is_announced(&self) -> bool {
         self.announcer.is_some()
@@ -122,6 +134,22 @@ impl LobbyHost {
     pub fn playing(&self) -> usize {
         self.activity.playing.load(Ordering::Relaxed)
     }
+}
+
+/// Listen on `port` by IPv6 alone: the same number by IPv4 is taken already,
+/// by us.
+fn listen_6(port: u16) -> io::Result<TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_only_v6(true)?;
+    // As the standard library does for the other, so that a game hosted again
+    // needn't wait for the connections of the last. On Windows it means that
+    // two programs can have the port.
+    #[cfg(not(windows))]
+    socket.set_reuse_address(true)?;
+    socket.bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)).into())?;
+    socket.listen(128)?;
+    Ok(socket.into())
 }
 
 /// What the accept loops share.
@@ -143,9 +171,9 @@ impl Accept {
                     thread::sleep(Duration::from_millis(50));
                     continue;
                 };
-                // Itself plus the two loops' own.
                 let place = Place(Arc::clone(&self.places));
-                if Arc::strong_count(&self.places) > MAX_CONNS + 3 {
+                // Itself among them, and each loop's own: four at most.
+                if Arc::strong_count(&self.places) > MAX_CONNS + 5 {
                     eprintln!("host: refusing {peer}: {MAX_CONNS} connections already");
                     continue;
                 }
@@ -219,6 +247,19 @@ mod tests {
         alice.tx.send(ClientMsg::StartLobby).unwrap();
         for c in [&alice, &bob] {
             wait_for(&c.rx, |m| matches!(m, ServerMsg::MatchStarted { .. }).then_some(()));
+        }
+    }
+
+    /// Where the machine has IPv6, a player comes to the same port by it.
+    #[test]
+    fn a_guest_comes_by_ipv6() {
+        let host = hosted();
+        let here = TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).is_ok();
+        assert_eq!(host.takes_ipv6(), here);
+        if here {
+            let guest = tcp_client(TcpStream::connect((Ipv6Addr::LOCALHOST, host.port)).unwrap()).unwrap();
+            wait_for(&guest.rx, |m| matches!(m, ServerMsg::Welcome { .. }).then_some(()));
+            assert!(TcpStream::connect((Ipv6Addr::LOCALHOST, host.ws_port().unwrap())).is_ok());
         }
     }
 

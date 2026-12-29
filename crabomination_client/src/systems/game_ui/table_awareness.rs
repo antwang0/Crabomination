@@ -80,11 +80,7 @@ const NAME_CHARS: usize = 18;
 /// [`NAME_CHARS`]. Whole, a pod's bots made its rows twice the width the
 /// camera fit keeps for them, over the table and the turn line.
 pub(crate) fn short_name(name: &str) -> String {
-    if let Some((bot, _deck)) = name.split_once(": ")
-        && bot.strip_prefix("Bot ").is_some_and(|n| n.parse::<usize>().is_ok())
-    {
-        return bot.to_string();
-    }
+    let name = crabomination::net::without_deck(name);
     if name.chars().count() <= NAME_CHARS {
         return name.to_string();
     }
@@ -307,6 +303,13 @@ fn spawn_text_chip(
             chip.spawn((Text::new(text), ui_fonts.tf(size), TextColor(fg), Pickable::IGNORE));
         })
         .id()
+}
+
+/// Whether `seat` is on the play: it took the first turn, or its team did if
+/// teams take their turns together (CR 103.8b).
+pub fn on_the_play(cv: &ClientView, seat: usize) -> bool {
+    let team = |seat: usize| cv.players.iter().find(|p| p.seat == seat).map(|p| p.team);
+    seat == cv.starting_player || cv.shared_team_turns && team(seat) == team(cv.starting_player)
 }
 
 /// "Team A", "Team B", … for `seat` in a team format (Two-Headed Giant,
@@ -898,6 +901,11 @@ mod tests {
         assert_eq!(team_label(&cv, 0).as_deref(), Some("Team A"));
         assert_eq!(team_label(&cv, 1).as_deref(), Some("Team A"));
         assert_eq!(team_label(&cv, 3).as_deref(), Some("Team B"));
+        // The starting player's team is on the play with them.
+        cv.starting_player = 1;
+        assert_eq!([0, 1, 2, 3].map(|seat| on_the_play(&cv, seat)), [false, true, false, false]);
+        cv.shared_team_turns = true;
+        assert_eq!([0, 1, 2, 3].map(|seat| on_the_play(&cv, seat)), [true, true, false, false]);
     }
 
     #[test]

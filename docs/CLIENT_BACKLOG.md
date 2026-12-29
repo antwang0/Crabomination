@@ -210,10 +210,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
   of your turn, three lines — played, cast, attacked, life change — from the
   events the log already has. The log itself is half "Step → …" lines in a
   bot pod (seen), which is the event-filter ⏳ below.
-- **Pods: follow the active seat.** Keys 1-6 move the camera; nothing moves
-  it for you. Option: lean toward the active opponent's board on their
-  turn, home on yours. And once you're out (seen): your empty quarter stays
-  reserved — refit to the seats left.
+- ✅ **Pods: follow the active seat** (2026-12-29, "Twelve more", 6).
 - **A place for the player as a target.** Seen (`--combat plan`): attack
   arrows end on a ring floating over the opponent's back-row lands.
 
@@ -241,8 +238,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
   groups by what they are about (2026-12-25, "Puzzles").
 - ✅ **Win chance over the game** is the strip in a replay's panel (see
   "Replays"), with the turning points under it.
-- **Spectate controls.** A bots-only match follows the Settings speed slider
-  (`systems::watching`); it still has no pause or step. Its replay has both.
+- ✅ **Spectate controls** (2026-12-29, "Twelve more", 8).
 - ✅ **Log: copy / save / search** (2026-12-24, see "Twelve at once").
 - ✅ **Draft** (2026-12-25, without a grade chip). Seen: pick help is a "#12" in small type at the card's foot,
   picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
@@ -532,11 +528,68 @@ stand-in.
   on `theme::TITLE_FONT_PATH`.
 - 🟡 Nothing is signed, so Windows and macOS warn at the first start. That takes a
   certificate (Windows) and a paid Apple developer account (Mac).
-- 🟡 No installer, menu entry or automatic update; no ARM build for Windows or
-  Linux; no Flatpak.
+- 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
-- 🟡 Two builds that can't play together say which is too old, not which versions
-  they are: the handshake has only the protocol's number.
+
+## Twelve more (2026-12-29) — shipped, with residuals
+
+What was asked for after the first release. 2, 5, 7, 8, 10, 11 and 12 are protocol 12
+together; an older server or player lacks them and plays on
+(`ServerLink::speaks`, `ServerMsg::cut_for`).
+
+- ✅ **1. Four players in a small window**: the rows of the others wrap beside the turn
+  line, and the banners at the top stack below the corner panels
+  (`systems/top_banners.rs`).
+- ✅ **2. Update** in the menu (`updates.rs`, `install.rs`): it downloads the new
+  version, unpacks it beside this one, has it say its version and puts it in this
+  one's place; what fails leaves everything as it was. `--update` does the same from a
+  terminal, which is how `packaging/try.py` tries it on each system. Two versions that
+  can't play together are named.
+- ✅ **3. Report a Problem** (`systems/report.rs`; X, the Esc menu, the end screen, and
+  the menu after a crash) for Export State. It shows what goes along and opens it in
+  the browser as a new issue, which the player submits. The game's state stays a file
+  of theirs to attach.
+- ✅ **4. IPv6** (`server/host.rs`, `server/port_map.rs`): a hosted game listens there
+  too, and where the router can't open a port it is asked to let players in to this
+  machine's own address (IGD 2, `AddPinhole`). The invite spells that address out.
+- ✅ **5. Pointing** (`systems/pointing.rs`): `.` or a middle-click rings a card or a
+  player for everyone.
+- ✅ **6. Pods follow the turn** (`card/framing.rs`): the camera leans to whose turn it
+  is, and a player who is out gives up their board.
+- ✅ **7. Two-Headed Giant** (`variant.rs`, `game/shared_turn.rs`), against bots and at a
+  table, where the host says who plays with whom.
+- ✅ **8. Watching** (`systems/watching.rs`): pause, step and pace. The game on a server
+  goes on, and what it sends waits in `Showing`. Those watching are named, and talk.
+- ✅ **9. A replay as a file** (`replay/shared.rs`, `film::write`): Share in History
+  writes a `.crabreplay` to Downloads; Replay Files lists those there, and one can be
+  dropped on the window. It holds what is seen at every step, not the moves, so
+  another version of the game shows it the same.
+- ✅ **10. Players you know** (`players.rs`): on the Online page, with Look In and Invite.
+  At a table, whoever is on the server without a game can be asked in, and is told.
+- ✅ **11. Deals** (`systems/deals.rs`, `server/deals.rs`): offers with a few ready-made
+  promises. The server tells the table what was agreed and who broke it. Bots agree
+  where it does them good, and keep it.
+- ✅ **12. A bot for a player who has stopped playing** (`server/stand_in.rs`), voted in
+  as for one who dropped, a minute after the game last heard of them.
+
+Found on the way: Chat and React under the turn buttons ignored the mouse in 0.1.0 (the
+keys worked): they were a layer below the column they are in. And one head of a
+Two-Headed Giant played on after the other was out (CR 810.8a, `apply_team_losses`).
+
+Harness: `--show report|deals|offers|pointing`, `--heads`, `--history PAGE`,
+`--watch-bots`.
+
+Left:
+
+- ⏳ IPv6 was checked against a router written for the test: this machine has none.
+  Where the router doesn't answer, nobody can tell from inside whether it lets
+  players in, and the lobby says so.
+- ⏳ Behind a provider's shared IPv4 address and without IPv6 nobody can host: that
+  takes a relay.
+- ⏳ A replay to play on from, or with a best of three's games together, isn't in a
+  file. A browser has no files at all.
+- ⏳ A deal is one of six kinds, for one turn. Bots answer, and never offer.
+- ⏳ The list of players you know is on this computer only, and by name.
 
 ## Fourteen at once (2026-12-25) — shipped, with residuals
 
@@ -628,7 +681,6 @@ Left:
   phase before it began (`server/mod.rs`, `bots_moved`: a pass or an answer from
   before the bots moved is dropped). Between games of a match the deck was listed in
   the order it had been shuffled in.
-- ⏳ Behind a provider's shared address nobody can host: that takes a relay.
 - ⏳ Bots don't go by a plane or a scheme, only by the board.
 - ⏳ A token that is there before its picture keeps its drawn face; the next one has
   the picture (`visual_sync.rs` `battlefield_face_path`).
@@ -876,8 +928,7 @@ four players.
 - ⏳ After a server restart the seat waits for its player again, and a bot needs
   a new vote. A client from before protocol 4 reads of it in the log and has no
   vote, but counts as one of those asked.
-- ⏳ A player who is there but doesn't move can't be voted out; the host's turn
-  timer is for that.
+- ✅ A player who is there but doesn't move: "Twelve more", 12.
 
 ## Reactions and mute (2026-12-23) — shipped, with residuals
 
@@ -900,8 +951,8 @@ a browser, a gamepad.
   connections.
 - ✅ **A limit on how fast**: six lines in ten seconds, in a match and at a
   lobby's table; past it nobody gets the line and the sender is told.
-- ⏳ The eight reactions are fixed, and in English. Those watching can't talk,
-  and don't hear what is said after the match. In a small window a bubble can
+- ⏳ The eight reactions are fixed, and in English. Those watching
+  don't hear what is said after the match. In a small window a bubble can
   cover the title of the end screen while it is up.
 
 ## Replays (2026-12-23) — shipped, with residuals
@@ -935,11 +986,8 @@ seats. Not checked live: a browser, a draft's games.
 - ⏳ A record from another version of the engine stops where an action no longer
   applies; the panel says the game was played in another version. A server's
   match has a win chance only if the server found the value net, and no Play
-  From Here. A best of three is a replay per game. No sharing a replay as a
-  file. A bots-only match can be watched again from its end screen, but isn't
+  From Here. A best of three is a replay per game. A bots-only match can be watched again from its end screen, but isn't
   in History.
-- ⏳ In a four-player game at 1024x640 the other players' rows cover the end of
-  your own status line, in a replay as in a match.
 
 ## Watching a match (2026-12-22) — shipped, with residuals
 
@@ -967,8 +1015,7 @@ client. No card art and no real GPU here.
   start a game against bots here. (Its players have Play Again since.)
 - ✅ Leaving a match clears its decks, hidden hands and piles off the table;
   they lay behind the menu, and in the next match.
-- ⏳ A hosted match's bots still play at full speed for who watches it (the
-  server paces them, not the client). No pause or step, no hands shown.
+- ⏳ No hands shown.
 
 ## The menu and the lobby, redone (2026-12-22) — shipped, with residuals
 

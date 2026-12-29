@@ -67,7 +67,8 @@ card with current drivers. The program isn't signed, so the first time:
 
 Decks, settings and card pictures are kept in your own folders, which `README.txt`
 in the download names, so a new version finds them. The game says in the menu when
-one is out (it asks GitHub at each start; **Settings** turns that off).
+one is out (it asks GitHub at each start; **Settings** turns that off), and
+**Update** there puts it in place of the one you have.
 
 For a server of your own there is
 [crabomination-server-linux.tar.gz](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-server-linux.tar.gz).
@@ -92,7 +93,8 @@ joining games.
 - **Cards** says what a 60-card deck may have: Standard, Pioneer, Modern, Legacy,
   Vintage, Pauper, or any card there is.
 - **Variant** adds planes with rules of their own (**Planechase**), one player
-  against all the others (**Archenemy**), or two teams of three (**Emperor**).
+  against all the others (**Archenemy**), two teams of two that take their turns
+  together (**Two-Headed Giant**), or two teams of three (**Emperor**).
 - **Cube** drafts the game's own cube or one of yours: paste its card list.
 
 <br clear="right">
@@ -103,6 +105,10 @@ joining games.
   the format you picked. Others on the same network see your game on their
   Online page; anyone else needs the invite the lobby shows (**Copy Invite**),
   pasted or typed under **Have an invite?**. Browsers can join too.
+- The Online page lists whom you have **played with lately**. **Look In** goes to
+  the server you met them on; **Invite** opens a table and copies the invite to send
+  them. At a table, whoever else is on the server and not playing can
+  be asked in with a press.
 - A server's address works there too, and shows the games on it: join one,
   watch one, or start your own.
 - The host sets the table's rules in the lobby. **Cheats** (the debug console)
@@ -139,20 +145,35 @@ joining games.
 - While a player is away, the others can pick **Let a Bot Play**. Once more
   than half of them have, and the player has been gone for ten seconds, a bot
   takes the seat instead of it conceding when the minute is up. The player gets
-  it back whenever they return.
+  it back whenever they return. The same goes for someone who is connected but
+  has stopped playing: once the game has waited a minute for them, the others can
+  vote.
 - **React** (`Y`) says something without typing: `1` to `8` for "Nice!", "Good
   game!" and so on. It shows at your seat, as what you type does (`T`). You can
   talk for two minutes after the game too. While you draft or build a deck,
   **Chat** at the bottom left has all of that. **Mute**, in the same menus and
   beside each player in the lobby, hides what a player says.
+- **Point** at a card or a player (`.`, or a middle-click) and it is ringed for the
+  whole table.
+- **Deals** (`,`) in a game of three sides or more: ask someone not to attack you
+  until your next turn, or to attack someone else, and say what you give for it.
+  The table sees what was agreed, and who breaks it. Bots answer too, and keep their
+  word. Nothing in the rules holds anyone to a deal.
+- **Watching** a game, the buttons at the lower right pause it, step through it and
+  set the speed, on a server too: the game goes on without you, and **Catch Up** gets
+  you back to it. You can
+  talk with the table.
 - **Over the internet**: under **Host a Game**, set **Open to** to **The
   Internet**. The game asks your router to let players in (UPnP), and the invite
-  carries your public address once it has. The lobby says so if the router
-  refuses, or if it is behind another one, as with some providers. You can then
+  carries your public address once it has. If the router refuses, or is behind
+  another one, as with some providers, the game tries IPv6, where your computer has
+  an address of its own and the router only has to let players in to it. That invite
+  is longer and starts with `[`, and works for friends whose connection has IPv6 too.
+  The lobby says so if nothing helped. You can then
   forward TCP port 7777 (and 7778 for browsers) to your machine yourself, and
   start the client with your public address in `CRAB_PUBLIC_ADDR`, such as
-  `CRAB_PUBLIC_ADDR=203.0.113.7`. Behind a provider's router only a server
-  somewhere else helps. Nothing is encrypted unless a proxy adds it (`wss://`).
+  `CRAB_PUBLIC_ADDR=203.0.113.7`. Behind a provider's router, without IPv6, only a
+  server somewhere else helps. Nothing is encrypted unless a proxy adds it (`wss://`).
 
 A server that outlives your client is `cargo run -p crabomination_server`, or the
 one to download above. It
@@ -187,6 +208,19 @@ A game against bots on your own machine can also show every hand, and **Play
 From Here** takes it up again from the moment you're looking at. A game on a
 server shows what you could see at the time. In a browser, replays last until
 the page is closed.
+
+**Share** beside a game writes its replay to one file in your Downloads folder, to
+send to anyone. It shows all that you can see in it, so of a game against bots on
+your own machine every hand. **Replay Files** in History lists those in Downloads;
+from anywhere else, drop one on the window.
+
+## When something goes wrong
+
+**Report a Problem** (`X`, the Esc menu, or the end of a game) asks what happened and
+opens a filled-in report on this page's issues in your browser, where you read it
+over and submit it yourself. It has the game's version, your system, the last lines
+of the log and how the table stood. Nothing is sent before that. After a crash the
+menu offers the same.
 
 ## Playing your own deck
 
@@ -258,8 +292,9 @@ to a material-count evaluation and says so.
 GitHub runs the tests, lints and the browser build on every push that touches
 code ([`tests.yml`](.github/workflows/tests.yml)).
 
-To release a version, set it in `crabomination_client/Cargo.toml` and
-`crabomination_server/Cargo.toml` (and let cargo update `Cargo.lock`). Then publish a
+To release a version, set it in the `Cargo.toml` of `crabomination`,
+`crabomination_client` and `crabomination_server` (and let cargo update
+`Cargo.lock`). Then publish a
 release on the [Releases page](https://github.com/antwang0/crabomination/releases/new),
 with a new tag: `v` and that version. GitHub builds the downloads, starts each on a
 machine that didn't build it, and puts them on the release

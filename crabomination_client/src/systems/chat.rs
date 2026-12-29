@@ -1,13 +1,13 @@
 //! In-match chat. `T` opens an input bar above the hand; Enter sends the
 //! line as [`ClientMsg::Chat`] (the server relays it to every seat and
-//! spectator), Escape cancels. Incoming [`ServerMsg::Chat`] lines land in
+//! spectator, and what a spectator says too), Escape cancels. Incoming [`ServerMsg::Chat`] lines land in
 //! the game log, which can be cut down to them, and in a bubble at the speaker's
 //! seat (`systems::reactions`, which also has what is said without typing).
 
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 
-use crabomination::net::ClientMsg;
+use crabomination::net::{ClientMsg, SPECTATOR_SEAT};
 
 use crate::game::GameLog;
 use crate::net_plugin::{ChatInbox, NetOutbox};
@@ -43,8 +43,12 @@ pub fn drain_chat_inbox(
         return;
     }
     for (seat, name, text) in inbox.0.drain(..).filter(|(seat, name, _)| !muted.is(*seat, name)) {
-        bubbles.say(seat, &text, time.elapsed_secs_f64());
-        log.push_chat(&name, &text);
+        if seat == SPECTATOR_SEAT {
+            log.push_chat(&format!("{name} (watching)"), &text);
+        } else {
+            bubbles.say(seat, &text, time.elapsed_secs_f64());
+            log.push_chat(&name, &text);
+        }
     }
 }
 
@@ -57,21 +61,23 @@ pub fn handle_chat_input(
     mut events: MessageReader<KeyboardInput>,
     outbox: Option<Res<NetOutbox>>,
     console: Res<crate::systems::debug_console::DebugConsoleState>,
-    export_prompt: Res<crate::systems::export_prompt::ExportPromptState>,
+    report: Res<crate::systems::report::ReportState>,
     fields: Res<crate::ui_kit::FieldFocus>,
     auto_rematch: Res<crate::systems::game_over::AutoRematchState>,
-    view: Res<crate::net_plugin::CurrentView>,
+    (view, link): (Res<crate::net_plugin::CurrentView>, Res<crate::net_plugin::ServerLink>),
     mut log: ResMut<GameLog>,
 ) {
     if !state.open {
         if binds.just_pressed(&keyboard, crate::keybinds::Action::Chat)
             && !console.card_input_focused
-            && !export_prompt.active
+            && !report.active
             && !fields.has_keys()
             && !auto_rematch.focused
         {
-            // The server drops what a watcher says: only the players talk.
-            if view.0.as_ref().is_some_and(crate::systems::watching::is_watching) {
+            // A server of before protocol 12 drops what a watcher says, and
+            // against bots on this machine nobody would hear it.
+            let heard = link.remote && link.speaks(12);
+            if view.0.as_ref().is_some_and(|cv| cv.read_only || cv.your_seat == SPECTATOR_SEAT && !heard) {
                 log.push("Only the players can chat");
             } else {
                 state.open = true;
@@ -185,13 +191,16 @@ pub fn sync_chat_ui(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::net_plugin::ServerLink;
     use crate::net_plugin::CurrentView;
 
     /// A watcher's line is dropped by the server, so the log says why and no
     /// bar opens.
     #[test]
-    fn a_spectator_is_told_it_cant_chat() {
-        for (seat, opens) in [(0, true), (crabomination::net::SPECTATOR_SEAT, false)] {
+    fn a_spectator_can_chat_where_the_server_passes_it_on() {
+        const WATCHER: usize = crabomination::net::SPECTATOR_SEAT;
+        for (seat, protocol, opens) in [(0, 0, true), (WATCHER, 11, false), (WATCHER, 12, true)] {
+            let version = crabomination::net::Version { protocol, oldest: 0 };
             let mut cv = crabomination::server::view::project(&crabomination::demo::build_demo_state_seeded(7), 0);
             cv.your_seat = seat;
             let mut app = App::new();
@@ -201,11 +210,14 @@ mod tests {
                 .init_resource::<ButtonInput<KeyCode>>()
                 .init_resource::<crate::keybinds::Keybinds>()
                 .init_resource::<crate::systems::debug_console::DebugConsoleState>()
-                .init_resource::<crate::systems::export_prompt::ExportPromptState>()
+                .init_resource::<crate::systems::report::ReportState>()
                 .init_resource::<crate::systems::game_over::AutoRematchState>()
                 .init_resource::<crate::ui_kit::FieldFocus>()
+                .init_resource::<ServerLink>()
                 .insert_resource(CurrentView(Some(cv)))
                 .add_systems(Update, handle_chat_input);
+            let mut link = app.world_mut().resource_mut::<ServerLink>();
+            (link.remote, link.version) = (true, Some(version));
             app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyT);
             app.update();
             assert_eq!(app.world().resource::<ChatInputState>().open, opens);

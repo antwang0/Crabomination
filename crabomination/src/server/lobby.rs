@@ -49,7 +49,7 @@ use super::game_record::{self, Journal, SeatRecord, TableRecord};
 use super::talk;
 use super::{
     run_match_with, MatchOptions, MatchOutcome, MctsBot, MctsConfig, Resumed, SeatChannel, SeatOccupant,
-    StandIn, RECONNECT_GRACE, RESTART_GRACE,
+    StandIn, Watcher, RECONNECT_GRACE, RESTART_GRACE,
 };
 
 /// The bot a lobby seat gets: the strongest adopted pilot. History and
@@ -244,7 +244,7 @@ struct ResumeTarget {
 /// until the match ends.
 struct RunningMatch<G> {
     /// Injects a `SeatChannel` into the match as a read-only spectator.
-    spectate_tx: mpsc::Sender<SeatChannel>,
+    spectate_tx: mpsc::Sender<Watcher>,
     /// The guard of each seat's latest connection; `None` for a bot, or a
     /// player who hasn't come back since a server restart.
     seat_guards: Vec<Option<G>>,
@@ -284,6 +284,12 @@ pub(super) fn random_u64() -> u64 {
 /// can reason about membership without touching the channels themselves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ConnId(pub u64);
+
+/// What someone who gave no name goes by.
+const NOBODY: &str = "Player";
+
+/// How many of those at no table a table hears of ([`ServerMsg::Around`]).
+const MOST_AROUND: usize = 50;
 
 /// How many a table with these settings has ([`LobbyManager::tidy`]).
 fn seats_of(settings: TableSettings) -> usize {
@@ -1182,6 +1188,9 @@ pub struct LobbyManager {
     /// Who plays an older version, by the protocol it speaks: there are tables
     /// it can't play at.
     older: HashMap<ConnId, u32>,
+    /// Who someone waiting for players has last heard is around
+    /// ([`ServerMsg::Around`]).
+    around: HashMap<ConnId, Vec<String>>,
     /// Who may run bot seats.
     pub bot_policy: BotPolicy,
     /// The server's own [`TableSettings::move_seconds`], for a host who
@@ -1198,7 +1207,7 @@ impl LobbyManager {
     /// lobby list.
     pub fn register(&mut self, conn: ConnId) -> LobbyOutcome {
         self.conns.insert(conn);
-        self.conn_name.entry(conn).or_insert_with(|| "Player".to_string());
+        self.conn_name.entry(conn).or_insert_with(|| NOBODY.to_string());
         let mut out = LobbyOutcome::default();
         out.send(conn, self.lobby_list_msg());
         out
@@ -1206,7 +1215,7 @@ impl LobbyManager {
 
     /// Display name for `conn`, defaulting to "Player".
     fn name_of(&self, conn: ConnId) -> String {
-        self.conn_name.get(&conn).cloned().unwrap_or_else(|| "Player".to_string())
+        self.conn_name.get(&conn).cloned().unwrap_or_else(|| NOBODY.to_string())
     }
 
     /// Apply one client message from `conn`. Non-lobby messages (game actions
@@ -1265,6 +1274,7 @@ impl LobbyManager {
             // is ignored.
             // Lobby-phase chat: relayed to the sender's lobby-mates.
             ClientMsg::Chat { text } => self.chat(conn, &text),
+            ClientMsg::Invite { name } => self.invite(conn, &name),
             // The transport answers the connection's own messages.
             ClientMsg::Hello { .. }
             | ClientMsg::Pong { .. }
@@ -1276,6 +1286,10 @@ impl LobbyManager {
             | ClientMsg::RequestUndo { .. }
             | ClientMsg::RespondUndo { .. }
             | ClientMsg::VoteForBot { .. }
+            | ClientMsg::Here
+            | ClientMsg::Point { .. }
+            | ClientMsg::OfferDeal { .. }
+            | ClientMsg::AnswerDeal { .. }
             | ClientMsg::RequestHint
             | ClientMsg::BotAnswer { .. }
             | ClientMsg::Debug(_) => LobbyOutcome::default(),
@@ -1299,6 +1313,7 @@ impl LobbyManager {
         self.conn_cmd_times.remove(&conn);
         self.conn_pace.remove(&conn);
         self.older.remove(&conn);
+        self.around.remove(&conn);
         let mut out = match self.hold_seat(conn, Instant::now()) {
             Some(out) => out,
             None => self.remove_from_lobby(conn),
@@ -1378,7 +1393,8 @@ impl LobbyManager {
         let draft = asked.draft && draft_table::drafts(format);
         let sealed = format == LobbyFormat::Sealed;
         let commander = format == LobbyFormat::Commander;
-        let variant = if commander || asked.variant.for_two() { asked.variant } else { Variant::None };
+        let fits = commander || asked.variant.for_two() || ((draft || sealed) && asked.variant.for_limited());
+        let variant = if fits { asked.variant } else { Variant::None };
         // A draft and Sealed have what most tables have, with planes or not.
         let sizes = variant.seats();
         let usual = match format {
@@ -1395,6 +1411,7 @@ impl LobbyManager {
         let lead = match variant {
             Variant::Archenemy if asked.lead <= seats => asked.lead,
             Variant::Emperor => asked.lead.clamp(1, seats),
+            Variant::TwoHeadedGiant => asked.lead.clamp(2, seats),
             _ => 0,
         };
         // Under ten seconds nobody could read a card.
@@ -1577,6 +1594,71 @@ impl LobbyManager {
             if let Slot::Human { conn: c, .. } = s {
                 out.send(*c, msg.clone());
             }
+        }
+        out
+    }
+
+    /// Who is on the server and at no table, by name, but for those who haven't
+    /// given one.
+    fn browsing(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .conns
+            .iter()
+            .filter(|c| !self.conn_lobby.contains_key(c))
+            .filter(|c| self.older.get(c).is_none_or(|protocol| *protocol >= 12))
+            .filter_map(|c| self.conn_name.get(c).filter(|name| *name != NOBODY).cloned())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names.truncate(MOST_AROUND);
+        names
+    }
+
+    /// Tell everyone at a table with a free seat who could sit there, where that
+    /// is news ([`ServerMsg::Around`]).
+    fn tell_who_is_around(&mut self, out: &mut LobbyOutcome) {
+        if self.conn_lobby.is_empty() {
+            return;
+        }
+        let names = self.browsing();
+        for lobby in &self.lobbies {
+            let free = lobby.draft.is_none() && lobby.seats.len() < lobby.capacity();
+            let names = if free { &names[..] } else { &[] };
+            for conn in lobby.members() {
+                let heard = self.around.entry(conn).or_default();
+                if *heard != names {
+                    *heard = names.to_vec();
+                    out.send(conn, ServerMsg::Around { names: names.to_vec() });
+                }
+            }
+        }
+    }
+
+    /// `Invite`: whoever goes by `name` and is at no table hears of the sender's.
+    fn invite(&mut self, conn: ConnId, name: &str) -> LobbyOutcome {
+        let mut out = LobbyOutcome::default();
+        let Some(lobby) = self.conn_lobby.get(&conn).and_then(|id| self.lobbies.iter().find(|l| l.id == *id)) else {
+            out.send(conn, ServerMsg::LobbyError { message: "not in a lobby".into() });
+            return out;
+        };
+        if !self.conn_pace.entry(conn).or_default().allows(Instant::now()) {
+            out.send(conn, ServerMsg::LobbyError { message: talk::TOO_FAST.into() });
+            return out;
+        }
+        let guests: Vec<ConnId> = self
+            .conns
+            .iter()
+            .copied()
+            .filter(|c| !self.conn_lobby.contains_key(c) && self.conn_name.get(c).is_some_and(|n| n == name))
+            .collect();
+        if guests.is_empty() {
+            let message = format!("{name} isn't looking for a game any more");
+            out.send(conn, ServerMsg::LobbyError { message });
+        }
+        for guest in guests {
+            let info = lobby.info(self.bot_policy, &self.conn_look, None);
+            let (by, code) = (self.name_of(conn), lobby.code.clone());
+            out.send(guest, ServerMsg::Invited { by, code, lobby: info });
         }
         out
     }
@@ -2204,6 +2286,7 @@ impl LobbyManager {
                 self.maybe_start(id, &mut out);
             }
         }
+        self.tell_who_is_around(&mut out);
         out
     }
 
@@ -2365,9 +2448,14 @@ impl LobbyManager {
             });
             return out;
         };
-        if self.older.get(&conn).is_some_and(|protocol| *protocol < lobby.format.since()) {
-            let format = lobby.format.label();
-            let message = format!("they play {format}, which your version of the game doesn't have: update it to join them");
+        let protocol = self.older.get(&conn).copied().unwrap_or(crate::net::PROTOCOL);
+        let missing = if protocol < lobby.format.since() {
+            Some(lobby.format.label())
+        } else {
+            (protocol < lobby.settings.since()).then(|| lobby.settings.variant.label())
+        };
+        if let Some(what) = missing {
+            let message = format!("they play {what}, which your version of the game doesn't have: update it to join them");
             out.send(conn, ServerMsg::LobbyError { message });
             return out;
         }
@@ -2851,15 +2939,15 @@ impl<G> Driver<G> {
             return;
         };
         let Some((ch, guard)) = self.channels.remove(&id) else { return };
-        let (ch, here) = watched(ch);
-        match entry.spectate_tx.send(ch) {
+        let (channel, here) = watched(ch);
+        match entry.spectate_tx.send(Watcher { name: self.mgr.name_of(id), channel }) {
             Ok(()) => {
                 eprintln!("lobby: conn {} spectating match {match_id}", id.0);
                 entry.spectators.push((here, guard));
                 self.forget(id);
             }
             // The match ended between listing and this spectate request.
-            Err(mpsc::SendError(ch)) => {
+            Err(mpsc::SendError(Watcher { channel: ch, .. })) => {
                 self.running.remove(&match_id);
                 let _ = ch.tx.send(ServerMsg::LobbyError { message: "match already ended".into() });
                 self.channels.insert(id, (ch, guard));
@@ -3073,7 +3161,7 @@ impl<G> Driver<G> {
             let target = ResumeTarget { reattach_tx: m.reattach_tx.clone(), match_id, seat: *seat };
             self.registry.insert(token.clone(), target);
         }
-        let (spectate_tx, spectate_rx) = mpsc::channel::<SeatChannel>();
+        let (spectate_tx, spectate_rx) = mpsc::channel::<Watcher>();
         let (humans, seats) = (m.tokens.len(), m.occupants.len());
         let here: Vec<Arc<()>> = (0..seats).map(|_| Arc::default()).collect();
         self.running.insert(match_id, RunningMatch {
@@ -4032,6 +4120,21 @@ mod tests {
         for variant in [Variant::Archenemy, Variant::Emperor] {
             assert_eq!(game(&mut m, LobbyFormat::Constructed, of(variant)).0.variant, Variant::None);
         }
+        // Two against two: the host's partner is the seat they say, or the next.
+        for (lead, partner) in [(0, 1), (2, 1), (4, 3), (9, 3)] {
+            let settings = TableSettings { lead, seats: 2, ..of(Variant::TwoHeadedGiant) };
+            let (settings, state) = game(&mut m, LobbyFormat::Commander, settings);
+            assert_eq!((settings.seats, usize::from(settings.lead)), (4, partner + 1));
+            assert!(state.same_team(0, partner) && state.teams.len() == 2);
+            assert_eq!(state.effective_life(0), 60);
+        }
+        for (format, draft) in [(LobbyFormat::Sealed, false), (LobbyFormat::Cube, true), (LobbyFormat::Cube, false)] {
+            let info = create(&mut m, 1, format, TableSettings { draft, ..of(Variant::TwoHeadedGiant) });
+            let two_heads = draft || format == LobbyFormat::Sealed;
+            assert_eq!(info.settings.variant == Variant::TwoHeadedGiant, two_heads, "{format:?}");
+            assert_eq!(info.capacity, if two_heads { 4 } else { 2 });
+            m.handle(ConnId(1), ClientMsg::LeaveLobby);
+        }
         let (settings, state) = game(&mut m, LobbyFormat::Commander, of(Variant::Emperor));
         assert_eq!((settings.seats, state.teams.len()), (6, 2));
         assert!(settings.lead == 1 && state.players[0].is_emperor && state.players[3].is_emperor);
@@ -4879,6 +4982,58 @@ mod tests {
             assert!(lobby_error(&m.handle(ConnId(3), way)).unwrap().contains("update it"));
         }
         assert_eq!(lobby_error(&m.handle(ConnId(3), ClientMsg::JoinLobby { lobby_id: cube.id })), None);
+    }
+
+    /// The same for a Two-Headed Giant, which is a way to play a format it has.
+    #[test]
+    fn an_old_version_stays_away_from_two_heads() {
+        let mut m = LobbyManager::new();
+        for c in 1..=2 {
+            m.register(ConnId(c));
+        }
+        m.older.insert(ConnId(2), 11);
+        let settings = TableSettings { variant: Variant::TwoHeadedGiant, ..Default::default() };
+        let info = create(&mut m, 1, LobbyFormat::Commander, settings);
+        let list = m.lobby_list_msg();
+        assert!(list.cut_for(12).is_none());
+        assert!(matches!(list.cut_for(11), Some(ServerMsg::LobbyList { lobbies }) if lobbies.is_empty()));
+        let why = lobby_error(&m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id: info.id })).unwrap();
+        assert!(why.contains("Two-Headed Giant") && why.contains("update it"), "{why}");
+        let table = ServerMsg::Table { settings, play_again: true, series: None };
+        assert!(matches!(table.cut_for(11), Some(ServerMsg::Table { settings, .. }) if settings.variant == Variant::None));
+    }
+
+    /// Someone who waits for players sees who else is on the server, and can
+    /// ask them over, to a private table too.
+    #[test]
+    fn a_host_invites_someone_who_is_around() {
+        let mut m = LobbyManager::new();
+        for (c, name) in [(1, "Ann"), (2, "Bob"), (3, "Cid"), (4, "")] {
+            m.register(ConnId(c));
+            m.handle(ConnId(c), ClientMsg::JoinMatch { name: name.into() });
+        }
+        let around = |m: &mut LobbyManager| {
+            let sends = m.tick(Instant::now()).sends;
+            sends.into_iter().find_map(|(to, msg)| match msg {
+                ServerMsg::Around { names } => Some((to.0, names)),
+                _ => None,
+            })
+        };
+        assert_eq!(around(&mut m), None);
+        let info = create(&mut m, 1, LobbyFormat::Constructed, TableSettings { private: true, ..Default::default() });
+        assert_eq!(around(&mut m), Some((1, vec!["Bob".to_string(), "Cid".to_string()])));
+        assert_eq!(around(&mut m), None, "once");
+        let invite = |m: &mut LobbyManager, by: u64, name: &str| m.handle(ConnId(by), ClientMsg::Invite { name: name.into() });
+        let out = invite(&mut m, 1, "Bob");
+        let [(ConnId(2), ServerMsg::Invited { by, code, lobby })] = out.sends.as_slice() else { panic!("{:?}", out.sends) };
+        assert_eq!((by.as_str(), code, lobby.id), ("Ann", &info.code, info.id));
+        assert!(refused(&invite(&mut m, 1, "Dora")) && refused(&invite(&mut m, 2, "Ann")));
+        m.handle(ConnId(2), ClientMsg::JoinByCode { code: info.code });
+        let told = m.tick(Instant::now()).sends;
+        assert!(told.iter().any(|(to, msg)| *to == ConnId(1) && matches!(msg, ServerMsg::Around { names } if names.is_empty())), "it is full");
+        m.handle(ConnId(2), ClientMsg::LeaveLobby);
+        assert_eq!(around(&mut m), Some((1, vec!["Bob".to_string(), "Cid".to_string()])));
+        assert!((0..10).any(|_| refused(&invite(&mut m, 1, "Bob"))), "no faster than anyone talks");
     }
 
     /// Only the formats with packs draft, and its seats are its own choice.

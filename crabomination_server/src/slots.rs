@@ -2,7 +2,7 @@
 //! RAII slot guards.
 
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
 
 /// Concurrent-connection accounting for the global and per-IP caps.
@@ -105,6 +105,7 @@ impl SlotManager {
     }
 
     pub(crate) fn try_acquire(&self, addr: IpAddr) -> Result<SlotGuard, SlotRefusal> {
+        let addr = home(addr);
         // A poisoned lock only means a holder panicked mid-arithmetic; the counters
         // are still valid, so recover via `into_inner`.
         let mut state = self.inner.lock().unwrap_or_else(|p| p.into_inner());
@@ -169,6 +170,15 @@ impl Drop for SlotGuard {
 }
 
 
+/// `addr` as the cap counts it: by IPv6 a home has a network of its own, and
+/// everyone in it any number of addresses.
+fn home(addr: IpAddr) -> IpAddr {
+    match addr.to_canonical() {
+        IpAddr::V6(ip) => Ipv6Addr::from_bits(ip.to_bits() & !u128::from(u64::MAX)).into(),
+        v4 => v4,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +204,20 @@ mod tests {
         assert!(matches!(mgr.try_acquire(ip(1)), Err(SlotRefusal::PerIpCapReached)));
         // …but a different IP still has its own slot.
         let _b = mgr.try_acquire(ip(2)).expect("ip2 first");
+    }
+
+    /// A home has one IPv4 address, and more IPv6 ones than there are people. A
+    /// listener for both writes the first in the form of the second.
+    #[test]
+    fn a_home_is_one_address() {
+        let mgr = SlotManager::new(0, 1);
+        let at = |ip: &str| mgr.try_acquire(ip.parse().unwrap());
+        let _a = at("2a00:1:2:3::1").expect("first");
+        assert!(matches!(at("2a00:1:2:3:4:5:6:7"), Err(SlotRefusal::PerIpCapReached)));
+        let _b = at("2a00:1:2:4::1").expect("next door");
+        let _c = at("::ffff:203.0.113.7").expect("by IPv4");
+        assert!(matches!(at("203.0.113.7"), Err(SlotRefusal::PerIpCapReached)));
+        let _d = at("::ffff:203.0.113.8").expect("someone else by IPv4");
     }
 
     #[test]

@@ -22,12 +22,15 @@ pub enum Action {
     ToggleHelp,
     ToggleLog,
     DebugConsole,
+    /// Report a problem. Under its old name: players' own keys are saved by it.
     ExportState,
     Graveyard,
     Exile,
     LifeGraph,
     Chat,
     React,
+    Point,
+    Deal,
     Recap,
     AnimSlower,
     AnimFaster,
@@ -108,12 +111,14 @@ pub const BINDINGS: &[Binding] = {
         b(ToggleHelp, General, KeyCode::F1, "Toggle this help (also ?)"),
         b(Chat, General, KeyCode::KeyT, "Chat"),
         b(React, General, KeyCode::KeyY, "Say something quick (1 – 8), or mute a player"),
+        b(Point, General, KeyCode::Period, "Point at the card or player under the cursor (also middle click)"),
+        b(Deal, General, KeyCode::Comma, "Offer another player a deal (three players or more)"),
         b(Graveyard, General, KeyCode::KeyG, "Browse your graveyard (click a pile for others')"),
         b(Exile, General, KeyCode::KeyV, "Browse the exile zone"),
         b(LifeGraph, General, KeyCode::KeyI, "Per-turn life history graph"),
         b(Recap, General, KeyCode::KeyB, "What the others did since your last turn"),
         b(ToggleLog, General, KeyCode::KeyO, "Collapse / expand the game log"),
-        b(ExportState, General, KeyCode::KeyX, "Export game state"),
+        b(ExportState, General, KeyCode::KeyX, "Report a problem"),
         b(DebugConsole, General, KeyCode::Backquote, "Debug console"),
         b(AnimSlower, General, KeyCode::BracketLeft, "Animations slower"),
         b(AnimFaster, General, KeyCode::BracketRight, "Animations faster"),
@@ -154,7 +159,7 @@ pub const FIXED: &[(Section, &str, &str)] = &[
     (Section::Choices, "Tab · arrows", "Move between a prompt's buttons"),
     (Section::Choices, "Enter · Space", "Press the highlighted button"),
     (Section::Choices, "W U B R G", "Choose that colour"),
-    (Section::Replay, "Space", "Play / pause"),
+    (Section::Replay, "Space", "Play / pause (also a game you watch)"),
     (Section::Replay, "← →", "A step back / on (Shift: a turn)"),
     (Section::Replay, "Home · End", "To the start / the end"),
     (Section::Replay, "H", "Show every hand"),
@@ -381,14 +386,15 @@ mod tests {
             ToggleHelp, ToggleLog, DebugConsole, ExportState, Graveyard, Exile, LifeGraph, Chat, React, AnimSlower,
             AnimFaster, AnimReset, Pass, EndTurn, NextTurn, Attack, HoldPriority, TakeBack, Hint, Flip,
             AltCost, AbilityMenu, Cycle, Equip, Keep, Mulligan, SerumPowder, PlanarDie,
-            RevealAgenda, PeekBoard, Recap,
+            RevealAgenda, PeekBoard, Recap, Point, Deal,
         ];
         for a in all {
             match a {
                 ToggleHelp | ToggleLog | DebugConsole | ExportState | Graveyard | Exile | LifeGraph | Chat
                 | React | AnimSlower | AnimFaster | AnimReset | Pass | EndTurn | NextTurn | Attack
                 | HoldPriority | TakeBack | Hint | Flip | AltCost | AbilityMenu | Cycle | Equip | Keep
-                | Mulligan | SerumPowder | PlanarDie | RevealAgenda | PeekBoard | Recap => {}
+                | Mulligan | SerumPowder | PlanarDie | RevealAgenda | PeekBoard | Recap | Point
+                | Deal => {}
             }
         }
         all.to_vec()

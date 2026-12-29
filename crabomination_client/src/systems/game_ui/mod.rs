@@ -43,7 +43,7 @@ pub use phase::*;
 pub use stack_panel::*;
 pub use visual_sync::*;
 pub use buttons::{
-    handle_audit_buttons, handle_auto_pass_toggle, handle_export_keypress,
+    handle_audit_buttons, handle_auto_pass_toggle, handle_report_key,
     handle_planar_die_keypress, handle_reveal_conspiracy_keypress, update_roll_button,
     handle_surrender_button,
     poll_action_buttons, poll_player_chip_clicks, pulse_urgent_pass_button, sync_audit_buttons,

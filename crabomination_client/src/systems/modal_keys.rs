@@ -319,7 +319,7 @@ mod tests {
             .init_resource::<crate::systems::quality::SettingsOpen>()
             .init_resource::<crate::systems::chat::ChatInputState>()
             .init_resource::<crate::systems::debug_console::DebugConsoleState>()
-            .init_resource::<crate::systems::export_prompt::ExportPromptState>()
+            .init_resource::<crate::systems::report::ReportState>()
             .init_resource::<crate::systems::game_over::AutoRematchState>()
             .add_systems(Update, modal_keyboard_nav);
         let (root, buttons) = spawn_modal(&mut app);

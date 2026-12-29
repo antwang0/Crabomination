@@ -47,6 +47,7 @@ mod mana_text;
 mod menu;
 mod net_plugin;
 mod online;
+mod players;
 mod render_quality;
 mod replay;
 mod saved_decks;
@@ -89,7 +90,7 @@ use systems::game_ui::{
     apply_swap_front_material, auto_advance_p0, cancel_pickers_on_escape,
     handle_ability_menu, handle_alt_cast_buttons,
     handle_hand_menu, spawn_hand_menu, HandMenuState,
-    handle_auto_pass_toggle, handle_export_keypress, handle_game_input,
+    handle_auto_pass_toggle, handle_report_key, handle_game_input,
     handle_planar_die_keypress, handle_reveal_conspiracy_keypress, poll_action_buttons,
     poll_player_chip_clicks,
     setup_game_hud,
@@ -136,6 +137,16 @@ pub struct MainCamera;
 fn main() {
     if std::env::args().skip(1).any(|a| a == "--version") {
         println!("Crabomination {}", install::VERSION);
+        return;
+    }
+    if std::env::args().skip(1).any(|a| a == "--update") {
+        match updates::from_terminal() {
+            Ok(done) => println!("{done}"),
+            Err(why) => {
+                eprintln!("{why}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -423,10 +434,15 @@ fn main() {
         .insert_resource(systems::debug_console::DebugConsoleState::default())
         .init_resource::<game::AbilityMenuState>()
         .init_resource::<HandMenuState>()
-        .init_resource::<systems::export_prompt::ExportPromptState>()
+        .init_resource::<systems::report::ReportState>()
         .init_resource::<systems::game_ui::SurrenderConfirm>()
         .insert_resource(initial_stops)
         .insert_resource(menu::CliBootHint(load_state_arg))
+        // CLI: a replay file, as a system hands one over that the player
+        // opens with the game.
+        .insert_resource(replay::Asked(
+            std::env::args().nth(1).map(std::path::PathBuf::from).filter(|file| replay::shared::is_one(file)),
+        ))
         .insert_resource(menu::CliBootFormat(play_format_arg))
         .insert_resource(harness.clone())
         .insert_resource(scryfall::CardArtDir(asset_dir.clone()))
@@ -459,6 +475,10 @@ fn main() {
                 layout_harness::go_online_for_screenshot
                     .after(layout_harness::open_deck_picker_for_screenshot)
                     .run_if(in_state(AppState::Menu)),
+                layout_harness::watch_or_look_back_for_screenshot
+                    .after(layout_harness::open_deck_picker_for_screenshot)
+                    .run_if(in_state(AppState::Menu)),
+                layout_harness::show_for_screenshot.run_if(in_state(AppState::InGame)),
                 (layout_harness::import_for_screenshot, layout_harness::open_deck_builder_for_screenshot)
                     .after(layout_harness::open_deck_picker_for_screenshot)
                     .run_if(in_state(AppState::Menu)),
@@ -551,6 +571,7 @@ fn main() {
             (
                 systems::match_history::handle_history_open,
                 systems::match_history::watch_game,
+                systems::match_history::share_game,
                 systems::match_history::sync_history_panel,
             )
                 .chain()
@@ -597,7 +618,8 @@ fn main() {
                 handle_surrender_button,
                 crate::systems::game_ui::hide_actions_when_out,
                 crate::systems::watching::sync_watching,
-                crate::systems::watching::sync_watch_pace,
+                crate::systems::watching::control_watching,
+                crate::systems::watching::keep_showing,
             )
                 .run_if(in_state(AppState::InGame)),
         )
@@ -1019,6 +1041,7 @@ fn main() {
                 draw_attachment_tethers,
                 draw_active_seat_glow,
                 crate::systems::log_links::draw_board_ping,
+                crate::systems::pointing::show_pointing,
                 crate::systems::gizmos::draw_auto_tap_preview,
             )
                 .after(animate_combat_lurch)
@@ -1043,12 +1066,12 @@ fn main() {
         .add_systems(
             Update,
             (
-                handle_export_keypress,
+                handle_report_key,
                 (handle_planar_die_keypress, systems::game_ui::update_roll_button).chain(),
                 handle_reveal_conspiracy_keypress,
                 (handle_auto_pass_toggle, systems::game_ui::update_turn_buttons),
-                systems::export_prompt::handle_export_prompt_input,
-                systems::export_prompt::sync_export_prompt_ui,
+                systems::report::write_report,
+                systems::report::show_report,
             )
                 .chain()
                 .run_if(in_state(AppState::InGame)),
@@ -1056,7 +1079,18 @@ fn main() {
         .init_resource::<systems::chat::ChatInputState>()
         .init_resource::<systems::reactions::Bubbles>()
         .init_resource::<systems::reactions::ReactionMenu>()
-        .add_systems(OnEnter(AppState::Menu), systems::reactions::hear_everyone_again)
+        .init_resource::<systems::pointing::Pointers>()
+        .init_resource::<systems::deals::DealMenu>()
+        .add_systems(OnEnter(AppState::Menu), (systems::reactions::hear_everyone_again, systems::pointing::stop_pointing))
+        .add_systems(
+            Update,
+            (
+                (systems::pointing::point, systems::pointing::hear_pointing).chain(),
+                (systems::deals::use_deal_menu, systems::deals::sync_deal_panel, systems::deals::sync_offers).chain(),
+                systems::stand_in::say_we_are_here,
+            )
+                .run_if(in_state(AppState::InGame)),
+        )
         .add_systems(
             Update,
             (
@@ -1189,7 +1223,7 @@ fn main() {
                     systems::game_over::handle_play_again_button,
                     systems::game_over::handle_watch_replay_button,
                 ),
-                systems::game_over::handle_export_state_button,
+                systems::game_over::handle_report_button,
                 systems::game_over::apply_auto_rematch_on_game_over,
             )
                 .chain()

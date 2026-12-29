@@ -9786,9 +9786,10 @@ impl GameState {
                 newly_eliminated.push(i);
             }
         }
-        // CR 809.5b — a team loses when its emperor loses; the generals go
-        // out with them and leave under the same CR 800.4a rules.
-        newly_eliminated.extend(self.apply_emperor_losses());
+        // CR 809.5b / 810.8a — a team loses when its emperor does, or either
+        // of its two heads; the others go out with them and leave under the same
+        // CR 800.4a rules.
+        newly_eliminated.extend(self.apply_team_losses());
         if !newly_eliminated.is_empty() {
             self.push_chosen_player_loss_wins(&newly_eliminated);
         }

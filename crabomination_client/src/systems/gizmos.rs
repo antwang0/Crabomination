@@ -120,20 +120,23 @@ pub fn draw_active_seat_glow(
         return;
     }
     let spread = crate::card::Spread::of(&cv.battlefield, table);
-    let (min, max) = crate::card::layout::seat_board_outline(cv.active_player, table, &spread);
     // Gentle breathing so the outline reads as "live" without pulsing
     // hard enough to pull the eye during someone else's long turn.
     let breathe = motion.pulse(0.75 + 0.25 * (time.elapsed_secs() * 1.6).sin());
-    glow.push(Light::Frame {
-        min: Vec2::new(min.x, min.z),
-        max: Vec2::new(max.x, max.z),
-        // Over the printed outline, under the cards.
-        y: 0.012,
-        half: 0.45,
-        // Held near 1, where the tonemapper leaves gold gold; brighter, it
-        // washed out to cream.
-        colour: LinearRgba::rgb(1.25, 0.72, 0.14) * breathe,
-    });
+    // A team may have the turn together, and whoever has it may be out.
+    for seat in table.seated().filter(|&seat| cv.has_turn(seat)) {
+        let (min, max) = crate::card::layout::seat_board_outline(seat, table, &spread);
+        glow.push(Light::Frame {
+            min: Vec2::new(min.x, min.z),
+            max: Vec2::new(max.x, max.z),
+            // Over the printed outline, under the cards.
+            y: 0.012,
+            half: 0.45,
+            // Held near 1, where the tonemapper leaves gold gold; brighter, it
+            // washed out to cream.
+            colour: LinearRgba::rgb(1.25, 0.72, 0.14) * breathe,
+        });
+    }
 }
 
 /// A cord from every attached Aura / Equipment / Fortification to its host,

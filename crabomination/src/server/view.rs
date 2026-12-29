@@ -963,6 +963,7 @@ fn project_player(
                 crate::player::LossCause::CommanderDamage => "commander",
                 crate::player::LossCause::Conceded => "conceded",
                 crate::player::LossCause::Other => "lose effect",
+                crate::player::LossCause::Team => "team lost",
             }
             .to_string()
         }),
@@ -1115,7 +1116,9 @@ pub(crate) fn hand_card_visible(
 /// `owner_seat`'s hand lies open to `viewer_seat`, cards still to be drawn
 /// included.
 fn whole_hand_shown(state: &GameState, owner_seat: usize, viewer_seat: usize) -> bool {
-    state.hand_revealed_by_effect(viewer_seat, owner_seat) || state.acting_seat_for(owner_seat) == viewer_seat
+    state.hand_revealed_by_effect(viewer_seat, owner_seat)
+        || state.acting_seat_for(owner_seat) == viewer_seat
+        || state.two_heads(owner_seat, viewer_seat)
 }
 
 fn project_hand_card(

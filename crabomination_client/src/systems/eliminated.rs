@@ -34,10 +34,16 @@ pub struct KeepWatchingButton;
 #[derive(Component)]
 pub struct LeaveOutGameButton;
 
+/// Between two sides one has won and the other lost, and nobody has a place.
+pub fn two_sides(cv: &crabomination::net::ClientView) -> bool {
+    let teams: std::collections::HashSet<_> = cv.players.iter().map(|p| p.team).collect();
+    teams.len() == 2
+}
+
 /// "You finished 3rd of 4" — the viewer's placing, when they have one.
 pub fn placing_line(cv: &crabomination::net::ClientView) -> Option<String> {
     let me = cv.players.iter().find(|p| p.seat == cv.your_seat)?;
-    let place = me.placement?;
+    let place = me.placement.filter(|_| !two_sides(cv))?;
     Some(format!("You finished {} of {}", ordinal(place), cv.players.len()))
 }
 
@@ -61,6 +67,7 @@ pub fn out_phrase(label: &str) -> &str {
         "commander" => "commander damage",
         "decked" => "drew from an empty library",
         "lose effect" => "a lose-the-game effect",
+        "team lost" => "their team lost",
         other => other,
     }
 }

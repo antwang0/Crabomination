@@ -161,13 +161,13 @@ impl Hosted {
     /// Have the router let players in, or not any more. One that said no is
     /// asked again. A host who forwards the port themselves needs no help.
     fn let_in(&mut self, online: bool) {
-        let refused = |router: &port_map::Opened| matches!(router.state(), port_map::State::Refused(_));
+        let refused = |router: &port_map::Opened| matches!(router.state(), port_map::State::Refused(..));
         if !online || public_addr().is_some() {
             self.router = None;
         } else if self.router.as_ref().is_none_or(refused) {
             // Browsers use the next port up, if it was free.
             let ports = if self.host.ws_port().is_some() { 2 } else { 1 };
-            self.router = port_map::open(self.port, ports).inspect_err(|e| eprintln!("host: {e}")).ok();
+            self.router = port_map::open(self.port, ports, self.host.takes_ipv6()).inspect_err(|e| eprintln!("host: {e}")).ok();
         }
     }
 }
@@ -242,7 +242,7 @@ impl Hosting {
             None => String::new(),
             Some(Router::Asking) => ". Asking your router to let players in".to_string(),
             Some(Router::Open(_)) => ", open to the internet".to_string(),
-            Some(Router::Refused(why)) => format!(", for your network only. {why}"),
+            Some(Router::Refused(why, _)) => format!(", for your network only. {why}"),
         };
         Some(format!("Hosting on port {port}{playing}{online}"))
     }
@@ -394,14 +394,15 @@ pub(crate) fn is_here(addr: &str) -> bool {
 pub(crate) enum Reach {
     /// Anyone who can reach the server it names.
     Anyone,
-    /// Anyone, since the router lets them in.
-    Internet,
+    /// Anyone, since the router lets them in; or anyone who has IPv6.
+    Internet { ipv6: bool },
     /// Only sure to work on this network.
     Network,
     /// As that, and the router hasn't said yet whether it lets others in.
     Asking,
-    /// As that, since the router doesn't: why.
-    Refused(String),
+    /// As that, since the router doesn't: why. The other invite is by IPv6,
+    /// for a friend who has it: it may work, and nobody here can tell.
+    Refused(String, Option<String>),
 }
 
 /// The invite to lobby `code` on the server this client reached at
@@ -418,9 +419,11 @@ pub(crate) fn invite_to(server_addr: &str, code: &str, router: Option<&Router>) 
             _ => public_addr().filter(|_| ours),
         };
         let network = match router {
-            Some(Router::Open(_)) if ours => Reach::Internet,
+            Some(Router::Open(at)) if ours => Reach::Internet { ipv6: at.is_ipv6() },
             Some(Router::Asking) => Reach::Asking,
-            Some(Router::Refused(why)) => Reach::Refused(why.to_string()),
+            Some(Router::Refused(why, maybe)) => {
+                Reach::Refused(why.to_string(), maybe.map(|at| invite::invite(&at.to_string(), code)))
+            }
             _ => Reach::Network,
         };
         let (addr, here) = match (public, addr.parse::<std::net::SocketAddr>()) {
@@ -437,7 +440,7 @@ pub(crate) fn invite_to(server_addr: &str, code: &str, router: Option<&Router>) 
     let private = addr.parse::<std::net::SocketAddrV4>().is_ok_and(|a| {
         a.ip().is_private() || a.ip().is_loopback() || a.ip().is_link_local()
     });
-    let known = here || private || network == Reach::Internet;
+    let known = here || private || matches!(network, Reach::Internet { .. });
     (invite::invite(&addr, code), if known { network } else { Reach::Anyone })
 }
 
@@ -487,11 +490,23 @@ mod tests {
         let open = Router::Open("203.0.113.7:27777".parse().unwrap());
         for (server, invited) in [("127.0.0.1:7777", "203.0.113.7:27777"), ("198.51.100.1:7777", "198.51.100.1:7777")] {
             let (text, reach) = invite_to(server, "K7QF2", Some(&open));
-            let whom = if server.starts_with("127.") { Reach::Internet } else { Reach::Anyone };
+            let whom = if server.starts_with("127.") { Reach::Internet { ipv6: false } } else { Reach::Anyone };
             assert_eq!((text, reach), (invite::invite(invited, "K7QF2"), whom));
         }
         let ask = |router| invite_to("127.0.0.1:7777", "K7QF2", Some(&router)).1;
         assert_eq!(ask(Router::Asking), Reach::Asking);
-        assert!(matches!(ask(Router::Refused(port_map::Refusal::NoRouter)), Reach::Refused(why) if why.contains("UPnP")));
+        let refused = |maybe| ask(Router::Refused(port_map::Refusal::NoRouter, maybe));
+        assert!(matches!(refused(None), Reach::Refused(why, None) if why.contains("UPnP")));
+
+        // By IPv6 it is spelled out, and what may work is a second one.
+        let at = "[2a00:1450:4001::1]:7777";
+        let spelled = format!("{at}/K7QF2");
+        let open = Router::Open(at.parse().unwrap());
+        assert_eq!(invite_to("127.0.0.1:7777", "K7QF2", Some(&open)), (spelled.clone(), Reach::Internet { ipv6: true }));
+        assert_eq!(invite::parse(&spelled), Some(invite::JoinTarget::Invite { addr: at.into(), code: "K7QF2".into() }));
+        let maybe = Router::Refused(port_map::Refusal::NoRouter, Some(at.parse().unwrap()));
+        let (text, reach) = invite_to("127.0.0.1:7777", "K7QF2", Some(&maybe));
+        assert!(!text.contains('['), "the first is for this network: {text}");
+        assert!(matches!(reach, Reach::Refused(_, Some(other)) if other == spelled));
     }
 }

@@ -1,7 +1,8 @@
 //! Standalone TCP match server.
 //!
 //! Environment variables:
-//! - `CRAB_BIND` — listen address (default `0.0.0.0:7777`).
+//! - `CRAB_BIND` — listen address (default `0.0.0.0:7777`; `[::]:7777` is
+//!   IPv6, and on Linux and macOS IPv4 with it).
 //! - `CRAB_WS_BIND` — lobby mode: where browsers connect (default
 //!   `0.0.0.0:7778`). Invites assume the port after `CRAB_BIND`'s. `0` = none.
 //! - `CRAB_LOBBY=0` — pair clients up as they connect, in `CRAB_FORMAT`,
@@ -298,6 +299,7 @@ fn open_router(listener: &TcpListener, browsers: Option<&TcpListener>) {
         return;
     }
     let port = |listener: &TcpListener| listener.local_addr().map(|a| a.port()).ok();
+    let ipv6 = listener.local_addr().is_ok_and(|at| at.is_ipv6());
     let (port, browsers) = (port(listener), browsers.and_then(port));
     // A browser looks for the port after the other one.
     let next_to = browsers.is_some() && browsers == port.and_then(|port| port.checked_add(1));
@@ -305,7 +307,7 @@ fn open_router(listener: &TcpListener, browsers: Option<&TcpListener>) {
     let ports = port.map(|port| (port, if next_to { 2 } else { 1 }, "players"));
     for (port, count, who) in ports.into_iter().chain(separate) {
         let keep_open = move || {
-            let opened = match port_map::open(port, count) {
+            let opened = match port_map::open(port, count, ipv6) {
                 Ok(opened) => opened,
                 Err(e) => return eprintln!("warning: can't ask the router for port {port}: {e}"),
             };
@@ -316,7 +318,13 @@ fn open_router(listener: &TcpListener, browsers: Option<&TcpListener>) {
                         eprintln!("{who} on the internet can connect to {at}");
                         break;
                     }
-                    port_map::State::Refused(why) => return eprintln!("warning: nobody on the internet can connect. {why}"),
+                    port_map::State::Refused(why, maybe) => {
+                        eprintln!("warning: nobody on the internet can connect. {why}");
+                        if let Some(at) = maybe {
+                            eprintln!("{who} who have IPv6 can try {at}, which your router may keep shut");
+                        }
+                        return;
+                    }
                 }
             }
             // The router closes the port when `opened` goes.

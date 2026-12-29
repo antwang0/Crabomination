@@ -1,6 +1,10 @@
 #![allow(clippy::doc_lazy_continuation)]
 #![allow(clippy::large_enum_variant)]
 
+/// The version of the game, as its downloads and the menu name it: the same in
+/// the client and the server.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 // The data model (card / mana / effect / static_str_serde / TurnStep / token
 // factories) lives in `crabomination_base` and the catalog in
 // `crabomination_catalog`, so card edits don't recompile the engine; both are

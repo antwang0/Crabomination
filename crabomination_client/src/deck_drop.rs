@@ -3,7 +3,8 @@
 //! A file dropped on the menu opens in the deck builder, which says what is
 //! wrong with it, plays it and keeps it. In the deck builder it takes the
 //! place of the deck there, as a pasted one does, and at a table it is the
-//! deck to play. A file that isn't a decklist is said not to be one. Anywhere
+//! deck to play. A replay (`crate::replay::shared`) dropped on the menu is
+//! shown. A file that isn't a decklist is said not to be one. Anywhere
 //! else, in a match above all, a drop does nothing.
 //!
 //! The window library reports drops on Windows, macOS and X11. It doesn't on
@@ -30,6 +31,7 @@ pub(crate) struct DeckDropPlugin;
 impl Plugin for DeckDropPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Reading>()
+            .init_resource::<crate::replay::Asked>()
             .add_message::<FileDragAndDrop>()
             .add_systems(Update, (start_reading, open_what_was_read, show_hint).chain());
         #[cfg(all(target_os = "linux", feature = "wayland"))]
@@ -66,13 +68,25 @@ fn read_dropped(path: &Path) -> Result<DroppedList, String> {
     Ok(DroppedList { name: crate::saved_decks::suggested_name(&text, Some(path)), text })
 }
 
-fn start_reading(mut files: MessageReader<FileDragAndDrop>, state: Res<State<AppState>>, mut reading: ResMut<Reading>) {
+fn start_reading(
+    mut files: MessageReader<FileDragAndDrop>,
+    state: Res<State<AppState>>,
+    mut reading: ResMut<Reading>,
+    mut replay: ResMut<crate::replay::Asked>,
+) {
     let dropped = files.read().filter_map(|event| match event {
         FileDragAndDrop::DroppedFile { path_buf, .. } => Some(path_buf.clone()),
         _ => None,
     });
     // Of several at once, one: there is one deck to open.
     let Some(path): Option<PathBuf> = dropped.into_iter().next() else { return };
+    if crate::replay::shared::is_one(&path) {
+        // Anywhere else there is something to come back to.
+        if *state.get() == AppState::Menu {
+            replay.0 = Some(path);
+        }
+        return;
+    }
     if !takes_lists(state.get()) || reading.0.is_some() {
         return;
     }
@@ -147,7 +161,9 @@ fn show_hint(
         }
         return;
     }
-    if !over || !shown.is_empty() {
+    let Some(FileDragAndDrop::HoveredFile { path_buf, .. }) = last else { return };
+    let replay = crate::replay::shared::is_one(path_buf);
+    if !shown.is_empty() || (replay && *state.get() != AppState::Menu) {
         return;
     }
     commands
@@ -166,7 +182,8 @@ fn show_hint(
             DropHint,
         ))
         .with_children(|root| {
-            let says = (Text::new("Drop a decklist to open it"), ui_fonts.title(28.0), TextColor(theme::ACCENT_GOLD));
+            let does = if replay { "Drop the replay to watch it" } else { "Drop a decklist to open it" };
+            let says = (Text::new(does), ui_fonts.title(28.0), TextColor(theme::ACCENT_GOLD));
             let panel = Node { padding: UiRect::axes(Val::Px(36.0), Val::Px(24.0)), ..default() };
             root.spawn((panel, BackgroundColor(theme::PANEL_BG_RAISED), Pickable::IGNORE)).with_child(says);
         });

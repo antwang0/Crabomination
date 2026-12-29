@@ -6,6 +6,9 @@ Unpack the whole zip first, then open Crabomination.exe.
 Windows shows "Windows protected your PC" the first time, because the program
 isn't signed. Choose "More info", then "Run anyway".
 
+When there is a newer version, the menu offers it and puts it in the place of
+this one.
+
 Windows also asks about its firewall when you host a game: allow it if you want
 others to join.
 

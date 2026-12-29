@@ -92,6 +92,7 @@ listed here).
 | CR 901.10 / 311.5 / 800.4p a new plane turns up when the plane's owner leaves; the next live seat is the planar controller | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | end of `stack.rs::objects_leave_with_player`; the departed seat's planar / scheme / Attraction decks go too. `cr_recent150::cr_901_10_*` |
 | CR 102.3 a teammate is not an opponent (team variants) | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `GameState::same_team`, never `seat != controller`, wherever the text says "opponent" (each-opponent player statics, crimes, opponents' graveyards, taxes). 🟡 `layers.rs::requirement_matches_card_typed`'s `ControlledByOpponent` leaf has no `GameState` (a `CardMatch` static with an opponent leaf still reads a teammate as one). `cr_recent150::cr_102_3_*` |
 | CR 810.6 / 103.8b the starting Two-Headed Giant team skips its first draw step | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `game/mod.rs::starting_side_skips_first_draw`; `cr_recent150::cr_810_6_*` |
+| CR 810.8a two heads lose and win together | ✅ *since 2026-12-29* | `game/mod.rs::apply_team_losses` (an emperor's generals too, CR 809.5b), `player_cant_lose_game`, `award_win`; `multiplayer::cr_810_8a_two_heads_lose_and_win_together` |
 | CR 805 shared team turns (Two-Headed Giant, Archenemy) | ✅ *since 2026-12-22 (hundred-eighty-ninth)* | `game/shared_turn.rs`: `on_active_team` is "your turn", `for_each_active_member` walks a per-player turn action, `next_turn_seat` rotates by team, `declare_team_attack` is 805.10b's one attack; the bot merges both members' picks (`server/team_attack.rs`). `core_rules/cr_805.rs`. Open: 805.8's control of a player's whole team, the client's `active_player == your_seat` reads |
 | CR 904.2a-b Archenemy: every other player is one team | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `game/mod.rs::seat_archenemy`; `arc::cr_904_2_*`. |
 | Bots play the multiplayer variants (CR 801, 803, 804, 807-811, 901, 904) | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `CRAB_POD_VARIANT=2hg / emperor / grand / alternating / teams / range1 / left / right / deploy / planechase / archenemy` on any pod run (`pod/variant.rs`) |
@@ -824,8 +825,9 @@ Each a small targeted feature; sweep batch by batch.
   invite only, a ban on Universes Beyond, a Commander table's seats (2-4) and
   highest bracket, a timer; and they can take someone off the table. After a
   match its players can go back to the table
-  (`ClientMsg::PlayAgain`). A host can have the router let players in
-  (`server::port_map`, UPnP; `CRAB_UPNP=1` for the standalone server).
+  (`ClientMsg::PlayAgain`), and ask in whoever else is on the server
+  (`ClientMsg::Invite`). A host can have the router let players in, by IPv4 or
+  IPv6 (`server::port_map`, UPnP; `CRAB_UPNP=1` for the standalone server).
   Remaining ⏳: quick-match; a relay, for hosts whose router can't.
 - ✅ **The wire** (`server::wire`) — a version handshake (peers from before it
   still play, on the plain stream), zstd against the last 256 KB of the stream
@@ -842,9 +844,12 @@ Each a small targeted feature; sweep batch by batch.
   (CR 104.3a) — a pod used to wait on it forever, the rope being off by
   default; a non-reconnectable match concedes it at once. The
   table hears each step as a log line (`ServerMsg::Notice`).
-- ✅ **A bot for a player who dropped** (`server::stand_in`) — if most of the
-  others want one, until the player is back.
-- ✅ **Spectator mode** (read-only `ClientView` stream).
+- ✅ **A bot for a player who dropped, or stopped playing** (`server::stand_in`)
+  — if most of the others want one, until the player is back.
+- ✅ **Spectator mode** (read-only `ClientView` stream): pause, step and pace are
+  the client's; those watching are named, and talk.
+- ✅ **Table talk in a pod** — deals the server watches over (`server::deals`),
+  and pointing at a card or player (`ClientMsg::Point`).
 - ✅ **Player identity** — editable display name reaches every seat + log lines,
   persisted across launches.
 - ✅ **Chat** — in a match (`T`), at a lobby table, over a draft and the deck
@@ -863,7 +868,6 @@ Each a small targeted feature; sweep batch by batch.
   bracket with the reasons (`crabomination::bracket`), and each deck's chance to
   win, for whoever asks (`crabomination::deck_odds`, a model of bot games).
 - ⏳ **Friends / invites / ratings / leaderboards**.
-- ⏳ **Free-for-all politics** UI for 3+ player tables.
 
 ## Tier 10 — Formats & match structure
 
@@ -878,8 +882,8 @@ Each a small targeted feature; sweep batch by batch.
   any card there is (`format::CardPool`), against bots and at a table, with decks
   of the game's own for each (`crabomination::stock_decks`).
 - ⏳ **Limited match rules** (40-card, basic-land access).
-- 🟡 **Multiplayer variants** — ✅ Planechase, Archenemy and Emperor in the menu and
-  at a table (`crabomination::variant`). ⏳ Oathbreaker, Star.
+- 🟡 **Multiplayer variants** — ✅ Planechase, Archenemy, Emperor and Two-Headed
+  Giant in the menu and at a table (`crabomination::variant`). ⏳ Oathbreaker, Star.
 - ⏳ **Casual toggles** (free mulligans, vanguard).
 
 ## Tier 11 — Limited (draft / sealed)
@@ -941,7 +945,7 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
   one JSON line per finished match (lobby/bot/pair paths;
   `crabomination_server::history`); `CRAB_MATCH_LOG_MAX_BYTES` caps the live
   file and rotates it to `<path>.1`.
-- ⏳ **Export game to shareable file** (formalize the audit-snapshot workflow).
+- ✅ **A game as a file to share** (2026-12-29) — `.crabreplay`, `film::write`.
 - ✅ **Log filtering** — by kind of event, by words, and copied as text.
 
 ## Tier 15 — Accessibility

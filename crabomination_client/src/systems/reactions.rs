@@ -11,7 +11,7 @@
 
 use bevy::prelude::*;
 use crate::card::Table;
-use crabomination::net::{ClientMsg, ClientView};
+use crabomination::net::{ClientMsg, ClientView, SPECTATOR_SEAT};
 
 use crate::keybinds::{Action, Keybinds, key_text};
 use crate::net_plugin::{CurrentView, MatchEnded, NetOutbox, ServerLink};
@@ -95,12 +95,15 @@ pub fn hold_the_keys(mut menu: ResMut<ReactionMenu>) {
 }
 
 /// What we can do about the others at the table.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Corner {
-    /// Talk to them, or not listen.
-    Talk,
-    /// Only the latter: we are watching.
-    Listen,
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Corner {
+    /// There is someone to listen to, or not to.
+    people: bool,
+    /// They hear us too. Someone watching wasn't, by a server of before
+    /// protocol 12.
+    talk: bool,
+    /// Someone to make a deal with, a bot too.
+    deals: bool,
 }
 
 /// The people at the table besides us.
@@ -109,10 +112,27 @@ fn others<'a>(cv: &'a ClientView, link: &ServerLink) -> impl Iterator<Item = &'a
     cv.players.iter().filter(move |p| people.contains(&p.seat))
 }
 
-fn corner(view: &CurrentView, link: &ServerLink) -> Option<Corner> {
-    let cv = view.0.as_ref().filter(|cv| !cv.read_only && link.remote && !link.lost)?;
-    others(cv, link).next()?;
-    Some(if is_watching(cv) { Corner::Listen } else { Corner::Talk })
+/// Who is watching, without us.
+fn watchers<'a>(cv: &ClientView, link: &'a ServerLink, me: &str) -> impl Iterator<Item = &'a String> {
+    let us = is_watching(cv).then(|| link.watchers.iter().position(|name| name == me)).flatten();
+    link.watchers.iter().enumerate().filter(move |(i, _)| Some(*i) != us).map(|(_, name)| name)
+}
+
+fn corner(view: &CurrentView, link: &ServerLink, me: &str) -> Option<Corner> {
+    let cv = view.0.as_ref().filter(|cv| !cv.read_only && !link.lost)?;
+    let people = link.remote && (others(cv, link).next().is_some() || watchers(cv, link, me).next().is_some());
+    let talk = people && (!is_watching(cv) || link.speaks(12));
+    let corner = Corner { people, talk, deals: !crate::systems::deals::partners(cv, link).is_empty() };
+    (corner != Corner::default()).then_some(corner)
+}
+
+/// The line that says who is watching.
+fn watched_by(names: &[&String]) -> Option<String> {
+    match names {
+        [] => None,
+        [one] => Some(format!("👁 {} is watching", crate::systems::game_ui::table_awareness::short_name(one))),
+        many => Some(format!("👁 {} are watching", many.len())),
+    }
 }
 
 /// The two buttons in the corner.
@@ -132,12 +152,15 @@ pub enum Press {
     Say(usize),
     /// Mute this seat's player, or hear them again.
     Mute(usize),
+    /// The same for the one with this number among those who watch.
+    MuteWatcher(usize),
     /// The menu between its buttons: nothing.
     Panel,
 }
 
-/// Chat and React in the corner, while there is someone to talk to. Under the
-/// rest of the HUD, as the stack comes down to there, but over the end screen.
+/// Chat and React in the corner, while there is someone to talk to, Deal while
+/// there is someone to make one with, and who is watching. The last of the
+/// control column, under the turn buttons; over the end screen, once that is up.
 pub fn sync_talk_corner(
     mut commands: Commands,
     view: Res<CurrentView>,
@@ -146,41 +169,61 @@ pub fn sync_talk_corner(
     fonts: Res<UiFonts>,
     existing: Query<Entity, With<TalkCorner>>,
     column: Query<Entity, With<crate::systems::game_ui::ControlColumn>>,
-    mut shown: Local<Option<(Corner, bool)>>,
+    gameplay: Res<crate::config::GameplayConfig>,
+    mut shown: Local<Option<(Corner, bool, Vec<String>)>>,
 ) {
     let over = ended.0.is_some() || view.0.as_ref().is_some_and(|cv| cv.game_over.is_some());
-    let want = corner(&view, &link).map(|corner| (corner, over));
+    let me = &gameplay.player_name;
+    let want = corner(&view, &link, me).zip(view.0.as_ref()).map(|(corner, cv)| {
+        (corner, over, watchers(cv, &link, me).cloned().collect::<Vec<_>>())
+    });
     if want == *shown && existing.is_empty() == want.is_none() {
         return;
     }
-    *shown = want;
+    shown.clone_from(&want);
     existing.iter().for_each(|e| commands.entity(e).despawn());
-    let Some((corner, over)) = want else { return };
-    let row = Node { column_gap: Val::Px(6.0), ..default() };
-    let layer = if over { theme::layer::BANNER } else { theme::layer::HUD - 1 };
-    // Last in the control column, under the turn buttons.
-    let mut corner_row = commands.spawn((row, TalkCorner, Pickable::IGNORE, GlobalZIndex(layer)));
+    let Some((corner, over, watching)) = want else { return };
+    let row = Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), ..default() };
+    let mut corner_row = commands.spawn((row, TalkCorner, Pickable::IGNORE));
+    if over {
+        corner_row.insert(GlobalZIndex(theme::layer::BANNER));
+    }
     if let Ok(column) = column.single() {
         corner_row.insert(ChildOf(column));
     }
-    corner_row.with_children(|row| {
-        let mut button = |press: Press, action: Action, words: &'static str| {
-            let node = Node { flex_grow: 1.0, ..crate::systems::game_ui::action_node(26.0) };
-            let bg = theme::BUTTON_NEUTRAL_BG;
-            row.spawn((Button, press, node, BackgroundColor(bg), HoverTint::new(bg))).with_child((
-                key_text(action, words),
-                fonts.tf(13.0),
-                TextColor(theme::TEXT_PRIMARY),
+    corner_row.with_children(|column| {
+        if let Some(line) = watched_by(&watching.iter().collect::<Vec<_>>()) {
+            // A button for its tip only.
+            let tip = crate::systems::hover_tip::HoverTip::new(watching.join(", "));
+            let node = Node { padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)), ..default() };
+            column.spawn((Button, tip, node, BackgroundColor(theme::hud_bg()))).with_child((
+                Text::new(line),
+                fonts.tf(12.5),
+                TextColor(theme::TEXT_INFO),
                 Pickable::IGNORE,
             ));
-        };
-        match corner {
-            Corner::Talk => {
-                button(Press::Chat, Action::Chat, "Chat ({})");
-                button(Press::OpenOrClose, Action::React, "React ({})");
-            }
-            Corner::Listen => button(Press::OpenOrClose, Action::React, "Mute ({})"),
         }
+        column.spawn(Node { column_gap: Val::Px(6.0), ..default() }).with_children(|row| {
+        let mut button = |press: Option<Press>, action: Action, words: &'static str| {
+            let node = Node { flex_grow: 1.0, ..crate::systems::game_ui::action_node(26.0) };
+            let bg = theme::BUTTON_NEUTRAL_BG;
+            let mut button = row.spawn((Button, node, BackgroundColor(bg), HoverTint::new(bg)));
+            button.with_child((key_text(action, words), fonts.tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+            match press {
+                Some(press) => button.insert(press),
+                None => button.insert(crate::systems::deals::Press::OpenOrClose),
+            };
+        };
+        if corner.talk {
+            button(Some(Press::Chat), Action::Chat, "Chat ({})");
+        }
+        if corner.people {
+            button(Some(Press::OpenOrClose), Action::React, if corner.talk { "React ({})" } else { "Mute ({})" });
+        }
+        if corner.deals && !over {
+            button(None, Action::Deal, "Deal ({})");
+        }
+        });
     });
 }
 
@@ -198,11 +241,13 @@ pub fn use_reaction_menu(
     link: Res<ServerLink>,
     outbox: Option<Res<NetOutbox>>,
     presses: Query<(Ref<Interaction>, &Press)>,
+    gameplay: Option<Res<crate::config::GameplayConfig>>,
     mut menu: ResMut<ReactionMenu>,
     mut muted: ResMut<Muted>,
 ) {
     let mut open = menu.open;
-    match corner(&view, &link) {
+    let me = gameplay.as_ref().map_or("", |g| g.player_name.as_str());
+    match corner(&view, &link, me).filter(|c| c.people) {
         Some(corner) if !text_input.typing() => {
             let press = presses.iter().find(|(i, _)| i.is_changed() && **i == Interaction::Pressed).map(|(_, press)| *press);
             let clicked = mouse.just_pressed(MouseButton::Left) || touches.any_just_pressed();
@@ -213,7 +258,7 @@ pub fn use_reaction_menu(
                 open = false;
             }
             match press.or(digit) {
-                Some(Press::Say(i)) if corner == Corner::Talk => {
+                Some(Press::Say(i)) if corner.talk => {
                     if let Some(outbox) = outbox {
                         outbox.submit_msg(ClientMsg::Chat { text: REACTIONS[i].into() });
                     }
@@ -222,6 +267,11 @@ pub fn use_reaction_menu(
                 Some(Press::Mute(seat)) => {
                     if let Some(p) = view.0.as_ref().and_then(|cv| cv.players.get(seat)) {
                         muted.toggle(seat, &p.name);
+                    }
+                }
+                Some(Press::MuteWatcher(i)) => {
+                    if let Some(name) = link.watchers.get(i) {
+                        muted.toggle(SPECTATOR_SEAT, name);
                     }
                 }
                 _ => {}
@@ -244,14 +294,22 @@ pub fn sync_reaction_panel(
     link: Res<ServerLink>,
     muted: Res<Muted>,
     fonts: Res<UiFonts>,
+    gameplay: Res<crate::config::GameplayConfig>,
     existing: Query<Entity, With<ReactionPanel>>,
-    mut shown: Local<Option<(Corner, Vec<(usize, String, bool)>)>>,
+    mut shown: Local<Option<(Corner, Vec<(Press, String, bool)>)>>,
 ) {
-    let want = corner(&view, &link).filter(|_| menu.open).zip(view.0.as_ref()).map(|(corner, cv)| {
+    let me = &gameplay.player_name;
+    let want = corner(&view, &link, me).filter(|c| menu.open && c.people).zip(view.0.as_ref()).map(|(corner, cv)| {
         let row = |p: &crabomination::net::PlayerView| {
-            (p.seat, seat_label(&cv.players, cv.your_seat, p.seat), muted.is(p.seat, &p.name))
+            (Press::Mute(p.seat), seat_label(&cv.players, cv.your_seat, p.seat), muted.is(p.seat, &p.name))
         };
-        (corner, others(cv, &link).map(row).collect::<Vec<_>>())
+        let mut rows: Vec<_> = others(cv, &link).map(row).collect();
+        let watching: Vec<&String> = watchers(cv, &link, me).collect();
+        for (i, name) in link.watchers.iter().enumerate().filter(|(_, name)| watching.iter().any(|w| std::ptr::eq(*w, *name))) {
+            let label = format!("{} (watching)", crate::systems::game_ui::table_awareness::short_name(name));
+            rows.push((Press::MuteWatcher(i), label, muted.is(SPECTATOR_SEAT, name)));
+        }
+        (corner, rows)
     });
     if want == *shown && existing.is_empty() == want.is_none() {
         return;
@@ -275,7 +333,7 @@ pub fn sync_reaction_panel(
         let root = (ReactionPanel, Button, Press::Panel, InGameRoot, GlobalZIndex(theme::layer::CHAT));
         let look = (BackgroundColor(theme::panel_bg()), BorderColor::all(theme::BUTTON_NEUTRAL_BG));
         commands.spawn((panel, root, look)).with_children(|p| {
-            if *corner == Corner::Talk {
+            if corner.talk {
                 for pair in [0, 2, 4, 6] {
                     p.spawn(Node { column_gap: Val::Px(5.0), ..default() }).with_children(|r| {
                         for i in [pair, pair + 1] {
@@ -284,17 +342,18 @@ pub fn sync_reaction_panel(
                     });
                 }
             }
-            for (seat, name, is_muted) in others {
+            for (press, name, is_muted) in others {
+                let ink = if let Press::Mute(seat) = press { seat_color(*seat) } else { theme::text_body() };
                 let row = Node { align_items: AlignItems::Center, column_gap: Val::Px(8.0), ..default() };
                 p.spawn(row).with_children(|r| {
                     r.spawn((
                         Text::new(name),
                         fonts.tf(14.0),
-                        TextColor(seat_color(*seat)),
+                        TextColor(ink),
                         Node { flex_grow: 1.0, ..default() },
                         Pickable::IGNORE,
                     ));
-                    menu_button(r, &fonts, Press::Mute(*seat), mute_label(*is_muted), Val::Px(70.0));
+                    menu_button(r, &fonts, *press, mute_label(*is_muted), Val::Px(70.0));
                 });
             }
         });
@@ -439,7 +498,6 @@ pub fn sync_bubbles(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crabomination::net::SPECTATOR_SEAT;
     use crabomination::player::Player;
 
     fn table(you: usize) -> CurrentView {
@@ -470,19 +528,56 @@ mod tests {
     }
 
     /// Against bots alone, on this machine or on a server, there is nobody to
-    /// talk to; a watcher can only stop listening.
+    /// talk to, but bots make deals too. A watcher talks as well, if the server
+    /// passes that on.
     #[test]
     fn the_corner_is_there_for_people() {
-        let ann = table(0);
-        assert_eq!(corner(&ann, &ServerLink::default()), None);
-        assert_eq!(corner(&ann, &server(vec![Some(3), None, None])), None);
+        let mut duel = table(0);
+        duel.0.as_mut().unwrap().players.pop();
+        let mut ann = table(0);
+        let corner = |view: &CurrentView, link: &ServerLink| corner(view, link, "Eve").map(|c| (c.people, c.talk, c.deals));
+        assert_eq!(corner(&duel, &ServerLink::default()), None);
+        assert_eq!(corner(&ann, &ServerLink::default()), Some((false, false, true)));
+        assert_eq!(corner(&ann, &server(vec![Some(3), None, None])), None, "a server of before deals");
         let mut link = server(vec![Some(3), None, Some(40)]);
-        assert_eq!(corner(&ann, &link), Some(Corner::Talk));
+        assert_eq!(corner(&ann, &link), Some((true, true, false)));
         let who: Vec<usize> = others(ann.0.as_ref().unwrap(), &link).map(|p| p.seat).collect();
         assert_eq!(who, [2], "not the bot, and not ourselves");
-        assert_eq!(corner(&table(SPECTATOR_SEAT), &link), Some(Corner::Listen));
+        assert_eq!(corner(&table(SPECTATOR_SEAT), &link), Some((true, false, false)));
+        link.version = Some(crabomination::net::Version::OURS);
+        assert_eq!(corner(&table(SPECTATOR_SEAT), &link), Some((true, true, false)));
         link.lost = true;
         assert_eq!(corner(&ann, &link), None);
+
+        // Someone who watches is someone to talk to, but not we ourselves.
+        let mut alone = server(vec![Some(3), None, None]);
+        alone.watchers = vec!["Eve".into()];
+        assert_eq!(corner(&ann, &alone), Some((true, true, false)));
+        assert_eq!(corner(&table(SPECTATOR_SEAT), &server(vec![None; 3])), None);
+        let watched = |view: &CurrentView| {
+            watchers(view.0.as_ref().unwrap(), &alone, "Eve").cloned().collect::<Vec<_>>()
+        };
+        assert_eq!((watched(&ann).len(), watched(&table(SPECTATOR_SEAT)).len()), (1, 0));
+        alone.watchers.push("Eve".into());
+        assert_eq!(watchers(table(SPECTATOR_SEAT).0.as_ref().unwrap(), &alone, "Eve").count(), 1, "one of two is us");
+        ann.0.as_mut().unwrap().read_only = true;
+        assert_eq!(corner(&ann, &alone), None, "a replay");
+    }
+
+    /// Under the column's own layer they would be drawn, and never hear of the
+    /// mouse, which the column has.
+    #[test]
+    fn the_buttons_are_in_reach_of_the_mouse() {
+        use crate::systems::game_ui::ControlColumn;
+        let mut app = App::new();
+        app.insert_resource(table(0)).insert_resource(server(vec![Some(1), Some(2), None]));
+        app.init_resource::<MatchEnded>().init_resource::<UiFonts>().init_resource::<crate::config::GameplayConfig>();
+        let column = app.world_mut().spawn((Node::default(), ControlColumn)).id();
+        app.add_systems(Update, sync_talk_corner);
+        app.update();
+        let corner = app.world_mut().query_filtered::<Entity, With<TalkCorner>>().single(app.world()).unwrap();
+        assert_eq!(app.world().get::<ChildOf>(corner).map(|c| c.0), Some(column));
+        assert!(app.world().get::<GlobalZIndex>(corner).is_none_or(|z| z.0 > theme::layer::HUD));
     }
 
     #[test]
@@ -513,7 +608,7 @@ mod tests {
         world.init_resource::<Muted>();
         world.init_resource::<ChatInputState>();
         world.init_resource::<crate::systems::debug_console::DebugConsoleState>();
-        world.init_resource::<crate::systems::export_prompt::ExportPromptState>();
+        world.init_resource::<crate::systems::report::ReportState>();
         world.init_resource::<crate::systems::game_over::AutoRematchState>();
         world.insert_resource(table(0));
         world.insert_resource(server(vec![Some(3), Some(9), None]));

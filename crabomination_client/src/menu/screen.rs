@@ -10,7 +10,8 @@ use bevy::ui::UiTransform;
 use super::*;
 use crate::dealing::{DeckChoice, DeckKind, own_deck};
 use crate::theme::{self, UiFonts};
-use crate::updates::NewVersion;
+use crate::players::Players;
+use crate::updates::{NewVersion, Step};
 use crabomination::stock_decks::STOCK_DECKS;
 use crate::ui_kit::{
     self as ui, FieldEntered, Look, Pick, TextField, TypingSet, body, button, column, note, row, set_text,
@@ -41,7 +42,8 @@ impl Plugin for MenuPlugin {
             .init_resource::<LanGames>()
             .init_resource::<NewVersion>()
             .init_resource::<crate::unfinished::Unfinished>()
-            .add_systems(Startup, crate::updates::look)
+            .init_resource::<Players>()
+            .add_systems(Startup, (crate::updates::look, crate::players::load))
             .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search, crate::unfinished::look))
             .add_systems(
                 OnExit(AppState::Menu),
@@ -74,10 +76,11 @@ impl Plugin for MenuPlugin {
                     show_page,
                     keep_fields.after(TypingSet),
                     menu_actions.after(keep_fields),
-                    join_lan_game,
+                    (join_lan_game, find_player),
                     (pick_options, offer_options).chain(),
                     refresh_hosting,
                     refresh_lan_games,
+                    list_players,
                     refresh_status,
                     refresh_download_progress,
                     offer_update,
@@ -153,8 +156,15 @@ enum MenuAction {
     Rejoin,
     /// Open the page of a newer version ([`NewVersion`]).
     GetUpdate,
+    /// The page to download it by hand.
+    UpdatePage,
     /// Stop offering that one.
     SkipUpdate,
+    /// Start the new version, which is there now.
+    Restart,
+    /// Report the last crash, or don't.
+    ReportCrash,
+    ForgetCrash,
     /// Stop offering to rejoin.
     ForgetMatch,
     AuditCards,
@@ -231,15 +241,28 @@ struct LanGamesPanel;
 /// Joins the game on the server at `.0`.
 #[derive(Component)]
 struct LanJoinButton(String);
+/// The people you have played with ([`Players`]).
+#[derive(Component)]
+struct PlayersPanel;
+/// Host a game for this player.
+#[derive(Component)]
+struct InviteButton(String);
+/// See what there is on this server.
+#[derive(Component)]
+struct LookInButton(String);
 #[derive(Component)]
 struct RejoinBanner;
 
 /// The offer of a guided game.
 #[derive(Component)]
 struct LearnBanner;
-/// A newer version is out ([`NewVersion`]). Always there, empty until then.
+/// The offer to report a crash.
 #[derive(Component)]
-struct UpdateBanner;
+struct CrashBanner;
+/// A newer version is out ([`NewVersion`]). Always there, empty until then;
+/// what it says.
+#[derive(Component, Default)]
+struct UpdateBanner(String);
 /// Feedback on the last action: [`MenuStatus`].
 #[derive(Component)]
 struct StatusText;
@@ -285,7 +308,10 @@ fn spawn_menu(
             })
             .with_children(|p| {
                 header(p, f);
-                p.spawn((Node { display: Display::None, ..banner() }, BackgroundColor(theme::BUTTON_INFO_BG), UpdateBanner));
+                p.spawn((Node { display: Display::None, ..banner() }, BackgroundColor(theme::BUTTON_INFO_BG), UpdateBanner::default()));
+                if crate::install::last_crash().is_some() {
+                    crash_banner(p, f);
+                }
                 if let Some(seat) = SavedSeat::load() {
                     rejoin_banner(p, f, &seat);
                 }
@@ -395,20 +421,64 @@ fn offer_update(
     fonts: Res<UiFonts>,
     found: Res<NewVersion>,
     store: Res<crate::config::ConfigStore>,
-    mut banners: Query<(Entity, &mut Node, Option<&Children>), With<UpdateBanner>>,
+    mut banners: Query<(Entity, &mut Node, &mut UpdateBanner)>,
 ) {
     let offer = found.to_offer(&store.0.gameplay.skipped_version);
-    for (banner, mut node, children) in &mut banners {
+    for (banner, mut node, mut shown) in &mut banners {
         show(&mut node, offer.is_some());
-        let (Some(version), None) = (offer, children) else { continue };
+        let Some(version) = offer else { continue };
+        let (line, buttons) = update_line(version, &found.step(), found.is_needed());
+        if shown.0 == line {
+            continue;
+        }
+        shown.0.clone_from(&line);
         let f = &*fonts;
-        commands.entity(banner).with_children(|b| {
-            let what = format!("Version {version} is out. You have {}.", crate::install::VERSION);
-            b.spawn((body(f, what), Node { flex_grow: 1.0, ..default() }));
-            button(b, f, "Get It", Look::Primary, MenuAction::GetUpdate);
-            button(b, f, "Not Now", Look::Quiet, MenuAction::SkipUpdate);
+        commands.entity(banner).despawn_related::<Children>().with_children(|b| {
+            b.spawn((body(f, line), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }));
+            for (label, look, action) in buttons {
+                button(b, f, *label, *look, *action);
+            }
         });
     }
+}
+
+type BannerButton = (&'static str, Look, MenuAction);
+
+/// What the banner says of the new `version`, and the buttons for it.
+fn update_line(version: &str, step: &Step, needed: bool) -> (String, &'static [BannerButton]) {
+    const NOT_NOW: BannerButton = ("Not Now", Look::Quiet, MenuAction::SkipUpdate);
+    let have = crate::install::VERSION;
+    match step {
+        Step::Offered => {
+            let why = if needed { " The server needs it." } else { "" };
+            let update = &[("Update", Look::Primary, MenuAction::GetUpdate), NOT_NOW];
+            (format!("Version {version} is out. You have {have}.{why}"), update)
+        }
+        Step::Loading(part) => (format!("Downloading version {version}… {part}%"), &[]),
+        Step::Trying => (format!("Checking that version {version} runs here…"), &[]),
+        Step::Ready => {
+            (format!("Version {version} is ready. It starts the next time you open the game."), &[("Restart Now", Look::Primary, MenuAction::Restart)])
+        }
+        Step::Failed(why) => (
+            format!("Version {version} couldn't be put in place: {why}."),
+            &[
+                ("Try Again", Look::Plain, MenuAction::GetUpdate),
+                ("Download It Yourself", Look::Primary, MenuAction::UpdatePage),
+                NOT_NOW,
+            ],
+        ),
+    }
+}
+
+/// The game closed by itself last time.
+fn crash_banner(p: &mut ChildSpawnerCommands, f: &UiFonts) {
+    p.spawn((banner(), BackgroundColor(theme::BUTTON_INFO_BG), CrashBanner)).with_children(|b| {
+        let what = "The game closed by itself last time. A report on GitHub helps to fix that: it opens in your browser, \
+                    filled in, and you can read it before you submit it.";
+        b.spawn((body(f, what), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }));
+        button(b, f, "Report It", Look::Primary, MenuAction::ReportCrash);
+        button(b, f, "Not Now", Look::Quiet, MenuAction::ForgetCrash);
+    });
 }
 
 /// Offered to someone who hasn't played a game here.
@@ -484,7 +554,7 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
     let variants = Variant::ALL.map(|variant| (variant.label(), Setting::Variant(variant)));
     settings("Variant", |_| true, &variants);
     let leads = [("You", Setting::Lead(Lead::You)), ("A Bot", Setting::Lead(Lead::Bot)), ("Anyone", Setting::Lead(Lead::Anyone))];
-    let has_lead = |fields: &MenuFields| fields.variant_in(fields.format).side(0, 0).is_some();
+    let has_lead = |fields: &MenuFields| matches!(fields.variant_in(fields.format), Variant::Archenemy | Variant::Emperor);
     settings("Leader", has_lead, &leads);
     line("Decks", |fields| DeckKind::of(fields.format).is_some(), &mut |r| {
         ui::button_with(r, f, "", Look::Plain, DecksButton, DecksLabel);
@@ -534,6 +604,7 @@ fn online_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 if NATIVE {
                     j.spawn((column(6.0), LanGamesPanel));
                 }
+                j.spawn((column(6.0), PlayersPanel));
                 j.spawn(Node { flex_grow: 1.0, ..default() });
                 j.spawn(body(f, "Have an invite?"));
                 j.spawn(row(8.0)).with_children(|r| {
@@ -1100,6 +1171,43 @@ fn refresh_lan_games(
     *shown = found;
 }
 
+/// As many of the people you have played with as there is room for.
+const PLAYERS_SHOWN: usize = 3;
+
+fn list_players(
+    mut commands: Commands,
+    fonts: Res<UiFonts>,
+    players: Res<Players>,
+    panel_q: Query<(Entity, Ref<PlayersPanel>)>,
+) {
+    let Ok((panel, marker)) = panel_q.single() else { return };
+    if !players.is_changed() && !marker.is_added() {
+        return;
+    }
+    let f = &*fonts;
+    let now = crate::systems::match_history::now_secs();
+    commands.entity(panel).despawn_related::<Children>().with_children(|p| {
+        if players.all().is_empty() {
+            return;
+        }
+        p.spawn(note(f, "Played with lately"));
+        for player in players.all().iter().take(PLAYERS_SHOWN) {
+            p.spawn(row(8.0)).with_children(|r| {
+                r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(0.0) }).with_children(|c| {
+                    c.spawn(text(f, player.name.clone(), 15.0, theme::TEXT_PRIMARY));
+                    c.spawn(note(f, player.about(now)));
+                });
+                if !player.server.is_empty() {
+                    button(r, f, "Look In", Look::Plain, LookInButton(player.server.clone()));
+                }
+                if NATIVE {
+                    button(r, f, "Invite", Look::Plain, InviteButton(player.name.clone()));
+                }
+            });
+        }
+    });
+}
+
 fn refresh_status(status: Res<MenuStatus>, mut q: Query<&mut Text, With<StatusText>>) {
     for mut text in &mut q {
         set_text(&mut text, &status.0);
@@ -1144,8 +1252,8 @@ pub(crate) struct GoOnline<'w> {
 
 impl GoOnline<'_> {
     /// Host on the port in `fields`, or carry on hosting, and make a game of
-    /// the menu's format there.
-    pub(crate) fn host(&mut self, fields: &MenuFields) {
+    /// the menu's format there, for `whom` if they were picked.
+    pub(crate) fn host(&mut self, fields: &MenuFields, whom: Option<String>) {
         let name = sanitize_name(&fields.player_name);
         let port = if fields.host_port.is_empty() { DEFAULT_HOST_PORT } else { &fields.host_port };
         let hosted = match port.parse::<u16>() {
@@ -1153,6 +1261,9 @@ impl GoOnline<'_> {
             _ => Err(format!("{port} isn't a port. Use a number from 1 to 65535.")),
         };
         self.go(fields, hosted.map(|addr| (addr, Arrival::Create(fields.format))));
+        if let Some(connect) = &mut self.lobby_server.0 {
+            connect.whom = whom;
+        }
     }
 
     /// Join by what the player typed: an invite or a server's address.
@@ -1165,7 +1276,7 @@ impl GoOnline<'_> {
         match to {
             Ok((addr, then)) => {
                 self.status.0.clear();
-                self.lobby_server.0 = Some(LobbyConnect { addr, name: sanitize_name(&fields.player_name), then });
+                self.lobby_server.0 = Some(LobbyConnect { addr, name: sanitize_name(&fields.player_name), then, whom: None });
                 self.next_state.set(AppState::Lobby);
             }
             Err(why) => self.status.0 = why,
@@ -1210,6 +1321,7 @@ fn menu_actions(
     typed_in: Query<&MenuField>,
     banners: Query<Entity, With<RejoinBanner>>,
     offers: Query<Entity, With<LearnBanner>>,
+    crashes: Query<Entity, With<CrashBanner>>,
     mut store: ResMut<crate::config::ConfigStore>,
     found: Res<NewVersion>,
     mut exit: MessageWriter<AppExit>,
@@ -1233,7 +1345,25 @@ fn menu_actions(
             }
             return;
         }
-        MenuAction::GetUpdate => {
+        MenuAction::GetUpdate => return found.get(),
+        MenuAction::ReportCrash | MenuAction::ForgetCrash => {
+            if action == MenuAction::ReportCrash
+                && let Some(crash) = crate::install::last_crash()
+            {
+                let opened = crate::install::open_page(&crate::systems::report::of_crash(&crash));
+                online.status.0 = if opened {
+                    "The report is open in your browser. Look it over, and submit it there.".into()
+                } else {
+                    "Couldn't open your browser. What happened is in crash-seen.txt, where the game keeps its card pictures.".into()
+                };
+            }
+            crate::install::forget_crash();
+            for banner in &crashes {
+                commands.entity(banner).despawn();
+            }
+            return;
+        }
+        MenuAction::UpdatePage => {
             let page = crate::updates::page();
             online.status.0 = if crate::install::open_page(&page) {
                 "The download page is open in your browser. Close the game before you replace it.".into()
@@ -1245,6 +1375,19 @@ fn menu_actions(
         MenuAction::SkipUpdate => {
             let skipped = found.to_offer("").unwrap_or_default().to_string();
             crate::config::update_store(&mut store, |config| config.gameplay.skipped_version = skipped);
+            found.skip();
+            return;
+        }
+        MenuAction::Restart => {
+            if online.hosting.playing() > 0 && !std::mem::replace(&mut *warned, true) {
+                online.status.0 =
+                    "People are still playing on your server, and a restart stops it. Press Restart Now again to do it.".into();
+                return;
+            }
+            match crate::install::restart() {
+                Ok(()) => _ = exit.write(AppExit::Success),
+                Err(why) => online.status.0 = format!("The new version didn't start: {why}. Close the game and open it again."),
+            }
             return;
         }
         MenuAction::Draft => {
@@ -1285,7 +1428,7 @@ fn menu_actions(
             return;
         }
         MenuAction::AuditCards => return online.next_state.set(AppState::Audit),
-        MenuAction::Host => return online.host(&fields),
+        MenuAction::Host => return online.host(&fields, None),
         MenuAction::StopHosting => return online.hosting.stop(),
         MenuAction::Join => return online.join(&fields, &fields.join_addr),
         MenuAction::Quit => {
@@ -1309,6 +1452,19 @@ fn join_lan_game(
 ) {
     if let Some((_, game)) = games.iter().find(|(i, _)| **i == Interaction::Pressed) {
         online.go(&fields, Ok((game.0.clone(), Arrival::OnlyGame)));
+    }
+}
+
+fn find_player(
+    mut online: GoOnline,
+    fields: Res<MenuFields>,
+    invites: Query<(&Interaction, &InviteButton), Changed<Interaction>>,
+    looks: Query<(&Interaction, &LookInButton), Changed<Interaction>>,
+) {
+    if let Some((_, whom)) = invites.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        online.host(&fields, Some(whom.0.clone()));
+    } else if let Some((_, server)) = looks.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        online.go(&fields, Ok((server.0.clone(), Arrival::Browse)));
     }
 }
 

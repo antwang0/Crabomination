@@ -34,10 +34,9 @@ pub struct PlayAgainButton;
 #[derive(Component)]
 pub struct NewGameButton;
 
-/// "Export State" on the game-over modal — opens the same annotated export
-/// prompt as the mid-game X key.
+/// "Report a Problem" on the end screen: the same as in the Esc menu.
 #[derive(Component)]
-pub struct ExportStateButton;
+pub struct ReportButton;
 
 /// "Watch Replay" on the game-over modal: the game just played, again.
 #[derive(Component)]
@@ -383,9 +382,6 @@ pub fn sync_game_over_modal(
                             WatchReplayLabel,
                         ));
                     }
-                    // Export the final state — game over is exactly when a
-                    // player wants to file a bug or archive the game, and
-                    // the mid-game X-key flow was never offered here.
                     row.spawn((
                         Button,
                         Node {
@@ -395,11 +391,11 @@ pub fn sync_game_over_modal(
                         },
                         BackgroundColor(theme::BUTTON_TERTIARY_BG),
                         HoverTint::new(theme::BUTTON_TERTIARY_BG),
-                        ExportStateButton,
+                        ReportButton,
                     ))
                     .with_children(|b| {
                         b.spawn((
-                            Text::new("Export State"),
+                            Text::new("Report a Problem"),
                             tf(18.0),
                             TextColor(theme::TEXT_PRIMARY),
                             Pickable::IGNORE,
@@ -473,29 +469,31 @@ fn outcome_line(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (
     let Some(seat) = winner else {
         return ("Draw.".to_string(), theme::ACCENT_GOLD, theme::ACCENT_GOLD);
     };
-    let name = cv
-        .players
-        .iter()
-        .find(|p| p.seat == seat)
-        .map(|p| p.name.clone())
-        .unwrap_or_else(|| format!("Seat {seat}"));
+    let team: Vec<_> = cv.players.iter().filter(|p| cv.same_team(p.seat, seat)).collect();
+    let won = match team.as_slice() {
+        [] => format!("Seat {seat} wins."),
+        [one] => format!("{} wins.", one.name),
+        [several @ .., last] => {
+            use crate::systems::game_ui::table_awareness::short_name;
+            let several: Vec<_> = several.iter().map(|p| short_name(&p.name)).collect();
+            format!("{} and {} win.", several.join(", "), short_name(&last.name))
+        }
+    };
     if crate::systems::watching::is_watching(cv) {
-        (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD)
-    } else if seat == cv.your_seat {
-        (format!("Victory! {name} wins."), theme::text_good(), theme::accent_green())
+        (won, theme::ACCENT_GOLD, theme::ACCENT_GOLD)
     } else if cv.same_team(seat, cv.your_seat) {
         // CR 810.8a — a teammate's win is yours.
-        ("Victory! Your team wins.".to_string(), theme::text_good(), theme::accent_green())
+        (format!("Victory! {won}"), theme::text_good(), theme::accent_green())
     } else {
-        (format!("Defeat. {name} wins."), theme::text_danger(), theme::BUTTON_DANGER_BG)
+        (format!("Defeat. {won}"), theme::text_danger(), theme::BUTTON_DANGER_BG)
     }
 }
 
 /// A pod's final standings, best placing first, one line a seat, flagged
 /// when it is the viewer's: "1st  Bot 2 — 31 life", "3rd  You — out on
-/// turn 9 · commander damage".
+/// turn 9 · commander damage". No placings between two sides.
 pub fn pod_standings(cv: &crabomination::net::ClientView) -> Vec<(String, bool)> {
-    use crate::systems::eliminated::{ordinal, out_detail};
+    use crate::systems::eliminated::{ordinal, out_detail, two_sides};
     let mut seats: Vec<&crabomination::net::PlayerView> = cv.players.iter().collect();
     seats.sort_by_key(|p| (p.placement.unwrap_or(usize::MAX), p.seat));
     seats
@@ -505,7 +503,7 @@ pub fn pod_standings(cv: &crabomination::net::ClientView) -> Vec<(String, bool)>
             let name = if you { "You" } else { p.name.as_str() };
             let place = p.placement.map(ordinal).unwrap_or_else(|| "—".to_string());
             let how = out_detail(p).unwrap_or_else(|| format!("{} life", p.life));
-            (format!("{place}  {name} — {how}"), you)
+            (if two_sides(cv) { format!("{name} — {how}") } else { format!("{place}  {name} — {how}") }, you)
         })
         .collect()
 }
@@ -533,17 +531,15 @@ pub fn refresh_auto_rematch_text(
     }
 }
 
-/// Open the annotated export prompt from the game-over modal — same flow
-/// as the mid-game X key.
-pub fn handle_export_state_button(
-    button_q: Query<&Interaction, (Changed<Interaction>, With<ExportStateButton>)>,
-    mut state: ResMut<crate::systems::export_prompt::ExportPromptState>,
+pub fn handle_report_button(
+    button_q: Query<&Interaction, (Changed<Interaction>, With<ReportButton>)>,
+    mut state: ResMut<crate::systems::report::ReportState>,
 ) {
     if state.active {
         return;
     }
     if button_q.iter().any(|i| *i == Interaction::Pressed) {
-        crate::systems::export_prompt::open_export_prompt(&mut state);
+        crate::systems::report::open(&mut state);
     }
 }
 
@@ -694,6 +690,7 @@ fn back_to_table(
         addr: resume.server_addr.clone()?,
         name: crate::menu::sanitize_name(&fields.player_name),
         then: crate::menu::Arrival::PlayAgain(resume.again.clone()?),
+        whom: None,
     })
 }
 
@@ -793,8 +790,15 @@ mod tests {
         for p in &mut cv.players {
             p.team = p.seat / 2;
         }
-        assert_eq!(outcome_line(&cv, Some(1)).0, "Victory! Your team wins.");
-        assert!(outcome_line(&cv, Some(2)).0.starts_with("Defeat."));
+        for (p, name) in cv.players.iter_mut().zip(["Ann", "Bob", "Bot 1: Krark (R)", "Bot 2: Gothmog (B)"]) {
+            p.name = name.into();
+            p.placement = Some(if p.team == 0 { 3 } else { 1 });
+        }
+        assert_eq!(outcome_line(&cv, Some(1)).0, "Victory! Ann and Bob win.");
+        assert_eq!(outcome_line(&cv, Some(2)).0, "Defeat. Bot 1 and Bot 2 win.");
+        // "You finished 3rd of 4" is no way to say so.
+        assert_eq!(crate::systems::eliminated::placing_line(&cv), None);
+        assert!(pod_standings(&cv)[0].0.starts_with("Bot 1: Krark (R) — "));
     }
 
     /// Leaving a match left its decks, hidden hands and graveyards on the

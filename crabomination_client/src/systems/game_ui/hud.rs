@@ -184,9 +184,9 @@ pub struct AutoPassButtonLabel;
 #[derive(Component)]
 pub struct NextTurnButton;
 
-/// "Export State" — in the Esc menu (the X hotkey does the same).
+/// "Report a Problem", in the Esc menu (the X key does the same).
 #[derive(Component)]
-pub struct ExportStateButton;
+pub struct ReportButton;
 
 /// "Surrender" button in the Esc menu — concedes the match (CR 104.3a).
 /// Guarded by a two-click confirm (see [`SurrenderConfirm`]) so a stray
@@ -273,7 +273,7 @@ pub struct ButtonState {
     pub attack: bool,
     pub end_turn: bool,
     pub next_turn: bool,
-    pub export: bool,
+    pub report: bool,
     /// The press that began equipping (`handle_game_input`) is on End Turn's
     /// key too, and mustn't also end the turn.
     pub equip_took_key: bool,
@@ -470,7 +470,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
     // Bottom right, by the hand: what the game asks of you, your own panel,
     // and the turn buttons. It stands on the window's lower edge, so that the
     // buttons stay where they are whatever comes and goes over them. Only
-    // the in-turn actions are here: Export State, Surrender and Leave are in
+    // the in-turn actions are here: Report a Problem, Surrender and Leave are in
     // the Esc menu (`quality::setup_quality_panel`).
     commands
         .spawn((
@@ -692,10 +692,12 @@ pub fn update_turn_text(
     t.0 = if cv.game_over.is_some() && !cv.read_only {
         String::new()
     } else {
-        let whose = if cv.has_turn(cv.your_seat) {
-            "Your turn".to_string()
-        } else {
-            format!("{}'s turn", player_name(cv, cv.active_player))
+        let team: Vec<String> = cv.players.iter().filter(|p| cv.has_turn(p.seat)).map(|p| player_name(cv, p.seat)).collect();
+        let whose = match (cv.has_turn(cv.your_seat), cv.shared_team_turns && team.len() > 1) {
+            (true, true) => "Your team's turn".to_string(),
+            (true, false) => "Your turn".to_string(),
+            (false, true) => format!("{}'s turn", team.join(" and ")),
+            (false, false) => format!("{}'s turn", player_name(cv, cv.active_player)),
         };
         // CR 500.7: a combat or an end step again, so that the turn's going
         // round once more reads.

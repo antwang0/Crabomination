@@ -14,7 +14,7 @@ pub struct GameInputResources<'w> {
     pub pickers: Pickers<'w>,
     pub flipped_hand: ResMut<'w, crate::game::FlippedHandCards>,
     pub card_names: ResMut<'w, crate::game::CardNames>,
-    pub export_prompt: ResMut<'w, crate::systems::export_prompt::ExportPromptState>,
+    pub report: ResMut<'w, crate::systems::report::ReportState>,
     pub debug_console: ResMut<'w, crate::systems::debug_console::DebugConsoleState>,
     pub chat: ResMut<'w, crate::systems::chat::ChatInputState>,
     pub fields: Res<'w, crate::ui_kit::FieldFocus>,
@@ -118,10 +118,10 @@ pub fn handle_game_input(
         blocking.declared = false;
     }
 
-    // While the export-state prompt is open the dedicated prompt system
+    // While a report is being written the dedicated system
     // owns the keyboard — bail out so typing the bug-description doesn't
     // also trigger gameplay shortcuts (Space → pass priority, etc.).
-    if r.export_prompt.active {
+    if r.report.active {
         return;
     }
 

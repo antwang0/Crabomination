@@ -81,6 +81,8 @@ pub struct LobbyConnect {
     pub addr: String,
     pub name: String,
     pub then: Arrival,
+    /// Whom to send the invite to the game, which is copied for that.
+    pub whom: Option<String>,
 }
 
 /// What to do on a server once connected to it.
@@ -1192,6 +1194,10 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
         for (seat, player) in state.players.iter_mut().enumerate() {
             player.look = crate::layout_harness::sample_look(seat);
         }
+    }
+    if args.heads {
+        Variant::TwoHeadedGiant.set_up(&mut state, 1);
+        (state.active_player_idx, state.priority.player_with_priority) = (0, 0);
     }
     if args.viewer_out {
         crate::layout_harness::knock_out_viewer(&mut state);

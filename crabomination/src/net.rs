@@ -83,7 +83,15 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 ///
 /// 11: the players' portraits, playmats and card backs
 /// ([`ClientMsg::SetLook`]). An older client shows the usual ones.
-pub const PROTOCOL: u32 = 11;
+///
+/// 12: each side says which version of the game it is ([`ClientMsg::Hello`]).
+/// Pointing at a card ([`ClientMsg::Point`]), deals ([`ClientMsg::OfferDeal`]),
+/// who is watching, and what they say ([`ServerMsg::Watchers`]), a bot for
+/// someone who has stopped playing ([`Absence::Idle`]), inviting someone who is
+/// on the server ([`ClientMsg::Invite`]), and Two-Headed Giant
+/// ([`TableSettings::since`]). An older client reads what a watcher says as a
+/// notice, isn't offered a deal or shown one, and sees no table of the variant.
+pub const PROTOCOL: u32 = 12;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -133,6 +141,9 @@ pub enum ClientMsg {
         version: Version,
         #[serde(default)]
         compression: bool,
+        /// The sender's [`crate::VERSION`]; empty from before protocol 12.
+        #[serde(default)]
+        build: String,
     },
     /// The answer to [`ServerMsg::Ping`] `id`. Consumed by the transport.
     Pong { id: u64 },
@@ -219,9 +230,26 @@ pub enum ClientMsg {
     /// Answer the pending take-back request: allow it or decline it. From
     /// the seat that asked, a decline withdraws it.
     RespondUndo { accept: bool },
-    /// The sender wants a bot to play for `seat`, whose player dropped, or no
-    /// longer does ([`ServerMsg::Absent`]).
+    /// The sender wants a bot to play for `seat`, whose player dropped or has
+    /// stopped playing, or no longer does ([`ServerMsg::Absent`]).
     VoteForBot { seat: usize, yes: bool },
+    /// The sender is at their computer: sent now and then while the game waits
+    /// for them, if they so much as move the mouse. If a bot has their seat
+    /// ([`Absence::Bot`]) it is theirs again.
+    Here,
+    /// Show everyone at the table this card or player
+    /// ([`ServerMsg::Pointed`]).
+    Point { at: Mark },
+    /// Offer `to` a deal, in a game of three sides or more
+    /// ([`ServerMsg::Deals`]). It takes the place of the sender's last offer,
+    /// if nobody has answered that.
+    OfferDeal { to: usize, deal: Deal },
+    /// The answer to the offer `id`. From whoever made it, a no takes it back.
+    AnswerDeal { id: u64, accept: bool },
+    /// Lobby: tell whoever is on the server by this name, and at no table, that
+    /// they are invited to the sender's ([`ServerMsg::Invited`],
+    /// [`ServerMsg::Around`]).
+    Invite { name: String },
     /// "What would the bot do?" — answered with [`ServerMsg::Hint`] while
     /// the sender is the one to act (`server::hint`).
     RequestHint,
@@ -289,6 +317,76 @@ pub enum ClientMsg {
     /// for bot seat `seat`. `None`: the bot had no move, and the server
     /// decides for it.
     BotAnswer { seat: usize, request: u64, action: Option<GameAction> },
+}
+
+/// What a player points at ([`ClientMsg::Point`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mark {
+    Card(CardId),
+    Player(usize),
+}
+
+/// What two players promise each other in a game with others
+/// ([`ClientMsg::OfferDeal`]). The rules don't hold anyone to it, but the server
+/// says so when a promise is broken (`server::deals`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deal {
+    /// What the one who offers it asks for: until their next turn begins.
+    pub ask: Promise,
+    /// What they promise for it: until their next turn is over.
+    pub give: Promise,
+}
+
+impl Deal {
+    /// The deal `by` offers `to`, in words, to `you` if they are one of them:
+    /// "Bob won't attack Ann until Ann's next turn, and Ann won't attack Bob
+    /// until that turn is over".
+    pub fn words(&self, by: usize, to: usize, you: Option<usize>, name: impl Fn(usize) -> String) -> String {
+        let me = |seat: usize| you == Some(seat);
+        let who = |seat: usize| if me(seat) { "you".to_string() } else { name(seat) };
+        let does = |one: usize, other: usize, promise: Promise, until: &str, within: &str| match promise {
+            Promise::Nothing => None,
+            Promise::NoAttack => Some(format!("{} won't attack {} {until}", who(one), who(other))),
+            Promise::LeaveAlone => Some(format!("{} will leave {} alone {until}", who(one), who(other))),
+            Promise::Attack(at) => Some(format!("{} will attack {} {within}", who(one), who(at))),
+        };
+        let turn = if me(by) { "your next turn".to_string() } else { format!("{}'s next turn", name(by)) };
+        let ask = does(to, by, self.ask, &format!("until {turn}"), &format!("before {turn}"));
+        let give = does(by, to, self.give, "until that turn is over", "on that turn");
+        [ask, give].into_iter().flatten().collect::<Vec<_>>().join(", and ")
+    }
+}
+
+/// One player's side of a [`Deal`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Promise {
+    Nothing,
+    /// Not to attack the other one, or a planeswalker of theirs.
+    NoAttack,
+    /// Nor to aim a spell or ability at them or what is theirs.
+    LeaveAlone,
+    /// To attack this player.
+    Attack(usize),
+}
+
+/// A deal as the table sees it ([`ServerMsg::Deals`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DealView {
+    pub id: u64,
+    /// Who offered it, and to whom.
+    pub by: usize,
+    pub to: usize,
+    pub deal: Deal,
+    pub stands: DealStands,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DealStands {
+    /// `to` has yet to answer.
+    Offered,
+    Agreed,
+    /// This player has broken it, which leaves the other free to as well.
+    Broken { by: usize },
 }
 
 /// Which bot plays a bot seat ([`ClientMsg::ConfigureBot`]). Built by
@@ -439,6 +537,14 @@ pub struct TableSettings {
     /// from 1. `0`: an archenemy who is drawn as the game starts.
     #[serde(default)]
     pub lead: u8,
+}
+
+impl TableSettings {
+    /// The protocol a peer has to speak to read them, and to play at the
+    /// table.
+    pub fn since(&self) -> u32 {
+        self.variant.since()
+    }
 }
 
 /// A cube of the players' own at a table ([`ClientMsg::SetCube`]).
@@ -644,7 +750,7 @@ pub struct SpectatableInfo {
     pub turn: u32,
 }
 
-/// A seat whose player dropped ([`ServerMsg::Absent`]).
+/// A seat whose player dropped, or isn't playing ([`ServerMsg::Absent`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AbsentSeat {
     pub seat: usize,
@@ -666,15 +772,29 @@ pub enum Absence {
     },
     /// A bot plays for them until they are back.
     Bot,
+    /// They are connected, but the game has waited for them for so long that
+    /// the others can have a bot take over ([`ClientMsg::VoteForBot`]). They
+    /// only have to do something ([`ClientMsg::Here`]) to be back.
+    Idle {
+        /// Who wants a bot to play for them, and how many have to.
+        votes: Vec<usize>,
+        needed: usize,
+        /// That many do, and it sits down in so many seconds.
+        bot_in: Option<u32>,
+    },
 }
 
 impl AbsentSeat {
     /// This, whatever the time.
     pub fn without_the_time(&self) -> Self {
         let mut same = self.clone();
-        if let Absence::Gone { seconds, bot_in, .. } = &mut same.absence {
-            *seconds = 0;
-            *bot_in = bot_in.map(|_| 0);
+        match &mut same.absence {
+            Absence::Gone { seconds, bot_in, .. } => {
+                *seconds = 0;
+                *bot_in = bot_in.map(|_| 0);
+            }
+            Absence::Idle { bot_in, .. } => *bot_in = bot_in.map(|_| 0),
+            Absence::Bot => {}
         }
         same
     }
@@ -708,6 +828,9 @@ pub enum ServerMsg {
         version: Version,
         #[serde(default)]
         compression: bool,
+        /// The server's [`crate::VERSION`]; empty from before protocol 12.
+        #[serde(default)]
+        build: String,
     },
     /// "Are you there?", every few seconds to a peer that said hello. The
     /// client's transport answers with [`ClientMsg::Pong`]; the round trip is
@@ -814,8 +937,22 @@ pub enum ServerMsg {
         running: Option<usize>,
     },
     /// In-match chat from `seat` (display name `name`), already sanitized
-    /// by the server. Relayed to every human seat and spectator.
+    /// by the server. Relayed to every human seat and spectator. `seat` is
+    /// [`SPECTATOR_SEAT`] for someone who is watching.
     Chat { seat: usize, name: String, text: String },
+    /// Seat `by` points at something ([`ClientMsg::Point`]).
+    Pointed { by: usize, at: Mark },
+    /// The names of everyone watching the match, whenever that changes.
+    Watchers { names: Vec<String> },
+    /// Every deal that is offered or holds, or was broken before it was over,
+    /// whenever that changes ([`ClientMsg::OfferDeal`]).
+    Deals { deals: Vec<DealView> },
+    /// Lobby, to everyone at a table that waits for players: who else is on the
+    /// server, and at no table ([`ClientMsg::Invite`]).
+    Around { names: Vec<String> },
+    /// Lobby: `by` invites you to their table. `code` is [`LobbyInfo::code`],
+    /// also of a private one.
+    Invited { by: String, code: String, lobby: LobbyInfo },
     /// Table news from the server for the game log: a seat dropped (and
     /// how long it has to come back before it concedes), came back, or
     /// didn't.
@@ -889,20 +1026,39 @@ impl ServerMsg {
             | ServerMsg::NotUnderstood => 1,
             ServerMsg::Absent { .. } => 4,
             ServerMsg::Draft(_) | ServerMsg::SeatToken { .. } => 5,
+            ServerMsg::Pointed { .. }
+            | ServerMsg::Watchers { .. }
+            | ServerMsg::Deals { .. }
+            | ServerMsg::Around { .. }
+            | ServerMsg::Invited { .. } => 12,
             _ => 0,
         }
     }
 
     /// This message for a peer at `protocol`, if that isn't the message as it
-    /// is: a list without the games such a peer can't read.
+    /// is: a list without the games such a peer can't read, what a watcher
+    /// says as a notice, a table's rules without what it doesn't know.
     pub fn cut_for(&self, protocol: u32) -> Option<ServerMsg> {
-        let known = |format: LobbyFormat| format.since() <= protocol;
+        let known = |l: &LobbyInfo| l.format.since().max(l.settings.since()) <= protocol;
+        let seen = |m: &SpectatableInfo| m.format.since() <= protocol;
+        let idle = |a: &AbsentSeat| matches!(a.absence, Absence::Idle { .. });
         match self {
-            ServerMsg::LobbyList { lobbies } if !lobbies.iter().all(|l| known(l.format)) => {
-                Some(ServerMsg::LobbyList { lobbies: lobbies.iter().filter(|l| known(l.format)).cloned().collect() })
+            ServerMsg::LobbyList { lobbies } if !lobbies.iter().all(known) => {
+                Some(ServerMsg::LobbyList { lobbies: lobbies.iter().filter(|l| known(l)).cloned().collect() })
             }
-            ServerMsg::SpectatableList { matches } if !matches.iter().all(|m| known(m.format)) => {
-                Some(ServerMsg::SpectatableList { matches: matches.iter().filter(|m| known(m.format)).cloned().collect() })
+            ServerMsg::SpectatableList { matches } if !matches.iter().all(seen) => {
+                Some(ServerMsg::SpectatableList { matches: matches.iter().filter(|m| seen(m)).cloned().collect() })
+            }
+            ServerMsg::Table { settings, play_again, series } if settings.since() > protocol => Some(ServerMsg::Table {
+                settings: TableSettings { variant: Variant::None, ..*settings },
+                play_again: *play_again,
+                series: *series,
+            }),
+            ServerMsg::Absent { seats } if protocol < 12 && seats.iter().any(idle) => {
+                Some(ServerMsg::Absent { seats: seats.iter().filter(|a| !idle(a)).cloned().collect() })
+            }
+            ServerMsg::Chat { seat: SPECTATOR_SEAT, name, text } if protocol < 12 => {
+                Some(ServerMsg::Notice { text: format!("{name} (watching): {text}") })
             }
             _ => None,
         }
@@ -3791,6 +3947,15 @@ pub enum GameEventWire {
     FacedDilemma { player: usize },
     /// Wire mirror of `GameEvent::ExcessCombatDamage` (CR 120.10).
     ExcessCombatDamage { card_id: CardId, controller: usize, amount: u32 },
+}
+
+/// A bot's name without the deck it ends in: "Bot 2: Kamahl, Heart of Krosa and
+/// Toggo, Goblin Weaponsmith (RG)" is "Bot 2". Anyone else's as it is.
+pub fn without_deck(name: &str) -> &str {
+    match name.split_once(": ") {
+        Some((bot, _)) if bot.strip_prefix("Bot ").is_some_and(|n| n.parse::<usize>().is_ok()) => bot,
+        _ => name,
+    }
 }
 
 /// The wire form of an action's events, minus the engine-internal markers.

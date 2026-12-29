@@ -1,7 +1,8 @@
 Crabomination @VERSION@ for Linux
 =================================
 
-Unpack it anywhere and run ./crabomination.
+Unpack it anywhere and run ./crabomination. When there is a newer version, the
+menu offers it and puts it in the place of this one (so does --update).
 
 It needs a 64-bit PC (x86-64), a distribution from 2022 or later (glibc 2.35),
 Vulkan drivers for your graphics card, and ALSA. A desktop system usually has

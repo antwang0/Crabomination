@@ -116,9 +116,9 @@ impl StatChipKind {
             | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord => F::Info,
             K::Energy | K::Experience | K::Tickets | K::Storm | K::Speed | K::Coven | K::Void | K::Descend
             | K::MazesEnd | K::LandDrop | K::Loyalty | K::AnyColorMana | K::Summon | K::Ring | K::OpenMana => F::Resource,
-            K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime | K::PingSlow | K::Away => F::Threat,
+            K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime | K::PingSlow | K::Away | K::Idle | K::DealBroken => F::Threat,
             K::DrawCap | K::CombatCap | K::SpellLock | K::SkipCombat | K::Fog | K::NoLifegain => F::Lock,
-            K::Shield | K::PlayerHexproof | K::Uncounterable | K::Redirect => F::Ward,
+            K::Shield | K::PlayerHexproof | K::Uncounterable | K::Redirect | K::Deal => F::Ward,
             K::Emblem | K::Monarch | K::Initiative | K::Blessing | K::Day | K::Night | K::TurnEffect
             | K::DamageBonus | K::Cheats | K::StandIn | K::Muted => F::Status,
         }
@@ -156,6 +156,12 @@ pub(super) enum StatChipKind {
     PingSlow,
     /// This player lost the connection.
     Away,
+    /// They are connected, and do nothing.
+    Idle,
+    /// A deal with another player that holds (`systems::deals`).
+    Deal,
+    /// ... or that this one broke.
+    DealBroken,
     /// A bot plays for them until they are back.
     StandIn,
     /// We don't want to hear them (`systems::reactions::Muted`).
@@ -257,7 +263,10 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
         K::Ping => "This player's ping: the round trip to the server",
         K::PingSlow => "This player's ping, the round trip to the server, is high: expect their moves to lag",
         K::Away => "This player lost the connection and can still come back",
-        K::StandIn => "This player lost the connection. A bot plays for them until they're back",
+        K::Idle => "The game has been waiting for this player for a while",
+        K::Deal => "What these two have promised each other. Nothing in the rules holds them to it",
+        K::DealBroken => "This player broke a deal, which leaves the other free of it too",
+        K::StandIn => "A bot plays for this player until they're back",
         K::Muted => "You don't see what this player says. They aren't told",
         K::Cheats => "The host allows cheats at this table: any player can use the debug console",
         K::Hand => "Cards in hand / maximum hand size",
@@ -1046,13 +1055,24 @@ const SLOW_PING_MS: u32 = 250;
 
 /// `seat`'s ping, in a match on a server, or that its player is away, and that
 /// we don't listen to them; nothing for a bot.
-fn spawn_link_chips(row: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, link: &ServerLink, muted: bool, seat: usize) {
+fn spawn_link_chips(
+    row: &mut ChildSpawnerCommands,
+    ui_fonts: &UiFonts,
+    cv: &ClientView,
+    link: &ServerLink,
+    muted: bool,
+    seat: usize,
+) {
     use crabomination::net::Absence;
+    for (label, broken) in crate::systems::deals::chips(cv, link, seat) {
+        spawn_stat_chip(row, ui_fonts, if broken { StatChipKind::DealBroken } else { StatChipKind::Deal }, label);
+    }
     if muted {
         spawn_stat_chip(row, ui_fonts, StatChipKind::Muted, "Muted".to_string());
     }
     match (link.away.is_away(seat), link.rtt_ms.get(seat).copied().flatten()) {
         (Some(Absence::Bot), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::StandIn, "Bot playing".to_string()),
+        (Some(Absence::Idle { .. }), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::Idle, "Idle".to_string()),
         (Some(Absence::Gone { .. }), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::Away, "Away".to_string()),
         (None, Some(ms)) => {
             let kind = if ms >= SLOW_PING_MS { StatChipKind::PingSlow } else { StatChipKind::Ping };
@@ -1111,7 +1131,7 @@ pub fn update_player_stats_chips(
         if let Some(label) = win_chance_label(cv.win_estimate.filter(|_| gameplay.win_meter)) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::WinChance, label);
         }
-        spawn_link_chips(row, &ui_fonts, &link, false, p.seat);
+        spawn_link_chips(row, &ui_fonts, cv, &link, false, p.seat);
         if link.table.is_some_and(|t| t.allow_cheats) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Cheats, "Cheats on".to_string());
         }
@@ -1500,7 +1520,7 @@ pub fn update_player_stats_chips(
             row,
             &ui_fonts,
             StatChipKind::PlayOrder,
-            if p.seat == cv.starting_player {
+            if super::table_awareness::on_the_play(cv, p.seat) {
                 "\u{25b6} on the play".to_string()
             } else {
                 "\u{25c0} on the draw".to_string()
@@ -1870,7 +1890,7 @@ pub fn update_opponent_stats_rows(
                 if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, &portraits, p, cv) {
                     return;
                 }
-                spawn_link_chips(row, &ui_fonts, &link, muted.is(p.seat, &p.name), p.seat);
+                spawn_link_chips(row, &ui_fonts, cv, &link, muted.is(p.seat, &p.name), p.seat);
                 if let Some(open) = open_mana_label(cv, p.seat) {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::OpenMana, open);
                 }

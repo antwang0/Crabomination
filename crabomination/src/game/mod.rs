@@ -7301,24 +7301,26 @@ impl GameState {
         self.refresh_range_matrix();
     }
 
-    /// CR 809.5b — a team loses when its emperor loses. Returns the seats
-    /// newly knocked out by their emperor's defeat.
-    pub(crate) fn apply_emperor_losses(&mut self) -> Vec<usize> {
-        if !self.players.iter().any(|p| p.is_emperor) {
+    /// CR 809.5b — a team loses when its emperor loses — and CR 810.8a: when
+    /// either head of a Two-Headed Giant does, conceding included. Returns the
+    /// seats newly knocked out with their teammate.
+    pub(crate) fn apply_team_losses(&mut self) -> Vec<usize> {
+        let heads = self.teams_are_giants();
+        if !heads && !self.players.iter().any(|p| p.is_emperor) {
             return Vec::new();
         }
         let doomed: Vec<usize> = self
             .teams
             .iter()
             .filter(|t| {
-                t.members.iter().any(|&s| self.players[s].is_emperor && self.players[s].eliminated)
+                t.members.iter().any(|&s| (heads || self.players[s].is_emperor) && self.players[s].eliminated)
             })
             .flat_map(|t| t.members.clone())
             .filter(|&s| !self.players[s].eliminated)
             .collect();
         for &seat in &doomed {
             self.players[seat].eliminated = true;
-            self.players[seat].loss_cause.get_or_insert(crate::player::LossCause::Other);
+            self.players[seat].loss_cause.get_or_insert(crate::player::LossCause::Team);
         }
         doomed
     }
@@ -12692,7 +12694,13 @@ impl GameState {
     /// Grace this turn, a Platinum-Angel static they control, or an
     /// opponent's Abyssal-Persecutor static ("your opponents can't lose").
     /// Concession (CR 104.3a) bypasses this.
+    /// CR 810.8a — what keeps one head of a Two-Headed Giant in keeps both in.
     pub fn player_cant_lose_game(&self, seat: usize) -> bool {
+        self.seat_cant_lose_game(seat)
+            || self.teams_are_giants() && self.teammates(seat).into_iter().any(|mate| self.seat_cant_lose_game(mate))
+    }
+
+    fn seat_cant_lose_game(&self, seat: usize) -> bool {
         if self.players[seat].cant_lose_this_turn {
             return true;
         }
@@ -13061,7 +13069,8 @@ impl GameState {
         }
         self.battlefield.iter().any(|src| {
             let bars = |e: &S| match e {
-                S::ControllerCantWinGame => src.controller == seat,
+                // CR 810.8a — nor can the other head.
+                S::ControllerCantWinGame => src.controller == seat || self.two_heads(src.controller, seat),
                 S::ControllerCantLoseGame => !self.same_team(src.controller, seat),
                 _ => false,
             };
@@ -22426,11 +22435,19 @@ impl GameState {
         self.players[seat].eliminated = true;
         self.players[seat].loss_cause.get_or_insert(crate::player::LossCause::Conceded);
         let mut events = vec![GameEvent::PlayerConceded { player: seat }];
+        // CR 809.5b / 810.8a — those who lose with them leave at once too.
+        let mut out = vec![seat];
+        out.extend(self.apply_team_losses());
         // CR 800.4a — the conceding player's objects leave with them. SBAs
         // skip already-eliminated seats, so this won't fire for them there.
-        let leaving = self.offered_cards_of(seat);
-        self.stamp_departures(&[seat]);
-        self.objects_leave_with_player(seat, &mut events);
+        let leaving: Vec<_> = out.iter().flat_map(|&p| self.offered_cards_of(p)).collect();
+        self.stamp_departures(&out);
+        for p in out {
+            self.objects_leave_with_player(p, &mut events);
+            if p != seat {
+                events.push(GameEvent::PlayerLost { player: p, cause: crate::player::LossCause::Team });
+            }
+        }
         // CR 104.2a — the last opponent leaving wins the game for the player
         // still in it *immediately*: a life total at 0 awaiting the next
         // state-based check (mid-resolution) must not turn it into a draw.

@@ -85,14 +85,14 @@ impl GameLog {
     }
 
     /// Push a plain log entry (default body color). Used by non-event
-    /// surfaces — menu, decision modal, export prompt, rematch banner.
+    /// surfaces — menu, decision modal, report, rematch banner.
     pub fn push(&mut self, msg: impl Into<String>) {
         self.push_colored(msg, theme::text_body());
     }
 
     /// Push a log entry tinted with the given color. Plain push (no
     /// coalescing) — used by non-event surfaces (menu, decision modal,
-    /// export prompt, rematch banner).
+    /// report, rematch banner).
     pub fn push_colored(&mut self, msg: impl Into<String>, color: Color) {
         let text = msg.into();
         self.append(text, color, false, false, None, LogTopic::Other);

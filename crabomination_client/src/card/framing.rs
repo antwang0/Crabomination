@@ -112,7 +112,7 @@ pub fn hud_rects(viewport: Vec2, seating: impl Into<Seating>, ui_scale: f32) -> 
     let opp_panel_h = if pod { 30.0 } else { 25.0 } + 45.0 * rows as f32;
     // Watching: what `systems::watching` or `crate::replay` puts there in
     // place of the buttons and the prompt.
-    let column_h = if watching && !replay { 120.0 } else { COLUMN_ROOM };
+    let column_h = if watching && !replay { 195.0 } else { COLUMN_ROOM };
     // The log ends where the column's room begins (`game_ui::fit_log_height`).
     let log_h = (h - COLUMN_ROOM - opp_panel_h).clamp(LOG_HEIGHT.0, LOG_HEIGHT.1 + 16.0);
     [

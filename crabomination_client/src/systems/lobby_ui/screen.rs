@@ -17,11 +17,12 @@ use super::{Act, Stage, View, Visit};
 use crate::cubes::{ChosenCube, CubesButton};
 use crate::deck_builder::unbuilt_pool;
 use crate::menu::{AppState, MatchFormat, MenuFields, packs_of};
-use crate::net_plugin::{LobbyState, ResumeInfo, ServerLink};
+use crate::net_plugin::{Invitation, LobbyState, ResumeInfo, ServerLink};
 use crate::systems::hover_tip::HoverTip;
 use crate::systems::reactions::{Muted, mute_label};
 use crate::systems::scroll::KeepEnd;
 use crate::online::{Hosting, Reach};
+use crate::players::Players;
 use crate::theme::{self, UiFonts};
 use crate::ui_kit::{self as ui, Look, TextField, body, button, column, note, panel, row, text, with_node};
 
@@ -43,6 +44,8 @@ pub(super) enum Part {
     /// What went wrong last.
     Trouble,
     // The games on the server.
+    /// Those someone there invites us to.
+    Invited,
     OpenGames,
     Matches,
     NewRules,
@@ -52,6 +55,8 @@ pub(super) enum Part {
     /// The button for each deck's chance to win.
     Odds,
     Invite,
+    /// Who else is on the server, to invite.
+    Around,
     Rules,
     Chat,
     Start,
@@ -216,6 +221,7 @@ fn games(p: &mut ChildSpawnerCommands, f: &UiFonts, title: &str) {
         h.spawn((ui::heading(f, title, 26.0), Node { flex_shrink: 1.0, ..default() }));
         button(h, f, "Back to Menu", Look::Plain, Act::ToMenu);
     });
+    p.spawn(part(Part::Invited, Node { flex_shrink: 0.0, ..column(8.0) }));
     columns(
         p,
         |main| {
@@ -465,14 +471,18 @@ fn cards_rule(pool: CardPool) -> String {
     format!("{}: {}.", pool.label(), pool.about().to_lowercase())
 }
 
-/// Who may lead at a table of `seats`: the seat to set ([`TableSettings::lead`]),
-/// and what to call it. `name`: of who is in a seat.
+/// Who may lead at a table of `seats`, or be the first seat's partner: the seat
+/// to set ([`TableSettings::lead`]), and what to call it. `name`: of who is in a seat.
 fn leads(variant: Variant, seats: u8, name: impl Fn(usize) -> Option<String>) -> Vec<(u8, String)> {
     match variant {
         Variant::None | Variant::Planechase => vec![],
         Variant::Archenemy => {
             let seat = |n: u8| (n, name(usize::from(n) - 1).unwrap_or_else(|| format!("Seat {n}")));
             std::iter::once((0, "Anyone".to_string())).chain((1..=seats).map(seat)).collect()
+        }
+        // Of the first seat.
+        Variant::TwoHeadedGiant => {
+            (2..=seats).map(|n| (n, name(usize::from(n) - 1).unwrap_or_else(|| format!("Seat {n}")))).collect()
         }
         // The other one sits across from them.
         Variant::Emperor => (1..=seats / 2).map(|n| (n, format!("{n} and {}", n + seats / 2))).collect(),
@@ -484,10 +494,12 @@ fn role(settings: TableSettings, slot: usize) -> Option<(String, bool)> {
     // Nobody knows yet who it will be.
     let lead = usize::from(settings.lead).checked_sub(1)?;
     let (side, leads) = settings.variant.side(slot, lead)?;
+    // As in the game (`team_label`).
+    let team = (b'A' + side as u8) as char;
     match settings.variant {
         Variant::Archenemy => leads.then(|| ("Archenemy".into(), true)),
-        _ if leads => Some((format!("Emperor {}", side + 1), true)),
-        _ => Some((format!("Team {}", side + 1), false)),
+        _ if leads => Some((format!("Emperor {team}"), true)),
+        _ => Some((format!("Team {team}"), false)),
     }
 }
 
@@ -528,7 +540,12 @@ fn rule_switches(
             };
             let options = leads(rules.variant, info.capacity as u8, name);
             if !options.is_empty() {
-                let label = if rules.variant == Variant::Emperor { "Emperors in seats" } else { "Archenemy" };
+                let label = match rules.variant {
+                    Variant::Emperor => "Emperors in seats",
+                    Variant::TwoHeadedGiant if me == 0 => "Your partner",
+                    Variant::TwoHeadedGiant => "Partner of seat 1",
+                    _ => "Archenemy",
+                };
                 ui::choice(p, f, label, options.into_iter().map(|(n, label)| (label, n == rules.lead, Act::SetLead(n))));
             }
         }
@@ -634,6 +651,7 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, stage: Stage) {
                 }),
                 Stage::Open => panel(side, f, "Invite others", |p| {
                     p.spawn(part(Part::Invite, column(8.0)));
+                    p.spawn(part(Part::Around, column(6.0)));
                 }),
             };
             panel(side, f, "Rules", |p| {
@@ -956,19 +974,83 @@ fn bot_seat(
     }
 }
 
-fn invite_box(p: &mut ChildSpawnerCommands, f: &UiFonts, code: &str, invite: &super::Invite, copied: bool) {
+/// The games that someone on the server invites us to.
+fn invitations(p: &mut ChildSpawnerCommands, f: &UiFonts, invited: &[Invitation]) {
+    for (nth, Invitation { by, lobby, .. }) in invited.iter().enumerate() {
+        let title = format!("{by} invites you to {}", if by == &lobby.host_name { "their game" } else { "a game" });
+        game_row(p, f, |r| pips(r, lobby), &title, &about(lobby), |r| {
+            button(r, f, "Join", Look::Primary, Act::Answer { nth, join: true });
+            button(r, f, "Not Now", Look::Quiet, Act::Answer { nth, join: false });
+        });
+    }
+}
+
+/// As many of those on the server as the table lists.
+const AROUND: usize = 5;
+
+/// Who else is on the server and at no table, those we know first.
+fn around(p: &mut ChildSpawnerCommands, f: &UiFonts, names: &[String], asked: &[String], players: &Players) {
+    if names.is_empty() {
+        return;
+    }
+    p.spawn(note(f, "Looking for a game on this server:"));
+    let now = crate::systems::match_history::now_secs();
+    for (name, known) in players.known_first(names).into_iter().take(AROUND) {
+        p.spawn(row(8.0)).with_children(|r| {
+            r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(0.0) }).with_children(|c| {
+                c.spawn(text(f, name, 15.0, theme::TEXT_PRIMARY));
+                if let Some(known) = known {
+                    c.spawn(note(f, format!("You played {}", known.about(now))));
+                }
+            });
+            if asked.iter().any(|a| a == name) {
+                r.spawn(note(f, "Invited"));
+            } else if let Some(nth) = names.iter().position(|n| n == name) {
+                button(r, f, "Invite", Look::Plain, Act::Invite(nth));
+            }
+        });
+    }
+    if names.len() > AROUND {
+        p.spawn(note(f, format!("And {} more.", names.len() - AROUND)));
+    }
+}
+
+/// `whom`: the one it is to go to.
+fn invite_box(
+    p: &mut ChildSpawnerCommands,
+    f: &UiFonts,
+    code: &str,
+    invite: &super::Invite,
+    copied: Option<&str>,
+    whom: Option<&str>,
+) {
+    let has = |text: &str| copied == Some(text);
+    let copied = has(&invite.text);
+    if let Some(whom) = whom {
+        p.spawn(body(f, match copied {
+            true => format!("The invite is copied. Send it to {whom}:"),
+            false => format!("Send this invite to {whom}:"),
+        }));
+    }
     // Big enough to read out.
     p.spawn(text(f, invite.text.clone(), 21.0, theme::TEXT_PRIMARY));
     let reach = match &invite.reach {
         // The menus of those on the network list it.
-        Reach::Internet => "It works over the internet.".to_string(),
+        Reach::Internet { ipv6: false } => "It works over the internet.".to_string(),
+        Reach::Internet { ipv6: true } => {
+            "It works over the internet for friends whose connection has IPv6. Most have, and yours lets others in no other way.".to_string()
+        }
         Reach::Anyone => "It works for anyone who can reach this server.".to_string(),
         Reach::Network => "It works on your network.".to_string(),
         Reach::Asking => "It works on your network. Asking your router to let others in…".to_string(),
-        Reach::Refused(why) => format!("It works on your network only. {why}."),
+        Reach::Refused(why, _) => format!("It works on your network only. {why}."),
     };
     p.spawn(note(f, format!("{reach} Players already on this server only need the code {code}.")));
     button(p, f, if copied { "Copied" } else { "Copy Invite" }, Look::Primary, Act::CopyInvite);
+    if let Reach::Refused(_, Some(other)) = &invite.reach {
+        p.spawn(note(f, "There is another for a friend elsewhere whose connection has IPv6, as yours does. It works if your router lets them in."));
+        button(p, f, if has(other) { "Copied" } else { "Copy IPv6 Invite" }, Look::Plain, Act::CopyOther);
+    }
 }
 
 fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize, link: &ServerLink) {
@@ -1019,6 +1101,16 @@ fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize,
     p.spawn(body(f, if rules.allow_cheats { "Cheats are on: everyone may use the debug console." } else { "No cheats." }));
 }
 
+/// Whether a table with these `rules` can play `variant`.
+fn has_variant(format: LobbyFormat, rules: TableSettings, variant: Variant) -> bool {
+    match format {
+        LobbyFormat::Commander => true,
+        LobbyFormat::Sealed => variant.for_limited(),
+        LobbyFormat::Cube | LobbyFormat::Sos if rules.draft => variant.for_limited(),
+        _ => variant.for_two(),
+    }
+}
+
 /// What there is to set of these `rules`. Nobody joins a match or a draft,
 /// and a match goes on as it began.
 fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: Stage) -> ToSet {
@@ -1034,13 +1126,12 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
     // Nobody has said anything yet: the server's choice.
     let seats = match rules.seats {
         0 if pod => *sizes.end() as u8,
-        0 => 2,
-        n => n,
+        n => n.max(*sizes.start() as u8),
     };
     ToSet {
         cards: new && format == LobbyFormat::Constructed,
         cube: new && format == LobbyFormat::Cube,
-        variants: if new { Variant::ALL.into_iter().filter(|v| pod || v.for_two()).collect() } else { vec![] },
+        variants: Variant::ALL.into_iter().filter(|v| new && link.speaks(v.since()) && has_variant(format, rules, *v)).collect(),
         seats: (open && timer && (pod || made) && sizes.start() < sizes.end()).then_some((seats, sizes)),
         packs: open && packs,
         draft: open && draft,
@@ -1324,6 +1415,7 @@ pub(super) fn fill_parts(
     visit: Res<Visit>,
     fields: Res<MenuFields>,
     muted: Res<Muted>,
+    players: Res<Players>,
     parts: Query<(Entity, &Part)>,
     mut drawn: Local<bevy::platform::collections::HashMap<Entity, String>>,
 ) {
@@ -1349,6 +1441,9 @@ pub(super) fn fill_parts(
                     p.spawn(text(f, trouble.clone(), 14.0, theme::ACCENT_ORANGE));
                 });
             }
+            (Part::Invited, _) => {
+                fill(e, format!("{:?}", lobby.invited), &mut |p| invitations(p, f, &lobby.invited));
+            }
             (Part::OpenGames, _) => {
                 fill(e, format!("{:?}", lobby.lobbies), &mut |p| open_games(p, f, &lobby.lobbies));
             }
@@ -1357,7 +1452,7 @@ pub(super) fn fill_parts(
             }
             (Part::NewRules, _) => {
                 let mut rules = visit.new_table;
-                if fields.format != MatchFormat::Commander && !rules.variant.for_two() {
+                if !has_variant(fields.format.to_lobby_format(), rules, rules.variant) {
                     rules.variant = Variant::None;
                 }
                 let to_set = to_set(fields.format.to_lobby_format(), rules, &link, Stage::Open);
@@ -1393,9 +1488,17 @@ pub(super) fn fill_parts(
             }
             (Part::Invite, Some((info, _))) => {
                 if let Some(invite) = &visit.invite {
-                    let copied = visit.copied.as_ref() == Some(&invite.text);
-                    fill(e, format!("{invite:?} {copied}"), &mut |p| invite_box(p, f, &info.code, invite, copied));
+                    let copied = visit.copied.as_deref();
+                    // They may be here by now.
+                    let whom = visit.whom.as_deref().filter(|whom| !info.member_names.iter().any(|n| n == whom));
+                    fill(e, format!("{invite:?} {copied:?} {whom:?}"), &mut |p| {
+                        invite_box(p, f, &info.code, invite, copied, whom)
+                    });
                 }
+            }
+            (Part::Around, Some(_)) => {
+                let shows = format!("{:?} {:?}", lobby.around, visit.asked);
+                fill(e, shows, &mut |p| around(p, f, &lobby.around, &visit.asked, &players));
             }
             (Part::Rules, Some((info, me))) => {
                 let shows = format!("{info:?} {me} {:?}", link.version);

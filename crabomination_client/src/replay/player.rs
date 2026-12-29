@@ -70,6 +70,12 @@ pub enum Move {
 
 const SPEEDS: [f32; 4] = [1.0, 2.0, 4.0, 0.5];
 
+/// The speed after `now` on a button that goes round them.
+pub fn next_speed(now: f32) -> f32 {
+    let at = SPEEDS.iter().position(|speed| *speed == now).unwrap_or(SPEEDS.len() - 1);
+    SPEEDS[(at + 1) % SPEEDS.len()]
+}
+
 impl Replay {
     pub fn new(film: Film, back: Back) -> Self {
         let turning_points = film.turning_points(3);
@@ -97,8 +103,7 @@ impl Replay {
                 self.playing = !self.playing;
             }
             Move::Speed => {
-                let now = SPEEDS.iter().position(|speed| *speed == self.speed).unwrap_or(0);
-                self.speed = SPEEDS[(now + 1) % SPEEDS.len()];
+                self.speed = next_speed(self.speed);
                 return;
             }
             Move::Hands => {

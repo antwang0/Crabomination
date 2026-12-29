@@ -7,7 +7,7 @@
 //!   consume the results without holding a fan of button queries that
 //!   would push it over Bevy's system-param limit.
 //! * Per-button sync — visibility / label / colour / pulse for the
-//!   attack-all, pass-priority, audit, and export buttons. These are
+//!   attack-all, pass-priority, audit, and report buttons. These are
 //!   small and frame-local; grouping them keeps the chrome-driver
 //!   surface in one place.
 
@@ -20,7 +20,7 @@ use crate::theme::{self, HoverTint};
 
 use super::{
     AttackAllButton, AttackButtonLabel, AuditMarkVerifiedButton, AuditSkipButton,
-    AutoPassButton, AutoPassButtonLabel, ButtonState, EndTurnButton, ExportStateButton,
+    AutoPassButton, AutoPassButtonLabel, ButtonState, EndTurnButton, ReportButton,
     FastForward, NextTurnButton, PassButtonLabel, PassButtonUrgent,
     PassPriorityButton, PlayerHudPanel, SurrenderButton, SurrenderButtonLabel, SurrenderConfirm, TurnButtonLabel,
 };
@@ -39,13 +39,13 @@ pub fn poll_action_buttons(
     attack_btn: Query<&Interaction, (Changed<Interaction>, With<AttackAllButton>)>,
     end_turn_btn: Query<&Interaction, (Changed<Interaction>, With<EndTurnButton>)>,
     next_turn_btn: Query<&Interaction, (Changed<Interaction>, With<NextTurnButton>)>,
-    export_btn: Query<&Interaction, (Changed<Interaction>, With<ExportStateButton>)>,
+    report_btn: Query<&Interaction, (Changed<Interaction>, With<ReportButton>)>,
 ) {
     state.pass = pass_btn.iter().any(|i| *i == Interaction::Pressed);
     state.attack = attack_btn.iter().any(|i| *i == Interaction::Pressed);
     state.end_turn = end_turn_btn.iter().any(|i| *i == Interaction::Pressed);
     state.next_turn = next_turn_btn.iter().any(|i| *i == Interaction::Pressed);
-    state.export = export_btn.iter().any(|i| *i == Interaction::Pressed);
+    state.report = report_btn.iter().any(|i| *i == Interaction::Pressed);
     // Player-chip slot is reset every frame and set only when a panel
     // actually fired a Pressed transition this frame.
     state.player_chip = None;
@@ -328,22 +328,18 @@ pub fn handle_auto_pass_toggle(
     }
 }
 
-// ── Export hotkey ────────────────────────────────────────────────────────────
+// ── Report a problem ─────────────────────────────────────────────────────────
 
-/// Pressing `X` while in-game (and outside an active debug-console card
-/// input) opens the export prompt. Also fires on the export button via
-/// `ButtonState::export`.
+/// `X`, or the button in the Esc menu, opens `systems::report`.
 ///
-/// Without this hoist, pressing `X` inside `handle_game_input` is
-/// gated by a stack of early-returns (no view, no outbox, decision
-/// pending, etc.) — exactly the conditions where the user is most
-/// likely to want to file a bug report.
-pub fn handle_export_keypress(
+/// Not in `handle_game_input`: that stops early without a view, an outbox, or
+/// with a decision pending, which is when something is likely to be wrong.
+pub fn handle_report_key(
     keyboard: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
     btns: Res<ButtonState>,
-    mut state: ResMut<crate::systems::export_prompt::ExportPromptState>,
-    // NOT `TextInputGuard` — it reads `ExportPromptState`, and a system
+    mut state: ResMut<crate::systems::report::ReportState>,
+    // NOT `TextInputGuard` — it reads `ReportState`, and a system
     // cannot hold `ResMut<T>` and `Res<T>` at once (Bevy B0002, a startup
     // panic that still compiles). `state.active` is the same check the
     // guard's third field would have made.
@@ -356,10 +352,10 @@ pub fn handle_export_keypress(
     if state.active || debug_console.card_input_focused || chat.open || auto_rematch.focused || fields.has_keys() {
         return;
     }
-    if binds.just_pressed(&keyboard, crate::keybinds::Action::ExportState) || btns.export {
+    if binds.just_pressed(&keyboard, crate::keybinds::Action::ExportState) || btns.report {
         // The button is in the Esc menu, which draws over the prompt.
         settings.0 = false;
-        crate::systems::export_prompt::open_export_prompt(&mut state);
+        crate::systems::report::open(&mut state);
     }
 }
 

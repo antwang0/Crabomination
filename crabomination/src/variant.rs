@@ -1,5 +1,5 @@
 //! Ways to play that change the table rather than the decks: Planechase (CR
-//! 901), Archenemy (CR 904) and Emperor (CR 809).
+//! 901), Archenemy (CR 904), Emperor (CR 809) and Two-Headed Giant (CR 810).
 //!
 //! Archenemy is the one of Commander decks: the archenemy has 60 life and goes
 //! first, and the others share 60. They take their turns one after another
@@ -9,6 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::catalog;
+use crate::format::Format;
 use crate::game::GameState;
 
 /// How a table plays.
@@ -19,16 +20,30 @@ pub enum Variant {
     Planechase,
     Archenemy,
     Emperor,
+    TwoHeadedGiant,
 }
 
 /// The archenemy's life, and what the others share.
 const ARCHENEMY_LIFE: i32 = 60;
+/// What two heads have between them: with decks of sixty or forty (CR 810.4),
+/// and with Commander ones.
+const TWO_HEADS_LIFE: i32 = 30;
+const TWO_COMMANDERS_LIFE: i32 = 60;
 /// Emperor is two teams of three.
 const TEAMS: usize = 2;
 const PER_TEAM: usize = 3;
 
 impl Variant {
-    pub const ALL: [Self; 4] = [Self::None, Self::Planechase, Self::Archenemy, Self::Emperor];
+    pub const ALL: [Self; 5] = [Self::None, Self::Planechase, Self::TwoHeadedGiant, Self::Archenemy, Self::Emperor];
+
+    /// The protocol it first appeared in ([`crate::net::PROTOCOL`]): an older
+    /// peer can't read the settings of a table that has it.
+    pub fn since(self) -> u32 {
+        match self {
+            Self::None | Self::Planechase | Self::Archenemy | Self::Emperor => 0,
+            Self::TwoHeadedGiant => 12,
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -36,6 +51,7 @@ impl Variant {
             Self::Planechase => "Planechase",
             Self::Archenemy => "Archenemy",
             Self::Emperor => "Emperor",
+            Self::TwoHeadedGiant => "Two-Headed Giant",
         }
     }
 
@@ -48,41 +64,56 @@ impl Variant {
             Self::Archenemy => {
                 "One player against all the others: 60 life, the first turn, and a scheme every turn. The others share their turns and 60 life, and win or lose together."
             }
+            Self::TwoHeadedGiant => {
+                "Two teams of two. Teammates take their turn together, attack and block together, and share one life total. They can see each other's hands."
+            }
             Self::Emperor => {
                 "Two teams of three. The emperor sits in the middle, and a team is out when its emperor is. You attack the player beside you, and your spells only reach so far."
             }
         }
     }
 
-    /// The seats a Commander table can have for it. With other decks it is
-    /// always for two.
+    /// The seats a table can have for it, where there can be more than two.
     pub fn seats(self) -> std::ops::RangeInclusive<usize> {
         match self {
             Self::None | Self::Planechase => 2..=4,
             Self::Archenemy => 3..=4,
+            Self::TwoHeadedGiant => 4..=4,
             Self::Emperor => TEAMS * PER_TEAM..=TEAMS * PER_TEAM,
         }
     }
 
-    /// Whether decks that aren't Commander ones can be played with it.
+    /// Whether a game for two can have it, as one with decks of sixty is.
     pub fn for_two(self) -> bool {
         self.seats().contains(&2)
     }
 
+    /// Whether players who make their decks at the table can have it: a draft or
+    /// Sealed.
+    pub fn for_limited(self) -> bool {
+        self.for_two() || self == Self::TwoHeadedGiant
+    }
+
     /// The side that `seat` is on, and whether it leads it: the archenemy is
     /// the one on theirs, and an emperor sits between their generals. `lead`: the
-    /// archenemy, or either of the emperors. `None` where it is everyone for
-    /// themselves.
+    /// archenemy, or either of the emperors, or in a Two-Headed Giant the first
+    /// seat's partner. `None` where it is everyone for themselves.
     pub fn side(self, seat: usize, lead: usize) -> Option<(usize, bool)> {
         match self {
             Self::None | Self::Planechase => None,
             Self::Archenemy => Some(if seat == lead { (0, true) } else { (1, false) }),
+            Self::TwoHeadedGiant => Some((usize::from(seat != 0 && seat != Self::partner(lead)), false)),
             Self::Emperor => {
                 let table = TEAMS * PER_TEAM;
                 let place = (seat + table + PER_TEAM / 2 - lead % table) % table;
                 Some((place / PER_TEAM, place % PER_TEAM == PER_TEAM / 2))
             }
         }
+    }
+
+    /// Who the first seat plays with in a Two-Headed Giant, if that is `lead`.
+    fn partner(lead: usize) -> usize {
+        lead.clamp(1, 3)
     }
 
     /// Set the table for a game that is about to begin. `lead`: the seat of who
@@ -119,6 +150,23 @@ impl Variant {
                     player.starting_life = ARCHENEMY_LIFE;
                     player.life_at_turn_start = ARCHENEMY_LIFE;
                 }
+            }
+            Self::TwoHeadedGiant => {
+                let life = if game.players[0].starting_life > 20 { TWO_COMMANDERS_LIFE } else { TWO_HEADS_LIFE };
+                let first = game.starting_player;
+                game.apply_format(Format::TwoHeadedGiant);
+                game.priority_to_actor = true;
+                let (ours, theirs) = (0..seats).partition(|seat| self.side(*seat, lead) == Some((0, false)));
+                game.assign_teams(vec![ours, theirs]).expect("every seat is on one side");
+                for player in &mut game.players {
+                    player.life = life;
+                    player.starting_life = life;
+                    player.life_at_turn_start = life;
+                }
+                for team in &mut game.teams {
+                    team.shared_life = Some(life);
+                }
+                game.set_starting_player(first);
             }
             Self::Emperor => {
                 let place = |i: usize| (lead + seats - PER_TEAM / 2 + i) % seats;
@@ -166,6 +214,42 @@ mod tests {
         game.adjust_life(3, -45);
         game.check_state_based_actions();
         assert_eq!(game.game_over, Some(Some(2)));
+    }
+
+    /// CR 810: two against two, whoever the first seat plays with. A team has one
+    /// life total and one turn, sees each other's cards, and loses together.
+    #[test]
+    fn two_heads_share_their_life_and_their_turn() {
+        use crate::net::HandCardView;
+        for (commander, life) in [(true, 60), (false, 30)] {
+            for lead in 0..4 {
+                let mut game = multi_player_game(4);
+                for player in &mut game.players {
+                    player.starting_life = if commander { 40 } else { 20 };
+                }
+                for seat in 0..4 {
+                    game.add_card_to_hand(seat, catalog::forest());
+                }
+                game.set_starting_player(2);
+                Variant::TwoHeadedGiant.set_up(&mut game, lead);
+                let partner = lead.max(1);
+                let foe = (1..4).find(|seat| *seat != partner).unwrap();
+                let side = |seat| Variant::TwoHeadedGiant.side(seat, lead).unwrap().0;
+                assert!((0..16).all(|i| game.same_team(i / 4, i % 4) == (side(i / 4) == side(i % 4))));
+                assert!(game.same_team(0, partner));
+                assert_eq!((game.starting_player, game.active_player_idx), (2, 2));
+                assert!(game.skip_first_draw && (0..4).all(|seat| game.effective_life(seat) == life));
+                assert!((0..4).all(|seat| game.on_active_team(seat) == game.same_team(seat, 2)));
+                let view = crate::server::view::project(&game, 0);
+                let open = |seat: usize| matches!(view.players[seat].hand[0], HandCardView::Known(_));
+                assert!((0..4).all(|seat| open(seat) == game.same_team(0, seat)), "their hands, and no others");
+                game.adjust_life(partner, -5);
+                assert_eq!((game.effective_life(0), game.effective_life(foe)), (life - 5, life));
+                game.adjust_life(foe, -life);
+                game.check_state_based_actions();
+                assert!(game.game_over.flatten().is_some_and(|winner| game.same_team(winner, 0)));
+            }
+        }
     }
 
     /// CR 809: the emperors sit in the middle of their teams, and the game is

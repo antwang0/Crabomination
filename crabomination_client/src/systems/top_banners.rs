@@ -11,6 +11,8 @@ use bevy::prelude::*;
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
 use super::game_ui::{OpponentStatusPanel, TurnPanel};
+use crate::theme::{self, HoverTint, UiFonts};
+use crate::ui_button::Button;
 
 /// On the root of a banner: a row across the window, or a column, with what
 /// is seen in the middle of it. Unseen until it has been measured and placed.
@@ -49,6 +51,78 @@ pub enum Rank {
     Step,
     /// A card shown to everyone.
     Reveal,
+}
+
+/// A window (in UI pixels) without room for a [`Question`] in the middle,
+/// between the steps of the turn and the other players' rows: it gets what there
+/// is.
+pub const NARROW: f32 = 1300.0;
+const BESIDE: UiRect = UiRect { left: Val::Px(155.0), right: Val::Px(440.0), top: Val::ZERO, bottom: Val::ZERO };
+
+/// Something to know or to decide, with the buttons for it.
+pub struct Question<L, B> {
+    pub text: String,
+    /// Marks the text, for whoever counts down in it.
+    pub line: L,
+    pub buttons: Vec<(&'static str, Color, B)>,
+}
+
+/// A banner marked `root` with a line for each of `questions`; none, if there
+/// are none.
+pub fn spawn_questions<L: Component, B: Component>(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    root: impl Component,
+    narrow: bool,
+    questions: Vec<Question<L, B>>,
+) {
+    if questions.is_empty() {
+        return;
+    }
+    let column = Node {
+        position_type: PositionType::Absolute,
+        width: Val::Percent(100.0),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        row_gap: Val::Px(4.0),
+        padding: if narrow { BESIDE } else { UiRect::ZERO },
+        ..default()
+    };
+    let banner = TopBanner { rank: Rank::Question, rest: 98.0 };
+    let root = (root, banner, super::game_ui::InGameRoot, Pickable::IGNORE);
+    commands.spawn((column, root, GlobalZIndex(theme::layer::BANNER_URGENT))).with_children(|column| {
+        for q in questions {
+            let bar = Node {
+                column_gap: Val::Px(10.0),
+                align_items: AlignItems::Center,
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                border_radius: BorderRadius::all(Val::Px(6.0)),
+                ..default()
+            };
+            // A question has to be read over cards.
+            column.spawn((bar, BackgroundColor(theme::panel_bg()))).with_children(|bar| {
+                let node = Node { max_width: Val::Px(if narrow { 270.0 } else { 480.0 }), ..default() };
+                let look = (fonts.tf(15.0), TextColor(theme::TEXT_INFO), Pickable::IGNORE);
+                bar.spawn((Text::new(q.text), q.line, node, look));
+                for (label, bg, press) in q.buttons {
+                    let node = Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                        flex_shrink: 0.0,
+                        ..default()
+                    };
+                    let look = (BackgroundColor(bg), HoverTint::new(bg));
+                    bar.spawn((Button, press, node, look)).with_child((
+                        Text::new(label),
+                        fonts.tf(14.0),
+                        TextColor(theme::TEXT_PRIMARY),
+                        TextLayout::no_wrap(),
+                        Pickable::IGNORE,
+                    ));
+                }
+            });
+        }
+    });
 }
 
 /// Left free between a banner and what it is under, UI px.

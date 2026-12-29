@@ -465,7 +465,7 @@ pub fn spawn_decision_ui(
             // Whether you're on the play decides how greedy a keep is —
             // it belongs on the mulligan screen, which is where the
             // decision is actually made.
-            let on_the_play = cv.starting_player == cv.your_seat;
+            let on_the_play = crate::systems::game_ui::table_awareness::on_the_play(cv, cv.your_seat);
             let starter = cv
                 .players
                 .iter()

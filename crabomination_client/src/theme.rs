@@ -223,7 +223,7 @@ pub const FIELD_BG_FOCUSED: Color = Color::srgba(0.28, 0.28, 0.50, 1.0);
 
 // ── Buttons ──────────────────────────────────────────────────────────────────
 
-/// Neutral button (no strong intent — e.g. "Export", "Cancel" in non-danger contexts).
+/// Neutral button (no strong intent — e.g. "Cancel" in non-danger contexts).
 pub const BUTTON_NEUTRAL_BG: Color = Color::srgba(0.18, 0.18, 0.28, 1.0);
 /// Neutral button — hover/hot state.
 pub const BUTTON_NEUTRAL_HOT: Color = Color::srgba(0.30, 0.30, 0.42, 1.0);
@@ -540,7 +540,7 @@ pub mod layer {
     pub const CHAT: i32 = 70;
 
     /// Prompts that own the keyboard and must clear everything under them
-    /// — the export-state prompt and the menu's settings panel.
+    /// — a report and the menu's settings panel.
     pub const TOP_PROMPT: i32 = 80;
 
     /// Transient full-screen feedback that is allowed to frame even a

@@ -1,9 +1,9 @@
 //! One answer to "does a text surface own the keyboard right now?".
 //!
 //! Four surfaces capture typing mid-match: the chat bar (`T`), the debug
-//! console's card field (`` ` ``), the export prompt's message field (`X`),
+//! console's card field (`` ` ``), a report's message (`X`),
 //! and the game-over screen's auto-rematch count.
-//! `handle_export_prompt_input`'s docstring states the rule for all of them
+//! `report::write_report`'s docstring states the rule for all of them
 //! — "the caller's input handlers should bail out early in that
 //! same frame to avoid double-binding (typing `x` mid-message must not
 //! re-open the prompt, etc.)".
@@ -13,7 +13,7 @@
 //! bird" submitted Keep on a mulligan prompt, `b` picked Black in a
 //! ChooseColor prompt, `i` toggled the life graph and `[` halved animation
 //! speed. The three hand-rolled unions also disagreed about whether the
-//! export prompt counted.
+//! report counted.
 //!
 //! Use [`text_input_active`] as a run condition for a keyboard-only
 //! system, or [`TextInputGuard`] inside a system that mixes pointer and
@@ -25,7 +25,7 @@ use bevy::prelude::*;
 
 use crate::systems::chat::ChatInputState;
 use crate::systems::debug_console::DebugConsoleState;
-use crate::systems::export_prompt::ExportPromptState;
+use crate::systems::report::ReportState;
 use crate::systems::game_over::AutoRematchState;
 use crate::ui_kit::FieldFocus;
 
@@ -38,7 +38,7 @@ use crate::ui_kit::FieldFocus;
 pub struct TextInputGuard<'w> {
     chat: Res<'w, ChatInputState>,
     console: Res<'w, DebugConsoleState>,
-    export_prompt: Res<'w, ExportPromptState>,
+    report: Res<'w, ReportState>,
     auto_rematch: Res<'w, AutoRematchState>,
     fields: Option<Res<'w, FieldFocus>>,
     keymap: Option<Res<'w, crate::systems::keymap_panel::KeymapPanel>>,
@@ -48,13 +48,13 @@ impl TextInputGuard<'_> {
     /// ⚠ A system holding `ResMut` of any of the four resources above
     /// cannot also take this param — `ResMut<T>` + `Res<T>` in one system
     /// is Bevy error B0002, which compiles and then panics at schedule
-    /// init. `handle_export_keypress` owns `ResMut<ExportPromptState>`
+    /// init. `handle_report_key` owns `ResMut<ReportState>`
     /// and so checks `state.active` alongside the other two by hand.
     /// True while any text surface is capturing keystrokes.
     pub fn typing(&self) -> bool {
         self.chat.open
             || self.console.card_input_focused
-            || self.export_prompt.active
+            || self.report.active
             || self.auto_rematch.focused
             || self.fields.as_ref().is_some_and(|f| f.has_keys())
             // A key pressed for a shortcut is not that shortcut yet.
@@ -68,14 +68,14 @@ impl TextInputGuard<'_> {
 pub fn text_input_active(
     chat: Res<ChatInputState>,
     console: Res<DebugConsoleState>,
-    export_prompt: Res<ExportPromptState>,
+    report: Res<ReportState>,
     auto_rematch: Res<AutoRematchState>,
     fields: Option<Res<FieldFocus>>,
     keymap: Option<Res<crate::systems::keymap_panel::KeymapPanel>>,
 ) -> bool {
     chat.open
         || console.card_input_focused
-        || export_prompt.active
+        || report.active
         || auto_rematch.focused
         || fields.is_some_and(|f| f.has_keys())
         || keymap.is_some_and(|k| k.open)
@@ -89,9 +89,9 @@ mod tests {
     /// `ResMut` of any of them is an illegal access pair (Bevy B0002).
     /// That conflict **compiles cleanly** and only panics when the schedule
     /// initialises the system — i.e. at launch, on a machine with a GPU,
-    /// which CI and the routine container do not have. `handle_export_keypress`
+    /// which CI and the routine container do not have. `handle_report_key`
     /// hit exactly this while the guard was being rolled out: it owns
-    /// `ResMut<ExportPromptState>`.
+    /// `ResMut<ReportState>`.
     ///
     /// `System::initialize` is where the access set is built and the
     /// conflict is raised, and it needs no resources to be present — so
@@ -112,7 +112,7 @@ mod tests {
         assert_access_is_legal(crate::systems::modal_keys::modal_keyboard_nav);
         assert_access_is_legal(crate::systems::takeback::request_undo);
         assert_access_is_legal(game_ui::handle_auto_pass_toggle);
-        assert_access_is_legal(game_ui::handle_export_keypress);
+        assert_access_is_legal(game_ui::handle_report_key);
         assert_access_is_legal(game_ui::handle_planar_die_keypress);
         assert_access_is_legal(game_ui::handle_reveal_conspiracy_keypress);
         assert_access_is_legal(camera_zoom::camera_focus_hotkeys);

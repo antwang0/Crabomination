@@ -1,6 +1,6 @@
 //! The menu of a game (Esc, or "Menu" beside the turn line): every setting
 //! (`settings_menu::spawn_setting_rows`), and what is seldom done with the
-//! game itself: Export State, Surrender, Leave Game. Hidden by default;
+//! game itself: Report a Problem, Surrender, Leave Game. Hidden by default;
 //! [`close_settings_on_esc`] / [`open_settings_on_esc`] sit at opposite ends
 //! of the `systems::esc` precedence order. The in-turn Pass/End/Next/Auto-pass
 //! buttons live in `game_ui`'s action column.
@@ -88,10 +88,10 @@ pub fn setup_quality_panel(
             crate::systems::settings_menu::spawn_setting_rows(p, &ui_fonts, true);
 
             // ── Match ─────────────────────────────────────────────────
-            // Export State (also X) and Surrender (two-click confirm). Their
+            // Report a Problem (also X) and Surrender (two-click confirm). Their
             // handlers are `game_ui::buttons`' — they find the buttons by
             // component, wherever the buttons sit — and close this menu
-            // when they act, since the export prompt and the game-over
+            // when they act, since the report and the game-over
             // screen draw beneath it.
             p.spawn((
                 Text::new("Match"),
@@ -113,11 +113,11 @@ pub fn setup_quality_panel(
                     },
                     BackgroundColor(theme::BUTTON_NEUTRAL_BG),
                     HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                    crate::systems::game_ui::ExportStateButton,
+                    crate::systems::game_ui::ReportButton,
                 ))
                 .with_children(|b| {
                     b.spawn((
-                        crate::keybinds::key_text(crate::keybinds::Action::ExportState, "Export State ({})"),
+                        crate::keybinds::key_text(crate::keybinds::Action::ExportState, "Report a Problem ({})"),
                         tf(12.0),
                         TextColor(theme::TEXT_PRIMARY),
                         Pickable::IGNORE,

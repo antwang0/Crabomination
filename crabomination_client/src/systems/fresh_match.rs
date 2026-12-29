@@ -81,7 +81,7 @@ pub fn forget_match(world: &mut World) {
         fresh::<systems::takeback::UndoHistoryOpen>,
         fresh::<systems::ui::RevealPopupState>,
         fresh::<game_ui::SurrenderConfirm>,
-        fresh::<systems::export_prompt::ExportPromptState>,
+        fresh::<systems::report::ReportState>,
         fresh::<systems::chat::ChatInputState>,
         // Only a puzzle match carries a puzzle.
         fresh::<systems::puzzles::PuzzleRun>,

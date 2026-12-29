@@ -275,9 +275,11 @@ impl MenuFields {
         }
         let mut rng = rand::rng();
         let lead = match self.lead {
-            Lead::You => 0,
+            // Your partner is the one beside you.
+            _ if variant == Variant::TwoHeadedGiant => 1,
             // In Emperor they are the one beside you.
             Lead::Bot if variant == Variant::Emperor => 1,
+            Lead::You => 0,
             Lead::Bot => rng.random_range(1..seats),
             Lead::Anyone => rng.random_range(0..seats),
         };
@@ -731,5 +733,9 @@ mod tests {
         let emperor = game(&fields(Variant::Emperor, Lead::You), pod);
         assert!(emperor.players.len() == 6 && emperor.players[0].is_emperor);
         assert!(!game(&fields(Variant::Emperor, Lead::Bot), pod).players[0].is_emperor);
+        // Two and two, whoever leads elsewhere: the first bot is the partner.
+        let heads = game(&fields(Variant::TwoHeadedGiant, Lead::Bot), pod);
+        assert_eq!(heads.players.len(), 4);
+        assert!(heads.two_heads(0, 1) && heads.two_heads(2, 3) && !heads.two_heads(1, 2));
     }
 }

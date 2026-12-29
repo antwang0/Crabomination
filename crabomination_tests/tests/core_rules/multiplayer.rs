@@ -4812,6 +4812,47 @@ fn cr_810_8c_zero_shared_life_eliminates_both_teammates() {
     assert!(!g.players[2].eliminated && !g.players[3].eliminated);
 }
 
+/// CR 810.8a — Two-Headed Giant is won and lost as a team: the other head goes
+/// out with one who concedes or is decked, is kept in by what keeps one in, and
+/// wins with one who wins. Teams of another kind play on without a member.
+#[test]
+fn cr_810_8a_two_heads_lose_and_win_together() {
+    let giants = || {
+        let mut g = game_with_format(Format::TwoHeadedGiant, 4);
+        g.assign_teams(vec![vec![0, 1], vec![2, 3]]).expect("2v2");
+        g
+    };
+    let out = |g: &GameState| [0, 1, 2, 3].map(|seat| g.players[seat].eliminated);
+
+    let mut g = giants();
+    let events = g.concede(1);
+    assert_eq!(out(&g), [true, true, false, false]);
+    assert!(events.iter().any(|e| matches!(e, GameEvent::GameOver { winner: Some(2) })));
+    assert_eq!([0, 1, 2, 3].map(|seat| g.placement(seat)), [Some(3), Some(3), Some(1), Some(1)]);
+    use crabomination::player::LossCause;
+    assert_eq!([0, 1].map(|seat| g.players[seat].loss_cause), [Some(LossCause::Team), Some(LossCause::Conceded)]);
+
+    for angel in [false, true] {
+        let mut g = giants();
+        if angel {
+            g.add_card_to_battlefield(0, catalog::platinum_angel());
+        }
+        g.players[1].pending_deck_loss = true;
+        g.check_state_based_actions();
+        assert_eq!(out(&g), [!angel, !angel, false, false], "Platinum Angel beside the empty library: {angel}");
+    }
+
+    let mut g = giants();
+    let wins = crabomination::effect::Effect::WinGame { who: PlayerRef::You };
+    g.resolve_effect(&wins, &EffectContext::for_spell(3, None, 0, 0)).expect("they win");
+    assert_eq!(out(&g), [true, true, false, false]);
+
+    let mut g = game_with_format(Format::Commander, 4);
+    g.assign_teams(vec![vec![0, 1], vec![2, 3]]).expect("2v2");
+    g.concede(1);
+    assert_eq!((out(&g), g.game_over), ([false, true, false, false], None), "team against team");
+}
+
 /// CR 810.5/810.8d — poison is a shared team resource with a fifteen-counter
 /// threshold, so a teammate at 10 doesn't lose on their own.
 #[test]

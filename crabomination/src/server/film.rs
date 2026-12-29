@@ -88,7 +88,7 @@ impl<F> Reel<F> {
 
 /// Whether there is something to see in `event`, or it only leads up to
 /// something.
-fn worth_seeing(event: &GameEventWire) -> bool {
+pub fn worth_seeing(event: &GameEventWire) -> bool {
     use GameEventWire as E;
     !matches!(
         event,
@@ -206,26 +206,46 @@ const VERSION: u32 = 1;
 const PREFIX: &str = "seen-";
 const SUFFIX: &str = ".jsonl.zst";
 
+/// What the name of a replay that somebody gives away ends in ([`write`]).
+pub const SHARED: &str = ".crabreplay";
+
+/// The first line of a file of steps.
+#[derive(Serialize, Deserialize)]
+struct Head {
+    seen: u32,
+    /// Everyone's hand lies open in it, and this seat's is the one that who
+    /// played it here saw. Absent: what was hidden from them is hidden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hands: Option<usize>,
+}
+
 /// A name for the file [`save`] keeps a game in.
 pub fn new_file_name() -> String {
     game_record::new_name(PREFIX, SUFFIX)
 }
 
-/// Whether [`save`] wrote the file of this name, or `game_record` did.
+/// Whether [`write`] wrote the file of this name, or `game_record` did.
 pub fn is_what_was_seen(file: &str) -> bool {
-    file.starts_with(PREFIX)
+    file.starts_with(PREFIX) || file.ends_with(SHARED)
 }
 
 /// Keep `steps` as `name` in `dir`, and only the newest `keep` like it.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save(dir: &Path, name: &str, steps: &[Step<Packed>], keep: usize) -> std::io::Result<()> {
-    use std::io::Write;
     std::fs::create_dir_all(dir)?;
     game_record::prune(dir, keep.saturating_sub(1), PREFIX, SUFFIX);
+    write(&dir.join(name), None, steps.iter().cloned())
+}
+
+/// Write `steps` to `path`. `hands`: as in [`load`].
+#[cfg(not(target_arch = "wasm32"))]
+pub fn write(path: &Path, hands: Option<usize>, steps: impl Iterator<Item = Step<Packed>>) -> std::io::Result<()> {
+    use std::io::Write;
     // Whole or not at all: a game half written doesn't look like one.
-    let part = dir.join(format!("{name}.part"));
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
     let mut out = zstd::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&part)?), 3)?;
-    serde_json::to_writer(&mut out, &serde_json::json!({ "seen": VERSION }))?;
+    serde_json::to_writer(&mut out, &Head { seen: VERSION, hands })?;
     for step in steps {
         // A `Step<ClientView>`, whose view is JSON already.
         out.write_all(b"\n{\"events\":")?;
@@ -235,25 +255,34 @@ pub fn save(dir: &Path, name: &str, steps: &[Step<Packed>], keep: usize) -> std:
         out.write_all(b"}")?;
     }
     out.finish()?.flush()?;
-    std::fs::rename(part, dir.join(name))
+    std::fs::rename(part, path)
 }
 
-/// Read what [`save`] wrote, a step at a time.
+/// The most that is read out of a file, unpacked: a long pod is a tenth of it,
+/// and somebody else may have made the file.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn load(path: &Path, mut each: impl FnMut(Step<ClientView>)) -> Result<(), String> {
-    use std::io::BufRead;
-    #[derive(Deserialize)]
-    struct Head {
-        seen: u32,
-    }
+const MOST_BYTES: u64 = 2 << 30;
+
+/// Read what [`write`] wrote, a step at a time. `Some`: everyone's hand lies
+/// open in it, and this seat's is the one that who played it saw.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn load(path: &Path, mut each: impl FnMut(Option<usize>, Step<ClientView>)) -> Result<(), String> {
+    use std::io::{BufRead, Read};
     let mut read = || -> std::io::Result<()> {
-        let mut lines = std::io::BufReader::new(zstd::Decoder::new(std::fs::File::open(path)?)?).lines();
+        let unpacked = zstd::Decoder::new(std::fs::File::open(path)?)?.take(MOST_BYTES);
+        let mut lines = std::io::BufReader::new(unpacked).lines();
         let head: Head = serde_json::from_str(&lines.next().unwrap_or_else(|| Ok(String::new()))?)?;
         if head.seen != VERSION {
             return Err(std::io::Error::other(format!("version {} (this build reads {VERSION})", head.seen)));
         }
         for line in lines {
-            each(serde_json::from_str(&line?)?);
+            let step: Step<ClientView> = serde_json::from_str(&line?)?;
+            let players = step.frame.players.len();
+            let seats = [step.frame.active_player, step.frame.priority, head.hands.unwrap_or(0)];
+            if seats.iter().any(|seat| *seat >= players.max(1)) {
+                return Err(std::io::Error::other("a player who isn't there"));
+            }
+            each(head.hands, step);
         }
         Ok(())
     };
@@ -349,14 +378,26 @@ mod tests {
             save(&dir, name, &reel.steps, 2).unwrap();
         }
         assert!(names.iter().all(|n| is_what_was_seen(n)) && !is_what_was_seen("game-1-2-3.jsonl"));
-        assert!(load(&dir.join(&names[0]), |_| ()).is_err(), "the oldest made way");
+        assert!(load(&dir.join(&names[0]), |_, _| ()).is_err(), "the oldest made way");
         let mut steps = Vec::new();
-        load(&dir.join(&names[2]), |step| {
+        load(&dir.join(&names[2]), |hands, step| {
+            assert_eq!(hands, None);
             assert!(step.frame.read_only && step.frame.castable_hand.is_empty());
             steps.push((step.frame.turn, step.events.len()));
         })
         .unwrap();
         assert_eq!(steps, [(0, 1), (1, 2), (2, 2)]);
+
+        // One to give away says whose hand was seen, where all lie open.
+        let shared = dir.join(format!("Ann vs Bob{SHARED}"));
+        assert!(is_what_was_seen(shared.file_name().unwrap().to_str().unwrap()));
+        write(&shared, Some(0), reel.steps.iter().cloned()).unwrap();
+        load(&shared, |hands, _| assert_eq!(hands, Some(0))).unwrap();
+        // It may come from anyone.
+        write(&shared, Some(7), reel.steps.iter().cloned()).unwrap();
+        assert!(load(&shared, |_, _| ()).unwrap_err().contains("isn't there"));
+        std::fs::write(&shared, "no replay").unwrap();
+        assert!(load(&shared, |_, _| ()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -22,8 +22,9 @@ use crabomination::variant::Variant;
 
 use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
-use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
+use crate::net_plugin::{leave_match, Invitation, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
 use crate::online::{Dial, Reach, Router};
+use crate::players::Players;
 use crate::saved_decks::suggested_name;
 use crate::systems::draft::draft_is_online;
 use crate::systems::match_history::PlayedDeck;
@@ -55,7 +56,7 @@ impl Plugin for LobbyUiPlugin {
                     settle,
                     watch_matches,
                     act.after(TypingSet),
-                    find_invite,
+                    (find_invite, forget_asked),
                     bring_cube,
                     screen::show_view,
                     screen::fill_parts,
@@ -64,7 +65,7 @@ impl Plugin for LobbyUiPlugin {
                     .chain()
                     .run_if(in_state(AppState::Lobby)),
             )
-            .add_systems(Update, (watch_connection, remember_seat, watch_match_start).chain().run_if(on_a_visit))
+            .add_systems(Update, (watch_connection, remember_seat, note_players, watch_match_start).chain().run_if(on_a_visit))
             .add_systems(Update, watch_draft.before(screen::show_view).run_if(in_state(AppState::Lobby).or_else(draft_is_online)))
             .add_systems(Update, call_back.run_if(in_state(AppState::DeckBuilder)))
             .add_systems(Update, screen::show_clock.run_if(on_a_visit));
@@ -91,6 +92,10 @@ struct Visit {
     invite: Option<Invite>,
     /// The invite last copied.
     copied: Option<String>,
+    /// Whom to send it to: they were picked in the menu.
+    whom: Option<String>,
+    /// Those on this server that we have invited to the table.
+    asked: Vec<String>,
     /// Your saved decks that are legal in the table's format, and what that is.
     decks: Vec<OwnDeck>,
     decks_for: Option<MatchFormat>,
@@ -208,8 +213,9 @@ fn connect_to_lobby_server(
 ) {
     match pending.0.take() {
         Some(req) => {
+            let whom = req.whom.clone();
             let arriving = Some(Arriving::Dialing(Dial::start(&req.addr), req));
-            *visit = Visit { arriving, new_table: rules_of(&fields), ..default() };
+            *visit = Visit { arriving, whom, new_table: rules_of(&fields), ..default() };
         }
         None if link.remote && !link.lost || visit.arriving.is_some() => {}
         None => next.set(AppState::Menu),
@@ -421,7 +427,7 @@ fn watch_connection(
     commands.queue(move |world: &mut World| {
         hang_up(world);
         match token {
-            Some(token) => get_back(world, LobbyConnect { addr, name, then: Arrival::PlayAgain(token) }, why),
+            Some(token) => get_back(world, LobbyConnect { addr, name, then: Arrival::PlayAgain(token), whom: None }, why),
             None => leave_match(world, why),
         }
     });
@@ -505,6 +511,7 @@ fn find_invite(
     lobby: Res<LobbyState>,
     resume: Res<ResumeInfo>,
     hosting: Res<crate::online::Hosting>,
+    mut clipboard: ResMut<bevy::clipboard::Clipboard>,
 ) {
     let (Some((info, _)), Some(server)) = (&lobby.joined, &resume.server_addr) else { return };
     let router = hosting.router();
@@ -513,6 +520,10 @@ fn find_invite(
     }
     let (text, reach) = crate::online::invite_to(server, &info.code, router.as_ref());
     eprintln!("lobby: invite others with {text}");
+    // The router may have a better one in a moment.
+    if visit.whom.is_some() && reach != Reach::Asking && clipboard.set_text(text.clone()).is_ok() {
+        visit.copied = Some(text.clone());
+    }
     visit.invite = Some(Invite { code: info.code.clone(), text, reach, router });
 }
 
@@ -562,6 +573,42 @@ fn watch_match_start(lobby: Res<LobbyState>, mut next_state: ResMut<NextState<Ap
     }
 }
 
+/// Remember whom the player plays with.
+fn note_players(
+    lobby: Res<LobbyState>,
+    resume: Res<ResumeInfo>,
+    mut players: ResMut<Players>,
+    mut seen: Local<bool>,
+) {
+    if !lobby.match_started {
+        *seen = false;
+        return;
+    }
+    if let (Some((info, me)), Some(server)) = (&lobby.joined, &resume.server_addr)
+        && !std::mem::replace(&mut *seen, true)
+    {
+        players.play(info, *me, server);
+    }
+}
+
+/// The other players at the table of the one in seat `me`.
+pub(crate) fn other_players(info: &LobbyInfo, me: usize) -> Vec<&str> {
+    let players = screen::seats(info, me).into_iter();
+    players
+        .filter_map(|seat| match seat {
+            screen::Seat::Player { name, you: false, .. } => Some(name),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Someone we invited can be asked again once they have been away.
+fn forget_asked(mut visit: ResMut<Visit>, lobby: Res<LobbyState>) {
+    if lobby.is_changed() && !visit.asked.is_empty() {
+        visit.asked.retain(|name| lobby.around.contains(name));
+    }
+}
+
 /// Seconds between looks at the matches being played: the server sends its
 /// open games as they change, but these only when asked.
 const MATCHES_EVERY: f32 = 5.0;
@@ -596,6 +643,10 @@ enum Act {
     JoinCode,
     Join(u64),
     Watch(u64),
+    /// Join the table that this invitation is to, or put it away.
+    Answer { nth: usize, join: bool },
+    /// Invite the one that is `.0` in the list of those on this server.
+    Invite(usize),
     /// Of the game about to be made, or the host's own.
     ToggleCheats,
     ToggleBeyond,
@@ -617,6 +668,8 @@ enum Act {
     SetTimer(u16),
     SetBuildTime(u8),
     CopyInvite,
+    /// The one for a friend who has IPv6.
+    CopyOther,
     Leave,
     Start,
     AddBot,
@@ -714,6 +767,21 @@ fn act(
         },
         Act::Join(lobby_id) => ClientMsg::JoinLobby { lobby_id },
         Act::Watch(match_id) => ClientMsg::SpectateMatch { match_id },
+        Act::Answer { nth, join } => {
+            if nth >= lobby.invited.len() {
+                return;
+            }
+            let Invitation { code, .. } = lobby.invited.remove(nth);
+            if !join {
+                return;
+            }
+            ClientMsg::JoinByCode { code }
+        }
+        Act::Invite(nth) => {
+            let Some(name) = lobby.around.get(nth).cloned() else { return };
+            visit.asked.push(name.clone());
+            ClientMsg::Invite { name }
+        }
         Act::ToggleCheats
         | Act::ToggleBeyond
         | Act::SetBracket(_)
@@ -750,8 +818,11 @@ fn act(
             // The server tells everyone at the table, us included.
             ClientMsg::ConfigureLobby { settings }
         }
-        Act::CopyInvite => {
-            let invite = visit.invite.as_ref().map(|invite| invite.text.clone());
+        Act::CopyInvite | Act::CopyOther => {
+            let invite = visit.invite.as_ref().and_then(|invite| match &invite.reach {
+                Reach::Refused(_, other) if act == Act::CopyOther => other.clone(),
+                _ => Some(invite.text.clone()),
+            });
             match invite.clone().map(|text| clipboard.set_text(text)) {
                 Some(Ok(())) => visit.copied = invite,
                 _ => lobby.last_error = Some("can't reach the clipboard; read the invite out instead".into()),
@@ -883,13 +954,15 @@ mod tests {
             .add_message::<FieldEntered>();
         crate::net_plugin::init_poll_resources(app.world_mut());
         let addr = host.local_addr().to_string();
-        app.insert_resource(PendingLobbyServer(Some(LobbyConnect { addr, name: name.into(), then })))
+        app.insert_resource(PendingLobbyServer(Some(LobbyConnect { addr, name: name.into(), then, whom: None })))
             .add_systems(OnEnter(AppState::Lobby), connect_to_lobby_server)
             .add_systems(OnExit(AppState::Lobby), end_visit)
             .add_systems(Update, (watch_connection, remember_seat).chain().run_if(not(in_state(AppState::InGame))))
             .add_systems(Update, (crate::net_plugin::poll_net, call_back).run_if(in_state(AppState::DeckBuilder)))
             .add_systems(OnEnter(AppState::Drafting), crate::systems::draft::begin)
             .add_systems(Update, crate::net_plugin::poll_net.run_if(in_state(AppState::Drafting)))
+            .init_resource::<Players>()
+            .add_systems(Update, (note_players, forget_asked).run_if(on_a_visit))
             .add_systems(Update, watch_draft.run_if(in_state(AppState::Lobby).or_else(draft_is_online)))
             .add_systems(
                 Update,
@@ -981,6 +1054,34 @@ mod tests {
         until(&mut dan, |w| w.resource::<Visit>().arriving.is_none() && w.resource::<LobbyState>().listed);
         assert_eq!(view(&dan), View::Games);
         assert!(dan.world().resource::<LobbyState>().last_error.as_ref().is_some_and(|e| e.contains("code")));
+    }
+
+    /// Cleo looks for a game. Ann, who has a private one, sees her and asks her
+    /// in; and once they play, each has the other among those they know.
+    #[test]
+    fn someone_on_the_server_can_be_invited() {
+        let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
+            .unwrap();
+        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::default()));
+        until(&mut ann, |w| players(w) == 1 && w.resource::<Visit>().arriving.is_none());
+        press(&mut ann, Act::TogglePrivate);
+        let mut cleo = visitor(&host, "Cleo", Arrival::Browse);
+        until(&mut cleo, |w| w.resource::<LobbyState>().listed && w.resource::<Visit>().arriving.is_none());
+        until(&mut ann, |w| w.resource::<LobbyState>().around == ["Cleo"]);
+        press(&mut ann, Act::Invite(0));
+        until(&mut ann, |w| w.resource::<Visit>().asked == ["Cleo"]);
+        until(&mut cleo, |w| w.resource::<LobbyState>().invited.len() == 1);
+        assert_eq!(cleo.world().resource::<LobbyState>().invited[0].by, "Ann");
+        press(&mut cleo, Act::Answer { nth: 0, join: true });
+        until(&mut cleo, |w| players(w) == 2);
+        assert!(cleo.world().resource::<LobbyState>().invited.is_empty());
+        until(&mut ann, |w| players(w) == 2 && w.resource::<Visit>().asked.is_empty());
+        press(&mut ann, Act::Start);
+        for (app, other) in [(&mut ann, "Cleo"), (&mut cleo, "Ann")] {
+            until(app, |w| w.resource::<Players>().find(other).is_some());
+            let known = app.world().resource::<Players>().find(other).unwrap();
+            assert_eq!((known.games, known.server.as_str()), (1, ""), "on this computer's server");
+        }
     }
 
     fn table(app: &App) -> (LobbyInfo, usize) {

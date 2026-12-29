@@ -207,6 +207,8 @@ pub fn log_lines(
                 let starter = player_name(cv, cv.starting_player);
                 let text = if cv.starting_player == cv.your_seat {
                     "You are on the play.".to_string()
+                } else if super::table_awareness::on_the_play(cv, cv.your_seat) {
+                    "Your team is on the play.".to_string()
                 } else if cv.your_seat == crabomination::net::SPECTATOR_SEAT {
                     format!("{starter} is on the play.")
                 } else {

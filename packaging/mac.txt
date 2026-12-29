@@ -8,6 +8,9 @@ with an Apple account. Choose "Done", open System Settings, Privacy & Security,
 scroll down to Security, and choose "Open Anyway". That button is there for
 about an hour after you tried to open the game.
 
+When there is a newer version, the menu offers it and puts it in the place of
+this one.
+
 macOS asks whether the game may find devices on your network. Allow it if you
 want to play with others on the same network.
 

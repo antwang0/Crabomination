@@ -563,7 +563,7 @@ pub(super) fn receive_client_msg(
     unreadable: &mut u32,
 ) -> bool {
     match msg {
-        Ok(ClientMsg::Hello { version, compression }) => {
+        Ok(ClientMsg::Hello { version, compression, .. }) => {
             let (welcome, compatible) = wire::welcome(version, compression);
             link.set_protocol(version.protocol);
             outbox.push(welcome);
@@ -1089,7 +1089,7 @@ mod tests {
             let (far, mut near) = stream_pair();
             let seat = tcp_seat(far).expect("wrap seat");
             let version = Version { protocol, ..Version::OURS };
-            write_frame(&mut near, &ClientMsg::Hello { version, compression: false }).unwrap();
+            write_frame(&mut near, &ClientMsg::Hello { version, compression: false, build: String::new() }).unwrap();
             let welcome: ServerMsg = read_frame(&mut near).unwrap();
             assert!(matches!(welcome, ServerMsg::Welcome { .. }));
             seat.tx.send(ServerMsg::LobbyList { lobbies: lobbies.clone() }).unwrap();
@@ -1139,7 +1139,7 @@ mod tests {
         let (far, mut near) = stream_pair();
         let seat = tcp_seat(far).expect("wrap seat");
         let version = crate::net::Version { protocol: 1000, oldest: 999 };
-        write_frame(&mut near, &ClientMsg::Hello { version, compression: true }).unwrap();
+        write_frame(&mut near, &ClientMsg::Hello { version, compression: true, build: String::new() }).unwrap();
         // More on its way when the server closes: a reset would lose the
         // answer.
         write_frame(&mut near, &ClientMsg::ListLobbies).unwrap();
