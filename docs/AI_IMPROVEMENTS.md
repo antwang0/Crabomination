@@ -33,6 +33,9 @@ them. "On since 2026-12-23" below means this branch's version was on until the m
 Only here, off, and next in line for a gate on top of the app's bot: four of the six rules of `-cr2` (7, 19, 20 and 30), `-cf3`, `-cr3`,
 `-wp`, `-rk`, `-rt`, `-rw5`, `-lh8`, `-rx`. The land picker's "enters tapped unless ..." (x64b) is on in both bots.
 
+**Pods (2026-12-30):** Hard and the Hint search with three or more players too (`MctsConfig::for_pod`), on the material leaf and each cast
+played out. At 64 rollouts that is 1.29x its seat's due over the scored bot (x79c, 1,200 pods). None of the search's own fixes above were tried there.
+
 ## Do these first
 
 | # | Change | Why | State | Next step |

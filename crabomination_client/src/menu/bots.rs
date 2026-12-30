@@ -81,9 +81,10 @@ const SEARCHES_PODS: bool = cfg!(not(target_arch = "wasm32"));
 /// behind the lobby's (ML_NOTES "Round 65").
 ///
 /// A pod (more than two seats) gets a search of its own
-/// ([`MctsConfig::for_pod`]), since the nets read only two-seat games: what
-/// it is worth over Medium, the rule bot with the duel bots' fixes
-/// ([`EvalWeights::commander`]) that the lobby has too, is ML_NOTES "x79c".
+/// ([`MctsConfig::for_pod`]), since the nets read only two-seat games: at 64
+/// rollouts it wins 1.29x its share [1.20x, 1.37x] among three of Medium, the
+/// rule bot with the duel bots' fixes ([`EvalWeights::commander`]) that the
+/// lobby has too (1,200 pods; ML_NOTES "x79c").
 ///
 /// [`EvalWeights::commander`]: crabomination::server::EvalWeights::commander
 /// [`MctsConfig::for_pod`]: crabomination::server::MctsConfig::for_pod

@@ -531,7 +531,7 @@ stand-in.
 - 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
 
-## The next twelve (2026-12-29) — under way
+## The next twelve (2026-12-29) — shipped, with residuals
 
 Asked for after "Twelve more". Protocol 13.
 
@@ -555,10 +555,10 @@ Asked for after "Twelve more". Protocol 13.
    (`lobby_ui/cup.rs`). A `PlayAgain` that comes before the server knows its match is over is held for up to five
    seconds (`Driver::see_to_early`).
    Open: it can't be handed to another host, nor put aside; it does survive a restart of its server.
-5. **A harder Commander bot.** Hard thinks ahead with three or more players too (`MctsConfig::for_pod`: 256 rollouts within
-   two seconds, on up to four threads), where it was Medium by another name. Its measurement (ML_NOTES "x79c": the same
-   with only 64 rollouts, one seat among three Medium bots) is halfway: 201 of 600 games, 1.34x its share. It stays iff
-   the whole of it is clearly above 1.05x. In a browser Hard and Medium still play alike there, and the menu says so.
+5. **A harder Commander bot** ✅. Hard thinks ahead with three or more players too (`MctsConfig::for_pod`: 256 rollouts within
+   two seconds, on up to four threads), where it was Medium by another name. One seat of the
+   same with only 64 rollouts won 386 of 1,200 games against three Medium bots, 1.29x its share, 95 % [1.20x, 1.37x]
+   (ML_NOTES "x79c"). In a browser Hard and Medium still play alike there, and the menu says so.
 6. **Bots offer deals** ✅ (`Deals::bots_offer`): a truce when they are in trouble, "attack them instead" when someone is
    too far ahead. Never twice in three turns, nor to someone who just declined. **Deals from bots** in the settings
    (`ClientMsg::BotDeals`), and none in a lesson.

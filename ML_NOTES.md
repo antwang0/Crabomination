@@ -12905,3 +12905,8 @@ deadline leaves about 80 rollouts, on the mean move all 256. The cell is therefo
 **x79c, REGISTERED.** One seat of `mcts-pod-64` among three `fra-fixes`, `--pod-random --seats 4`, 1,200 pods, seed 7907. Hard searches in the
 client's pods (256 rollouts, the 2 s deadline, its four workers) iff the interval is wholly above 1.05x. If it straddles 1.05x, 1,200 more
 (`--first 1200`) and the pooled interval decides; no third.
+
+**x79c, READ (2026-12-30): PASSES, and Hard searches in the client's pods.** 386 of 1,200: share **32.2 % +- 1.1** (null 25), **1.29x its seat's
+due, 95 % [1.20x, 1.37x]**. By quarter 32.3, 34.7, 30.3 and 31.3. Three games had no winner; 44 turns and 2,300 actions a game. This is the floor,
+at 64 rollouts: what the client plays has up to 256 within its two seconds, and was not measured itself. The Hint in a pod is the same search. Not
+in a browser, which has one worker for it: untimed, and Hard is Medium there.
