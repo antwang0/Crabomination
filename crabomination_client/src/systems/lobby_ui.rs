@@ -1000,6 +1000,7 @@ mod tests {
             .init_resource::<MenuFields>()
             .init_resource::<crate::menu::MenuStatus>()
             .init_resource::<crate::menu::PendingDraftFormat>()
+            .init_resource::<crate::runs::Runs>()
             .init_resource::<ToBuild>()
             .add_message::<FieldEntered>();
         crate::net_plugin::init_poll_resources(app.world_mut());

@@ -1039,15 +1039,35 @@ pub struct DraftPod {
     vanguards_used: Vec<u32>,
 }
 
-/// A [`DraftPod`] by the names of its cards. Not what its players noted or did
-/// with the cards that matter in a draft: at a table online they only take
-/// cards.
+/// A [`DraftPod`] by the names of its cards.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SavedPod {
     pack_round: u32,
     pick_in_round: u32,
     packs: Vec<Vec<Vec<String>>>,
     picks: Vec<Vec<String>>,
+    /// By seat, what the cards that matter in a draft did.
+    #[serde(default)]
+    matters: Vec<SavedMatters>,
+}
+
+/// See [`SavedPod::matters`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct SavedMatters {
+    notes: DraftNotes,
+    removed: Vec<String>,
+    locked: bool,
+    owed_name_notes: Vec<String>,
+    round_picks: u32,
+    sneaks_used: u32,
+    vanguards_used: u32,
+}
+
+impl SavedPod {
+    /// The round of packs it is in, and which pick of that is next: each from 1.
+    pub fn round_and_pick(&self) -> (u32, u32) {
+        (self.pack_round, self.pick_in_round)
+    }
 }
 
 impl DraftPod {
@@ -1185,6 +1205,17 @@ impl DraftPod {
             pick_in_round: self.pick_in_round,
             packs: self.packs.iter().map(|packs| packs.iter().map(names).collect()).collect(),
             picks: self.picks.iter().map(names).collect(),
+            matters: (0..POD_SIZE)
+                .map(|seat| SavedMatters {
+                    notes: self.notes[seat].clone(),
+                    removed: names(&self.removed[seat]),
+                    locked: self.locked[seat],
+                    owed_name_notes: self.owed_name_notes[seat].iter().map(|name| name.to_string()).collect(),
+                    round_picks: self.round_picks[seat],
+                    sneaks_used: self.sneaks_used[seat],
+                    vanguards_used: self.vanguards_used[seat],
+                })
+                .collect(),
         }
     }
 
@@ -1199,6 +1230,17 @@ impl DraftPod {
         (pod.pack_round, pod.pick_in_round) = (saved.pack_round, saved.pick_in_round);
         pod.packs = saved.packs.iter().map(packs).collect::<Option<_>>()?;
         pod.picks = saved.picks.iter().map(cards).collect::<Option<_>>()?;
+        for (seat, saved) in saved.matters.iter().enumerate().take(POD_SIZE) {
+            pod.notes[seat] = saved.notes.clone();
+            pod.removed[seat] = cards(&saved.removed)?;
+            pod.locked[seat] = saved.locked;
+            let noters = [AETHER_SEARCHER, SMUGGLER_CAPTAIN, NOBLE_BANNERET];
+            let owed = saved.owed_name_notes.iter().filter_map(|name| noters.into_iter().find(|noter| *noter == name.as_str()));
+            pod.owed_name_notes[seat] = owed.collect();
+            pod.round_picks[seat] = saved.round_picks;
+            pod.sneaks_used[seat] = saved.sneaks_used;
+            pod.vanguards_used[seat] = saved.vanguards_used;
+        }
         (pod.packs.len() == POD_SIZE && pod.picks.len() == POD_SIZE).then_some(pod)
     }
 
@@ -1443,6 +1485,36 @@ mod tests {
     fn fixed_rng() -> rand::rngs::StdRng {
         use rand::SeedableRng;
         rand::rngs::StdRng::seed_from_u64(42)
+    }
+
+    /// A draft that is left and gone on with has what its players noted, took out
+    /// and still owe; one saved before that was kept can still be read.
+    #[test]
+    fn a_draft_comes_back_with_what_was_noted() {
+        let mut pod = DraftPod::new(DraftPool::Cube);
+        pod.packs[0][0][0] = crate::catalog::cogwork_grinder;
+        pod.advance(0, PickAction::Remove(0));
+        pod.advance(0, PickAction::Take(1));
+        pod.notes[0].note_name(AETHER_SEARCHER, "Shock");
+        pod.owed_name_notes[0].push(SMUGGLER_CAPTAIN);
+        (pod.locked[3], pod.sneaks_used[0], pod.vanguards_used[0]) = (true, 1, 2);
+        let saved = pod.save();
+        assert_eq!(saved.round_and_pick(), (1, 3));
+        let text = serde_json::to_string(&saved).unwrap();
+        let read: SavedPod = serde_json::from_str(&text).unwrap();
+        let mut back = DraftPod::restore(DraftPool::Cube, pod.pool.clone(), &read).unwrap();
+        assert_eq!(back.save(), saved);
+        assert_eq!((back.removed[0].len(), &back.owed_name_notes), (1, &pod.owed_name_notes));
+        // They go on alike.
+        pod.advance(0, PickAction::Take(0));
+        back.advance(0, PickAction::Take(0));
+        assert_eq!(back.save(), pod.save());
+
+        let mut old: serde_json::Value = serde_json::from_str(&text).unwrap();
+        old.as_object_mut().unwrap().remove("matters");
+        let old: SavedPod = serde_json::from_value(old).unwrap();
+        let back = DraftPod::restore(DraftPool::Cube, pod.pool.clone(), &old).unwrap();
+        assert_eq!(back.picks[0].len(), 1);
     }
 
     #[test]

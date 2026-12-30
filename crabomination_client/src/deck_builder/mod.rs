@@ -35,6 +35,7 @@ use crate::deck_import::import_deck;
 use crate::deck_link::{Got, Incoming};
 use crate::menu::{AppState, ImportedDeck, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
 use crate::net_plugin::{LobbyState, NetOutbox, ServerLink};
+use crate::runs::{Run, Runs};
 use crate::saved_decks::SavedDeck;
 use crate::series::{Series, game_line};
 use crate::systems::lobby_ui::sentence;
@@ -73,7 +74,7 @@ impl Plugin for DeckBuilderPlugin {
                 (
                     keys.before(TypingSet),
                     (
-                        (typed, load, press, screen::enter_set, act, hear_server, paste, judge, net::think, share, search)
+                        (typed, load, press, screen::enter_set, act, hear_server, paste, judge, net::think, (share, keep_run), search)
                             .chain(),
                         (
                             screen::fill_fields,
@@ -108,6 +109,8 @@ pub(crate) enum ToBuild {
     List { name: Option<String>, text: String },
     /// A new one, from a pool of cards still to be opened.
     Pool,
+    /// The one of the pool that is gone on with (`crate::runs`).
+    Run,
     /// The player's in the match being played, between two games of it: at
     /// their table online, or against a bot ([`Series`]). Or what they drafted
     /// at the table, before a game with it.
@@ -183,6 +186,9 @@ struct Bench {
     /// It is between two games of a match, or a draft and one: the deck and
     /// its sideboard are all the cards there are.
     between: Option<Between>,
+    /// The pool is this one, whose matches are played with the deck
+    /// (`crate::runs`). It is kept there as it is built.
+    run: Option<u64>,
     /// Keep to the pool of cards the deck is built from, if it has one: they
     /// go from its sideboard to it and back.
     pool: bool,
@@ -342,7 +348,7 @@ impl Bench {
     /// Where the deck's cards come from.
     fn supply(&self, format: MatchFormat) -> Supply {
         let limited = crate::deck_import::rules(format) == crabomination::format::Format::Draft;
-        match self.between.is_some() || self.pool && self.deck.has_pool(format) {
+        match self.between.is_some() || self.run.is_some() || self.pool && self.deck.has_pool(format) {
             false => Supply::Any,
             true if limited => Supply::Pool,
             true => Supply::Sideboard,
@@ -405,17 +411,19 @@ impl Bench {
         Ok(())
     }
 
-    /// Six packs of `set`, to build a deck from.
-    fn open_pool(&mut self, set: SealedSet) {
+    /// Six packs of `set`, to build a deck from. What was here is another deck.
+    fn open_pool(&mut self, set: SealedSet) -> Result<Run, String> {
         use crabomination::selfplay::{SEALED_PACKS, sealed_pool_of};
-        let pool = Deck::from_pool(&sealed_pool_of(set, rand::random(), SEALED_PACKS));
-        self.said = format!("You opened {}.", count(pool.side_size(), "card"));
-        self.change(|deck| *deck = pool);
-        // Another deck than the one that was here.
-        (self.name, self.saved, self.clean) =
-            (crate::saved_decks::new_name(&format!("{} Sealed", crate::menu::packs_of(set))), None, Default::default());
-        (self.pool, self.side, self.over) = (true, false, None);
+        if self.unsaved() {
+            self.save()?;
+        }
+        self.deck = Deck::from_pool(&sealed_pool_of(set, rand::random(), SEALED_PACKS));
+        self.name = crate::saved_decks::new_name(&format!("{} Sealed", crate::menu::packs_of(set)));
+        (self.saved, self.clean, self.past, self.future) = Default::default();
+        self.side = false;
         self.filter = Filter { order: Order::Net, ..default() };
+        self.said = format!("You opened {}.", count(self.deck.side_size(), "card"));
+        Ok(Run::sealed(set, self.name.clone(), self.deck.list()))
     }
 
     fn pages(&self) -> usize {
@@ -514,10 +522,15 @@ fn enter(
     mut fields: ResMut<MenuFields>,
     series: Option<Res<Series>>,
     lobby: Res<LobbyState>,
+    runs: Res<Runs>,
 ) {
     #[cfg(not(target_arch = "wasm32"))]
     cards::start();
     *bench = Bench { opening: Some(std::mem::take(&mut to_build)), legal: true, pool: true, ..default() };
+    if let (Some(ToBuild::Run), Some(run)) = (&bench.opening, runs.opened()) {
+        fields.format = run.format();
+        bench.run = Some(run.id);
+    }
     if matches!(bench.opening, Some(ToBuild::Sideboard)) {
         // The screen has other buttons then, before there are any cards.
         let (format, between) = match (&lobby.joined, series) {
@@ -603,6 +616,7 @@ fn load(
     mut fields: ResMut<MenuFields>,
     series: Option<Res<Series>>,
     lobby: Res<LobbyState>,
+    runs: Res<Runs>,
     mut waited: Local<u32>,
 ) {
     if bench.opening.is_none() {
@@ -648,6 +662,22 @@ fn load(
         bench.opening = None;
         return;
     }
+    if matches!(bench.opening, Some(ToBuild::Run)) {
+        if let Some(run) = runs.opened() {
+            (bench.name, bench.deck) = (run.name.clone(), Deck::read(&run.deck));
+            // It is with the saved ones since it was first played.
+            let saved = crate::saved_decks::find(&run.name).map(|deck| (deck.name, Deck::read(&deck.text)));
+            if let Some((name, deck)) = saved.filter(|(_, deck)| deck.pool(false) == bench.deck.pool(false)) {
+                (bench.saved, bench.clean) = (Some(name.clone()), (name, deck));
+            }
+        }
+        if bench.deck.size() == 0 {
+            bench.filter.order = Order::Net;
+        }
+        bench.said = "Here is your pool as you left it.".into();
+        bench.opening = None;
+        return;
+    }
     let (name, saved, list) = match bench.opening.take() {
         Some(ToBuild::Saved(deck)) => (deck.name.clone(), Some(deck.name), deck.text),
         Some(ToBuild::List { name, text }) => (name.unwrap_or_default(), None, text),
@@ -655,7 +685,7 @@ fn load(
             bench.over = Some(Over::Pool);
             Default::default()
         }
-        Some(ToBuild::New | ToBuild::Sideboard) | None => Default::default(),
+        Some(ToBuild::New | ToBuild::Sideboard | ToBuild::Run) | None => Default::default(),
     };
     let deck = Deck::read(&list);
     // What isn't saved is there to lose from the start.
@@ -823,6 +853,7 @@ struct Leaving<'w, 's> {
     series: Option<ResMut<'w, Series>>,
     lobby: Res<'w, LobbyState>,
     outbox: Option<Res<'w, NetOutbox>>,
+    runs: ResMut<'w, Runs>,
     #[cfg(not(target_arch = "wasm32"))]
     trial: ResMut<'w, trial::Trial>,
 }
@@ -830,7 +861,11 @@ struct Leaving<'w, 's> {
 impl Leaving<'_, '_> {
     /// Back where the player came from.
     fn home(&mut self) {
-        self.next.set(if self.lobby.joined.is_some() { AppState::Lobby } else { AppState::Menu });
+        self.next.set(match self.runs.opened() {
+            _ if self.lobby.joined.is_some() => AppState::Lobby,
+            Some(run) if run.is_on() => AppState::Run,
+            _ => AppState::Menu,
+        });
     }
 }
 
@@ -902,6 +937,17 @@ fn do_one(
             }
             // There is no other deck to be had, nor another kind of it.
             Act::Save | Act::Paste | Act::ChoosePool | Act::ChooseCards | Act::SaveAndLeave => return,
+            _ => {}
+        }
+    }
+    if let Some(id) = bench.run {
+        match act {
+            Act::Play => return play_run(id, bench, menu, leaving),
+            // It is kept as it is ([`keep_run`]).
+            Act::Leave | Act::LeaveAnyway => return leaving.home(),
+            Act::Paste | Act::ChoosePool | Act::OpenPool(_) => {
+                return bench.said = "Only the cards you opened can go in this deck.".into();
+            }
             _ => {}
         }
     }
@@ -996,7 +1042,13 @@ fn do_one(
         #[cfg(not(target_arch = "wasm32"))]
         Act::StopTest => leaving.trial.stop(),
         Act::ChoosePool => bench.over = Some(Over::Pool),
-        Act::OpenPool(set) => bench.open_pool(set),
+        Act::OpenPool(set) => {
+            bench.over = None;
+            match bench.open_pool(set) {
+                Ok(run) => bench.run = Some(leaving.runs.begin(run)),
+                Err(why) => bench.said = why,
+            }
+        }
         Act::ChooseCards => bench.over = Some(Over::Cards),
         // `act` has seen to it.
         Act::PlayWith(_) => bench.over = None,
@@ -1057,6 +1109,34 @@ fn do_one(
         },
         Act::Leave | Act::LeaveAnyway => leaving.home(),
         Act::CloseOver => bench.over = None,
+    }
+}
+
+/// On to the pool's opponents, with the deck as it is now.
+fn play_run(id: u64, bench: &mut Bench, menu: &MenuFields, leaving: &mut Leaving) {
+    if let Err(why) = import_deck(&bench.deck.list(), menu.format) {
+        bench.said = format!("It can't be played yet: {}.", why.summary.trim_end_matches('.'));
+        return;
+    }
+    // The pool is done with after its last match, and the deck may not be.
+    if let (true, Err(why)) = (bench.unsaved(), bench.save()) {
+        bench.said = why;
+        return;
+    }
+    leaving.runs.change(id, |run| run.play_sealed(bench.name.clone(), bench.deck.list()));
+    leaving.next.set(AppState::Run);
+}
+
+/// Keep the pool with the deck that is built of it so far.
+fn keep_run(bench: Res<Bench>, mut runs: ResMut<Runs>) {
+    let Some(id) = bench.run.filter(|_| bench.is_changed() && bench.opening.is_none()) else { return };
+    let list = bench.deck.list();
+    let name = Some(bench.name.trim()).filter(|name| !name.is_empty());
+    if let Some(run) = runs.get(id)
+        && (run.deck != list || name.is_some_and(|name| run.name != name))
+    {
+        let name = name.unwrap_or(&run.name).to_string();
+        runs.change(id, |run| (run.name, run.deck) = (name, list));
     }
 }
 
@@ -1134,7 +1214,9 @@ fn paste(
         commands.entity(entity).despawn();
         match read {
             Err(why) => bench.said.clone_from(why),
-            Ok(_) if bench.between.is_some() => bench.said = "Only the cards you have here can go in this deck.".into(),
+            Ok(_) if bench.between.is_some() || bench.run.is_some() => {
+                bench.said = "Only the cards you have here can go in this deck.".into();
+            }
             Ok(list) => {
                 replace_deck(&mut bench, &mut fields, Deck::read(&list.text), "Opened");
                 if bench.name.is_empty() {
@@ -1254,6 +1336,7 @@ mod tests {
                 .insert_resource(deck)
                 .init_resource::<Bench>()
                 .init_resource::<Unfinished>()
+                .init_resource::<Runs>()
                 .init_resource::<net::Thoughts>()
                 .init_resource::<trial::Trial>()
                 .init_resource::<FieldFocus>()
@@ -1266,7 +1349,9 @@ mod tests {
                 .add_message::<Do>()
                 .add_message::<FieldEntered>()
                 .add_systems(Startup, enter)
-                .add_systems(Update, (typed, load, act, hear_server, paste, judge, net::think, share, search, screen::fill_fields).chain());
+                .add_systems(Update, (typed, load, act, hear_server, paste, judge, net::think, share, keep_run, search, screen::fill_fields).chain());
+            // Each thread has its own place to save things here.
+            app.edit_schedule(Update, |s| _ = s.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new()));
             app.world_mut().resource_mut::<MenuFields>().format = format;
             let field = || TextField { text: String::new(), hint: "", max: 60, accepts: |_| true };
             app.world_mut().spawn((field(), Field::Name));
@@ -1597,9 +1682,26 @@ mod tests {
         if b.bench().deck != deck {
             assert!(b.bench().said.contains(" is in for "), "{}", b.bench().said);
         }
-        // Opened again, it is still a pool.
-        b.act(Act::Save);
+        // It is there to go on with.
+        b.act(Act::Leave);
+        assert!(b.goes_to(AppState::Menu), "without a question");
         let deck = b.bench().deck.clone();
+        let runs = b.app.world_mut().remove_resource::<Runs>().unwrap();
+        assert!(runs.opened().is_some_and(|run| !run.is_on() && run.name == "Reality Fracture Sealed"));
+        let mut b = Builder::open(MatchFormat::Commander, ToBuild::Run);
+        b.app.insert_resource(runs);
+        b.app.world_mut().insert_resource(ToBuild::Run);
+        b.app.world_mut().run_system_cached(enter).unwrap();
+        b.app.update();
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Sealed);
+        assert!(b.bench().deck.is_as(&deck), "{:?}", b.bench().deck);
+        b.act(Act::Paste);
+        assert_eq!(b.bench().said, "Only the cards you opened can go in this deck.");
+        // Play saves it with the others, and is on to the opponents.
+        b.act(Act::Play);
+        assert!(b.goes_to(AppState::Run), "{}", b.bench().said);
+        assert!(b.app.world().resource::<Runs>().opened().unwrap().is_on());
+        // Opened from there, it is still a pool.
         let saved = ToBuild::Saved(saved_decks::find("Reality Fracture Sealed").unwrap());
         let again = Builder::open(MatchFormat::Sealed, saved);
         assert!(again.bench().deck.is_as(&deck) && again.bench().pooled(MatchFormat::Sealed));

@@ -317,6 +317,9 @@ fn spawn_menu(
                 }
                 let offer = (crate::unfinished::UnfinishedBanner, crate::unfinished::banner_color());
                 p.spawn((Node { display: Display::None, ..banner() }, offer));
+                let runs = Node { display: Display::None, ..banner() };
+                let runs = Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Stretch, row_gap: Val::Px(8.0), ..runs };
+                p.spawn((runs, crate::runs::RunsBanner, crate::unfinished::banner_color()));
                 let gameplay = &store.0.gameplay;
                 if !gameplay.seen_intro && !gameplay.lesson_declined {
                     learn_banner(p, f);

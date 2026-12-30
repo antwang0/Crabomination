@@ -115,6 +115,11 @@ impl Series {
         self.result.map_or(self.table.standing, |winner| self.table.standing.after(winner))
     }
 
+    /// Who has won the match, once it is over.
+    pub(crate) fn winner(&self) -> Option<usize> {
+        self.now().winner()
+    }
+
     /// "Game 2 · You lead 1–0", of the game to come.
     pub(crate) fn coming(&self) -> String {
         game_line(&self.now(), 0, &[])

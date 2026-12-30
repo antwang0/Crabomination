@@ -54,10 +54,11 @@ pub enum AppState {
     /// 8-seat booster draft against 7 bots. Owned by
     /// `crate::systems::draft::DraftPlugin`; cards are drawn from
     /// either the cube pool or the Secrets of Strixhaven pool
-    /// depending on `PendingDraftFormat`. On completion the resulting
-    /// `DraftedDecks` resource is consumed by `start_net_session` so
-    /// the post-draft match plays out via the normal InGame path.
+    /// depending on `PendingDraftFormat`. On completion it goes on in `Run`.
     Drafting,
+    /// The seven opponents of a draft or a Sealed pool against bots, to be played one
+    /// after another (`crate::runs`).
+    Run,
     /// Building a deck from every card there is (`crate::deck_builder`).
     /// `ToBuild` says which.
     DeckBuilder,
@@ -117,7 +118,7 @@ impl Default for PendingDraftFormat {
     }
 }
 
-/// Decks produced by `AppState::Drafting`'s opponent-select step. When
+/// The decks of a match of a draft or a Sealed pool against bots (`crate::runs`). When
 /// present at the `OnEnter(AppState::InGame)` boundary,
 /// `start_net_session_from_menu` builds a 2-player match from these
 /// decks via `crabomination::draft::build_draft_match_state` instead
@@ -126,6 +127,8 @@ impl Default for PendingDraftFormat {
 /// rematch puts it back ([`MatchStart`]).
 #[derive(Resource, Clone, Debug)]
 pub struct DraftedDecks {
+    /// What the player's is called.
+    pub name: String,
     pub player_deck: Vec<crabomination::cube::CardFactory>,
     /// The cards the player drafted and left out of it.
     pub player_side: Vec<crabomination::cube::CardFactory>,
@@ -133,6 +136,8 @@ pub struct DraftedDecks {
     pub opponent_label: String,
     /// CR 905.2b — the two seats' draft notes, carried into the match.
     pub notes: [crabomination::draft::DraftNotes; 2],
+    /// Which one (`runs::Run::id`), and which of its opponents this is.
+    pub run: Option<(u64, usize)>,
 }
 
 /// Filled in by the menu when the user picks an option; drained by
@@ -320,17 +325,17 @@ impl MatchFormat {
             }
             MatchFormat::Cube => {
                 "Both of you get a random two-color deck from a cube: the built-in one of powerful cards, or \
-                 your own. You can also draft yours first, against seven bots."
+                 your own. Or draft yours with seven bots, and then play them one after another."
                     .into()
             }
             MatchFormat::Sos => {
-                "Both of you get a random deck from one of Strixhaven's five colleges. You can also draft yours \
-                 first, against seven bots."
+                "Both of you get a random deck from one of Strixhaven's five colleges. Or draft yours with seven \
+                 bots, and then play them one after another."
                     .into()
             }
             MatchFormat::Sealed => {
-                "Open a pool of six packs and build 40 cards from it. Play plays the deck in decks/sealed.txt, \
-                 or one made for you if it isn't there. The bot builds one from its own packs."
+                "Open a pool of six packs, build 40 cards from it, and play seven bots that did the same. Play is \
+                 for a single match, with the deck in decks/sealed.txt, or one made for you if it isn't there."
                     .into()
             }
         }
@@ -884,6 +889,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
         };
         world.insert_resource(start);
     }
+    crate::runs::sit_down(world);
     let kind = match &mode {
         NetMode::SpectateBots => crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot,
         _ => crate::systems::game_over::ActiveMatchKind::HumanVsBot,
@@ -1004,7 +1010,7 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         return spawn_bot_match(world, format, state, None, None);
     }
     let mut dealt = match (imported, drafted) {
-        (None, Some(decks)) => crate::dealing::deal_drafted(decks, format, &player),
+        (None, Some(decks)) => crate::dealing::deal_drafted(decks, &player),
         (imported, _) => crate::dealing::deal(&fields, format, imported, Some(&player)),
     };
     dealt.state.roll_for_first_turn();
@@ -1102,6 +1108,11 @@ impl MatchStart {
     /// The decks it was started with that aren't the menu's.
     pub(crate) fn decks(&self) -> (Option<ImportedDeck>, Option<DraftedDecks>) {
         (self.imported.clone(), self.drafted.clone())
+    }
+
+    /// The run it is a match of, and which opponent's ([`DraftedDecks::run`]).
+    pub(crate) fn run(&self) -> Option<(u64, usize)> {
+        self.drafted.as_ref()?.run
     }
 
     /// Whether the match is a real game, for the player's record: not a

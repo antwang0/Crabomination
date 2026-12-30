@@ -343,8 +343,8 @@ pub(crate) fn deal(fields: &MenuFields, format: MatchFormat, yours: Option<Impor
     }
 }
 
-/// The game after a draft here.
-pub(crate) fn deal_drafted(decks: DraftedDecks, format: MatchFormat, player: &str) -> Dealt {
+/// A game of a draft or a Sealed pool against bots.
+pub(crate) fn deal_drafted(decks: DraftedDecks, player: &str) -> Dealt {
     let sides = vec![arcs(&decks.player_side), Cards::new()];
     let mut state = crabomination::draft::build_draft_match_state(
         decks.player_deck,
@@ -355,7 +355,7 @@ pub(crate) fn deal_drafted(decks: DraftedDecks, format: MatchFormat, player: &st
     for (seat, notes) in decks.notes.into_iter().enumerate() {
         state.players[seat].draft_notes = notes;
     }
-    Dealt::of(state, format!("{} draft", format.label()), sides)
+    Dealt::of(state, decks.name, sides)
 }
 
 /// Stamp display names onto a game, so that the HUD and the log have "Alice"

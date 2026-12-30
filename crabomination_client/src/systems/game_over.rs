@@ -105,6 +105,7 @@ pub fn sync_game_over_modal(
     lesson: Res<crate::lesson::Lesson>,
     binds: Res<crate::keybinds::Keybinds>,
     puzzle: Res<crate::systems::puzzles::PuzzleRun>,
+    run: crate::runs::Here,
     mut commands: Commands,
 ) {
     // A replay that comes to the end is at one more moment to look at, and a
@@ -299,6 +300,9 @@ pub fn sync_game_over_modal(
                 if goes_on && link.remote {
                     p.spawn(crate::ui_kit::note(&ui_fonts, "Your seat is kept for a few minutes."));
                 }
+                if !goes_on {
+                    crate::runs::go_on(p, &ui_fonts, &run);
+                }
                 // Action buttons row: Rematch + New Game. A match on a
                 // server can't be dealt again from here, but the table may
                 // be there to go back to.
@@ -361,7 +365,7 @@ pub fn sync_game_over_modal(
                         b.spawn((
                             Text::new(match goes_on {
                                 true => "Leave Match",
-                                false if link.remote || lesson.is_on() => "Back to Menu",
+                                false if link.remote || lesson.is_on() || run.is_a_run() => "Back to Menu",
                                 false => "New Game",
                             }),
                             tf(18.0),

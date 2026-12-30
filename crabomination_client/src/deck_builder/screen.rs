@@ -117,6 +117,8 @@ pub(super) enum Sometimes {
     Constructed,
     /// While it is a deck of the player's, to keep as they like.
     Theirs,
+    /// While it can be another kind of deck, too.
+    Free,
     /// Between two games of a match.
     Between,
     /// While there are basic lands for the taking.
@@ -217,7 +219,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             n.flex_grow = 0.0;
             n.flex_basis = Val::Px(230.0);
         });
-        h.spawn((row(4.0), Sometimes::Theirs)).with_children(|formats| {
+        h.spawn((row(4.0), Sometimes::Free)).with_children(|formats| {
             for format in MatchFormat::ALL {
                 let label = if format.is_constructed() { format.kind() } else { format.label() };
                 pick(formats, f, label, None, FormatPick { format });
@@ -453,7 +455,7 @@ fn side(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             #[cfg(not(target_arch = "wasm32"))]
             near(button_with(r, f, "", Look::Plain, (Act::ShowTest, Sometimes::Theirs), Says::Test));
             near(button(r, f, "Copy", Look::Quiet, Act::Copy));
-            near(button(r, f, "Paste", Look::Quiet, (Act::Paste, Sometimes::Theirs)));
+            near(button(r, f, "Paste", Look::Quiet, (Act::Paste, Sometimes::Free)));
         });
     });
     side.insert(PreviewAnchor);
@@ -831,12 +833,16 @@ pub(super) fn draw_texts(
             Sometimes::Advice => bench.advisor.is_some(),
             Sometimes::Picks => bench.net().is_some(),
             Sometimes::Bracket => bench.bracket.is_some(),
-            Sometimes::Pool => !between && bench.deck.has_pool(fields.format),
+            Sometimes::Pool => !between && bench.run.is_none() && bench.deck.has_pool(fields.format),
             Sometimes::NoPool => {
-                !between && fields.format == MatchFormat::Sealed && !bench.deck.has_pool(fields.format)
+                !between
+                    && bench.run.is_none()
+                    && fields.format == MatchFormat::Sealed
+                    && !bench.deck.has_pool(fields.format)
             }
             Sometimes::Constructed => !between && fields.format.is_constructed(),
             Sometimes::Theirs => !between,
+            Sometimes::Free => !between && bench.run.is_none(),
             Sometimes::Between => between,
             Sometimes::Lands => bench.supply(fields.format) != Supply::Sideboard,
         };
@@ -1423,8 +1429,9 @@ fn tips(p: &mut ChildSpawnerCommands, f: &UiFonts) {
 fn choose_pool(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     use crabomination::fra_mode::SealedSet;
     let mut choice = panel(p, f, "Open a sealed pool", |p| {
-        let about = "You get six packs to build a 40-card deck from, with as many basic lands as you like. The bot \
-                     plays a deck from packs of the same set.";
+        let about = "You get six packs to build a 40-card deck from, with as many basic lands as you like. Then you \
+                     play seven bots, one after another, that opened packs of the same set. It is saved as you go, \
+                     so you can stop and go on whenever you like.";
         p.spawn(text(f, about, 14.0, theme::text_body()));
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
             button(r, f, "Secrets of Strixhaven", Look::Primary, Act::OpenPool(SealedSet::Sos));
