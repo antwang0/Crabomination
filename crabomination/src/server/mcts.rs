@@ -1984,6 +1984,15 @@ pub struct MctsBot {
 /// token-copy chains and unoptimized frames brush the 8 MB default.
 use crate::server::ENGINE_STACK_BYTES as WORKER_STACK_BYTES;
 
+/// Playout ends the net reads together ([`MctsBot::arm_rollouts_seeded`]).
+const LEAF_BATCH: usize = 8;
+
+/// Where a playout stopped, and the turn it started on.
+struct Leaf {
+    g: GameState,
+    start_turn: u32,
+}
+
 impl MctsBot {
     pub fn new(cfg: MctsConfig) -> Self {
         Self { cfg, fallback: HeuristicBot::with_weights(cfg.weights), menu_declared: None, menu_predeclared: None, policy_prompted: (0, 0), menu_held: None }
@@ -2102,7 +2111,13 @@ impl MctsBot {
 
     /// [`rollout`](Self::rollout), with `seat` casting no spell while the
     /// turn number is `hold` (the hold arm, [`MctsConfig::menu_hold_arm`]).
-    fn rollout_holding(&self, mut g: GameState, seat: usize, hold: Option<u32>) -> f64 {
+    fn rollout_holding(&self, g: GameState, seat: usize, hold: Option<u32>) -> f64 {
+        self.score_leaf(&self.play_out(g, seat, hold), seat)
+    }
+
+    /// The playout itself: where [`rollout_holding`](Self::rollout_holding)
+    /// ends, unscored.
+    fn play_out(&self, mut g: GameState, seat: usize, hold: Option<u32>) -> Leaf {
         timing::count(&timing::ROLLOUTS, 1);
         {
             let _t = timing::lap(&timing::DET_NS);
@@ -2251,20 +2266,24 @@ impl MctsBot {
         } else {
             3
         });
-        drop(_t);
-        let r = self.reward(&g, seat);
+        Leaf { g, start_turn }
+    }
+
+    /// What a playout's end is worth to `seat`.
+    fn score_leaf(&self, Leaf { g, start_turn }: &Leaf, seat: usize) -> f64 {
+        let r = self.reward(g, seat);
         if rollout_log() {
-            eprintln!("rollout-end r {r:.3} {}", rollout_board(&g));
+            eprintln!("rollout-end r {r:.3} {}", rollout_board(g));
         }
         if self.cfg.win_discount > 0.0 && g.is_game_over() {
-            let ran = g.turn_number.saturating_sub(start_turn);
+            let ran = g.turn_number.saturating_sub(*start_turn);
             let ran = if self.cfg.late_horizon > 0 { ran.min(self.cfg.horizon_turns) } else { ran };
             let k = (self.cfg.win_discount * ran as f64).min(0.5);
             if self.cfg.win_discount_wins_only {
                 return if r > 0.5 {
                     (r - k).max(0.5)
                 } else if self.cfg.loss_by_turn && r == 0.0 {
-                    (0.0005 * f64::from(g.turn_number.saturating_sub(start_turn))).min(LOSS_BY_TURN_CAP)
+                    (0.0005 * f64::from(g.turn_number.saturating_sub(*start_turn))).min(LOSS_BY_TURN_CAP)
                 } else {
                     r
                 };
@@ -2837,7 +2856,7 @@ impl MctsBot {
                     .iter()
                     .map(|&s| {
                         let _pin = PinnedStreams::install(s);
-                        self.arm_rollout(state, seat, a, false)
+                        self.arm_rollout(state, seat, a, false).map(|l| self.score_leaf(&l, seat))
                     })
                     .collect()
             })
@@ -3224,19 +3243,14 @@ impl MctsBot {
         let seeds: Vec<u64> = (0..self.cfg.verify).flat_map(|k| [crn_seed(base, k); 2]).collect();
         let (mut sum, mut n) = ([0.0; 2], [0u32; 2]);
         // Under a deadline the check has half of it again for itself, past the
-        // search's own: it stops between batches of whole worlds.
-        let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
-        let batch = if self.cfg.deadline_ms > 0 { threads.max(1).next_multiple_of(2) } else { jobs.len().max(1) };
-        let until = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(self.cfg.deadline_ms / 2));
-        for (jobs, seeds) in jobs.chunks(batch).zip(seeds.chunks(batch)) {
-            if self.cfg.deadline_ms > 0 && n[0] > 0 && std::time::Instant::now() >= until {
-                break;
-            }
-            for (i, r) in judge.arm_rollouts_seeded(state, seat, &two, holding, jobs, Some(seeds)) {
-                if let Some(r) = r {
-                    sum[i] += r;
-                    n[i] += 1;
-                }
+        // search's own: no world starts later, and half a world is no reading.
+        let until = (self.cfg.deadline_ms > 0)
+            .then(|| std::time::Instant::now() + std::time::Duration::from_millis(u64::from(self.cfg.deadline_ms / 2)));
+        let read = judge.arm_rollouts_seeded(state, seat, &two, holding, &jobs, Some(&seeds), until);
+        for &(i, r) in read.as_chunks::<2>().0.iter().flatten() {
+            if let Some(r) = r {
+                sum[i] += r;
+                n[i] += 1;
             }
         }
         let gap = (n[0] > 0 && n[1] > 0).then(|| sum[0] / f64::from(n[0]) - sum[1] / f64::from(n[1]));
@@ -3441,7 +3455,7 @@ impl MctsBot {
                     })
                     .collect()
             });
-            for (i, r) in self.arm_rollouts_seeded(state, seat, arms, hold, &jobs, seeds.as_deref()) {
+            for (i, r) in self.arm_rollouts_seeded(state, seat, arms, hold, &jobs, seeds.as_deref(), None) {
                 match r {
                     Some(r) => {
                         total[i] += r;
@@ -3504,7 +3518,8 @@ impl MctsBot {
     /// per job, the common-random-numbers path), else, when the decision is
     /// pinned, one draw off the search stream split per job (`crn_seed`), so
     /// a pinned reply no longer depends on the worker count. Unpinned, jobs
-    /// draw from their thread's own streams.
+    /// draw from their thread's own streams. No job but the first two starts
+    /// after `until`; the ones left out are missing from the end of the list.
     #[allow(clippy::too_many_arguments)]
     fn arm_rollouts_seeded(
         &self,
@@ -3514,17 +3529,22 @@ impl MctsBot {
         hold: Option<usize>,
         jobs: &[usize],
         seeds: Option<&[u64]>,
+        until: Option<std::time::Instant>,
     ) -> Vec<(usize, Option<f64>)> {
         let base = if seeds.is_none() { search_draw() } else { None };
         let census = super::net_eval::ensemble_census::on();
-        let one = |j: usize| {
+        let play = |j: usize| {
             let i = jobs[j];
             let pin = seeds.map(|s| s[j]).or_else(|| base.map(|b| crn_seed(b, j as u32)));
             let _pin = pin.map(PinnedStreams::install);
+            self.arm_rollout(state, seat, &arms[i], hold == Some(i))
+        };
+        let score = |j: usize, leaf: Option<Leaf>| {
+            let i = jobs[j];
             if census {
                 super::net_eval::ensemble_census::take();
             }
-            let r = self.arm_rollout(state, seat, &arms[i], hold == Some(i));
+            let r = leaf.map(|l| self.score_leaf(&l, seat));
             if census {
                 // PERF "(V9)": the same reward read off one member, rotated
                 // by the rollout's ordinal among its arm's jobs this round.
@@ -3541,6 +3561,24 @@ impl MctsBot {
             }
             (i, r, None)
         };
+        // Playouts run first and their ends are read together, `LEAF_BATCH`
+        // at a time: the net's weights then load once a batch (PERF `(-395)`).
+        let run = |next: &mut dyn FnMut() -> Option<usize>| {
+            let mut out = Vec::new();
+            loop {
+                let ends: Vec<(usize, Option<Leaf>)> =
+                    std::iter::from_fn(&mut *next).take(LEAF_BATCH).map(|j| (j, play(j))).collect();
+                if ends.is_empty() {
+                    return out;
+                }
+                {
+                    let _t = timing::lap(&timing::LEAF_NS);
+                    let boards = ends.iter().filter_map(|(_, l)| Some(&l.as_ref()?.g));
+                    super::net_eval::prime(boards, seat, self.cfg.weights.net_slot);
+                }
+                out.extend(ends.into_iter().map(|(j, l)| (j, score(j, l))));
+            }
+        };
         let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
         let workers = threads.min(jobs.len()).max(1);
         // Hand each job's census reward to the calling thread's accumulator
@@ -3551,24 +3589,20 @@ impl MctsBot {
             }
             all.into_iter().map(|(i, r, _)| (i, r)).collect()
         };
-        if workers == 1 {
-            return split((0..jobs.len()).map(one).collect());
-        }
         let next = std::sync::atomic::AtomicUsize::new(0);
+        let pull = || {
+            run(&mut || {
+                let j = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                (j < jobs.len() && (j < 2 || until.is_none_or(|t| std::time::Instant::now() < t))).then_some(j)
+            })
+        };
+        if workers == 1 {
+            return split(pull().into_iter().map(|x| x.1).collect());
+        }
         // (job, (arm, reward, census reward))
         type Done = (usize, (usize, Option<f64>, Option<f64>));
         let mut done: Vec<Done> = std::thread::scope(|scope| {
-            let (one, next) = (&one, &next);
-            let pull = move || {
-                let mut out = Vec::new();
-                loop {
-                    let j = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if j >= jobs.len() {
-                        return out;
-                    }
-                    out.push((j, one(j)));
-                }
-            };
+            let pull = &pull;
             let handles: Vec<_> = (0..workers)
                 .filter_map(|_| std::thread::Builder::new().stack_size(WORKER_STACK_BYTES).spawn_scoped(scope, pull).ok())
                 .collect();
@@ -3586,7 +3620,7 @@ impl MctsBot {
 
     /// One rollout of `arm`: the hidden zones redealt *before* the arm is
     /// applied, a declaration stepped past its window, then played out.
-    fn arm_rollout(&self, state: &GameState, seat: usize, arm: &GameAction, hold: bool) -> Option<f64> {
+    fn arm_rollout(&self, state: &GameState, seat: usize, arm: &GameAction, hold: bool) -> Option<Leaf> {
         let mut g = state.clone();
         self.determinise(&mut g, seat, &mut draw_rng());
         // A spell or ability played while `seat`'s declaration is still due
@@ -3620,7 +3654,7 @@ impl MctsBot {
         if rollout_log() {
             eprintln!("arm-rollout {arm:?}{}", if hold { " (hold)" } else { "" });
         }
-        Some(self.rollout_holding(g, seat, hold.then_some(state.turn_number)))
+        Some(self.play_out(g, seat, hold.then_some(state.turn_number)))
     }
 
     /// The round-51 fetch arms: search a pending `SearchLibrary` instead of

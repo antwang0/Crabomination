@@ -199,26 +199,30 @@ pub mod ensemble_census {
     }
 }
 
-impl NetEvaluator for Ensemble {
-    fn eval(&self, s: EncodedState) -> f32 {
-        let n = self.0.len() as f32;
-        if ensemble_census::on() {
-            let ps: Vec<f32> = self.0.iter().map(|net| net.eval(s.clone())).collect();
-            ensemble_census::store(&ps);
-            let mean = ps.iter().sum::<f32>() / n;
-            if self.1 == 0.0 {
-                return mean;
-            }
-            let sd = (ps.iter().map(|p| (p - mean).powi(2)).sum::<f32>() / n).sqrt();
-            return (mean - self.1 * sd).clamp(0.0, 1.0);
-        }
-        if self.1 == 0.0 {
-            return self.0.iter().map(|net| net.eval(s.clone())).sum::<f32>() / n;
-        }
-        let ps: Vec<f32> = self.0.iter().map(|net| net.eval(s.clone())).collect();
+impl Ensemble {
+    /// The members' answers on one state as one.
+    fn combine(&self, ps: &[f32]) -> f32 {
+        let n = ps.len() as f32;
         let mean = ps.iter().sum::<f32>() / n;
+        if self.1 == 0.0 {
+            return mean;
+        }
         let sd = (ps.iter().map(|p| (p - mean).powi(2)).sum::<f32>() / n).sqrt();
         (mean - self.1 * sd).clamp(0.0, 1.0)
+    }
+}
+
+impl NetEvaluator for Ensemble {
+    fn eval(&self, s: EncodedState) -> f32 {
+        let ps: Vec<f32> = self.0.iter().map(|net| net.forward(&s)).collect();
+        if ensemble_census::on() {
+            ensemble_census::store(&ps);
+        }
+        self.combine(&ps)
+    }
+    fn eval_batch(&self, states: &[&EncodedState]) -> Vec<f32> {
+        let by_net: Vec<Vec<f32>> = self.0.iter().map(|net| net.forward_batch(states)).collect();
+        (0..states.len()).map(|i| self.combine(&by_net.iter().map(|ps| ps[i]).collect::<Vec<_>>())).collect()
     }
     fn eval_policy(&self, s: EncodedState) -> Option<f32> {
         self.0[0].eval_policy(s)
@@ -388,8 +392,13 @@ pub fn win_prob(state: &GameState, seat: usize, slot: u8) -> Option<f32> {
         let _t = super::mcts::timing::lap(&super::mcts::timing::ENC_NS);
         encode_state(state, seat, vocab())
     };
-    let _t = super::mcts::timing::lap(&super::mcts::timing::FWD_NS);
-    let p = net.eval(enc);
+    let key = memo::key(&enc, slot);
+    let p = memo::get(key).unwrap_or_else(|| {
+        let _t = super::mcts::timing::lap(&super::mcts::timing::FWD_NS);
+        let p = net.eval(enc);
+        memo::put(key, p);
+        p
+    });
     Some(if slot == SLOT_CANDIDATE {
         super::posterior::value::adjust(state, seat, p)
     } else {
@@ -654,6 +663,106 @@ pub fn slot_has_opp(slot: u8) -> bool {
 #[cfg(test)]
 pub(crate) static FRA_SLOT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Read `states` ahead of the [`win_prob`] calls that will ask for them, all
+/// in one pass over the net's weights ([`NetEvaluator::eval_batch`]): the
+/// answers wait in the memo. Costs an extra encoding a state and changes no
+/// answer; a caller with one state has nothing to gain.
+pub(super) fn prime<'a>(states: impl IntoIterator<Item = &'a GameState>, seat: usize, slot: u8) {
+    if slot == 0 || slot == SLOT_TABLE || ensemble_census::on() {
+        return;
+    }
+    let mut fresh: Vec<(memo::Key, EncodedState)> = Vec::new();
+    let mut net = None;
+    for state in states {
+        if state.is_game_over() {
+            continue;
+        }
+        let Some(n) = net_for_state(state, slot) else { continue };
+        let enc = {
+            let _t = super::mcts::timing::lap(&super::mcts::timing::ENC_NS);
+            encode_state(state, seat, vocab())
+        };
+        let key = memo::key(&enc, slot);
+        if memo::get(key).is_none() && fresh.iter().all(|(k, _)| *k != key) {
+            fresh.push((key, enc));
+        }
+        net = Some(n);
+    }
+    let Some(net) = net.filter(|_| fresh.len() > 1) else { return };
+    let _t = super::mcts::timing::lap(&super::mcts::timing::FWD_NS);
+    let encs: Vec<&EncodedState> = fresh.iter().map(|(_, e)| e).collect();
+    for ((key, _), p) in fresh.iter().zip(net.eval_batch(&encs)) {
+        memo::put(*key, p);
+    }
+}
+
+/// The win head's last answers on this thread, by what the net was shown.
+/// The search's double-check scores a board again more than a third of the
+/// time (two attacks that end in the same position, the position a pick
+/// starts from), and a forward costs a few hundred times the lookup. PERF
+/// `(-395)`.
+mod memo {
+    use std::cell::RefCell;
+
+    use super::{CACHE, EncodedState, ensemble_census};
+
+    /// 128 bits of the encoded state, the slot and the generation this
+    /// thread resolved its nets at: a net swapped in answers for itself,
+    /// and one swapped out mid-read files nothing under its successor.
+    pub(super) type Key = [u64; 2];
+
+    const SLOTS: usize = 4096;
+
+    thread_local! {
+        static MEMO: RefCell<Vec<(Key, f32)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn key(e: &EncodedState, slot: u8) -> Key {
+        let mix = |a: u64, b: u64| {
+            let p = u128::from(a) * u128::from(b);
+            p as u64 ^ (p >> 64) as u64
+        };
+        let mut h: Key = [CACHE.with_borrow(|c| c.0) ^ 0x9E37_79B9_7F4A_7C15, u64::from(slot) ^ 0xD6E8_FEB8_6659_FD93];
+        let mut eat = |w: u64| {
+            h[0] = mix(h[0] ^ w, 0xA076_1D64_78BD_642F);
+            h[1] = mix(h[1] ^ w, 0xE703_7ED1_A0B4_28DB);
+        };
+        let mut words = |xs: &[f32]| {
+            for x in xs.chunks(2) {
+                eat(u64::from(x[0].to_bits()) | x.get(1).map_or(0, |y| u64::from(y.to_bits()) << 32));
+            }
+        };
+        words(&e.global);
+        for o in e.objects() {
+            words(&o.feats);
+        }
+        for (i, o) in e.objects().iter().enumerate() {
+            eat(u64::from(o.card) | (i as u64) << 32);
+        }
+        for g in 0..crabomination_nn::NUM_GROUPS {
+            eat(e.group_len(g) as u64);
+        }
+        h
+    }
+
+    pub(super) fn get(key: Key) -> Option<f32> {
+        // The census reads each member's answer off a live forward.
+        if ensemble_census::on() {
+            return None;
+        }
+        MEMO.with_borrow(|m| m.get(key[0] as usize % SLOTS).filter(|(k, _)| *k == key).map(|&(_, p)| p))
+    }
+
+    pub(super) fn put(key: Key, p: f32) {
+        MEMO.with_borrow_mut(|m| {
+            if m.is_empty() {
+                m.resize(SLOTS, ([0; 2], 0.0));
+            }
+            m[key[0] as usize % SLOTS] = (key, p);
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -805,7 +914,47 @@ mod tests {
         let p2 = win_prob(&g, 0, SLOT_CANDIDATE).expect("swapped net answers");
         assert!(p2 > 0.85, "logit 2 ≈ 0.88, got {p2}");
 
+        // Neither a memo hit nor a read ahead outlives the net it came from.
+        assert_eq!(win_prob(&g, 0, SLOT_CANDIDATE), Some(p2));
+        let mut hurt = g.clone();
+        hurt.players[0].life = 3;
+        prime([&g, &hurt, &g], 0, SLOT_CANDIDATE);
+        assert_eq!(win_prob(&hurt, 0, SLOT_CANDIDATE), Some(p2));
+        set_slot(SLOT_CANDIDATE, Some(Arc::new(constant_net(0.0))));
+        assert_eq!(win_prob(&hurt, 0, SLOT_CANDIDATE), Some(p));
+
         set_slot(SLOT_CANDIDATE, None);
         assert!(win_prob(&g, 0, SLOT_CANDIDATE).is_none());
+    }
+
+    /// A batch answers what its states get one at a time, to the bit, through
+    /// the shipped nets (one alone and the ensemble).
+    #[test]
+    fn a_batch_reads_like_lone_forwards() {
+        let mut states = Vec::new();
+        for n in 0..19usize {
+            let mut s = EncodedState::default();
+            for (i, x) in s.global.iter_mut().enumerate() {
+                *x = if (i + n) % 3 == 0 { 0.0 } else { (i * (n + 1) % 17) as f32 / 8.5 - 0.5 };
+            }
+            for i in 0..n * 3 {
+                let feats = std::array::from_fn(|f| if (f * 7 + i) % 5 == 0 { (f + i + n) as f32 % 4.0 } else { 0.0 });
+                s.push(i * NUM_GROUPS / (n * 3), crabomination_nn::EncodedObject { card: (i * 31 + n) as u16, feats });
+            }
+            states.push(s);
+        }
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let nets: Vec<PlayNet> = FRA_NET.split(',').map(|f| load_play_net(&dir.join(f)).unwrap()).collect();
+        let lone: Vec<f32> = states.iter().map(|s| nets[0].forward(s)).collect();
+        assert!(lone.iter().any(|p| *p != lone[0]), "the states differ to the net");
+        let ensemble = Ensemble(nets, 0.0);
+        for len in [1, 2, 8, 19] {
+            for (from, chunk) in states.chunks(len).enumerate() {
+                let refs: Vec<&EncodedState> = chunk.iter().collect();
+                assert_eq!(ensemble.0[0].eval_batch(&refs), lone[from * len..][..chunk.len()]);
+                let alone: Vec<f32> = chunk.iter().map(|s| ensemble.eval(s.clone())).collect();
+                assert_eq!(ensemble.eval_batch(&refs), alone);
+            }
+        }
     }
 }

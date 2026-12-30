@@ -16823,6 +16823,68 @@ callgrind release-fast, the pilot -it64 self-mirror, SOS sealed, CRAB_LADDER_ONL
 The sweep's 2-4 % estimate assumed more settled finalists than rollouts produce: a rollout's
 steps are mostly passes, declarations and prompts, which carry no dry run.
 
+### `(-395)` the searching pilot: a net that reads boards in batches, an attack pick that stops at a win, a playout that probes what it plays — **fixed -4.57 / cube -5.52 / sealed -0.12 %; the app's FRA pilot -14 % CPU a move, its double-check -36 %**
+
+2026-12-30, on `1711dbcb`, in the 4-core container (Xeon 2.1 GHz, no counters, so wall and CPU clock beside callgrind).
+The pilot is the app's: `...-ar-vf16-vp+evid`, four FRA nets a leaf. Where its time went at the base (deck 0, `-vf2-it8`):
+the double-check 75 % of 113 G Ir, the net 76 %. Without the check: attack search 37 %, net 28 %.
+
+```text
+callgrind --a gang --b gang --threads 1 --seed 1, --games 6 (sealed 1), release-fast:
+  fixed   1,394,354,278 -> 1,330,665,213
+  cube    4,889,429,247 -> 4,619,636,107      the same report in all three pools
+  sealed     37,316,534 ->    37,271,417
+
+one search a recorded FRA position (`bot_ladder --replay --at --ask`), 256 iterations, one worker,
+CPU less the replay's, base and new back to back, four pairs at a time:
+  the app's pilot            90 positions   108.1 -> 88.6 s   geomean 0.855 (x/÷ 1.040)
+  without the double-check   80 positions    80.5 -> 72.4 s   geomean 0.899 (x/÷ 1.019)
+  the same 80: base against itself plays the same move 68 times, against the new build 67 and 65
+four workers, the app's 2 s cap, six heavy positions three times: wall 16.49 -> 13.29 s
+
+the same pinned games (items 4 and 5 in both), deck 5, `-vf4-it4`: 22.0 -> 14.0 s, the net 15.1 -> 8.7 s
+a net forward alone (µs, objects a board): 16: 103 -> 95, in eights 58; 32: 139 -> 129, 83; 56: 193 -> 174, 124
+```
+
+**What changed**
+
+1. **The net's first trunk matrix is read once for eight boards.** It is 2.2 MB a net, 14 % of a forward's instructions
+   and about half its time: past L2 the product waits on memory, which callgrind cannot see. `matvecs_raw` walks the
+   weights straight through, 16 columns at a time, for every packed row; four columns share a pass over the outputs.
+   `PlayNet::forward_batch`, `NetEvaluator::eval_batch`, `net_eval::prime`. The search hands over eight playout ends
+   together (`mcts::LEAF_BATCH`), the scored bot eight finished combat sims (`SimStarts::price`).
+2. **A board read twice is remembered.** 37 % of the double-check's reads were of a board the thread had seen in its last
+   4,096 (13 % within 4, 25 % within 64; ordinary playouts 2.9 %). `net_eval::memo`: 4,096 slots a thread, keyed on 128
+   bits of the encoded words, the slot and the net generation.
+3. **Softmax by whole blocks, masked.** Filling the padding lane by lane before a wide load stalled every row (~50 ns
+   whatever its width); a mask over the last block and a max taken by halves make it half the time.
+4. **The attack pick stops at a sim that wins the game.** `choose_scored` takes the first of equals and nothing scores
+   above a win. Not while sampling, recording or under the census. This is nearly all of `fixed` and `cube`.
+5. **The random playout draws, then validates.** The first legal card of a random order is uniform over the legal ones,
+   so a tick probes the card it plays, not the hand, and passes the probe's state back (`settled`). The same
+   distribution, another draw order: a pinned search game plays differently from a base one, the scored pools do not.
+6. **The double-check has no barriers under a deadline.** It ran its 32 jobs in batches as wide as the worker count, each
+   waiting for its slowest playout. Workers now stop starting worlds at the deadline; half a world is not counted.
+7. The death sweep asks the board-wide type question once, not once a permanent; `left_while_attacking` / `_blocking`
+   live with the other lists a death writes (they were 58 % of a playout's `ColdState` clones).
+
+**Exactness.** Every net output is bit-identical (`--bench-net`'s output sum; 144 made-up boards through four nets at five
+batch sizes). A build with only 4 and 5 and the final one play the same pinned pilot games, without a deadline: decks 0
+and 5, and 3 and 7 from item 7 on. All three scored pools print the base's report. New: `--replay FILE --at N --ask PILOT
+--seed S` pins one search, and `--bench-net` times batches of eight too.
+
+**Tried, dropped**
+
+- Fused multiply-add in the kernels: -15..-20 % of a forward here, but the last bits move (half the outputs, ~1e-7), and
+  on a Zen core, with separate add pipes, it should buy little. Open if a container's gate time matters more.
+- AVX-512 kernels and huge pages for the weights: nothing over the noise. Kept scratch buffers instead of ~19 allocations
+  a forward: -1 %. Packing a block's nonzero columns: slower (+5 %).
+- Attack candidates that differ only by which of two identical creatures swings: under 1 % of sims, 10 % on one token
+  deck's double-check.
+
+**Open, and each needs a gate:** the double-check's inner sims on one net of the four, or its 16 worlds stopping once
+the sign is clear (V9, V10).
+
 ### `(-394)` the price of reading current colours — fixed +0.171 / cube +0.378 / sealed -0.097 %, not a win; two repairs refuted
 
 The two-hundred-thirtieth's readers (`color_set_here`, `computed_is_creature`, CR 613.8's `late` list), 2026-12-25. A correctness row.
@@ -24371,7 +24433,9 @@ flat-profile reading holds); the stock is in how binaries are built, rollout wor
   of rollouts cross 0.9 at a turn boundary.
 - **(V11) Menu-search parallel efficiency is 50-62 %** (mt4 2.48x, mt8 3.98x): `arm_rollouts_seeded`
   (`mcts.rs:2743-2795`) clones one shared root, so every worker bumps the same `Arc`s. Test a thread-private root
-  against a control of N independent single-worker searches. Client latency only.
+  against a control of N independent single-worker searches. Client latency only. 2026-12-30, on a 4-core Xeon: mt4 3.4x
+  with 0-9 % more CPU, and four independent searches cost each other nothing, so the `Arc`s are not what costs there. The
+  double-check's batches under a deadline were (`(-395)`, gone). mt8 and up on two CCDs is still unread.
 
 **Gate cost:**
 - **(V12) Pin the search dice.** `recommend.rs:2301` seeds only the jitter stream; MCTS `SEARCH`

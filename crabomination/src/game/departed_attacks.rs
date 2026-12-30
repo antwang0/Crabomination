@@ -14,7 +14,7 @@ impl GameState {
         self.attacking
             .iter()
             .find_map(of)
-            .or_else(|| self.left_while_attacking.iter().rev().find_map(of))
+            .or_else(|| self.deaths.left_while_attacking.iter().rev().find_map(of))
             .or_else(|| self.removed_attacks.iter().rev().find_map(of))
     }
 

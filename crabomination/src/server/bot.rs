@@ -960,8 +960,8 @@ pub struct EvalWeights {
     /// measurement in `main_phase_action_with` was of.
     pub legacy_pretap: bool,
     /// Let the combat simulations cast spells: whichever seat holds
-    /// priority inside [`simulate_attack_outcome_from`] /
-    /// [`simulate_block_outcome_from`] fires the response layer, the
+    /// priority inside [`simulate_attack_leaf`] /
+    /// [`simulate_block_leaf`] fires the response layer, the
     /// combat-trick window, and — inside the attack sim's one-turn
     /// horizon — a static-ranked main-phase cast (see
     /// [`sim_spell_action`]). Off, the sims are pure priority passes and
@@ -1719,7 +1719,7 @@ pub struct EvalWeights {
     /// nothing about this.
     ///
     /// The gangs are candidates, not decisions:
-    /// [`simulate_block_outcome_from`] prices the blockers that die against
+    /// [`simulate_block_leaf`] prices the blockers that die against
     /// the attacker that dies, and ties keep the greedy assignment.
     pub block_gang: bool,
     /// Redeal the hidden zones before an attack/block simulation, and
@@ -2816,7 +2816,7 @@ impl EvalWeights {
     /// What it adds: at a healthy life total the greedy pass blocks an
     /// attacker only when one creature kills it alone, so two 2/2s never
     /// ate a 4/4 however good the trade. Gangs are now offered as
-    /// candidates and [`simulate_block_outcome_from`] prices the dead
+    /// candidates and [`simulate_block_leaf`] prices the dead
     /// blockers against the dead attacker.
     ///
     /// The bundle caveat, stated plainly: `block_search` alone measured
@@ -15696,21 +15696,24 @@ fn main_phase_action_with(
                 }
             }
         } else if !scored {
-            // Uniform baseline: validate everything (the historical
-            // behavior) and sample.
-            let valid: Vec<GameAction> = pool
-                .into_iter()
-                .filter(|(a, ok)| *ok || GameState::would_accept_on(state, a.clone()))
-                .map(|(a, _)| a)
-                .collect();
-            if !valid.is_empty() {
-                let only_is: Vec<GameAction> = if has_magecraft {
-                    valid.iter().filter(|a| is_is_spell(a)).cloned().collect()
-                } else {
-                    Vec::new()
-                };
-                let pick = if only_is.is_empty() { &valid } else { &only_is };
-                return BotStep::plain(pick[jitter_below(pick.len())].clone());
+            // Uniform baseline: a uniform draw among the candidates the
+            // engine takes, instants and sorceries first beside a magecraft
+            // body. Drawn first and validated after (the first valid one of a
+            // random order is uniform over the valid ones), so a tick probes
+            // the candidate it plays, not the whole hand, and hands the
+            // probe's state back. Search playouts live here (PERF `(-395)`).
+            let (first, rest): (Vec<_>, Vec<_>) =
+                if has_magecraft { pool.into_iter().partition(|(a, _)| is_is_spell(a)) } else { (pool, Vec::new()) };
+            for mut class in [first, rest] {
+                while !class.is_empty() {
+                    let (action, ok) = class.remove(jitter_below(class.len()));
+                    if ok {
+                        return BotStep::plain(action);
+                    }
+                    if let Some(g) = GameState::accept_on(state, action.clone()) {
+                        return BotStep { action, settled: Some(Box::new(g)) };
+                    }
+                }
             }
         } else {
             // Scored pick: rank by static score (+ jitter so exact ties
@@ -20201,7 +20204,7 @@ fn attack_chain_candidate(
             attack_census::add(11, 1);
             s
         }
-        None => simulate_attack_outcome_from(starts, seat, &current, w)?,
+        None => starts.price(1, seat, w, false, |g, _| simulate_attack_leaf(g, seat, &current, w)).pop()??,
     };
     let mut remaining: Vec<Attack> =
         pool.into_iter().filter(|a| !current.iter().any(|c| c.attacker == a.attacker)).collect();
@@ -20221,24 +20224,18 @@ fn attack_chain_candidate(
             }
         }
     };
+    let stop = a_win_settles_the_pick(state);
     let mut price = |cands: &mut Vec<Vec<Attack>>, current_score: i32| -> (usize, Vec<(usize, i32)>) {
         repair_attack_subsets(state, seat, greedy, cands);
-        let mut scored: Vec<(usize, i32)> = vec![(0, current_score)];
-        for (i, c) in cands.iter().enumerate().skip(1) {
-            if let Some(s) = menu_score(c) {
-                served += 1;
-                scored.push((i, s));
-                continue;
-            }
-            sims.set(sims.get() + 1);
-            if let Some(s) = simulate_attack_outcome_from(starts, seat, c, w) {
-                scored.push((i, s));
-            }
-        }
-        (choose_scored(state.turn_number, &scored).unwrap_or(0), scored)
+        let step = starts.price_step(cands.len(), current_score, |i| menu_score(&cands[i]), |fresh| {
+            starts.price(fresh.len(), seat, w, stop, |g, i| simulate_attack_leaf(g, seat, &cands[fresh[i]], w))
+        });
+        served += step.served;
+        sims.set(sims.get() + step.sims);
+        (choose_scored(state.turn_number, &step.scored).unwrap_or(0), step.scored)
     };
     for step in 0..w.attack_chain {
-        if remaining.is_empty() {
+        if remaining.is_empty() || (stop && current_score >= won_value(w)) {
             break;
         }
         // The wide chain's first step also offers every pair: two
@@ -20387,6 +20384,18 @@ fn tail_guarded(state: &GameState, seat: usize, w: &EvalWeights) -> EvalWeights 
 /// below this.
 const ATTACK_SEARCH_MAX_BOARD: usize = 250;
 
+/// What [`eval_material`] reads off a game the seat has won: more than any
+/// live board.
+const fn won_value(w: &EvalWeights) -> i32 {
+    100_000 * w.unit
+}
+
+/// Whether a sim that wins the game ends the attack pick there: not while the
+/// pick is sampled, or a recorder or the census wants every score.
+fn a_win_settles_the_pick(state: &GameState) -> bool {
+    sampling_temp(state.turn_number).is_none() && !super::decision_capture::enabled() && !attack_census::on()
+}
+
 fn pick_attacks_scored(state: &GameState, seat: usize, w: &EvalWeights) -> Vec<Attack> {
     if state.battlefield.len() > ATTACK_SEARCH_MAX_BOARD {
         return pick_attacks_w(state, seat, w);
@@ -20438,16 +20447,17 @@ fn pick_attacks_scored(state: &GameState, seat: usize, w: &EvalWeights) -> Vec<A
     // scores keep it (unless this thread is sampling — actors only).
     let starts = SimStarts::new(state, seat, w);
     let by_policy = policy_ranking(w);
-    let mut scored: Vec<(usize, i32)> = Vec::new();
-    for (i, cand) in candidates.iter().enumerate() {
-        let score = if by_policy {
-            policy_declaration_score(state, &starts, seat, w, GameAction::DeclareAttackers(cand.clone()))
-        } else {
-            simulate_attack_outcome_from(&starts, seat, cand, w)
-        };
-        let Some(score) = score else { continue };
-        scored.push((i, score));
-    }
+    let stop = !by_policy && a_win_settles_the_pick(state);
+    let scores = if by_policy {
+        candidates
+            .iter()
+            .map(|c| policy_declaration_score(state, &starts, seat, w, GameAction::DeclareAttackers(c.clone())))
+            .collect()
+    } else {
+        starts.price(candidates.len(), seat, w, stop, |g, i| simulate_attack_leaf(g, seat, &candidates[i], w))
+    };
+    let mut scored: Vec<(usize, i32)> = scores.into_iter().enumerate().filter_map(|(i, s)| Some((i, s?))).collect();
+    let won = stop && scored.last().is_some_and(|&(_, s)| s >= won_value(w));
     // The chain's finished set is one more candidate in the same argmax
     // (see `EvalWeights::attack_chain`) — appended, so greedy keeps index
     // 0 and every tie, and skipped when the menu already holds that set.
@@ -20464,7 +20474,7 @@ fn pick_attacks_scored(state: &GameState, seat: usize, w: &EvalWeights) -> Vec<A
         let greedy = scored.iter().find(|(i, _)| *i == 0).map(|&(_, s)| s);
         !candidates[0].is_empty() && greedy.is_some_and(|g| scored.iter().all(|&(i, s)| i == 0 || s <= g))
     };
-    let chain_wanted = w.attack_chain > 0 && !(w.attack_chain_skip_greedy && menu_picks_greedy());
+    let chain_wanted = w.attack_chain > 0 && !won && !(w.attack_chain_skip_greedy && menu_picks_greedy());
     if chain_wanted
         && let Some((chain, score)) =
             attack_chain_candidate(state, seat, w, &candidates, &scored, pool, &starts)
@@ -21261,28 +21271,8 @@ fn simulate_attack_outcome(
     attacks: &[Attack],
     w: &EvalWeights,
 ) -> Option<i32> {
-    simulate_attack_outcome_from(&SimStarts::new(state, seat, w), seat, attacks, w)
-}
-
-/// [`simulate_attack_outcome_from`] from a decision's prepared start states.
-fn simulate_attack_outcome_from(
-    starts: &SimStarts,
-    seat: usize,
-    attacks: &[Attack],
-    w: &EvalWeights,
-) -> Option<i32> {
-    if w.determinize > 1 {
-        let mut total = 0i64;
-        let mut n = 0i64;
-        for k in 0..w.determinize {
-            if let Some(v) = simulate_attack_outcome_once(starts.base(k), seat, attacks, w) {
-                total += v as i64;
-                n += 1;
-            }
-        }
-        return (n > 0).then(|| (total / n) as i32);
-    }
-    simulate_attack_outcome_once(starts.base(0), seat, attacks, w)
+    let starts = SimStarts::new(state, seat, w);
+    starts.price(1, seat, w, false, |g, _| simulate_attack_leaf(g, seat, attacks, w)).pop()?
 }
 
 /// One action on a throwaway dry-run clone.
@@ -21310,7 +21300,7 @@ fn dry_run(
 /// configurations** across five pools, and the sim owns `g` outright — a
 /// caller that gets `false` drops it unread, so a partially-mutated state is
 /// never observed. That is also the semantics
-/// [`simulate_attack_outcome_from`]'s own doc already promises for the *opening*
+/// [`simulate_attack_leaf`]'s own doc already promises for the *opening*
 /// declaration ("an unfinished turn is scored not at all rather than scored
 /// wrong"); this makes the loop's later declarations agree with it.
 ///
@@ -21319,7 +21309,6 @@ fn dry_run(
 /// leaves exactly the state a retry would have seen — so the retry is kept and
 /// reads the same, here as on the pass branch.
 ///
-/// [`simulate_attack_outcome_from`]: fn@simulate_attack_outcome
 /// The simulation's own declaration pickers against the engine, counted.
 ///
 /// A picker that proposes an illegal attack or block shows up nowhere on its
@@ -21432,7 +21421,7 @@ fn sim_outcome(
     }
 }
 
-/// The board this declaration leads to — the state `simulate_attack_outcome_once`
+/// The board this declaration leads to — the state the attack search
 /// scores, handed back whole (round 73: the settled successor the policy
 /// head trains on and ranks). `None` when the sim cannot complete.
 /// The largest battlefield [`EvalWeights::pod_horizon`] extends the attack
@@ -21586,18 +21575,6 @@ fn simulate_attack_leaf(
 /// game 422). Unscored, as when the fuel runs out.
 fn sim_ran_away(g: &GameState) -> bool {
     g.battlefield.len() > crate::recommend::BOARD_GATE
-}
-
-fn simulate_attack_outcome_once(
-    base: &GameState,
-    seat: usize,
-    attacks: &[Attack],
-    w: &EvalWeights,
-) -> Option<i32> {
-    let g = simulate_attack_leaf(base, seat, attacks, w)?;
-    let v = eval_material(&g, seat, w);
-    super::leaf_capture::maybe(&g, seat, v);
-    Some(v)
 }
 
 /// The spell a combat simulation lets the current priority holder cast —
@@ -22362,7 +22339,7 @@ fn block_chain_candidate(
                     block_census::add(5, 1);
                     s
                 }
-                None => simulate_block_outcome_from(starts, seat, &current, w)?,
+                None => starts.price(1, seat, w, false, |g, _| simulate_block_leaf(g, seat, &current, w)).pop()??,
             };
             (current, score)
         }
@@ -22427,18 +22404,12 @@ fn block_chain_candidate(
         if cands.len() < 2 {
             break;
         }
-        let mut scored: Vec<(usize, i32)> = vec![(0, current_score)];
-        for (i, c) in cands.iter().enumerate().skip(1) {
-            if let Some(s) = menu_score(c) {
-                served += 1;
-                scored.push((i, s));
-                continue;
-            }
-            sims += 1;
-            if let Some(s) = simulate_block_outcome_from(starts, seat, c, w) {
-                scored.push((i, s));
-            }
-        }
+        let step = starts.price_step(cands.len(), current_score, |i| menu_score(&cands[i]), |fresh| {
+            starts.price(fresh.len(), seat, w, false, |g, i| simulate_block_leaf(g, seat, &cands[fresh[i]], w))
+        });
+        served += step.served;
+        sims += step.sims;
+        let scored = step.scored;
         let chosen = choose_scored(state.turn_number, &scored).unwrap_or(0);
         if chosen == 0 {
             break;
@@ -22537,16 +22508,15 @@ fn pick_blocks_scored(state: &GameState, seat: usize, w: &EvalWeights) -> Vec<(C
 
     let starts = SimStarts::new(state, seat, w);
     let by_policy = policy_ranking(w);
-    let mut scored: Vec<(usize, i32)> = Vec::new();
-    for (i, cand) in candidates.iter().enumerate() {
-        let score = if by_policy {
-            policy_declaration_score(state, &starts, seat, w, GameAction::DeclareBlockers(cand.clone()))
-        } else {
-            simulate_block_outcome_from(&starts, seat, cand, w)
-        };
-        let Some(score) = score else { continue };
-        scored.push((i, score));
-    }
+    let scores = if by_policy {
+        candidates
+            .iter()
+            .map(|c| policy_declaration_score(state, &starts, seat, w, GameAction::DeclareBlockers(c.clone())))
+            .collect()
+    } else {
+        starts.price(candidates.len(), seat, w, false, |g, i| simulate_block_leaf(g, seat, &candidates[i], w))
+    };
+    let mut scored: Vec<(usize, i32)> = scores.into_iter().enumerate().filter_map(|(i, s)| Some((i, s?))).collect();
     // The chain's finished plan is one more candidate in the same argmax
     // (see `EvalWeights::block_chain`), appended so greedy keeps index 0
     // and every tie, and skipped when the menu already holds that plan.
@@ -22813,7 +22783,7 @@ fn lethal_cover_candidates(
 ///
 /// Illegal declarations (menace needing two, a "must be blocked"
 /// attacker left uncovered) are not filtered here: the engine rejects
-/// them and [`simulate_block_outcome_from`] returns `None`, which drops the
+/// them and [`simulate_block_leaf`] returns `None`, which drops the
 /// candidate. Legality is the engine's job, not this heuristic's.
 fn gang_block_candidates(
     state: &GameState,
@@ -23306,35 +23276,95 @@ impl SimStarts {
     fn base(&self, k: u8) -> &GameState {
         &self.bases[k as usize]
     }
-}
 
-fn simulate_block_outcome_from(
-    starts: &SimStarts,
-    seat: usize,
-    blocks: &[(CardId, CardId)],
-    w: &EvalWeights,
-) -> Option<i32> {
-    if w.determinize > 1 {
-        // Mean over redeals: one redeal only swaps perfect information
-        // for a specific wrong guess.
-        let mut total = 0i64;
-        let mut n = 0i64;
-        for k in 0..w.determinize {
-            if let Some(v) = simulate_block_outcome_once(starts.base(k), seat, blocks, w) {
-                total += v as i64;
-                n += 1;
+    /// Candidates `0..n` priced in order, `sim` playing one out from a start:
+    /// the mean over the redeals (one only swaps perfect information for a
+    /// specific wrong guess), `None` when every redeal fails, which means an
+    /// illegal declaration rather than an unlucky one.
+    ///
+    /// With a net as the evaluator, [`LEAF_BATCH`](Self::LEAF_BATCH)
+    /// candidates are played out and then read together (`net_eval::prime`).
+    /// Under `stop_at_win` the list ends at a candidate that wins the game in
+    /// every redeal: a pick takes the first of equals and nothing scores
+    /// higher.
+    fn price(
+        &self,
+        n: usize,
+        seat: usize,
+        w: &EvalWeights,
+        stop_at_win: bool,
+        sim: impl Fn(&GameState, usize) -> Option<GameState>,
+    ) -> Vec<Option<i32>> {
+        let batch = if w.net_slot == 0 { 1 } else { Self::LEAF_BATCH };
+        let wins = |boards: &[GameState]| {
+            stop_at_win && !boards.is_empty() && boards.iter().all(|g| g.game_over.flatten() == Some(seat))
+        };
+        let mut out = Vec::with_capacity(n);
+        let mut played: Vec<Vec<GameState>> = Vec::new();
+        for i in 0..n {
+            played.push(self.bases.iter().filter_map(|g| sim(g, i)).collect());
+            let won = wins(&played[played.len() - 1]);
+            if !won && i + 1 < n && played.len() < batch {
+                continue;
+            }
+            if played.len() > 1 {
+                super::net_eval::prime(played.iter().flatten(), seat, w.net_slot);
+            }
+            for boards in played.drain(..) {
+                let total: i64 = boards
+                    .iter()
+                    .map(|g| {
+                        let v = eval_material(g, seat, w);
+                        super::leaf_capture::maybe(g, seat, v);
+                        i64::from(v)
+                    })
+                    .sum();
+                out.push((!boards.is_empty()).then(|| (total / boards.len().max(1) as i64) as i32));
+            }
+            if won {
+                break;
             }
         }
-        // Every redeal failing means the assignment is illegal, not
-        // merely unlucky — propagate that as before.
-        return (n > 0).then(|| (total / n) as i32);
+        out
     }
-    simulate_block_outcome_once(starts.base(0), seat, blocks, w)
+
+    /// Boards the net reads at once: past eight the weights are no longer
+    /// most of a read, and each board held keeps its zones shared.
+    const LEAF_BATCH: usize = 8;
+
+    /// One step of a chain: candidate 0 at its known score, each other from
+    /// the menu when it priced that set (`known`), else played out.
+    fn price_step(
+        &self,
+        n: usize,
+        current: i32,
+        known: impl Fn(usize) -> Option<i32>,
+        price: impl FnOnce(&[usize]) -> Vec<Option<i32>>,
+    ) -> ChainStep {
+        let known: Vec<Option<i32>> = (1..n).map(known).collect();
+        let fresh: Vec<usize> = (1..n).filter(|&i| known[i - 1].is_none()).collect();
+        let mut priced = price(&fresh).into_iter();
+        let mut scored = vec![(0, current)];
+        for i in 1..n {
+            if let Some(s) = known[i - 1].or_else(|| priced.next().flatten()) {
+                scored.push((i, s));
+            }
+        }
+        ChainStep { scored, sims: fresh.len() as u64, served: (n - 1 - fresh.len()) as u64 }
+    }
 }
 
-/// The board this declaration leads to — the state `simulate_block_outcome_once`
-/// scores, handed back whole (round 73: the settled successor the policy
-/// head trains on and ranks). `None` when the sim cannot complete.
+/// [`SimStarts::price_step`]'s answer, with the sims it cost and the scores
+/// the menu served.
+struct ChainStep {
+    scored: Vec<(usize, i32)>,
+    sims: u64,
+    served: u64,
+}
+
+/// The board this declaration leads to — the state the block search scores,
+/// handed back whole (round 73: the settled successor the policy head trains
+/// on and ranks). `None` when the sim cannot complete.
 fn simulate_block_leaf(
     base: &GameState,
     _seat: usize,
@@ -23360,7 +23390,7 @@ fn simulate_block_leaf(
         // responses fire for whichever seat holds priority, so a block
         // that only works until the attacker pumps is scored as such.
         let action = match w.attack_sim_spells.then(|| sim_spell_action(&g, w)).flatten() {
-            // See the same arm in `simulate_attack_outcome_once`: the dry run
+            // See the same arm in `simulate_attack_leaf`: the dry run
             // that validated this cast already produced the state it leads to.
             Some(Picked::Probed(_, next)) => {
                 g = *next;
@@ -23374,18 +23404,6 @@ fn simulate_block_leaf(
         }
     }
     Some(g)
-}
-
-fn simulate_block_outcome_once(
-    base: &GameState,
-    seat: usize,
-    blocks: &[(CardId, CardId)],
-    w: &EvalWeights,
-) -> Option<i32> {
-    let g = simulate_block_leaf(base, seat, blocks, w)?;
-    let v = eval_material(&g, seat, w);
-    super::leaf_capture::maybe(&g, seat, v);
-    Some(v)
 }
 
 fn pick_blocks(state: &GameState, seat: usize) -> Vec<(CardId, CardId)> {
@@ -26931,8 +26949,8 @@ fn eval_material_inner(
 ) -> i32 {
     if let Some(over) = state.game_over {
         return match over {
-            Some(winner) if winner == seat => 100_000 * w.unit,
-            Some(_) => -100_000 * w.unit,
+            Some(winner) if winner == seat => won_value(w),
+            Some(_) => -won_value(w),
             // CR 104.4a — in a pod nobody wins a draw: worse than any live
             // board, better only than losing. At 0 a seat behind on material
             // took everyone down with it (Flame Rift / Crackle with Power /
@@ -39625,6 +39643,30 @@ mod tests {
         };
         assert!(casts(&HeuristicBot::uniform_baseline()).contains(&kill), "the plain one offers it");
         assert_eq!(casts(&HeuristicBot::unscored_with(RF_ROLLOUT_GUARDS)), vec![bear]);
+    }
+
+    /// The uniform bot draws evenly among the casts the engine takes, probes
+    /// only the one it drew, and hands that probe's state back for the step
+    /// (PERF `(-395)`).
+    #[test]
+    fn the_uniform_bot_draws_evenly_and_hands_back_its_probe() {
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let hand = [catalog::grizzly_bears(), catalog::centaur_courser(), catalog::elvish_mystic()].map(|c| g.add_card_to_hand(0, c));
+        g.players[0].mana_pool.add(crate::mana::Color::Green, 3);
+        let mut drawn = [0; 3];
+        for seed in 0..300 {
+            let _pin = super::super::mcts::PinnedStreams::install(seed);
+            let step = HeuristicBot::uniform_baseline().next_action_settled(&g, 0).expect("three creatures to cast");
+            let GameAction::CastSpell { card_id, .. } = step.action else { panic!("{:?}", step.action) };
+            drawn[hand.iter().position(|&c| c == card_id).expect("a card in hand")] += 1;
+            let mut played = g.clone();
+            played.perform_action(step.action).unwrap();
+            let json = |g: &GameState| serde_json::to_value(g).unwrap();
+            assert_eq!(json(&step.settled.expect("the probe's state")), json(&played));
+        }
+        assert!(drawn.iter().all(|n| (70..=130).contains(n)), "{drawn:?}");
     }
 
     /// Blunder set v7's decking items as final guards: Divination at one

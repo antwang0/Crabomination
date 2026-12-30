@@ -7860,10 +7860,17 @@ impl GameState {
         // The candidate walk doesn't short-circuit — it buys the layer pass
         // over the tail. A loop, not `collect`: `SmallVec`'s `Extend` is
         // external iteration and gave the whole win back on `sealed`.
+        //
+        // `computed_is_creature` with that answer in hand: it asks the same
+        // board-wide question of every permanent (5.6 M asks in two search
+        // games at `1711dbcb`). A bestowed one it reads past the printed type.
         let type_change = self.card_type_change_unscoped();
+        let is_creature = |c: &crate::card::CardInstance| {
+            type_change || if c.bestowed { self.computed_is_creature(c) } else { c.definition.is_creature() }
+        };
         let mut candidates: SmallVec<[CardId; 4]> = SmallVec::new();
         for c in &self.battlefield {
-            if (type_change || self.computed_is_creature(c)) && self.card_death_possible(c) {
+            if is_creature(c) && self.card_death_possible(c) {
                 candidates.push(c.id);
             }
         }
@@ -9895,14 +9902,14 @@ impl GameState {
     /// Attacking now, or (CR 603.10) an attacker that left the battlefield
     /// during this combat — "whenever an attacking creature dies" (Kardur).
     pub(crate) fn is_or_was_attacking(&self, id: CardId) -> bool {
-        self.attacking.iter().any(|a| a.attacker == id) || self.left_while_attacking.iter().any(|a| a.attacker == id)
+        self.attacking.iter().any(|a| a.attacker == id) || self.deaths.left_while_attacking.iter().any(|a| a.attacker == id)
     }
 
     /// CR 506.4 — `self.attacking`/`self.block_map` are pruned when a
     /// permanent leaves the battlefield (every removal path does it).
     pub(crate) fn remove_from_combat(&mut self, id: CardId) {
         if let Some(a) = self.attack_for(id).copied() {
-            self.left_while_attacking.push(a);
+            self.deaths.left_while_attacking.push(a);
             self.attacking.retain(|a| a.attacker != id);
         }
         // CR 702.22f — a creature removed from combat leaves its band.
@@ -9915,7 +9922,7 @@ impl GameState {
             self.attack_bands.retain(|b| b.len() > 1);
         }
         if self.block_map.remove(&id).is_some() {
-            self.left_while_blocking.push(id);
+            self.deaths.left_while_blocking.push(id);
         }
         self.release_blockers_of(id);
     }

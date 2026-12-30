@@ -1544,10 +1544,11 @@ pub(crate) fn seat_mask(seats: usize) -> u64 {
     if seats >= 64 { u64::MAX } else { (1u64 << seats) - 1 }
 }
 
-/// The two per-turn registries every death writes, split out of
-/// [`ColdState`] (PERF `(-217)`): a death was the cold group's one hot-path
+/// What every death writes, split out of [`ColdState`] (PERF `(-217)`,
+/// the combat pair `(-395)`): a death was the cold group's one hot-path
 /// write, and each paid the group's ~3,700-Ir unshare for an insert into a
-/// list that is empty most of the turn. Both clear at untap.
+/// list that is empty most of the turn. The first two clear at untap, the
+/// combat pair with combat.
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct TurnDeaths {
     /// Cards put into a graveyard **from the battlefield** this turn (CR —
@@ -1560,6 +1561,15 @@ pub struct TurnDeaths {
     /// (Undead Sprinter's "if a non-Zombie creature died this turn").
     #[serde(default)]
     pub(crate) creature_deaths_this_turn: Vec<CardInstance>,
+    /// CR 603.10 — attackers that left the battlefield during this combat,
+    /// so "whenever an attacking creature dies" (Kardur) reads them as
+    /// attacking. Cleared with the rest of combat (CR 511.3).
+    #[serde(default)]
+    pub(crate) left_while_attacking: Vec<Attack>,
+    /// CR 603.10 — the blocking twin: blockers that left the battlefield
+    /// during this combat (Death Tyrant). Cleared with `left_while_attacking`.
+    #[serde(default)]
+    pub(crate) left_while_blocking: Vec<CardId>,
 }
 
 impl crate::cow::CowRelease for TurnDeaths {}
@@ -2089,11 +2099,6 @@ pub struct ColdState {
     /// phase ends (CR 511.3).
     #[serde(default)]
     pub(crate) attacking_token_cleanup: Vec<(CardId, crate::effect::AttackingTokenCleanup)>,
-    /// CR 603.10 — attackers that left the battlefield during this combat,
-    /// so "whenever an attacking creature dies" (Kardur) reads them as
-    /// attacking. Cleared with the rest of combat (CR 511.3).
-    #[serde(default)]
-    pub(crate) left_while_attacking: Vec<Attack>,
     /// CR 508.5 — attacks of creatures removed from combat but still on the
     /// battlefield (regenerated, stolen). Cleared with `left_while_attacking`.
     #[serde(default)]
@@ -2103,10 +2108,6 @@ pub struct ColdState {
     /// `left_while_attacking`.
     #[serde(default)]
     pub(crate) had_to_attack: Vec<CardId>,
-    /// CR 603.10 — the blocking twin: blockers that left the battlefield
-    /// during this combat (Death Tyrant). Cleared with `left_while_attacking`.
-    #[serde(default)]
-    pub(crate) left_while_blocking: Vec<CardId>,
     /// CR 702.143 — foretell costs an effect gave a card it foretold
     /// (Ethereal Valkyrie: its mana cost less {2}). Read with the printed
     /// cost by `cast_foretold`; dropped when the card is cast.

@@ -168,10 +168,10 @@ impl GameState {
             }
         }
         // What the old one was attacking or blocking as it left (CR 508.5).
-        for a in self.left_while_attacking.iter_mut().filter(|a| a.attacker == id) {
+        for a in self.deaths.left_while_attacking.iter_mut().filter(|a| a.attacker == id) {
             a.attacker = old;
         }
-        for b in self.left_while_blocking.iter_mut().filter(|b| **b == id) {
+        for b in self.deaths.left_while_blocking.iter_mut().filter(|b| **b == id) {
             *b = old;
         }
         // The new one has blocked nothing and nothing has blocked it this turn.

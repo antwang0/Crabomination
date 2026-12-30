@@ -4143,8 +4143,8 @@ impl GameState {
             self.blocked_attackers.clear();
         }
         clear_cold!(self.first_strikers_this_combat);
-        if !self.left_while_attacking.is_empty() {
-            self.left_while_attacking.clear();
+        if !self.deaths.left_while_attacking.is_empty() {
+            self.deaths.left_while_attacking.clear();
         }
         if !self.removed_attacks.is_empty() {
             self.removed_attacks.clear();
@@ -4152,8 +4152,8 @@ impl GameState {
         if !self.had_to_attack.is_empty() {
             self.had_to_attack.clear();
         }
-        if !self.left_while_blocking.is_empty() {
-            self.left_while_blocking.clear();
+        if !self.deaths.left_while_blocking.is_empty() {
+            self.deaths.left_while_blocking.clear();
         }
         if !self.attack_bands.is_empty() {
             clear_cold!(self.attack_bands);

@@ -728,10 +728,11 @@ impl DeckNet {
 
 // ───────────────────────────── inference net ────────────────────────────
 
-/// Outputs a [`matvec_raw`] block keeps in accumulators: 64 f32 are eight
-/// 256-bit registers, enough independent add chains to cover the add's
-/// latency.
-const MV_BLOCK: usize = 64;
+/// Input columns [`matvec_add`] adds per pass over the outputs.
+const MV_COLS: usize = 4;
+/// Input columns [`matvecs_raw`] keeps in reach while every row takes them:
+/// 16 of the trunk's 512-output weight rows are 32 KB, inside L1.
+const MV_BLOCK: usize = 16;
 /// [`matmul_raw`]'s register block: 4 input rows × 16 outputs, eight
 /// 256-bit accumulators fed by two weight loads per input column.
 const MM_ROWS: usize = 4;
@@ -761,25 +762,6 @@ fn exp_neg(x: f32) -> f32 {
     e * f32::from_bits(n_bits.wrapping_add(127) << 23)
 }
 
-/// Largest element of `xs` (−∞ when empty), in lane-wise partial maxima
-/// so the reduction vectorises; `max` is associative, so the answer is
-/// the one a sequential scan gives.
-#[inline(always)]
-fn max_lanes(xs: &[f32]) -> f32 {
-    let mut acc = [f32::NEG_INFINITY; 8];
-    let (chunks, rest) = xs.as_chunks::<8>();
-    for c in chunks {
-        for l in 0..8 {
-            acc[l] = acc[l].max(c[l]);
-        }
-    }
-    let mut m = f32::NEG_INFINITY;
-    for &v in rest.iter().chain(&acc) {
-        m = m.max(v);
-    }
-    m
-}
-
 /// Sum of `xs` in eight lane-wise partial sums (vectorised; the order
 /// differs from a sequential sum by f32 rounding only).
 #[inline(always)]
@@ -799,6 +781,64 @@ fn sum_lanes(xs: &[f32]) -> f32 {
         s += v;
     }
     s
+}
+
+/// The larger; the second on a tie or a NaN, as `maxps` has it.
+#[inline(always)]
+fn fmax(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
+}
+
+/// Softmax of `scale · row` over the first `n` of each `np`-wide row, the
+/// rest zeroed.
+///
+/// Max-subtracted. Max, exp and sum are separate passes because a loop
+/// carrying a sequential float sum won't vectorise, and all but the sum run
+/// in whole blocks over the padded row: a slice of `n` runs scalar below 28
+/// objects. The padding goes in as −∞ for the max and comes out as zero
+/// (e⁻⁸⁷ times `inv` is subnormal, and a subnormal costs ~150 cycles), both
+/// by a mask over the last block: writing it lane by lane stalls the wide
+/// load behind it, which was half this function's time.
+#[inline(always)]
+fn softmax_raw(scores: &mut [f32], np: usize, n: usize, scale: f32) {
+    let real: [bool; MM_COLS] = std::array::from_fn(|l| np - MM_COLS + l < n);
+    let bar = real.map(|r| if r { 0.0 } else { f32::NEG_INFINITY });
+    let keep = real.map(|r| if r { 1.0 } else { 0.0 });
+    for row in scores.chunks_exact_mut(np) {
+        let Some((last, full)) = row.as_chunks_mut::<MM_COLS>().0.split_last_mut() else { return };
+        let mut top = [f32::NEG_INFINITY; MM_COLS];
+        for b in full.iter_mut() {
+            for (sc, t) in b.iter_mut().zip(&mut top) {
+                *sc *= scale;
+                *t = fmax(*sc, *t);
+            }
+        }
+        for ((sc, t), bar) in last.iter_mut().zip(&mut top).zip(&bar) {
+            *sc = *sc * scale + bar;
+            *t = fmax(*sc, *t);
+        }
+        // By halves: a fold is sixteen dependent steps on every row.
+        let top: [f32; 8] = std::array::from_fn(|l| fmax(top[l], top[l + 8]));
+        let top: [f32; 4] = std::array::from_fn(|l| fmax(top[l], top[l + 4]));
+        let max = fmax(fmax(top[0], top[2]), fmax(top[1], top[3]));
+        let blocks = row.as_chunks_mut::<MM_COLS>().0;
+        for b in blocks {
+            for sc in b {
+                *sc = exp_neg(*sc - max);
+            }
+        }
+        let inv = 1.0 / sum_lanes(&row[..n]);
+        if let Some((last, full)) = row.as_chunks_mut::<MM_COLS>().0.split_last_mut() {
+            for b in full {
+                for sc in b {
+                    *sc *= inv;
+                }
+            }
+            for (sc, keep) in last.iter_mut().zip(&keep) {
+                *sc *= inv * keep;
+            }
+        }
+    }
 }
 
 /// Multi-head scaled dot-product attention over `n` objects: `q`, `k`,
@@ -828,23 +868,7 @@ fn attention_core(q: &[f32], k: &[f32], v: &[f32], n: usize, h: usize, ctx: &mut
             }
         }
         kernel::matmul(&qh, n, hd, &kt, np, &mut scores);
-        for row in scores.chunks_exact_mut(np) {
-            let real = &mut row[..n];
-            for sc in real.iter_mut() {
-                *sc *= scale;
-            }
-            // Max-subtracted softmax. Max, exp and sum are separate passes
-            // because a loop carrying a sequential float sum won't vectorise.
-            let max = max_lanes(real);
-            for sc in real.iter_mut() {
-                *sc = exp_neg(*sc - max);
-            }
-            let inv = 1.0 / sum_lanes(real);
-            for sc in real.iter_mut() {
-                *sc *= inv;
-            }
-            row[n..].fill(0.0);
-        }
+        kernel::softmax(&mut scores, np, n, scale);
         kernel::matmul(&scores, n, np, &vh, hd, &mut ch);
         for i in 0..n {
             ctx[i * h + off..i * h + off + hd].copy_from_slice(&ch[i * hd..(i + 1) * hd]);
@@ -852,40 +876,58 @@ fn attention_core(q: &[f32], k: &[f32], v: &[f32], n: usize, h: usize, ctx: &mut
     }
 }
 
-/// `out = W · x` given `wt` = Wᵀ (`k × m`, `k = x.len()`, `m = out.len()`):
-/// each `x[c]` is broadcast against a block of [`MV_BLOCK`] accumulated
-/// outputs, so each weight loads once and no output needs a horizontal
-/// reduction (unlike row-wise [`dot`]s). Every output sums inputs in order
-/// `c = 0..k`, as [`matmul_raw`] does, so both kernels give the same bits.
+/// `out += W · x` given `wt` = Wᵀ (`k × m`, `k = x.len()`, `m = out.len()`):
+/// each `x[c]` is broadcast against its row of weights, [`MV_COLS`] of them
+/// per pass over the outputs. Every output sums inputs in order `c = 0..k`,
+/// as [`matmul_raw`] does, so both kernels give the same bits.
 #[inline(always)]
-fn matvec_raw(x: &[f32], wt: &[f32], m: usize, out: &mut [f32]) {
+fn matvec_add(x: &[f32], wt: &[f32], m: usize, out: &mut [f32]) {
     debug_assert_eq!(wt.len(), x.len() * m);
     debug_assert_eq!(out.len(), m);
-    let mut j0 = 0;
-    while j0 + MV_BLOCK <= m {
-        let mut acc = [0.0f32; MV_BLOCK];
-        for (c, &xc) in x.iter().enumerate() {
-            // Skipping a zero input is bit-exact and skips its weight row.
-            // Trunk inputs are zero-heavy: empty zones pool to zero (stack
-            // groups almost always) and relu zeroes ~half the hidden layer.
-            if xc == 0.0 {
-                continue;
-            }
-            let w: &[f32; MV_BLOCK] = wt[c * m + j0..c * m + j0 + MV_BLOCK].try_into().unwrap();
-            for l in 0..MV_BLOCK {
-                acc[l] += xc * w[l];
-            }
+    let mut xs = [0.0f32; MV_COLS];
+    let mut ws: [&[f32]; MV_COLS] = [&[]; MV_COLS];
+    let mut held = 0;
+    for (&xc, w) in x.iter().zip(wt.chunks_exact(m)) {
+        // Skipping a zero input is bit-exact and skips its weight row.
+        // Trunk inputs are zero-heavy: empty zones pool to zero (stack
+        // groups almost always) and relu zeroes ~half the hidden layer.
+        if xc == 0.0 {
+            continue;
         }
-        out[j0..j0 + MV_BLOCK].copy_from_slice(&acc);
-        j0 += MV_BLOCK;
-    }
-    if j0 < m {
-        let rest = &mut out[j0..];
-        rest.fill(0.0);
-        for (c, &xc) in x.iter().enumerate() {
-            for (o, w) in rest.iter_mut().zip(&wt[c * m + j0..(c + 1) * m]) {
-                *o += xc * w;
+        (xs[held], ws[held]) = (xc, w);
+        held += 1;
+        if held == MV_COLS {
+            let ws: [&[f32]; MV_COLS] = ws.map(|w| &w[..out.len()]);
+            for (j, o) in out.iter_mut().enumerate() {
+                let mut a = *o;
+                for (x, w) in xs.iter().zip(&ws) {
+                    a += x * w[j];
+                }
+                *o = a;
             }
+            held = 0;
+        }
+    }
+    for (x, w) in xs[..held].iter().zip(&ws) {
+        for (o, w) in out.iter_mut().zip(*w) {
+            *o += x * w;
+        }
+    }
+}
+
+/// [`matmul_raw`] for a matrix past L2: `out[i] = W · x[i]` for every packed
+/// row of `x`, same bits. The trunk's first matrix is 2.2 MB a net, so its
+/// product waits on memory rather than arithmetic (it was half a forward's
+/// time for a seventh of its instructions). So the weights are read straight
+/// through, and once for all the rows: PERF `(-395)`.
+#[inline(always)]
+fn matvecs_raw(x: &[f32], k: usize, wt: &[f32], m: usize, out: &mut [f32]) {
+    debug_assert_eq!(x.len() / k, out.len() / m);
+    out.fill(0.0);
+    for c in (0..k).step_by(MV_BLOCK) {
+        let e = (c + MV_BLOCK).min(k);
+        for (x, out) in x.chunks_exact(k).zip(out.chunks_exact_mut(m)) {
+            matvec_add(&x[c..e], &wt[c * m..e * m], m, out);
         }
     }
 }
@@ -894,7 +936,7 @@ fn matvec_raw(x: &[f32], wt: &[f32], m: usize, out: &mut [f32]) {
 /// `wt` = Wᵀ (`k × m`); `out` is `n × m`. A register block of [`MM_ROWS`]
 /// rows × [`MM_COLS`] outputs shares every weight load across the rows.
 /// A width the block doesn't divide, and the last `n % MM_ROWS` rows, go
-/// through [`matvec_raw`]; the summation order is the same either way.
+/// through [`matvec_add`]; the summation order is the same either way.
 #[inline(always)]
 fn matmul_raw(x: &[f32], n: usize, k: usize, wt: &[f32], m: usize, out: &mut [f32]) {
     debug_assert_eq!(x.len(), n * k);
@@ -923,11 +965,13 @@ fn matmul_raw(x: &[f32], n: usize, k: usize, wt: &[f32], m: usize, out: &mut [f3
         }
     }
     for i in i..n {
-        matvec_raw(&x[i * k..(i + 1) * k], wt, m, &mut out[i * m..(i + 1) * m]);
+        let out = &mut out[i * m..(i + 1) * m];
+        out.fill(0.0);
+        matvec_add(&x[i * k..(i + 1) * k], wt, m, out);
     }
 }
 
-/// The two kernels as separately compiled functions, picked per call.
+/// The kernels as separately compiled functions, picked per call.
 ///
 /// Inlined into the forward pass's one big AVX2 function, a kernel ran at
 /// about a third of its isolated speed (register allocation); out of line
@@ -945,13 +989,35 @@ mod kernel {
     }
 
     #[inline]
-    pub(super) fn matvec(x: &[f32], wt: &[f32], m: usize, out: &mut [f32]) {
+    pub(super) fn matvecs(x: &[f32], k: usize, wt: &[f32], m: usize, out: &mut [f32]) {
         #[cfg(target_arch = "x86_64")]
         if super::avx2_fma() {
             // SAFETY: the detected features gate the call.
-            return unsafe { matvec_avx2(x, wt, m, out) };
+            return unsafe { matvecs_avx2(x, k, wt, m, out) };
         }
-        matvec_base(x, wt, m, out)
+        matvecs_base(x, k, wt, m, out)
+    }
+
+    #[inline]
+    pub(super) fn softmax(scores: &mut [f32], np: usize, n: usize, scale: f32) {
+        #[cfg(target_arch = "x86_64")]
+        if super::avx2_fma() {
+            // SAFETY: the detected features gate the call.
+            return unsafe { softmax_avx2(scores, np, n, scale) };
+        }
+        softmax_base(scores, np, n, scale)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2", enable = "fma")]
+    #[inline(never)]
+    unsafe fn softmax_avx2(scores: &mut [f32], np: usize, n: usize, scale: f32) {
+        super::softmax_raw(scores, np, n, scale)
+    }
+
+    #[inline(never)]
+    fn softmax_base(scores: &mut [f32], np: usize, n: usize, scale: f32) {
+        super::softmax_raw(scores, np, n, scale)
     }
 
     #[cfg(target_arch = "x86_64")]
@@ -969,13 +1035,13 @@ mod kernel {
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2", enable = "fma")]
     #[inline(never)]
-    unsafe fn matvec_avx2(x: &[f32], wt: &[f32], m: usize, out: &mut [f32]) {
-        super::matvec_raw(x, wt, m, out)
+    unsafe fn matvecs_avx2(x: &[f32], k: usize, wt: &[f32], m: usize, out: &mut [f32]) {
+        super::matvecs_raw(x, k, wt, m, out)
     }
 
     #[inline(never)]
-    fn matvec_base(x: &[f32], wt: &[f32], m: usize, out: &mut [f32]) {
-        super::matvec_raw(x, wt, m, out)
+    fn matvecs_base(x: &[f32], k: usize, wt: &[f32], m: usize, out: &mut [f32]) {
+        super::matvecs_raw(x, k, wt, m, out)
     }
 }
 
@@ -1069,11 +1135,12 @@ impl Tensor2 {
         }
     }
 
-    /// `out = self · x` — [`matvec_raw`] on this matrix's transposed copy.
+    /// `out[i] = self · x[i]` for every packed row of `x` — [`matvecs_raw`]
+    /// on this matrix's transposed copy.
     #[inline(always)]
     fn matvec_t(&self, x: &[f32], out: &mut [f32]) {
-        debug_assert_eq!(x.len(), self.cols);
-        kernel::matvec(x, &self.t, self.rows, out);
+        debug_assert_eq!(x.len() % self.cols, 0);
+        kernel::matvecs(x, self.cols, &self.t, self.rows, out);
     }
 
     /// `out[i] = self · x[i]` for `n` packed rows — [`matmul_raw`] on this
@@ -1936,9 +2003,41 @@ impl PlayNet {
 
     /// Win probability for the seat the state was encoded for, in [0, 1].
     pub fn forward(&self, s: &EncodedState) -> f32 {
-        let t2 = self.trunk_out(s);
+        self.win_head(&self.trunk_out(s))
+    }
+
+    /// [`forward`](Self::forward) of each state, bit for bit. The trunk
+    /// weights are read once for all of them, and that read is most of a
+    /// lone forward on a small board: eight states take ~0.65x the time of
+    /// eight calls.
+    pub fn forward_batch(&self, states: &[&EncodedState]) -> Vec<f32> {
+        #[cfg(target_arch = "x86_64")]
+        if avx2_fma() {
+            // SAFETY: the detected features gate the call.
+            return unsafe { self.forward_batch_avx2(states) };
+        }
+        self.forward_batch_body(states)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2", enable = "fma")]
+    unsafe fn forward_batch_avx2(&self, states: &[&EncodedState]) -> Vec<f32> {
+        self.forward_batch_body(states)
+    }
+
+    #[inline(always)]
+    fn forward_batch_body(&self, states: &[&EncodedState]) -> Vec<f32> {
+        let k = self.trunk1_w.cols;
+        let mut trunk_in = vec![0.0f32; states.len() * k];
+        for (row, s) in trunk_in.chunks_exact_mut(k).zip(states) {
+            self.trunk_input(s, row);
+        }
+        self.trunk_layers(&trunk_in).chunks_exact(self.trunk2_w.rows).map(|t2| self.win_head(t2)).collect()
+    }
+
+    fn win_head(&self, t2: &[f32]) -> f32 {
         let mut logit = [0.0f32];
-        self.head_win_w.matvec(&t2, &mut logit);
+        self.head_win_w.matvec(t2, &mut logit);
         let z = logit[0] + self.head_win_b[0];
         1.0 / (1.0 + (-z).exp())
     }
@@ -2097,9 +2196,16 @@ impl PlayNet {
     /// what the action head reads its moves' objects from.
     #[inline(always)]
     fn trunk_core(&self, s: &EncodedState) -> (Vec<f32>, Vec<f32>) {
-        let h_obj = self.obj_w.rows;
         let mut trunk_in = vec![0.0f32; self.trunk1_w.cols];
+        let hs = self.trunk_input(s, &mut trunk_in);
+        (self.trunk_layers(&trunk_in), hs)
+    }
 
+    /// The trunk's input for one state, written into `trunk_in` (zeroed),
+    /// and the objects' embeddings it was pooled from.
+    #[inline(always)]
+    fn trunk_input(&self, s: &EncodedState, trunk_in: &mut [f32]) -> Vec<f32> {
+        let h_obj = self.obj_w.rows;
         // Encode every object, let them interact (no-op without the
         // attention tensors), then pool per group into the fixed-width
         // trunk input.
@@ -2137,18 +2243,23 @@ impl PlayNet {
         }
         let gbase = NUM_GROUPS * 2 * h_obj;
         trunk_in[gbase..].copy_from_slice(&s.global);
+        hs
+    }
 
-        let mut t1 = vec![0.0f32; self.trunk1_w.rows];
-        self.trunk1_w.matvec_t(&trunk_in, &mut t1);
-        for (v, b) in t1.iter_mut().zip(&self.trunk1_b) {
-            *v = (*v + b).max(0.0);
-        }
-        let mut t2 = vec![0.0f32; self.trunk2_w.rows];
-        self.trunk2_w.matvec_t(&t1, &mut t2);
-        for (v, b) in t2.iter_mut().zip(&self.trunk2_b) {
-            *v = (*v + b).max(0.0);
-        }
-        (t2, hs)
+    /// The two relu layers over any number of packed trunk inputs.
+    #[inline(always)]
+    fn trunk_layers(&self, trunk_in: &[f32]) -> Vec<f32> {
+        let relu = |w: &Tensor2, bias: &[f32], x: &[f32]| {
+            let mut out = vec![0.0f32; x.len() / w.cols * w.rows];
+            w.matvec_t(x, &mut out);
+            for row in out.chunks_exact_mut(w.rows) {
+                for (v, b) in row.iter_mut().zip(bias) {
+                    *v = (*v + b).max(0.0);
+                }
+            }
+            out
+        };
+        relu(&self.trunk2_w, &self.trunk2_b, &relu(&self.trunk1_w, &self.trunk1_b, trunk_in))
     }
 }
 
@@ -2161,6 +2272,12 @@ impl PlayNet {
 pub trait NetEvaluator: Send + Sync {
     /// Win probability for the seat the state was encoded for, in [0, 1].
     fn eval(&self, s: EncodedState) -> f32;
+
+    /// [`eval`](Self::eval) of each state. A net that can share work
+    /// between them overrides this; the answers are the same.
+    fn eval_batch(&self, states: &[&EncodedState]) -> Vec<f32> {
+        states.iter().map(|&s| self.eval(s.clone())).collect()
+    }
 
     /// The policy head's logit for the state, or `None` without a policy
     /// head (the default; the search falls back to heuristic priors).
@@ -2221,6 +2338,10 @@ pub trait NetEvaluator: Send + Sync {
 impl NetEvaluator for PlayNet {
     fn eval(&self, s: EncodedState) -> f32 {
         self.forward(&s)
+    }
+
+    fn eval_batch(&self, states: &[&EncodedState]) -> Vec<f32> {
+        self.forward_batch(states)
     }
 
     fn eval_policy(&self, s: EncodedState) -> Option<f32> {

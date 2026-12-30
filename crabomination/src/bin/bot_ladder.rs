@@ -2933,17 +2933,19 @@ fn bench_net(games: usize) {
         std::fs::write(&dump, bytes).unwrap_or_else(|e| panic!("{dump}: {e}"));
     }
 
-    let mut best = f64::INFINITY;
-    let mut sum = 0.0f64;
+    // Alone, and eight at a time as the search reads its leaves.
+    let mut best = [f64::INFINITY; 2];
+    let mut sum = [0.0f64; 2];
+    let refs: Vec<_> = states.iter().collect();
     for _ in 0..7 {
         let t0 = std::time::Instant::now();
-        let mut s = 0.0f64;
-        for st in &states {
-            s += std::hint::black_box(net.forward(std::hint::black_box(st))) as f64;
-        }
-        best = best.min(t0.elapsed().as_secs_f64());
-        sum = s;
+        sum[0] = states.iter().map(|st| f64::from(net.forward(std::hint::black_box(st)))).sum();
+        best[0] = best[0].min(t0.elapsed().as_secs_f64());
+        let t0 = std::time::Instant::now();
+        sum[1] = refs.chunks(8).flat_map(|c| net.forward_batch(std::hint::black_box(c))).map(f64::from).sum();
+        best[1] = best[1].min(t0.elapsed().as_secs_f64());
     }
+    assert_eq!(sum[0].to_bits(), sum[1].to_bits(), "a batch reads like lone forwards");
     println!(
         "bench-net: {path}, {} positions from {games} games; objects/position mean {mean:.1}, \
          p50 {}, p90 {}, max {}",
@@ -2953,8 +2955,10 @@ fn bench_net(games: usize) {
         sorted.last().copied().unwrap_or(0),
     );
     println!(
-        "  forward: {:.2} µs/position (best of 7 passes, 1 thread); output sum {sum:.9}",
-        best * 1e6 / states.len().max(1) as f64,
+        "  forward: {:.2} µs/position, {:.2} in eights (best of 7 passes, 1 thread); output sum {:.9}",
+        best[0] * 1e6 / states.len().max(1) as f64,
+        best[1] * 1e6 / states.len().max(1) as f64,
+        sum[0],
     );
 }
 
@@ -2978,7 +2982,8 @@ fn report_honest() {
 /// listed line by line. `--at N` stops before line N and prints the board
 /// instead; there `--dump OUT.json` writes the full state (a test fixture)
 /// and `--ask PROFILE` asks a ladder profile what it would play for the
-/// seat that acted at line N (`--seat S` when line N isn't an action).
+/// seat that acted at line N (`--seat S` when line N isn't an action;
+/// `--seed N` pins its dice, so two builds can be timed on one search).
 /// Nets as for a ladder run: `CRAB_NET` (default the champion) for a `net`
 /// profile, `CRAB_POLICY_NET` for a `-menu-` one.
 ///
@@ -3112,10 +3117,12 @@ fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
             }
         }
         let mut bot = pilot.build();
+        let seed = flag("--seed").map(|n| n.parse().map_err(|e| format!("--seed: {e}"))).transpose()?;
+        let _pin = seed.map(crabomination::server::mcts::PinnedStreams::install);
         let t0 = std::time::Instant::now();
         match bot.next_action(&state, seat) {
             Some(a) => println!(
-                "{profile} for seat {seat}: {}  ({:.1} s)",
+                "{profile} for seat {seat}: {}  ({:.2} s)",
                 game_record::describe(&state, &a),
                 t0.elapsed().as_secs_f64()
             ),
