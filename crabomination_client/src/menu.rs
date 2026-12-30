@@ -13,12 +13,13 @@ pub use screen::MenuPlugin;
 pub(crate) use screen::*;
 
 use std::borrow::Cow;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
 use crate::dealing::{Decks, Lead, name_seats};
+use crate::local_match::{self, Bots, LocalMatch};
 use crate::saved_decks::DeckName;
 use crate::series::Series;
 use crabomination::cube::build_cube_state;
@@ -34,8 +35,7 @@ use crabomination::net::LobbyFormat;
 use crabomination::variant::Variant;
 use crabomination::server::game_record::Journal;
 use crabomination::server::{
-    Bot, ClientChannel, HeuristicBot, MatchOptions, Resumed, SeatOccupant, run_match_full, run_match_with, seat_pair,
-    SnapshotSink, SnapshotSinkState,
+    ClientChannel, HeuristicBot, Resumed, SeatOccupant, run_match_full, seat_pair, SnapshotSink, SnapshotSinkState,
 };
 
 use crate::net_plugin::{NetInbox, NetOutbox};
@@ -778,9 +778,13 @@ fn default_join_addr() -> String {
 /// The browser can only open a WebSocket, so it offers the server's WS port
 /// (`CRAB_WS_BIND`'s default, 7778) on the host that served the page — the
 /// usual deployment puts the bundle and the server on one machine. The TCP
-/// port the native default names can never connect from here.
+/// port the native default names can never connect from here. A public website
+/// has no server beside it.
 #[cfg(target_arch = "wasm32")]
 fn default_join_addr() -> String {
+    if cfg!(feature = "site") {
+        return String::new();
+    }
     let host = web_sys::window()
         .and_then(|w| w.location().hostname().ok())
         .filter(|h| !h.is_empty())
@@ -930,15 +934,14 @@ pub fn start_net_session_from_menu(world: &mut World) {
             // "P1", which the HUD and log printed as the seats' names.
             name_seats(&mut state, Some(&menu_player_name(world)), "Bot");
             world.insert_resource(crate::systems::puzzles::PuzzleRun { active: Some(run) });
-            let bots = state.clone();
             // Its answers don't count, so they come at once: no search.
-            let bot = || resumed_bot(&bots, BotStrength::Medium);
-            spawn_against(world, state, 0, bot);
+            let bots = Bots::resumed(&state, BotStrength::Medium);
+            play(world, LocalMatch { state, seat: Some(0), bots });
         }
         NetMode::Lesson(kind) => {
             let state = crate::lesson::table::deal(kind, &menu_player_name(world));
             world.insert_resource(crate::lesson::Lesson::begin(kind));
-            spawn_against(world, state, 0, move || Box::new(crate::lesson::table::PracticeBot::at_a_pace(kind)));
+            play(world, LocalMatch { state, seat: Some(0), bots: Bots::Practice(kind) });
         }
         NetMode::LoadDebugState { path } => match spawn_loaded_debug_state(world, &path) {
             Ok(()) => eprintln!("net: loaded debug state from {}", path.display()),
@@ -1030,24 +1033,30 @@ fn spawn_bot_match(
     kept: Option<(crate::unfinished::Entry, Journal)>,
     resumed: Option<Resumed>,
 ) {
-    let (server_seat, ClientChannel { tx, rx }) = seat_pair();
-    let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
-    let sink_for_match = Arc::clone(&sink);
     honest_for(format, &state);
-    crate::scryfall::want_match_art(&state);
-    let strength = world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
-    let occupants = local_occupants(server_seat, &state, format.is_limited(), strength);
-    let (entry, journal) = kept.unzip();
-    spawn_match_thread(move || {
-        let options = MatchOptions { snapshot_sink: Some(sink_for_match), journal, resumed, ..default() };
-        let outcome = run_match_with(state, occupants, vec![], options);
-        if let Some(entry) = entry {
-            entry.close(&outcome);
-        }
-    });
-    world.insert_resource(NetOutbox::new(tx));
-    world.insert_resource(NetInbox(Mutex::new(rx)));
-    world.insert_resource(LatestSnapshot(sink));
+    let strength = bot_strength(world);
+    let bots = Bots::local(&state, format.is_limited(), strength);
+    #[cfg(not(target_arch = "wasm32"))]
+    local_match::start(world, LocalMatch { state, seat: Some(0), bots }, local_match::Kept { journal: kept, resumed });
+    // A browser keeps nothing to go on with.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (kept, resumed);
+        local_match::start(world, LocalMatch { state, seat: Some(0), bots });
+    }
+}
+
+/// How well the menu has the bots play.
+fn bot_strength(world: &World) -> BotStrength {
+    world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots)
+}
+
+/// Start `game`, which is not one to go on with another day.
+fn play(world: &mut World, game: LocalMatch) {
+    #[cfg(not(target_arch = "wasm32"))]
+    local_match::start(world, game, local_match::Kept::default());
+    #[cfg(target_arch = "wasm32")]
+    local_match::start(world, game);
 }
 
 /// Start the thread that drives a local match (or waits for a LAN peer and
@@ -1065,21 +1074,6 @@ pub(crate) fn spawn_match_thread(body: impl FnOnce() + Send + 'static) {
     {
         eprintln!("could not start the match thread: {e}");
     }
-}
-
-/// The human's seat 0 plus one local bot for every other seat of the state.
-/// `limited`: the menu's Sealed or Cube format (see [`local_bot`]).
-pub(crate) fn local_occupants(
-    human: crabomination::server::SeatChannel,
-    state: &GameState,
-    limited: bool,
-    strength: BotStrength,
-) -> Vec<SeatOccupant> {
-    let n_seats = state.players.len();
-    let fra = crabomination::fra_mode::is_fra_game(state);
-    std::iter::once(SeatOccupant::Human(human))
-        .chain((1..n_seats).map(|_| SeatOccupant::Bot(local_bot(n_seats, fra, limited, strength))))
-        .collect()
 }
 
 /// What the match on the table was started as, so a rematch can start it
@@ -1154,28 +1148,15 @@ impl LatestSnapshot {
 /// up a spectator channel that mirrors seat 0's projection. Any actions
 /// the local UI submits are silently dropped server-side.
 fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
-    let (server_seat, ClientChannel { tx, rx }) = seat_pair();
-    let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
-    let sink_for_match = Arc::clone(&sink);
     let fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
     let mut dealt = crate::dealing::deal(&fields, format, None, None);
     dealt.state.roll_for_first_turn();
     fields.set_up(format, &mut dealt.state);
     dealt.seat_sideboards(format);
     let state = dealt.state;
-    crate::scryfall::want_match_art(&state);
-    let pace = crate::systems::watching::WatchPace::default();
     honest_for(format, &state);
-    let fra = crabomination::fra_mode::is_fra_game(&state);
-    let seats = state.players.len();
-    let occupants = pace.bots(seats, || local_bot(seats, fra, format.is_limited(), fields.bots));
-    world.insert_resource(pace);
-    spawn_match_thread(move || {
-        run_match_full(state, occupants, vec![server_seat], Some(sink_for_match));
-    });
-    world.insert_resource(NetOutbox::new(tx));
-    world.insert_resource(NetInbox(Mutex::new(rx)));
-    world.insert_resource(LatestSnapshot(sink));
+    let bots = Bots::local(&state, format.is_limited(), fields.bots);
+    play(world, LocalMatch { state, seat: None, bots });
 }
 
 /// The layout harness's fixture board, with its `--viewer-out` /
@@ -1247,35 +1228,13 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
 /// bot of the menu's strength in every other seat (a restored pod keeps all
 /// its seats).
 fn spawn_restored_state(world: &mut World, state: GameState, viewer_seat: usize) {
-    let strength = world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
-    let seats = state.clone();
-    spawn_against(world, state, viewer_seat, move || resumed_bot(&seats, strength));
-}
-
-/// [`spawn_restored_state`], against bots of the caller's making.
-fn spawn_against(world: &mut World, state: GameState, viewer_seat: usize, bot: impl Fn() -> Box<dyn Bot>) {
-    crate::scryfall::want_match_art(&state);
-    let (server_seat, ClientChannel { tx, rx }) = seat_pair();
-    let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
-    let sink_for_match = Arc::clone(&sink);
-    let mut human = Some(server_seat);
-    let occupants: Vec<SeatOccupant> = (0..state.players.len())
-        .map(|seat| match human.take_if(|_| seat == viewer_seat) {
-            Some(h) => SeatOccupant::Human(h),
-            None => SeatOccupant::Bot(bot()),
-        })
-        .collect();
-    spawn_match_thread(move || {
-        run_match_full(state, occupants, vec![], Some(sink_for_match));
-    });
-    world.insert_resource(NetOutbox::new(tx));
-    world.insert_resource(NetInbox(Mutex::new(rx)));
-    world.insert_resource(LatestSnapshot(sink));
+    let bots = Bots::resumed(&state, bot_strength(world));
+    play(world, LocalMatch { state, seat: Some(viewer_seat), bots });
 }
 
 /// Load a previously exported debug state file. If the export carries a
 /// full `GameSnapshot` (the new format), the snapshot is restored into a
-/// real `GameState` and run as an in-process match against [`resumed_bot`]s
+/// real `GameState` and run as an in-process match against bots
 /// — meaning the user can keep playing from the saved board, which is
 /// the whole point of this debug workflow.
 ///

@@ -25,6 +25,7 @@ pub(crate) struct Rulings {
 /// What is to be looked up: the last card asked about comes first, as that is the one
 /// being read.
 #[derive(Default)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 struct Desk {
     to_do: Vec<String>,
     /// Whether someone is at it.

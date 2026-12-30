@@ -19,7 +19,7 @@ use crate::ui_kit::{
     show, text, with_node,
 };
 
-/// Can run matches here, read files, and listen for players.
+/// Can read files, and listen for players. A browser can do neither.
 const NATIVE: bool = cfg!(not(target_arch = "wasm32"));
 
 pub struct MenuPlugin;
@@ -126,16 +126,11 @@ impl Plugin for MenuPlugin {
 // ── What is on it ────────────────────────────────────────────────────────────
 
 /// The page showing. Coming back from a game or a server finds it as it was.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum MenuPage {
+    #[default]
     Play,
     Online,
-}
-
-impl Default for MenuPage {
-    fn default() -> Self {
-        if NATIVE { MenuPage::Play } else { MenuPage::Online }
-    }
 }
 
 /// What a page has on it.
@@ -323,7 +318,7 @@ fn spawn_menu(
                 let offer = (crate::unfinished::UnfinishedBanner, crate::unfinished::banner_color());
                 p.spawn((Node { display: Display::None, ..banner() }, offer));
                 let gameplay = &store.0.gameplay;
-                if NATIVE && !gameplay.seen_intro && !gameplay.lesson_declined {
+                if !gameplay.seen_intro && !gameplay.lesson_declined {
                     learn_banner(p, f);
                 }
                 p.spawn(Node { align_items: AlignItems::Stretch, column_gap: Val::Px(20.0), ..default() })
@@ -338,9 +333,7 @@ fn spawn_menu(
                             ..default()
                         })
                         .with_children(|pages| {
-                            if NATIVE {
-                                play_page(pages, f, &fields);
-                            }
+                            play_page(pages, f, &fields);
                             online_page(pages, f, &fields);
                         });
                         card_fan(main, &assets);
@@ -358,32 +351,25 @@ fn spawn_menu(
 fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(row(14.0)).with_children(|h| {
         h.spawn(ui::heading(f, "Crabomination", 30.0));
-        if NATIVE {
-            h.spawn(row(4.0)).with_children(|tabs| {
-                for (page, label) in [(MenuPage::Play, "Play"), (MenuPage::Online, "Online")] {
-                    tabs.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-                            border: UiRect::bottom(Val::Px(2.0)),
-                            ..default()
-                        },
-                        BorderColor::all(Color::NONE),
-                        PageTab(page),
-                        children![text(f, label, 18.0, theme::text_secondary())],
-                    ));
-                }
-            });
-        }
+        h.spawn(row(4.0)).with_children(|tabs| {
+            for (page, label) in [(MenuPage::Play, "Play"), (MenuPage::Online, "Online")] {
+                tabs.spawn((
+                    Button,
+                    Node {
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+                        border: UiRect::bottom(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::NONE),
+                    PageTab(page),
+                    children![text(f, label, 18.0, theme::text_secondary())],
+                ));
+            }
+        });
         h.spawn(Node { flex_grow: 1.0, ..default() });
         h.spawn(row(2.0)).with_children(|r| {
-            if NATIVE {
-                button(r, f, "Learn to Play", Look::Quiet, crate::lesson::list::ListButton::Open);
-                button(r, f, "Puzzles", Look::Quiet, crate::systems::puzzles::OpenPuzzlesButton);
-            } else {
-                // The Play page has them, and a browser doesn't have that.
-                button(r, f, "Decks", Look::Quiet, crate::saved_decks::SavedDecksButton);
-            }
+            button(r, f, "Learn to Play", Look::Quiet, crate::lesson::list::ListButton::Open);
+            button(r, f, "Puzzles", Look::Quiet, crate::systems::puzzles::OpenPuzzlesButton);
             button(r, f, "Your Look", Look::Quiet, crate::looks::page::YourLookButton);
             button(r, f, "History", Look::Quiet, crate::systems::match_history::OpenHistoryButton);
             button(r, f, "Settings", Look::Quiet, crate::systems::settings_menu::OpenSettingsButton);
@@ -580,11 +566,11 @@ fn own_decks(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
         button(r, f, "Build a Deck", Look::Plain, crate::deck_builder::NewDeck::Empty);
         button(r, f, "Paste a Decklist", Look::Plain, crate::deck_import::PasteDeckButton);
     });
-    d.spawn(row(8.0)).with_children(|r| {
-        menu_field(r, f, fields, MenuField::DeckPath);
-        button(r, f, "Open File", Look::Plain, crate::deck_import::ImportDeckButton);
-    });
     if NATIVE {
+        d.spawn(row(8.0)).with_children(|r| {
+            menu_field(r, f, fields, MenuField::DeckPath);
+            button(r, f, "Open File", Look::Plain, crate::deck_import::ImportDeckButton);
+        });
         d.spawn(ui::note(f, "You can also paste the link to a deck on Archidekt, or drop a decklist file on this window."));
     }
 }
@@ -617,7 +603,13 @@ fn online_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                     menu_field(r, f, fields, MenuField::JoinAddr);
                     button(r, f, "Join Game", Look::Primary, MenuAction::Join);
                 });
-                j.spawn(note(f, "A server's address works too, and shows the games on it."));
+                // What a page on a secure site can connect to.
+                j.spawn(note(f, if cfg!(feature = "site") {
+                    "From this page that takes a server whose address begins with wss://. To join a friend's game or host \
+                     one, download the game: github.com/antwang0/crabomination/releases"
+                } else {
+                    "A server's address works too, and shows the games on it."
+                }));
             });
             with_node(join, half);
             if NATIVE {
@@ -709,9 +701,9 @@ pub(super) fn accepts_in_address(ch: char) -> bool {
 fn footer(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { min_height: Val::Px(32.0), ..row(6.0) }).with_children(|r| {
         r.spawn((note(f, ""), Node { flex_grow: 1.0, flex_shrink: 1.0, ..default() }, DownloadText));
-        if crate::install::DOWNLOADED {
+        if crate::install::DOWNLOADED || !NATIVE {
             r.spawn(note(f, format!("Version {}", crate::install::VERSION)));
-        } else if NATIVE {
+        } else {
             r.spawn(note(f, "Developer tools:"));
             button(r, f, "Audit Cards", Look::Faint, MenuAction::AuditCards);
             button(r, f, "Load Latest Debug State", Look::Faint, MenuAction::LoadDebugState);

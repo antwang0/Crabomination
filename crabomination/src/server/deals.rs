@@ -5,14 +5,16 @@
 //! passes the offer on, tells the table what was agreed, and says so when
 //! someone breaks it. A bot answers at once ([`bot_agrees`]), keeps its word
 //! ([`Deals::keep`]), and offers one itself when it is in trouble, or when someone
-//! gets too far ahead for one player to stop ([`Deals::from_bots`]).
+//! gets too far ahead for one player to stop ([`Deals::bots_offer`]).
 //!
 //! A deal lasts until the next turn of whoever offered it: what they asked for
 //! until it begins, what they promised until it is over, so that each of the two
 //! has one turn on which it counts. They are kept beside the game and not in it:
 //! a take-back leaves them as they are, except that what it undid broke nothing.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use crate::card::CardId;
 use crate::game::types::{Attack, AttackTarget, StackItem, TurnStep};
@@ -310,7 +312,7 @@ impl Deals {
     /// turn, for what it asks to last until its next. `open` to one: whom it can
     /// ask. Only people are, as a game in which the bots spare each other is one
     /// against all of them.
-    pub fn from_bots(&mut self, state: &GameState, bots: &[bool], open: &[bool]) -> Option<u64> {
+    pub fn bots_offer(&mut self, state: &GameState, bots: &[bool], open: &[bool]) -> Option<u64> {
         // What the game waits for may well settle the matter.
         if !others_left(state) || !state.stack.is_empty() || !state.attacking().is_empty() {
             return None;
@@ -650,10 +652,10 @@ mod tests {
         let turn = |deals: &mut Deals, state: &mut GameState, turn, seat| {
             turn_of(state, turn, seat);
             deals.look(state, 0);
-            assert_eq!(deals.from_bots(state, &bots, &open), None, "not in the middle of its turn");
+            assert_eq!(deals.bots_offer(state, &bots, &open), None, "not in the middle of its turn");
             state.step = TurnStep::End;
             deals.look(state, 0);
-            let id = deals.from_bots(state, &bots, &open)?;
+            let id = deals.bots_offer(state, &bots, &open)?;
             deals.views().into_iter().find(|v| v.id == id).map(|v| (v.by, v.to, v.deal))
         };
         assert_eq!(turn(&mut deals, &mut state, 3, 2), None, "nothing to fear");
@@ -670,7 +672,7 @@ mod tests {
         assert_eq!(turn(&mut deals, &mut state, 11, 2), None, "nor right after a no");
         assert_eq!(turn(&mut deals, &mut state, 12, 3), None, "from the other bot either");
         assert_eq!(turn(&mut deals, &mut state, 27, 2), Some((2, 1, TRUCE)), "later again");
-        assert_eq!(deals.from_bots(&state, &bots, &[true, false, false, false]), None);
+        assert_eq!(deals.bots_offer(&state, &bots, &[true, false, false, false]), None);
 
         // Too much for one of them alone.
         for _ in 0..12 {

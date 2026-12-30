@@ -96,11 +96,26 @@ fn built_in(_path: &str) -> Option<&'static [u8]> {
     None
 }
 
+/// The net files this program was handed, where it has no disk to read them
+/// from (a browser): see [`provide`].
+static PROVIDED: RwLock<Vec<(String, &'static [u8])>> = RwLock::new(Vec::new());
+
+/// `path` is this file, from here to the end of the program.
+pub fn provide(path: String, file: Vec<u8>) {
+    PROVIDED.write().unwrap().push((path, file.leak()));
+}
+
+/// The file at `path`, if it needn't be read from disk.
+fn at_hand(path: &str) -> Option<&'static [u8]> {
+    let provided = || PROVIDED.read().unwrap().iter().find(|(name, _)| name == path).map(|(_, file)| *file);
+    built_in(path).or_else(provided)
+}
+
 /// Whether [`load_slot`] would find every net of `path`, which may be a list.
 pub fn net_exists(path: &str) -> bool {
     path.split(',')
         .filter(|p| !p.is_empty() && !p.starts_with("kappa="))
-        .all(|p| built_in(p).is_some() || std::path::Path::new(p).exists())
+        .all(|p| at_hand(p).is_some() || std::path::Path::new(p).exists())
 }
 
 /// Read a safetensors weights file into a slot, checking it against the
@@ -247,7 +262,7 @@ impl NetEvaluator for Ensemble {
 }
 
 fn load_play_net(path: &std::path::Path) -> Result<PlayNet, String> {
-    let mut net = match path.to_str().and_then(built_in) {
+    let mut net = match path.to_str().and_then(at_hand) {
         Some(bytes) => PlayNet::load(bytes),
         None => PlayNet::load(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?),
     }.map_err(|e| format!("{}: {e}", path.display()))?;

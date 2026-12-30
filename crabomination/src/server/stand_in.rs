@@ -18,7 +18,9 @@
 //! [`ClientMsg::VoteForBot`]: crate::net::ClientMsg::VoteForBot
 //! [`ClientMsg::Here`]: crate::net::ClientMsg::Here
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use serde::{Deserialize, Serialize};
 

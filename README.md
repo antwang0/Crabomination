@@ -24,7 +24,7 @@ duels and four-player Commander pods, and bots trained by self-play.
   Learn to Play), puzzles, a deck builder, and a portrait, playmat and card
   backs of your choice. Settings has color blind
   friendly colors, high contrast, UI size and reduced motion.
-  It runs natively or [in the browser](web/README.md) (WebAssembly, lobby play).
+  It runs natively or [in the browser](web/README.md) (WebAssembly), against bots too.
 - **Multiplayer:** lobbies hosted from the client or by a standalone server,
   joined from the local network or by invite. Bots fill empty seats, and a
   player whose connection drops gets their seat back.

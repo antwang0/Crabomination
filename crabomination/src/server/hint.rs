@@ -207,6 +207,11 @@ fn spawn_job(state: &GameState, seat: usize, tx: std::sync::mpsc::Sender<ServerM
         }
         st.done = Some(answer);
     };
+    if super::steps::stepping() {
+        // No thread for it: the match waits, as the one who asked does.
+        run();
+        return job;
+    }
     let spawned = std::thread::Builder::new().name("hint".into()).stack_size(super::ENGINE_STACK_BYTES).spawn(run);
     if spawned.is_err() {
         job.cancel();
@@ -234,7 +239,7 @@ pub fn prefetch(
     humans: impl Fn(usize) -> bool,
     seat_tx: &[Option<std::sync::mpsc::Sender<ServerMsg>>],
 ) {
-    if !hints_enabled() || !prefetch_on() || state.is_game_over() {
+    if !hints_enabled() || !prefetch_on() || super::steps::stepping() || state.is_game_over() {
         return;
     }
     let seat = to_act(state);

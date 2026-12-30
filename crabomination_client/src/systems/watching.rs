@@ -17,14 +17,11 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::sync::Arc;
 
 use bevy::prelude::*;
-use crabomination::game::{GameAction, GameState};
 use crabomination::net::{ClientView, GameEventWire, SPECTATOR_SEAT, ServerMsg};
 use crabomination::server::film::worth_seeing;
-use crabomination::server::{Bot, SeatOccupant};
 
 use crate::net_plugin::{CurrentView, ServerLink};
 use crate::systems::animate::AnimationSpeed;
@@ -320,59 +317,82 @@ pub fn keep_showing(
 
 /// How many actions the bots may be ahead of what is on the screen. Most are
 /// passes, with nothing to see.
-const AHEAD: u32 = 6;
-/// How often a waiting bot looks whether it may go on, or the watcher left.
-const LOOK: Duration = Duration::from_millis(4);
+pub(crate) const AHEAD: u32 = 6;
 
 /// How many more actions the bots of the match being watched may take. They
 /// have the other end, and stop playing once this is dropped with the rest of
-/// the match.
+/// the match. In a browser the match's worker sees to that
+/// (`local_match::browser`).
 #[derive(Resource, Default)]
 pub struct WatchPace(Arc<AtomicU32>);
 
+#[cfg(target_arch = "wasm32")]
 impl WatchPace {
-    /// A `bot` for each of `seats` seats, playing as far as is watched.
-    pub fn bots(&self, seats: usize, bot: impl Fn() -> Box<dyn Bot>) -> Vec<SeatOccupant> {
-        let seat = || PacedBot { bot: bot(), left: Arc::downgrade(&self.0) };
-        (0..seats).map(|_| SeatOccupant::Bot(Box::new(seat()))).collect()
+    /// How many more there may be.
+    pub(crate) fn left(&self) -> u32 {
+        self.0.load(Ordering::Acquire)
     }
 }
 
-struct PacedBot {
-    bot: Box<dyn Bot>,
-    left: Weak<AtomicU32>,
-}
+#[cfg(not(target_arch = "wasm32"))]
+mod paced {
+    use std::sync::Weak;
+    use std::time::Duration;
 
-impl Bot for PacedBot {
-    fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
-        // It thinks while the last thing is looked at.
-        let action = self.bot.next_action(state, seat)?;
-        loop {
-            // The watcher is gone, and the match with them.
-            let left = self.left.upgrade()?;
-            if left.try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1)).is_ok() {
-                return Some(action);
-            }
-            drop(left);
-            std::thread::sleep(LOOK);
+    use crabomination::game::{GameAction, GameState};
+    use crabomination::server::{Bot, SeatOccupant};
+
+    use super::*;
+
+    /// How often a waiting bot looks whether it may go on, or the watcher left.
+    pub(super) const LOOK: Duration = Duration::from_millis(4);
+
+    impl WatchPace {
+        /// A `bot` for each of `seats` seats, playing as far as is watched.
+        pub fn bots(&self, seats: usize, bot: impl Fn() -> Box<dyn Bot>) -> Vec<SeatOccupant> {
+            let seat = || PacedBot { bot: bot(), left: Arc::downgrade(&self.0) };
+            (0..seats).map(|_| SeatOccupant::Bot(Box::new(seat()))).collect()
         }
     }
 
-    fn push_seat_flags(&self, player: &mut crabomination::player::Player) {
-        self.bot.push_seat_flags(player);
+    pub(super) struct PacedBot {
+        pub(super) bot: Box<dyn Bot>,
+        pub(super) left: Weak<AtomicU32>,
     }
 
-    fn rewound(&mut self) {
-        self.bot.rewound();
+    impl Bot for PacedBot {
+        fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
+            // It thinks while the last thing is looked at.
+            let action = self.bot.next_action(state, seat)?;
+            loop {
+                // The watcher is gone, and the match with them.
+                let left = self.left.upgrade()?;
+                if left.try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1)).is_ok() {
+                    return Some(action);
+                }
+                drop(left);
+                std::thread::sleep(LOOK);
+            }
+        }
+
+        fn push_seat_flags(&self, player: &mut crabomination::player::Player) {
+            self.bot.push_seat_flags(player);
+        }
+
+        fn rewound(&mut self) {
+            self.bot.rewound();
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::paced::{LOOK, PacedBot};
     use super::*;
     use crabomination::TurnStep;
     use crabomination::demo::build_demo_state_seeded;
-    use crabomination::server::view;
+    use crabomination::game::{GameAction, GameState};
+    use crabomination::server::{Bot, view};
 
     /// The watcher's panel and the players' controls are never up together.
     #[test]

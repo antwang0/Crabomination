@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant, SystemTime};
+use web_time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -419,7 +419,8 @@ impl Built {
             bots: lists(&self.bots),
             begun: (0..self.begun.len()).map(|seat| self.begun(seat)).collect(),
             played: self.since.is_none(),
-            due: due.map(|due| due.round() as u64),
+            // Down, or there would be a second more than the limit.
+            due: due.map(|due| due as u64),
         })
     }
 
@@ -779,7 +780,7 @@ mod tests {
         let lists = |built: &Built| [&built.decks, &built.bots].map(|decks| decks.iter().map(Deck::list).collect::<Vec<_>>());
         assert_eq!(lists(&back), lists(&built));
         assert!((0..4).all(|seat| back.begun(seat) == built.begun(seat)) && back.begun(2).is_some());
-        assert!(back.seconds(start).is_some_and(|left| (350..=361).contains(&left)));
+        assert!(back.seconds(start).is_some_and(|left| (350..=360).contains(&left)));
         let unknown = saved.replacen("Swamp", "Card Of Another Version", 1);
         assert!(Built::restore(&serde_json::from_str(&unknown).unwrap(), start).is_none());
 

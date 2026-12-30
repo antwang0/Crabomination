@@ -28,7 +28,7 @@ them. "On since 2026-12-23" below means this branch's version was on until the m
 | Surveil bins a land the hand waits for (13) | `surveil` | `-cr` |
 | Tokens worth nothing when sacrificed (14), haste (15), a trick's first strike (16) | `tokens`, `haste`, `strike` | `-cr` |
 | Auto-tap strands a castable card (17), a spell on an attacker after damage (18) | `autotap`, `late` | `-cr2` |
-| A pass with a land in hand (25) | `land` | `-lp` |
+| A pass with a land in hand (25) | `land`; in Modern, where no fix set is on, `mcts_land_first` (since 2026-12-30, not gated) | `-lp` |
 
 Only here, off, and next in line for a gate on top of the app's bot: four of the six rules of `-cr2` (7, 19, 20 and 30), `-cf3`, `-cr3`,
 `-wp`, `-rk`, `-rt`, `-rw5`, `-lh8`, `-rx`. The land picker's "enters tapped unless ..." (x64b) is on in both bots.

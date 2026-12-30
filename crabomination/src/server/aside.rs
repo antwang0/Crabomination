@@ -16,7 +16,9 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
+
+use web_time::Instant;
 
 use serde::{Deserialize, Serialize};
 
@@ -196,7 +198,7 @@ impl Shelf {
             Some((at, serde_json::from_str(&std::fs::read_to_string(f.path()).ok()?).ok()?))
         };
         let mut games: Vec<(SystemTime, Game)> = files.filter(ours).filter_map(read).collect();
-        games.sort_by(|a, b| b.0.cmp(&a.0));
+        games.sort_by_key(|g| std::cmp::Reverse(g.0));
         games
     }
 

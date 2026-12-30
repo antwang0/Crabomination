@@ -21,6 +21,7 @@ use std::sync::mpsc;
 use crabomination::net::{BotKind, ClientMsg, LobbyFormat};
 
 /// One `ServerMsg::BotTurn`, and where to answer it.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub struct BotTurn {
     pub seat: usize,
     pub request: u64,

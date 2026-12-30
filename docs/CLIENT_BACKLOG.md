@@ -555,7 +555,11 @@ Asked for after "Twelve more". Protocol 13.
    (`lobby_ui/cup.rs`). A `PlayAgain` that comes before the server knows its match is over is held for up to five
    seconds (`Driver::see_to_early`).
    Open: it can't be handed to another host, nor put aside; it does survive a restart of its server.
-6. **Bots offer deals** ✅ (`Deals::from_bots`): a truce when they are in trouble, "attack them instead" when someone is
+5. **A harder Commander bot.** Hard thinks ahead with three or more players too (`MctsConfig::for_pod`: 256 rollouts within
+   two seconds, on up to four threads), where it was Medium by another name. Its measurement (ML_NOTES "x79c": the same
+   with only 64 rollouts, one seat among three Medium bots) is halfway: 201 of 600 games, 1.34x its share. It stays iff
+   the whole of it is clearly above 1.05x. In a browser Hard and Medium still play alike there, and the menu says so.
+6. **Bots offer deals** ✅ (`Deals::bots_offer`): a truce when they are in trouble, "attack them instead" when someone is
    too far ahead. Never twice in three turns, nor to someone who just declined. **Deals from bots** in the settings
    (`ClientMsg::BotDeals`), and none in a lesson.
 7. **A deck by its link** ✅ (`deck_link.rs`), wherever a list can be pasted or a file opened. Archidekt only: its staff
@@ -577,6 +581,16 @@ Asked for after "Twelve more". Protocol 13.
     Found on the way: ← and → went by the order the cards were drawn in, not as the sorted hand lies
     (`kb_cursor::in_sight_order`).
     Open: no real controller has been tried, and typing needs a keyboard.
+12. **Bots in the browser, and a website** ✅ (`local_match/browser.rs`, `web/match.js`): the engine plays the match in a
+    worker, a step at a time (`server::steps`: the match loop is `async`, and a thread is one way to run it). Against bots,
+    watched, a draft, sealed, the lessons and the puzzles. `web/build.sh --site` makes the website, `pages.yml` puts it on
+    GitHub Pages; [web/README.md](../web/README.md) has both. Sixty whole bot games (Commander, cube, sealed, SoS, Modern)
+    ran to their end in Chrome, and sixteen (twelve of them Commander) in Firefox. Safari is untried.
+    Found on the way, and mended everywhere: a Hint in Modern said to pass with a land in hand (the two tie in the search;
+    `mcts_land_first` is on in every duel now); a puzzle's line lay on the welcome card's "Got it"; a match whose engine
+    died just stood still, and says so now (`local_match/broken.rs`).
+    Open: one worker thinks alone, so a bot sees less in its two seconds than on a desktop; an unfinished game isn't kept;
+    and to play online from a page that came over HTTPS the server needs a certificate (`wss://`).
 
 ## Twelve more (2026-12-29) — shipped, with residuals
 
@@ -635,7 +649,7 @@ Left:
   takes a relay.
 - ⏳ A replay to play on from, or with a best of three's games together, isn't in a
   file. A browser has no files at all.
-- ⏳ A deal is one of six kinds, for one turn. Bots answer, and never offer.
+- ⏳ A deal is one of six kinds, for one turn.
 - ⏳ The list of players you know is on this computer only, and by name.
 
 ## Fourteen at once (2026-12-25) — shipped, with residuals

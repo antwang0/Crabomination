@@ -30,7 +30,9 @@
 //!   the server decides it rather than asking forever.
 
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use crate::game::{GameAction, GameState};
 use crate::net::{BotKind, LobbyFormat, ServerMsg};

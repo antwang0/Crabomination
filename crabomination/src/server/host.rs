@@ -254,7 +254,7 @@ mod tests {
         });
         alice.tx.send(ClientMsg::StartLobby).unwrap();
         for c in [&alice, &bob] {
-            wait_for(&c.rx, |m| matches!(m, ServerMsg::MatchStarted { .. }).then_some(()));
+            wait_for(&c.rx, |m| matches!(m, ServerMsg::MatchStarted).then_some(()));
         }
     }
 

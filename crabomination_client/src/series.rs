@@ -155,6 +155,7 @@ pub(crate) struct SavedMatch {
 
 impl SavedMatch {
     /// The game is over. `None` if the match is too.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn after(mut self, winner: Option<usize>, shown: Vec<String>) -> Option<SavedMatch> {
         self.over = Some((winner, shown));
         self.table.standing().after(winner).winner().is_none().then_some(self)

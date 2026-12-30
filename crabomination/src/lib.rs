@@ -71,11 +71,16 @@ pub mod table_selfplay;
 pub mod team;
 pub mod zone;
 
-// `CardInstance` (in `crabomination_base`) round-trips through serde by card
-// *name* and rebuilds the definition via a resolver hook. Install that resolver
-// before `main` so every binary and test binary linking this crate can
-// deserialize saved game state without an explicit init call.
-#[ctor::ctor(unsafe)]
-fn register_card_resolver() {
+/// `CardInstance` (in `crabomination_base`) round-trips through serde by card
+/// *name* and rebuilds the definition via a resolver hook, which this installs.
+/// It happens before `main`, so every binary and test binary linking this crate
+/// can read a saved game without calling it. Only in a browser nothing happens
+/// before `main`: call it first thing there.
+pub fn set_up() {
     crabomination_base::set_card_resolver(card_registry::lookup_by_name);
+}
+
+#[ctor::ctor(unsafe)]
+fn before_main() {
+    set_up();
 }

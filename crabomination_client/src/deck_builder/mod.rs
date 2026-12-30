@@ -674,8 +674,6 @@ fn format_for(deck: &Deck, menu: &MenuFields) -> MatchFormat {
     }
     let constructed = MatchFormat::Constructed(menu.pool);
     match menu.format {
-        // A browser plays Sealed only at a table, which has the pool for it.
-        MatchFormat::Sealed if cfg!(target_arch = "wasm32") => constructed,
         MatchFormat::Commander => {
             let pools = std::iter::once(constructed).chain(CardPool::ALL.map(MatchFormat::Constructed));
             pools.into_iter().find(|format| deck.ruling(*format).is_ready()).unwrap_or(menu.format)

@@ -266,6 +266,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -276,3 +277,9 @@ jobs:
       - run: packaging/release.sh fill downloads/*
         env:
           GH_TOKEN: ${{ github.token }}
+      # The website plays the newest version too. From the default branch, the
+      # only one that may publish it.
+      - run: gh workflow run pages.yml --ref "$BRANCH" -f ref="$GITHUB_REF_NAME" || echo "::warning::The website wasn't updated"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}

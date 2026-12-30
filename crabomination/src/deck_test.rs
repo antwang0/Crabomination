@@ -269,16 +269,26 @@ impl Report {
 
 #[cfg(test)]
 mod tests {
+    use rand::SeedableRng;
+    use rand::seq::SliceRandom;
+
     use super::*;
     use crate::catalog;
     use crate::cube::{CardFactory, card_arc};
+    use crate::player::Player;
 
-    fn deal(decks: [&[(CardFactory, usize)]; 2]) -> GameState {
-        let list = |deck: &[(CardFactory, usize)]| {
-            deck.iter().flat_map(|(f, n)| std::iter::repeat_n(card_arc(*f), *n)).collect::<Vec<_>>()
-        };
-        let decks = decks.map(list);
-        crate::draft::deal_limited(decks.iter().map(Vec::as_slice))
+    /// The same `seed`, the same shuffles: what is made of the games depends on them.
+    fn deal(decks: [&[(CardFactory, usize)]; 2], seed: u64) -> GameState {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+        let mut state = GameState::new(vec![Player::new(0, "A"), Player::new(1, "B")]);
+        for (seat, deck) in decks.into_iter().enumerate() {
+            let mut cards: Vec<_> = deck.iter().flat_map(|(f, n)| std::iter::repeat_n(card_arc(*f), *n)).collect();
+            cards.shuffle(&mut rng);
+            for card in cards {
+                state.add_card_to_library(seat, card);
+            }
+        }
+        state
     }
 
     /// Bears beat a deck that can't cast anything, which is short of lands every time,
@@ -289,11 +299,11 @@ mod tests {
         let landless: &[(CardFactory, usize)] = &[(catalog::forest, 1), (catalog::serra_angel, 59)];
         let (mut good, mut bad) = (Report::new(2), Report::new(2));
         for seed in 0..6 {
-            let dealt = deal([bears, landless]);
+            let dealt = deal([bears, landless], seed);
             let game = play(dealt.clone(), 0, seed);
             assert_eq!(game, play(dealt, 0, seed));
             good.add(&["Angels".into()], &game);
-            bad.add(&["Bears".into()], &play(deal([bears, landless]), 1, seed));
+            bad.add(&["Bears".into()], &play(deal([bears, landless], seed), 1, seed));
         }
         assert_eq!((good.wins(), bad.wins()), (Won { won: 6, of: 6 }, Won { won: 0, of: 6 }));
         assert_eq!(good.matchups(), [("Angels", Won { won: 6, of: 6 })]);

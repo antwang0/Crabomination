@@ -13,7 +13,9 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use super::aside::Game;
 use crate::net::{HandOver, HandOverAnswer, ServerMsg};

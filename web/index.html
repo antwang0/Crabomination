@@ -25,21 +25,99 @@
             position: absolute;
             inset: 0;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             color: #cfc9b8;
             font: 16px system-ui, sans-serif;
         }
+        .legal {
+            max-width: 36em;
+            padding: 0 1em;
+            color: #8f8a7e;
+            font-size: 12px;
+            text-align: center;
+        }
+        a {
+            color: inherit;
+        }
     </style>
 </head>
 <body>
-    <div id="loading">Loading Crabomination… (first load downloads the game, ~40&nbsp;MB compressed)</div>
+    <div id="loading">
+        <p id="says">Loading Crabomination…</p>
+        <p class="legal">
+            Crabomination is unofficial Fan Content permitted under the
+            <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by
+            Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.<br />
+            <a href="https://github.com/antwang0/crabomination">Its source is on GitHub</a>. It is made with
+            <a href="LICENSES.txt">these libraries and fonts</a>.
+        </p>
+    </div>
     <script type="module">
         const loading = document.getElementById("loading");
+        const says = document.getElementById("says");
+
+        // Undoes zstd, a piece at a time (`web/unpack`).
+        async function unpacking() {
+            const { instance } = await WebAssembly.instantiateStreaming(fetch("unpack.wasm"));
+            const { memory, room, unpack, piece } = instance.exports;
+            return new TransformStream({
+                transform(packed, to) {
+                    const at = room(packed.length);
+                    new Uint8Array(memory.buffer, at, packed.length).set(packed);
+                    for (let long; (long = unpack()) !== 0; ) {
+                        if (long < 0) throw new Error("the game came through damaged");
+                        to.enqueue(new Uint8Array(memory.buffer, piece(), long).slice());
+                    }
+                },
+            });
+        }
+
+        // The program, compiled here and not by its own loader, because a
+        // game against bots starts it a second time (`match.js`). A website
+        // has it packed (`web/build.sh --site`).
+        async function compile() {
+            const name = "crabomination_client_bg.wasm";
+            let reply = await fetch(name + ".zst");
+            const packed = reply.ok;
+            if (!packed) reply = await fetch(name);
+            if (!reply.ok) throw new Error(`${name}: ${reply.status} ${reply.statusText}`);
+            const total = Number(reply.headers.get("content-length"));
+            let had = 0;
+            const count = new TransformStream({
+                transform(bytes, to) {
+                    had += bytes.length;
+                    const mb = (n) => Math.round(n / 1e6);
+                    says.textContent = had < total
+                        ? `Loading Crabomination… ${mb(had)} of ${mb(total)} MB`
+                        : "Starting Crabomination…";
+                    to.enqueue(bytes);
+                },
+            });
+            let bytes = reply.body.pipeThrough(count);
+            if (packed) bytes = bytes.pipeThrough(await unpacking());
+            return WebAssembly.compileStreaming(new Response(bytes, { headers: { "content-type": "application/wasm" } }));
+        }
+
+        // Where Scryfall has the cards' pictures, if this page doesn't have
+        // them itself (`crabomination_art/src/links.rs`).
+        async function pictures() {
+            try {
+                const reply = await fetch("assets/cards/links.txt");
+                return reply.ok ? await reply.text() : "";
+            } catch {
+                return "";
+            }
+        }
+
         // Imported here and not at the top, or a script that doesn't load
         // would leave "Loading" up for good.
-        import("./crabomination_client.js")
-            .then((game) => game.default())
+        Promise.all([import("./crabomination_client.js"), compile(), pictures()])
+            .then(([game, program, links]) => {
+                Object.assign(globalThis, { program, pictures: links });
+                return game.default({ module_or_path: program });
+            })
             .catch((e) => {
                 // Bevy's wasm entry point "throws" a control-flow exception to
                 // hand the main loop to the browser — not an error.
@@ -48,7 +126,7 @@
             .then(
                 () => loading.remove(),
                 (e) => {
-                    loading.textContent = "Failed to start: " + e;
+                    says.textContent = "Failed to start: " + e;
                     throw e;
                 },
             );

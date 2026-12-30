@@ -86,6 +86,10 @@ fn ws_url(addr: &str) -> String {
     }
 }
 
+fn page_is_https() -> bool {
+    web_sys::window().and_then(|w| w.location().protocol().ok()).is_some_and(|p| p == "https:")
+}
+
 /// Open a WebSocket to `addr` and wrap it into the client channel pair.
 /// Returns the same `(NetOutbox, NetInbox)` the native `tcp_client` path
 /// produces, plus the [`WsSocket`] to insert as a NonSend resource (its drop
@@ -93,7 +97,10 @@ fn ws_url(addr: &str) -> String {
 /// failures surface asynchronously as a disconnect.
 pub fn ws_connect(addr: &str) -> Result<(NetOutbox, NetInbox, WsSocket), String> {
     let url = ws_url(addr);
-    let socket = WebSocket::new(&url).map_err(|e| format!("{e:?}"))?;
+    let socket = WebSocket::new(&url).map_err(|e| match url.starts_with("ws://") && page_is_https() {
+        true => "from this page, a browser only connects to a server whose address begins with wss://".into(),
+        false => format!("{e:?}"),
+    })?;
     socket.set_binary_type(BinaryType::Arraybuffer);
 
     let (in_tx, in_rx) = mpsc::channel::<ServerMsg>();

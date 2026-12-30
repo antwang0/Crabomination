@@ -14,6 +14,7 @@ use bevy::clipboard::ClipboardRead;
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Got {
     /// It takes a moment; to be shown meanwhile.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Soon(String),
     List(String),
     /// Why there is none.

@@ -139,6 +139,7 @@ pub struct HarnessArgs {
     pub hover_tip: Option<String>,
     /// `--pad FILE`: a controller that does what is written into the file, a
     /// line at a time ([`play_pad_file`]).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub pad: Option<std::path::PathBuf>,
     /// `--alt`: Alt is held, for the large peek and its notes.
     pub alt: bool,

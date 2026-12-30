@@ -119,8 +119,6 @@ pub(super) enum Sometimes {
     Theirs,
     /// Between two games of a match.
     Between,
-    /// While the deck can be taken into a game. A browser has none but online.
-    Plays,
     /// While there are basic lands for the taking.
     Lands,
 }
@@ -220,7 +218,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             n.flex_basis = Val::Px(230.0);
         });
         h.spawn((row(4.0), Sometimes::Theirs)).with_children(|formats| {
-            for format in MatchFormat::ALL.into_iter().filter(|m| NATIVE || *m != MatchFormat::Sealed) {
+            for format in MatchFormat::ALL {
                 let label = if format.is_constructed() { format.kind() } else { format.label() };
                 pick(formats, f, label, None, FormatPick { format });
             }
@@ -228,9 +226,8 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         spacer(h);
         dimming(h, f, "Undo", Look::Quiet, Act::Undo);
         dimming(h, f, "Redo", Look::Quiet, Act::Redo);
-        let look = if NATIVE { Look::Plain } else { Look::Primary };
-        button(h, f, "Save", look, (Act::Save, Sometimes::Theirs));
-        button_with(h, f, "", Look::Primary, (Act::Play, Sometimes::Plays), Says::Play);
+        button(h, f, "Save", Look::Plain, (Act::Save, Sometimes::Theirs));
+        button_with(h, f, "", Look::Primary, Act::Play, Says::Play);
     });
 }
 
@@ -841,7 +838,6 @@ pub(super) fn draw_texts(
             Sometimes::Constructed => !between && fields.format.is_constructed(),
             Sometimes::Theirs => !between,
             Sometimes::Between => between,
-            Sometimes::Plays => NATIVE || between,
             Sometimes::Lands => bench.supply(fields.format) != Supply::Sideboard,
         };
         show(&mut node, on);

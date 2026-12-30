@@ -33,10 +33,15 @@ impl BotStrength {
 
     pub const ALL: [BotStrength; 3] = [BotStrength::Easy, BotStrength::Medium, BotStrength::Hard];
 
-    /// A word beside the menu's choice at a table of `seats`. No bot searches
-    /// in a pod (see [`local_bot`]), so there Medium and Hard are one bot.
+    /// A word beside the menu's choice at a table of `seats`. In a browser no
+    /// bot searches in a pod (see [`local_bot`]), so there Medium and Hard are
+    /// one bot.
     pub fn note(self, seats: usize) -> &'static str {
-        if seats > 2 && self != BotStrength::Easy { "Medium and Hard play alike in a pod." } else { "" }
+        match self {
+            BotStrength::Easy => "",
+            _ if seats > 2 && !SEARCHES_PODS => "In the browser, Medium and Hard play alike with three or more.",
+            _ => "",
+        }
     }
 
     /// The evaluation of the rule-based bot this strength plays at a table
@@ -45,7 +50,8 @@ impl BotStrength {
         use crabomination::server::EvalWeights;
         match self {
             BotStrength::Easy => Some(EvalWeights::baseline()),
-            BotStrength::Medium | BotStrength::Hard if n_seats > 2 => Some(EvalWeights::commander()),
+            BotStrength::Medium if n_seats > 2 => Some(EvalWeights::commander()),
+            BotStrength::Hard if n_seats > 2 && !SEARCHES_PODS => Some(EvalWeights::commander()),
             // The play fixes on their own, 2026-12-23 (ML_NOTES "x63"): SOS
             // sealed +1.9 and FRA +0.5 over the same bot without them.
             BotStrength::Medium => {
@@ -56,6 +62,10 @@ impl BotStrength {
         }
     }
 }
+
+/// A browser's one thread gets through too few games of three or more in
+/// [`BOT_DEADLINE_MS`].
+const SEARCHES_PODS: bool = cfg!(not(target_arch = "wasm32"));
 
 /// The bot a local seat gets, at Hard: the lobby's pilot — the 256-iteration
 /// search on the adopted default with the champion value net as its leaf
@@ -70,11 +80,13 @@ impl BotStrength {
 /// and forty September replays showed its attack judgment two generations
 /// behind the lobby's (ML_NOTES "Round 65").
 ///
-/// A pod (more than two seats) gets the rule bot with the duel bots' fixes
-/// ([`EvalWeights::commander`]), as the lobby's does: the net reads only
-/// two-seat games, and the search on the material leaf is unmeasured in a pod.
+/// A pod (more than two seats) gets a search of its own
+/// ([`MctsConfig::for_pod`]), since the nets read only two-seat games: what
+/// it is worth over Medium, the rule bot with the duel bots' fixes
+/// ([`EvalWeights::commander`]) that the lobby has too, is ML_NOTES "x79c".
 ///
 /// [`EvalWeights::commander`]: crabomination::server::EvalWeights::commander
+/// [`MctsConfig::for_pod`]: crabomination::server::MctsConfig::for_pod
 ///
 /// An FRA game plays with the FRA bot fixes ([`EvalWeights::with_fra_fixes`]:
 /// burn at creatures and for lethal, no X=0 Hydra, trades and free attacks,
@@ -157,7 +169,18 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
     if let Some(weights) = strength.rule_based(n_seats) {
         return Box::new(HeuristicBot::with_weights(weights));
     }
+    if n_seats > 2 {
+        return Box::new(crabomination::server::MctsBot::new(crabomination::server::MctsConfig {
+            search_threads: bot_search_threads(),
+            deadline_ms: bot_deadline_ms(),
+            ..crabomination::server::MctsConfig::for_pod(256)
+        }));
+    }
     let mut weights = crabomination::server::EvalWeights::net_on_default();
+    // Playing a land ties with passing, since whoever passes plays it later, so
+    // that a Hint said to pass with lands in hand. In every format now, and not
+    // only with the fixes below: it cost nothing in FRA (its own comment).
+    weights.mcts_land_first = true;
     if fra_net {
         weights.net_slot = crabomination::server::net_eval::SLOT_FRA;
     }
@@ -228,14 +251,6 @@ pub(crate) fn hint_bot(state: &GameState) -> Box<dyn crabomination::server::Bot>
     local_bot(state.players.len(), fra, fra, BotStrength::Hard)
 }
 
-/// The bot of every seat that isn't the player's in a game picked up in the
-/// middle (a saved state, a replay played on), at the menu's strength. Its
-/// format isn't known: as for a Hint, only the cards tell.
-pub(super) fn resumed_bot(state: &GameState, strength: BotStrength) -> Box<dyn crabomination::server::Bot> {
-    let fra = crabomination::fra_mode::is_fra_game(state);
-    local_bot(state.players.len(), fra, fra, strength)
-}
-
 /// Whether this match's local bots redeal honestly; set by [`honest_for`].
 pub(super) static HONEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -244,7 +259,7 @@ pub(super) static HONEST: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 /// from the format's card pool by the table net's belief head
 /// (`CRAB_TABLE_NET`; `server::honest`) instead of reshuffling your actual
 /// hand and library. Unmeasured, so not the default. Call before the
-/// match's [`local_occupants`]: it pins the pool to `format`'s (cube's, or
+/// match starts: it pins the pool to `format`'s (cube's, or
 /// the sealed set the game is in) and arms [`local_bot`].
 pub(crate) fn honest_for(format: MatchFormat, state: &GameState) {
     use crabomination::server::net_eval;
@@ -406,16 +421,31 @@ mod tests {
     #[test]
     fn each_strength_is_its_own_bot() {
         assert_eq!(BotStrength::default(), BotStrength::Hard);
-        assert_eq!(BotStrength::Hard.rule_based(2), None);
+        assert_eq!([2, 4].map(|seats| BotStrength::Hard.rule_based(seats)), [None, None]);
         let [easy, medium] = [BotStrength::Easy, BotStrength::Medium].map(|s| s.rule_based(2).unwrap());
         assert_eq!(easy, EvalWeights::baseline());
         assert_ne!(easy, medium);
         assert_ne!(medium.play_fixes, 0, "Medium has Hard's play fixes");
-        assert_eq!(BotStrength::Hard.rule_based(4), Some(EvalWeights::commander()));
-        assert_eq!(BotStrength::Medium.rule_based(4), BotStrength::Hard.rule_based(4));
-        assert_ne!(BotStrength::Easy.rule_based(4), BotStrength::Hard.rule_based(4));
-        assert!(BotStrength::Medium.note(4).contains("alike"));
-        assert_eq!((BotStrength::Medium.note(2), BotStrength::Easy.note(4)), ("", ""));
+        assert_eq!(BotStrength::Medium.rule_based(4), Some(EvalWeights::commander()));
+        assert_ne!(BotStrength::Easy.rule_based(4), BotStrength::Medium.rule_based(4));
+    }
+
+    /// With a land to play, a Hint in a Modern game says to play it.
+    #[test]
+    fn a_hint_plays_the_land() {
+        use crabomination::catalog::{forest, grizzly_bears};
+        use crabomination::game::GameAction;
+        let mut g = crabomination::game::two_player_game();
+        for seat in 0..2 {
+            for _ in 0..10 {
+                g.add_card_to_library(seat, forest());
+            }
+        }
+        let land = g.add_card_to_hand(0, forest());
+        g.add_card_to_hand(0, grizzly_bears());
+        g.step = crabomination::TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        assert_eq!(hint_bot(&g).next_action(&g, 0), Some(GameAction::PlayLand(land)));
     }
 
     /// The setting is saved by name, and a config without it reads Hard.

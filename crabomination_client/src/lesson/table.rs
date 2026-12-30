@@ -33,7 +33,7 @@ use super::Kind;
 type Make = fn() -> CardDefinition;
 
 /// How long the practice bots take over each thing they do.
-const PAUSE: Duration = Duration::from_millis(700);
+pub(crate) const PAUSE: Duration = Duration::from_millis(700);
 
 const HAND: usize = 7;
 const DECK: usize = 40;
@@ -239,6 +239,7 @@ pub struct PracticeBot {
 
 impl PracticeBot {
     /// One that can be followed.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub fn at_a_pace(kind: Kind) -> Self {
         Self::new(kind, PAUSE)
     }

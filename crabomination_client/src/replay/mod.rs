@@ -53,6 +53,7 @@ impl Plugin for ReplayPlugin {
 /// Where a game to replay is.
 #[derive(Clone)]
 pub enum Source {
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     File(PathBuf),
     Seen(Arc<Vec<Step<Packed>>>),
 }

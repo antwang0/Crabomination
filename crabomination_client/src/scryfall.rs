@@ -218,16 +218,46 @@ impl CardPlaceholderReader {
     }
 }
 
+/// Where the page says the cards' pictures are (`crabomination_art::links`),
+/// if it does: `web/index.html` fetches the list before the game starts.
+#[cfg(target_arch = "wasm32")]
+fn links() -> &'static crabomination_art::links::Links {
+    use std::sync::LazyLock;
+    static LINKS: LazyLock<crabomination_art::links::Links> = LazyLock::new(|| {
+        let text = js_sys::Reflect::get(&js_sys::global(), &"pictures".into()).ok().and_then(|text| text.as_string());
+        crabomination_art::links::Links::parse(&text.unwrap_or_default())
+    });
+    &LINKS
+}
+
 impl CardPlaceholderReader {
     /// The file at `path`, or nothing where there is none.
     async fn bytes_of(&self, path: &Path) -> Vec<u8> {
         let mut bytes = Vec::new();
-        if let Ok(mut file) = self.inner.read(path).await
+        if let Ok(mut file) = self.open(path).await
             && bevy::asset::AsyncReadExt::read_to_end(&mut file, &mut bytes).await.is_err()
         {
             bytes.clear();
         }
         bytes
+    }
+
+    /// The file at `path`. A card's picture that the page doesn't have itself
+    /// but says where to find ([`links`]) comes from there.
+    async fn open<'a>(&'a self, path: &'a Path) -> Result<Box<dyn Reader + 'a>, AssetReaderError> {
+        #[cfg(target_arch = "wasm32")]
+        if path.starts_with("cards")
+            && let Some(there) = path.file_name().and_then(|file| links().path(file.to_str()?))
+        {
+            let elsewhere = bevy::asset::io::wasm::HttpWasmAssetReader::new(crabomination_art::links::PICTURES);
+            let mut bytes = Vec::new();
+            // Whatever is wrong there, the card is still drawn with its name.
+            let missing = || AssetReaderError::NotFound(path.to_path_buf());
+            let mut file = AssetReader::read(&elsewhere, Path::new(&there)).await.map_err(|_| missing())?;
+            bevy::asset::AsyncReadExt::read_to_end(&mut file, &mut bytes).await.map_err(|_| missing())?;
+            return Ok(Box::new(VecReader::new(bytes)));
+        }
+        self.inner.read(path).await
     }
 }
 
@@ -246,7 +276,7 @@ impl AssetReader for CardPlaceholderReader {
             let back = own_back_bytes(usual, window, &picture);
             return Ok(Box::new(VecReader::new(back)) as Box<dyn Reader + 'a>);
         }
-        match self.inner.read(path).await {
+        match self.open(path).await {
             Ok(reader) => Ok(reader),
             Err(AssetReaderError::NotFound(_)) => {
                 let font = self.font.as_ref().as_ref();
@@ -287,9 +317,13 @@ impl AssetReader for CardPlaceholderReader {
 pub struct CardArtDir(pub std::path::PathBuf);
 
 impl CardArtDir {
-    /// Whether real art for `name` has been downloaded.
+    /// Whether real art for `name` has been downloaded, or in a browser is
+    /// known to be somewhere.
     pub fn has_art(&self, name: &str) -> bool {
         let file = if is_back_face(name) { card_back_face_filename(name) } else { card_filename(name) };
+        #[cfg(target_arch = "wasm32")]
+        return links().has(&file);
+        #[cfg(not(target_arch = "wasm32"))]
         self.0.join("cards").join(file).is_file()
     }
 
@@ -297,7 +331,6 @@ impl CardArtDir {
     /// and base P/T. Token art is fetched by name, so the "Soldier" on disk
     /// can be a red 1/1 where this one is white; art saved with no face
     /// record (before it was kept) is taken as fitting.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn has_fitting_token_art(&self, name: &str, colors: &[crabomination::mana::Color], pt: Option<(i32, i32)>) -> bool {
         use crabomination::mana::Color as C;
         if !self.has_art(name) {
@@ -313,12 +346,11 @@ impl CardArtDir {
                 C::Green => 'G',
             })
             .collect();
-        crabomination_art::read_token_face(&self.0.join("cards"), name).is_none_or(|f| f.fits(&letters, pt))
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    pub fn has_fitting_token_art(&self, name: &str, _: &[crabomination::mana::Color], _: Option<(i32, i32)>) -> bool {
-        self.has_art(name)
+        #[cfg(target_arch = "wasm32")]
+        let face = links().token(&card_filename(name));
+        #[cfg(not(target_arch = "wasm32"))]
+        let face = crabomination_art::read_token_face(&self.0.join("cards"), name);
+        face.is_none_or(|face| face.fits(&letters, pt))
     }
 }
 

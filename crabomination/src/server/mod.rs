@@ -7,14 +7,15 @@
 //! engine, then broadcasts a per-seat [`ClientView`] plus the generated
 //! events to every human seat.
 //!
-//! The actor is synchronous — it blocks on a merged receiver and runs on a
-//! single thread. Transports (in-process channel bridge for singleplayer,
-//! TCP for networked play) wrap this with their own I/O.
+//! The actor blocks on a merged receiver and runs on a single thread, or, where
+//! there is none to spare, in steps ([`steps`]). Transports (in-process channel
+//! bridge for singleplayer, TCP for networked play) wrap this with their own I/O.
 
 use std::collections::VecDeque;
 use std::sync::{mpsc, Arc, Mutex};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use crate::card::CardId;
 use crate::game::types::StackItem;
@@ -197,6 +198,7 @@ pub mod puzzle_corpus;
 pub mod puzzle_fra;
 pub mod lobby;
 mod remote_bot;
+pub mod steps;
 pub mod stand_in;
 pub mod talk;
 mod decision_log;
@@ -382,32 +384,29 @@ fn spawn_seat_forwarder(
     rx: mpsc::Receiver<ClientMsg>,
     merged_tx: mpsc::SyncSender<Inbox>,
 ) {
-    thread::spawn(move || {
-        while let Ok(msg) = rx.recv() {
-            if merged_tx.send(Inbox::FromSeat(seat, msg, Instant::now())).is_err() {
-                return;
-            }
-        }
+    let gone_tx = merged_tx.clone();
+    steps::forward(
+        rx,
+        move |msg| merged_tx.send(Inbox::FromSeat(seat, msg, Instant::now())).is_ok(),
         // Client gone — best-effort notify the actor (it may already have
-        // returned, in which case the send simply fails and we exit).
-        let _ = merged_tx.send(Inbox::Disconnected(seat, epoch));
-    });
+        // returned, in which case the send simply fails).
+        move || _ = gone_tx.send(Inbox::Disconnected(seat, epoch)),
+    );
 }
 
 /// Pass on what spectator `id` says and discard the rest of what they send
 /// (they only watch), and tell the actor when they have gone. Holding
 /// `merged_tx` keeps the match's channel open for as long as someone watches.
 fn spawn_spectator_drain(id: u64, rx: mpsc::Receiver<ClientMsg>, merged_tx: mpsc::SyncSender<Inbox>) {
-    thread::spawn(move || {
-        while let Ok(msg) = rx.recv() {
-            if let ClientMsg::Chat { text } = msg
-                && merged_tx.send(Inbox::FromSpectator(id, text)).is_err()
-            {
-                return;
-            }
-        }
-        let _ = merged_tx.send(Inbox::SpectatorLeft(id));
-    });
+    let gone_tx = merged_tx.clone();
+    steps::forward(
+        rx,
+        move |msg| match msg {
+            ClientMsg::Chat { text } => merged_tx.send(Inbox::FromSpectator(id, text)).is_ok(),
+            _ => true,
+        },
+        move || _ = gone_tx.send(Inbox::SpectatorLeft(id)),
+    );
 }
 
 /// The server-side end of a seat connection. The `tx` is where the server
@@ -722,12 +721,22 @@ pub fn run_match_with(
     state: GameState,
     occupants: Vec<SeatOccupant>,
     spectators: Vec<SeatChannel>,
+    options: MatchOptions,
+) -> MatchOutcome {
+    steps::run_here(run(state, occupants, spectators, options))
+}
+
+/// [`run_match_with`], wherever it runs ([`steps`]).
+async fn run(
+    state: GameState,
+    occupants: Vec<SeatOccupant>,
+    spectators: Vec<SeatChannel>,
     mut options: MatchOptions,
 ) -> MatchOutcome {
     let after = options.talk_after.take();
     let (inbox_tx, inbox) = mpsc::sync_channel(INBOX);
     let mut room = talk::Room::new(state.players.iter().map(|p| p.name.clone()).collect(), inbox);
-    let outcome = play(state, occupants, spectators, options, inbox_tx, &mut room);
+    let outcome = play(state, occupants, spectators, options, inbox_tx, &mut room).await;
     if let Some(after) = after.filter(|_| outcome.winner.is_some()) {
         room.go_on(after);
     }
@@ -735,7 +744,7 @@ pub fn run_match_with(
 }
 
 /// The match itself, played in `room`, whose inbox `merged_tx` leads to.
-fn play(
+async fn play(
     mut state: GameState,
     occupants: Vec<SeatOccupant>,
     spectators: Vec<SeatChannel>,
@@ -929,13 +938,7 @@ fn play(
     // grace window). Only spawned for reconnectable matches.
     if let Some(reattach_rx) = reattach_rx {
         let forward_tx = merged_tx.clone();
-        thread::spawn(move || {
-            while let Ok((seat, ch)) = reattach_rx.recv() {
-                if forward_tx.send(Inbox::Attach(seat, ch)).is_err() {
-                    break;
-                }
-            }
-        });
+        steps::forward(reattach_rx, move |(seat, ch)| forward_tx.send(Inbox::Attach(seat, ch)).is_ok(), || {});
     }
     // Spectate drain: forwards mid-match spectator `SeatChannel`s into the
     // actor as `Inbox::AddSpectator`. Like the reattach drain, holding a
@@ -944,23 +947,11 @@ fn play(
     // actions. Only spawned for spectatable matches.
     if let Some(spectate_rx) = spectate_rx {
         let forward_tx = merged_tx.clone();
-        thread::spawn(move || {
-            while let Ok(watcher) = spectate_rx.recv() {
-                if forward_tx.send(Inbox::AddSpectator(watcher)).is_err() {
-                    break;
-                }
-            }
-        });
+        steps::forward(spectate_rx, move |watcher| forward_tx.send(Inbox::AddSpectator(watcher)).is_ok(), || {});
     }
     if let Some(orders) = orders {
         let forward_tx = merged_tx.clone();
-        thread::spawn(move || {
-            while let Ok(order) = orders.recv() {
-                if forward_tx.send(Inbox::HandOver(order)).is_err() {
-                    break;
-                }
-            }
-        });
+        steps::forward(orders, move |order| forward_tx.send(Inbox::HandOver(order)).is_ok(), || {});
     }
     // A spare sender used to spawn forwarders for reattaching seats. Kept
     // only when reconnection is enabled; doubles as a keep-alive for the
@@ -1048,6 +1039,7 @@ fn play(
                 &mut last_progress_at,
                 &mut bots_moved,
             )
+            .await
         {
             broadcast_match_over(&state, seat_tx, spectator_tx);
             return capture_outcome(&state);
@@ -1076,7 +1068,7 @@ fn play(
             let knows = |i: usize| links[i].as_ref().is_none_or(|link| link.protocol() >= 12);
             let open: Vec<bool> =
                 (0..n).map(|i| connected[i] && !chairs.is_away(i) && !no_bot_deals[i] && knows(i)).collect();
-            if deals.from_bots(&state, &theirs, &open).is_some() {
+            if deals.bots_offer(&state, &theirs, &open).is_some() {
                 tell_deals(&mut deals, &state, history.latest(), seat_tx, spectator_tx);
             }
         }
@@ -1175,7 +1167,7 @@ fn play(
             }
         }
         if let Some(mut h) = handing.take() {
-            let to = |seat: usize, msg: ServerMsg| _ = seat_tx[seat].as_ref().map(|tx| tx.send(msg));
+            let to = |seat: usize, msg: ServerMsg| send_to(seat, msg, seat_tx);
             let people: Vec<usize> = (0..n).filter(|&i| connected[i]).collect();
             match h.go_on(&people, &voters, Instant::now(), &to) {
                 handover::Now::Wait => handing = Some(h),
@@ -1239,7 +1231,7 @@ fn play(
         let next: Option<Inbox> = if let Some(msg) = held.pop_front() {
             Some(msg)
         } else if human_seats == 0 {
-            match merged_rx.recv_timeout(BOT_DEADLOCK_TIMEOUT) {
+            match steps::next(merged_rx, Some(BOT_DEADLOCK_TIMEOUT)).await {
                 Ok(msg) => Some(msg),
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     if last_progress_at.elapsed() >= BOT_DEADLOCK_TIMEOUT {
@@ -1259,7 +1251,7 @@ fn play(
                     None => capture_outcome(&state),
                 };
             }
-            match merged_rx.recv_timeout(deadline - now) {
+            match steps::next(merged_rx, Some(deadline - now)).await {
                 Ok(msg) => Some(msg),
                 Err(mpsc::RecvTimeoutError::Timeout) => None, // loop re-checks the deadline
                 Err(mpsc::RecvTimeoutError::Disconnected) => return capture_outcome(&state),
@@ -1274,20 +1266,20 @@ fn play(
                 let now = Instant::now();
                 let prev = clock_since.map(|(s, _)| s).filter(|_| !clocks_drifted);
                 bill_clock(&mut clock_left, &mut clock_since);
-                if let Some((seat, _)) = clock_since.take() {
-                    if clock_left[seat].is_some_and(|left| left.is_zero()) {
-                        report_error(seat, "chess clock expired — you concede", seat_tx);
-                        let rng = state.rng.position();
-                        let events = state.concede(seat);
-                        game_record::concede(&state, seat, rng);
-                        let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
-                        broadcast_update(&state, &wire, seat_tx, spectator_tx);
-                        if state.is_game_over() {
-                            broadcast_match_over(&state, seat_tx, spectator_tx);
-                            return capture_outcome(&state);
-                        }
-                        continue;
+                if let Some((seat, _)) = clock_since.take()
+                    && clock_left[seat].is_some_and(|left| left.is_zero())
+                {
+                    report_error(seat, "chess clock expired — you concede", seat_tx);
+                    let rng = state.rng.position();
+                    let events = state.concede(seat);
+                    game_record::concede(&state, seat, rng);
+                    let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
+                    broadcast_update(&state, &wire, seat_tx, spectator_tx);
+                    if state.is_game_over() {
+                        broadcast_match_over(&state, seat_tx, spectator_tx);
+                        return capture_outcome(&state);
                     }
+                    continue;
                 }
                 let actor = awaited_seat(&state);
                 if actor < n && clock_left[actor].is_some() && !chairs.no_hurry(actor) {
@@ -1343,25 +1335,17 @@ fn play(
                 }
             });
             match rope_deadline {
-                None => match wake_at {
-                    // A running chess clock or a dropped seat's grace bounds
-                    // the wait even without a rope; on expiry the loop
-                    // re-enters and concedes the flagged or absent seat.
-                    Some(d) => {
-                        let wait = d.saturating_duration_since(Instant::now());
-                        match merged_rx.recv_timeout(wait) {
-                            Ok(msg) => Some(msg),
-                            Err(mpsc::RecvTimeoutError::Timeout) => None,
-                            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                                return capture_outcome(&state)
-                            }
-                        }
-                    }
-                    None => match merged_rx.recv() {
+                // A running chess clock or a dropped seat's grace bounds
+                // the wait even without a rope; on expiry the loop
+                // re-enters and concedes the flagged or absent seat.
+                None => {
+                    let wait = wake_at.map(|d| d.saturating_duration_since(Instant::now()));
+                    match steps::next(merged_rx, wait).await {
                         Ok(msg) => Some(msg),
-                        Err(_) => return capture_outcome(&state),
-                    },
-                },
+                        Err(mpsc::RecvTimeoutError::Timeout) => None,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => return capture_outcome(&state),
+                    }
+                }
                 Some((actor, deadline)) => {
                     let now = Instant::now();
                     if now >= deadline {
@@ -1390,7 +1374,7 @@ fn play(
                     // The chess clock or a dropped seat's grace may run
                     // out before the rope does.
                     let wait_until = wake_at.map_or(deadline, |c| c.min(deadline));
-                    match merged_rx.recv_timeout(wait_until.saturating_duration_since(now)) {
+                    match steps::next(merged_rx, Some(wait_until.saturating_duration_since(now))).await {
                         Ok(msg) => Some(msg),
                         Err(mpsc::RecvTimeoutError::Timeout) => None, // loop re-checks
                         Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -1536,7 +1520,7 @@ fn play(
                 continue;
             }
             Inbox::HandOver(order) => {
-                let to = |seat: usize, msg: ServerMsg| _ = seat_tx[seat].as_ref().map(|tx| tx.send(msg));
+                let to = |seat: usize, msg: ServerMsg| send_to(seat, msg, seat_tx);
                 if let Some(h) = handing.take() {
                     h.settle(&(0..n).collect::<Vec<_>>(), &to);
                 }
@@ -2100,7 +2084,7 @@ fn publish_snapshot(state: &GameState, sink: &Option<SnapshotSink>) {
 /// "thinking forever" from "ended the game", and `moved` to when the latest
 /// began.
 #[allow(clippy::too_many_arguments)]
-fn drive_bots(
+async fn drive_bots(
     state: &mut GameState,
     bots: &mut [Option<Box<dyn Bot>>],
     (deals, point): (&mut deals::Deals, u64),
@@ -2147,6 +2131,7 @@ fn drive_bots(
                     return true;
                 }
                 any_acted = true;
+                steps::breathe().await;
             }
         }
         if !any_acted {
@@ -2173,7 +2158,7 @@ fn drive_bots(
 /// directly to verify the output schema.
 pub fn dump_deadlock_state(state: &GameState, elapsed: Duration) -> Option<std::path::PathBuf> {
     use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use web_time::{SystemTime, UNIX_EPOCH};
 
     let dir = dump_dir();
     fs::create_dir_all(dir).ok()?;
@@ -2475,6 +2460,13 @@ fn send_to_all(msg: ServerMsg, seat_tx: &[Option<mpsc::Sender<ServerMsg>>], spec
     }
 }
 
+/// Tell one seat, if a person sits there.
+fn send_to(seat: usize, msg: ServerMsg, seat_tx: &[Option<mpsc::Sender<ServerMsg>>]) {
+    if let Some(tx) = &seat_tx[seat] {
+        let _ = tx.send(msg);
+    }
+}
+
 /// Bill the running slice to the seat on the clock; its next one starts now.
 fn bill_clock(clock_left: &mut [Option<Duration>], clock_since: &mut Option<(usize, Instant)>) {
     let Some((seat, since)) = clock_since else { return };
@@ -2773,6 +2765,8 @@ pub(crate) fn awaited_seat(state: &GameState) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
     use super::*;
     use crate::card::CardId;
     use crate::catalog;

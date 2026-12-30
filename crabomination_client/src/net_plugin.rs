@@ -684,12 +684,21 @@ impl Plugin for SinglePlayerPlugin {
             .add_systems(Update, maybe_reconnect.run_if(|r: Res<ResumeInfo>| r.down.is_some()))
             .add_systems(
                 Update,
-                (leave_a_lost_match, announce_cheats).run_if(in_state(crate::menu::AppState::InGame)),
+                (
+                    leave_a_lost_match,
+                    announce_cheats,
+                    crate::local_match::broken::say_it_broke,
+                    crate::local_match::broken::after_it_broke,
+                )
+                    .run_if(in_state(crate::menu::AppState::InGame)),
             );
         // Browser transport: flush outbound ClientMsgs into the WebSocket
         // before poll_net drains the inbound side each tick.
         #[cfg(target_arch = "wasm32")]
-        app.add_systems(PreUpdate, crate::ws_client::pump_ws.before(poll_net));
+        app.add_systems(
+            PreUpdate,
+            (crate::ws_client::pump_ws, crate::local_match::browser::pump_match).before(poll_net),
+        );
         app
             .add_systems(
                 Update,
@@ -1134,6 +1143,8 @@ pub fn teardown_net_session(
         conn.0.take();
         commands.queue(|world: &mut World| {
             world.remove_non_send::<crate::ws_client::WsSocket>();
+            // And with this one the match's worker stops.
+            world.remove_non_send::<crate::local_match::browser::MatchWorker>();
         });
     }
     commands.remove_resource::<NetOutbox>();

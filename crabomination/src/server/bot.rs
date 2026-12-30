@@ -4299,10 +4299,10 @@ impl HeuristicBot {
         let scored = match super::mcts::rollout_attack_census::bucket(state.turn_number) {
             // PERF "(V8)" step 0: price cheap attacks deep in rollouts.
             Some(b) => {
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 let scored = pick_attacks_scored(state, seat, &self.weights);
                 let scored_ns = t.elapsed().as_nanos() as u64;
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 let cheap = pick_attacks_w(state, seat, &self.weights);
                 super::mcts::rollout_attack_census::record(b, cheap != scored, scored_ns, t.elapsed().as_nanos() as u64);
                 if cheap_now { cheap } else { scored }
@@ -8038,7 +8038,7 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         // first; what is left to the old order is a tie in that.
         let plan = w.rating_fixes & RF_LAND_PLAN != 0 && cands.len() > 1;
         // Stable max: the first of equals (hand order) still wins a full tie.
-        let mut best: Option<(CardId, ((u32, u32), usize, bool, bool))> = None;
+        let mut best = None;
         for (id, cov, en, tapped) in cands {
             let mana = if plan { two_turn_mana(state, seat, id, tapped) } else { (0, 0) };
             let key = (mana, cov, en && !plan, if any_enables && !plan { !tapped } else { tapped });

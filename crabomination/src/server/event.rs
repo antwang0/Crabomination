@@ -9,7 +9,7 @@
 //! three for a win and one for a draw, then the opponents' share of the points they
 //! could have had, one's own share of games, and the opponents'.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rand::RngExt;
 use rand::seq::SliceRandom;

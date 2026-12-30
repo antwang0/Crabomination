@@ -45,6 +45,7 @@ mod install;
 mod keybinds;
 mod layout_harness;
 mod lesson;
+mod local_match;
 mod looks;
 mod mana_text;
 mod menu;
@@ -138,6 +139,14 @@ struct GroundPlane;
 pub struct MainCamera;
 
 fn main() {
+    #[cfg(target_arch = "wasm32")]
+    {
+        crabomination::set_up();
+        // The worker of a match (`local_match::browser`), which is this program too.
+        if web_sys::window().is_none() {
+            return local_match::browser::play();
+        }
+    }
     if std::env::args().skip(1).any(|a| a == "--version") {
         println!("Crabomination {}", install::VERSION);
         return;
@@ -321,6 +330,9 @@ fn main() {
                 })
                 .set(AssetPlugin {
                     file_path: asset_dir.to_string_lossy().into_owned(),
+                    // There are none, and a browser would ask its host for
+                    // each card's.
+                    meta_check: bevy::asset::AssetMetaCheck::Never,
                     ..default()
                 })
                 // Open sized to the display rather than at winit's tiny

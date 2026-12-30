@@ -105,8 +105,9 @@ pub fn show_intro_once(
             BackgroundColor(theme::OVERLAY_BG_HEAVY),
             IntroPanel,
             crate::systems::game_ui::InGameRoot,
-            // Over the mulligan, which is up at the same time.
-            GlobalZIndex(theme::layer::MODAL + 1),
+            // Over what is up at the same time: the mulligan, and a puzzle's
+            // line, which lay on "Got it" and took the click.
+            GlobalZIndex(theme::layer::BANNER + 1),
         ))
         .with_children(|root| {
             root.spawn((

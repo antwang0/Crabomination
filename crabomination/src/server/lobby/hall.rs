@@ -524,8 +524,8 @@ mod tests {
         /// The match being played that `seat` is in, and which side they are.
         fn duel(&self, seat: usize) -> (u64, usize) {
             let playing = self.event().pairings.into_iter().filter_map(|p| Some((p.match_id?, p.seats)));
-            let mine = playing.filter_map(|(id, seats)| Some((id, seats.iter().position(|s| *s == seat)?)));
-            mine.last().expect("they play")
+            let mut mine = playing.filter_map(|(id, seats)| Some((id, seats.iter().position(|s| *s == seat)?)));
+            mine.next_back().expect("they play")
         }
 
         /// The game that `seat` is in is over, and theirs or not.
@@ -549,8 +549,8 @@ mod tests {
         /// What `conn` is told of their table.
         fn told(out: &LobbyOutcome, conn: ConnId) -> &LobbyInfo {
             let mine = out.sends.iter().rev().filter(|(to, _)| *to == conn);
-            let lobbies = mine.filter_map(|(_, msg)| if let ServerMsg::LobbyJoined { lobby, .. } = msg { Some(lobby) } else { None });
-            lobbies.last().expect("a table to be at")
+            let mut lobbies = mine.filter_map(|(_, msg)| if let ServerMsg::LobbyJoined { lobby, .. } = msg { Some(lobby) } else { None });
+            lobbies.next_back().expect("a table to be at")
         }
 
         /// The bots' own game goes as it may.

@@ -2,7 +2,9 @@
 
 use crabomination::game::GameState;
 use crabomination::net::{ClientView, GameEventWire, HandCardView};
-use crabomination::server::film::{self, Packed, Step};
+#[cfg(not(target_arch = "wasm32"))]
+use crabomination::server::film::Step;
+use crabomination::server::film::{self, Packed};
 use crabomination::server::{game_record, view::project_look_back};
 
 use super::Source;
@@ -34,6 +36,7 @@ pub struct Moment {
 
 enum Frames {
     /// The game itself, and who played it here.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     States(Vec<GameState>, Option<usize>),
     /// What a client saw of it. With a seat, everyone's hand lies open in it,
     /// and that seat's is the one that who played it saw.
@@ -80,6 +83,7 @@ impl Film {
         Film { moments: Vec::new(), frames, cut: false }
     }
 
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub fn of_record(rec: &game_record::Recording) -> Film {
         let seat = rec.human_seats.first().copied();
         let developed = film::develop(rec, |_, _| true);

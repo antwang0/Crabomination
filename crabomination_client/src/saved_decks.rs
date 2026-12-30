@@ -484,10 +484,8 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                 p.spawn((Text::new("Your decks"), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD)));
                 let note = if panel.decks.is_empty() {
                     "None yet. Build one, and it is kept here, like the decklists you paste or open.".to_string()
-                } else if PLAYS {
-                    format!("Click a deck to play it as {format}.")
                 } else {
-                    "Click a deck to change it. You can play them online, in Constructed and Commander.".to_string()
+                    format!("Click a deck to play it as {format}.")
                 };
                 p.spawn((Text::new(note), tf(13.0), TextColor(theme::text_body())));
                 p.spawn((
@@ -598,9 +596,6 @@ enum EditOrDelete {
     Delete,
 }
 
-/// There are games to play here. A browser has only those on a server.
-const PLAYS: bool = cfg!(not(target_arch = "wasm32"));
-
 /// A row plays its deck in the menu's format — or, when the deck can't play
 /// there, closes the overlay on the import report saying why. Edit and New
 /// Deck go to the deck builder. Delete asks once and then removes the file;
@@ -654,7 +649,7 @@ pub(crate) fn handle_saved_decks(
     let edit = edit_q.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, row)| row.0);
     let play = play_q.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, row)| row.0);
     let Some(deck) = edit.or(play).and_then(|i| panel.decks.get(i)).map(|d| d.deck.clone()) else { return };
-    if edit.is_some() || !PLAYS {
+    if edit.is_some() {
         *build = ToBuild::Saved(deck);
         next_state.set(AppState::DeckBuilder);
         return;

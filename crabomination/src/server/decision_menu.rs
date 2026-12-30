@@ -1377,11 +1377,11 @@ pub fn census_game(template: &GameState, pilot: super::MctsConfig, seed: u64) ->
         fuel -= 1;
         let mut acted = false;
         for (seat, bot) in bots.iter_mut().enumerate() {
-            let t0 = std::time::Instant::now();
+            let t0 = web_time::Instant::now();
             let m = menu(&g, seat, &w);
             let menu_us = t0.elapsed().as_secs_f64() * 1e6;
             let succ_us = m.as_ref().map_or(0.0, |m| {
-                let t1 = std::time::Instant::now();
+                let t1 = web_time::Instant::now();
                 for x in &m.moves {
                     let mut next = g.clone();
                     if next.perform_action(x.clone()).is_ok() {

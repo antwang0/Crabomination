@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Weak};
 use std::thread;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -3801,7 +3801,7 @@ impl SaveDir {
     }
 
     fn new_path(&self) -> PathBuf {
-        let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let ts = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         self.path.join(format!("{JOURNAL_PREFIX}{ts}-{:016x}.jsonl", random_u64()))
     }
 
@@ -6208,7 +6208,7 @@ mod flood_tests {
         assert!(listed(&m).is_empty());
         assert!(refused(&m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id: info.id })));
         assert!(refused(&m.handle(ConnId(2), ClientMsg::JoinByCode { code: "22222".into() })));
-        let typed = format!(" {}-{} ", &info.code[..2].to_lowercase(), &info.code[2..]);
+        let typed = format!(" {}-{} ", info.code[..2].to_lowercase(), &info.code[2..]);
         let out = m.handle(ConnId(2), ClientMsg::JoinByCode { code: typed });
         assert_eq!(joined(&out, ConnId(2)).expect("in").players, 2);
 

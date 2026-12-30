@@ -203,6 +203,7 @@ impl Entry {
     }
 
     /// The game's thread is done with it: it is over, or the player left.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn close(&self, outcome: &MatchOutcome) {
         let Some(winner) = outcome.winner else {
             // Out of a game that would go on without them, or out before they
