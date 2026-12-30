@@ -1436,8 +1436,8 @@ mod tests {
         press(&mut ann, Act::Start);
         let event = |w: &World| w.resource::<LobbyState>().joined.as_ref()?.0.event.clone();
         let give_up = |app: &mut App| {
-            until(app, started);
-            assert!(app.world().resource::<ServerLink>().table.is_some_and(|table| table.tournament));
+            // The match says so itself, a moment after it began.
+            until(app, |w| started(w) && w.resource::<ServerLink>().table.is_some_and(|table| table.tournament));
             app.world().resource::<NetOutbox>().submit(crabomination::game::GameAction::Concede);
             until(app, |w| w.resource::<ResumeInfo>().again.is_some());
             let token = app.world().resource::<ResumeInfo>().again.clone().unwrap();
