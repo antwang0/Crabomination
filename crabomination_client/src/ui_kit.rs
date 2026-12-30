@@ -187,7 +187,14 @@ pub(crate) fn button_with<'a>(
         tint,
         marker,
     ));
-    button.with_child((text(f, label, size, color), TextLayout::no_wrap(), on_label));
+    let label = label.into();
+    let names_esc = label.contains("Esc").then(|| crate::keybinds::names_esc(label.clone()));
+    button.with_children(|b| {
+        let mut said = b.spawn((text(f, label, size, color), TextLayout::no_wrap(), on_label));
+        if let Some(names_esc) = names_esc {
+            said.insert(names_esc);
+        }
+    });
     button
 }
 

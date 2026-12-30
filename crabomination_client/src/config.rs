@@ -221,6 +221,8 @@ pub struct GameplayConfig {
     /// With three players or more, the view leans to the board of whoever's
     /// turn it is (`systems::camera_zoom`). Default: true.
     pub follow_turn: bool,
+    /// The bots may offer you deals (`systems::deals`). Default: true.
+    pub bot_deals: bool,
     /// Whole cards on the table, not their art under a large name
     /// (`card::table_face`). Default: false.
     pub whole_cards: bool,
@@ -258,6 +260,7 @@ impl Default for GameplayConfig {
             full_art: true,
             turn_recap: true,
             follow_turn: true,
+            bot_deals: true,
             whole_cards: false,
             seen_intro: false,
             lesson_declined: false,

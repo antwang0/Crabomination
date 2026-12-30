@@ -12896,3 +12896,12 @@ speed of the crowded box. The client's 2 s deadline isn't reached here. Not time
 **x82, SETTLED (12-25): bots go first.** x75 and both FRA cells of x76 by pairs: 47.8 +- 2.2, 52.1 +- 4.5 and 55.6 +- 4.1, together **49.8 +- 1.8** over
 2,117 pairs, so not below 50. SOS (48.6 +- 4.7) and Cube (47.0 +- 4.2) say the same. x75's 47.8 alone would have met the rule by 0.03 of a
 point, and the next 677 pairs took it back.
+
+**x79b, its time read and the rule changed before any strength cell (2026-12-29).** `mcts-pod-256-par4` among three `fra-fixes`, seed 7907, four
+games on a quiet 4-core box, 71 searched moves: **mean 2.08 s, p50 1.59, p90 5.22, p99 6.44, max 10.93** (99.6 % of it rollouts, 28 ms
+each). So 256 rollouts don't fit the client's 2 s deadline on such a machine, and a cell at 256 would measure a bot that nobody gets. At p99 the
+deadline leaves about 80 rollouts, on the mean move all 256. The cell is therefore the floor:
+
+**x79c, REGISTERED.** One seat of `mcts-pod-64` among three `fra-fixes`, `--pod-random --seats 4`, 1,200 pods, seed 7907. Hard searches in the
+client's pods (256 rollouts, the 2 s deadline, its four workers) iff the interval is wholly above 1.05x. If it straddles 1.05x, 1,200 more
+(`--first 1200`) and the pooled interval decides; no third.

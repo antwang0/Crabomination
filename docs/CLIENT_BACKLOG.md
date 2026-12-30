@@ -549,6 +549,34 @@ Asked for after "Twelve more". Protocol 13.
    Open: a player in a browser can't come along (it needs another port and a web socket to try), so with one at the
    table the game stays.
 3. **Five and six seats** at an online Commander table. ✅ A leaning view (`lean_pose`) keeps your own hand on screen.
+4. **Tournaments** ✅ for 4, 6 or 8, three rounds (`server::event`: pairings, standings, byes, opponents' match-win
+   percentage; `server/lobby/hall.rs`: the table while it is played). Every duel is a match with a table of its own;
+   a player has one token throughout, and comes back with it to their duel's next game or else to the standings
+   (`lobby_ui/cup.rs`). A `PlayAgain` that comes before the server knows its match is over is held for up to five
+   seconds (`Driver::see_to_early`).
+   Open: it can't be handed to another host, nor put aside; it does survive a restart of its server.
+6. **Bots offer deals** ✅ (`Deals::from_bots`): a truce when they are in trouble, "attack them instead" when someone is
+   too far ahead. Never twice in three turns, nor to someone who just declined. **Deals from bots** in the settings
+   (`ClientMsg::BotDeals`), and none in a lesson.
+7. **A deck by its link** ✅ (`deck_link.rs`), wherever a list can be pasted or a file opened. Archidekt only: its staff
+   say reading its API is fine ([thread](https://archidekt.com/forum/thread/40353)), though it is undocumented. The
+   other sites have no stated way in, so the game says to copy the list. Not in a browser, which may not ask another site.
+8. **Test Deck** ✅ in the deck builder (`crabomination::deck_test`, `deck_builder/trial.rs`): 60 bot games at a time in
+   the background against the game's own decks nearest in strength, with the win rate's 95 % interval.
+9. **Official rulings** ✅ beside a card's text while Alt is held (`crabomination_art::rulings`, `systems/rulings.rs`),
+   from Scryfall, looked up once and kept on disk. Not in a browser.
+10. **More lessons** ✅: Answering Spells, Fights in Combat, Commander (`lesson/{answers,combat,commander}.rs`). The coach
+    works from the position, not from a script, so another play only changes the advice; the tests have a pupil who
+    does as told win each of them, and one who wanders still get advice.
+11. **Controller** ✅ (`systems/gamepad.rs`, `keybinds.rs`). The left stick is the mouse, the right one its wheel; the
+    D-pad is the arrow keys at the table and steps from button to button on every other screen (`Jump`), lists
+    scrolling along. What it does goes in as window messages ahead of picking, so every screen that takes a mouse takes
+    a controller. While one is in hand, labels and hints name its buttons as printed on an Xbox, PlayStation or Nintendo
+    one (`PadMake`), and the help is a page of them; the next key or mouse move brings the keys back. Live with
+    `--pad FILE` (`layout_harness`), a stand-in for one.
+    Found on the way: ← and → went by the order the cards were drawn in, not as the sorted hand lies
+    (`kb_cursor::in_sight_order`).
+    Open: no real controller has been tried, and typing needs a keyboard.
 
 ## Twelve more (2026-12-29) — shipped, with residuals
 
@@ -2541,7 +2569,8 @@ indicator + click target. Slims the 2-D chip strip.
 
 **Tier 3**
 - Replay scrubber ✅ — see "Replays" above.
-- Controller ✅ (2026-11-15) — `systems::gamepad`: each pad button
+- Controller ✅ (2026-11-15; since 2026-12-29 a pointer too, see "The next
+  twelve") — `systems::gamepad`: each pad button
   presses the key it stands for (D-pad arrows, A Enter, B Esc, X pass,
   Y hint, RB attack, LB end turn, Select ability menu, Start help — the
   bound keys, so a remap moves the pad too), injected into

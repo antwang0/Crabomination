@@ -160,7 +160,7 @@ pub struct EscSurfaceStates<'w, 's> {
 impl EscSurfaceStates<'_, '_> {
     /// The topmost open surface, walking [`EscSurface`] in declaration
     /// order.
-    fn topmost(&self) -> Option<EscSurface> {
+    pub(crate) fn topmost(&self) -> Option<EscSurface> {
         use EscSurface as S;
 
         // A targeting session driven by a pending decision cannot be
@@ -233,8 +233,33 @@ pub fn compute_esc_focus(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// Every surface there is, closed.
+    pub(crate) fn add_surfaces(app: &mut App) {
+        app.init_resource::<crate::systems::quality::SettingsOpen>()
+            .init_resource::<crate::game::GraveyardBrowserState>()
+            .init_resource::<crate::game::ExileBrowserState>()
+            .init_resource::<crate::systems::takeback::UndoHistoryOpen>()
+            .init_resource::<crate::systems::reactions::ReactionMenu>()
+            .init_resource::<crate::systems::deals::DealMenu>()
+            .init_resource::<crate::game::AltCastState>()
+            .init_resource::<crate::game::HelperTapState>()
+            .init_resource::<crate::game::SpreeCastState>()
+            .init_resource::<crate::game::SplitCastState>()
+            .init_resource::<crate::game::PayTimesState>()
+            .init_resource::<crate::game::AbilityMenuState>()
+            .init_resource::<crate::systems::game_ui::HandMenuState>()
+            .init_resource::<crate::net_plugin::PendingManaCast>()
+            .init_resource::<crate::game::PendingModalCast>()
+            .init_resource::<crate::net_plugin::CurrentView>()
+            .init_resource::<crate::game::TargetingState>()
+            .init_resource::<crate::game::BlockingState>()
+            .init_resource::<crate::game::AttackingState>()
+            .init_resource::<crate::systems::kb_cursor::KeyboardCursor>()
+            .init_resource::<crate::systems::camera_zoom::CameraFocusSeat>();
+    }
 
     fn focus(owner: Option<EscSurface>) -> EscFocus {
         EscFocus { pressed: true, owner }

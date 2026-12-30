@@ -94,8 +94,8 @@ pub struct HarnessArgs {
     pub keymap: bool,
     /// `--puzzle N`: start puzzle N (0-based, `server::blunder::items`).
     pub puzzle: Option<usize>,
-    /// `--lesson`: start the guided first game.
-    pub lesson: bool,
+    /// `--lesson [first|answers|combat|commander]`: start that lesson.
+    pub lesson: Option<crate::lesson::Kind>,
     /// `--draft`: go straight into a Cube draft's first pack.
     pub draft: bool,
     /// `--draft N`: with N cards picked already, as a bot would (45: all).
@@ -137,6 +137,9 @@ pub struct HarnessArgs {
     /// `--hover-tip TEXT`: the pointer rests on the HUD chip whose tip
     /// (`systems::hover_tip`) contains TEXT.
     pub hover_tip: Option<String>,
+    /// `--pad FILE`: a controller that does what is written into the file, a
+    /// line at a time ([`play_pad_file`]).
+    pub pad: Option<std::path::PathBuf>,
     /// `--alt`: Alt is held, for the large peek and its notes.
     pub alt: bool,
     /// `--take-back play|undo`: the viewer plays a Forest from hand through
@@ -234,7 +237,9 @@ impl HarnessArgs {
             menu: args.iter().any(|a| a == "--menu"),
             keymap: args.iter().any(|a| a == "--keymap"),
             puzzle: value("--puzzle").and_then(|v| v.parse().ok()),
-            lesson: args.iter().any(|a| a == "--lesson"),
+            lesson: args.iter().position(|a| a == "--lesson").map(|at| {
+                args.get(at + 1).and_then(|name| crate::lesson::Kind::by_name(name)).unwrap_or_default()
+            }),
             draft: args.iter().any(|a| a == "--draft"),
             draft_picks: value("--draft").and_then(|v| v.parse().ok()).unwrap_or(0),
             intro: args.iter().any(|a| a == "--intro"),
@@ -254,6 +259,7 @@ impl HarnessArgs {
             mana_gallery: args.iter().any(|a| a == "--mana-gallery"),
             hover_card: value("--hover-card"),
             hover_tip: value("--hover-tip"),
+            pad: value("--pad").map(std::path::PathBuf::from),
             alt: args.iter().any(|a| a == "--alt"),
             take_back: value("--take-back").and_then(|v| match v.as_str() {
                 "play" => Some(TakeBackScene::Play),
@@ -923,6 +929,55 @@ pub fn spawn_mana_gallery(
         "Kitesail Freebooter — pay {2} for ward, or the spell is countered",
         &options,
     );
+}
+
+/// `--pad FILE`: play with a controller that isn't there. The file is read as
+/// it grows: `make 054c` plugs one in by that maker, `down South` and `up
+/// South` hold and let go of a button by its name in [`GamepadButton`], and
+/// `left 0.5 -1` and `right 0 0` put a stick somewhere (up is 1).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn play_pad_file(
+    args: Res<HarnessArgs>,
+    mut commands: Commands,
+    mut raw: MessageWriter<bevy::input::gamepad::RawGamepadEvent>,
+    mut plug: MessageWriter<bevy::input::gamepad::GamepadConnectionEvent>,
+    mut plugged: Local<Option<Entity>>,
+    mut read: Local<usize>,
+) {
+    use bevy::input::gamepad::*;
+    let Some(text) = args.pad.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) else { return };
+    let whole = &text[..text.rfind('\n').map_or(0, |end| end + 1)];
+    for line in whole.get(*read..).unwrap_or_default().lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let gamepad = *plugged.get_or_insert_with(|| commands.spawn_empty().id());
+        let button = |name: &str| {
+            use GamepadButton::*;
+            let all = [South, East, West, North, LeftTrigger, RightTrigger, LeftTrigger2, RightTrigger2, Select, Start];
+            let all = all.into_iter().chain([LeftThumb, RightThumb, DPadUp, DPadDown, DPadLeft, DPadRight]);
+            all.into_iter().find(|b| format!("{b:?}") == name)
+        };
+        match words[..] {
+            ["make", vendor] => {
+                let vendor_id = u16::from_str_radix(vendor, 16).ok();
+                let connection = GamepadConnection::Connected { name: "Harness".into(), vendor_id, product_id: None };
+                plug.write(GamepadConnectionEvent { gamepad, connection });
+            }
+            [way @ ("down" | "up"), name] if let Some(button) = button(name) => {
+                let value = if way == "down" { 1.0 } else { 0.0 };
+                raw.write(RawGamepadButtonChangedEvent { gamepad, button, value }.into());
+            }
+            [stick @ ("left" | "right"), x, y] => {
+                use GamepadAxis::*;
+                let axes = if stick == "left" { [LeftStickX, LeftStickY] } else { [RightStickX, RightStickY] };
+                for (axis, value) in axes.into_iter().zip([x, y]) {
+                    let value = value.parse().unwrap_or(0.0);
+                    raw.write(RawGamepadAxisChangedEvent { gamepad, axis, value }.into());
+                }
+            }
+            _ => eprintln!("--pad: {line:?} means nothing"),
+        }
+    }
+    *read = whole.len();
 }
 
 /// `--hover-tip TEXT`: put the window's cursor on the chip whose tip

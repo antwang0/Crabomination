@@ -556,6 +556,10 @@ pub mod layer {
     /// anywhere (`crate::handover::show_goodbye`).
     pub const GOODBYE: i32 = 110;
 
+    /// The controller's pointer (`crate::systems::gamepad`), over everything
+    /// it can click.
+    pub const POINTER: i32 = 120;
+
     // ── The ordering contract, enforced at compile time ──────────────────
     //
     // The table's whole contract is its *order*; the numbers carry no
@@ -580,6 +584,7 @@ pub mod layer {
     const _: () = assert!(TOP_PROMPT < SCREEN_FLASH);
     const _: () = assert!(SCREEN_FLASH < ESCAPE_MENU);
     const _: () = assert!(ESCAPE_MENU < GOODBYE);
+    const _: () = assert!(GOODBYE < POINTER);
 }
 
 #[cfg(test)]

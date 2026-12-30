@@ -377,6 +377,8 @@ pub struct LobbyState {
     pub draft: Option<(crabomination::net::DraftView, Instant)>,
     /// When time is up for building the decks there, if there is a limit.
     pub decks_due: Option<Instant>,
+    /// When the next round of its tournament begins, whoever is ready.
+    pub round_due: Option<Instant>,
     /// What gets our seat in it back (`ServerMsg::SeatToken`).
     pub seat_token: Option<String>,
     /// Most recent lobby error, for display until the player's next move.
@@ -405,6 +407,8 @@ impl LobbyState {
             Some(crabomination::net::DraftStage::Built { seconds: Some(left), .. }) => Some(Instant::now() + Duration::from_secs((*left).into())),
             _ => None,
         };
+        let next_in = info.event.as_ref().and_then(|event| event.next_in);
+        self.round_due = next_in.map(|left| Instant::now() + Duration::from_secs(left.into()));
         self.joined = Some((info, slot));
     }
 
@@ -591,6 +595,8 @@ pub struct ResumeInfo {
     /// The token of the match that just ended, if its table is still there
     /// (`ClientMsg::PlayAgain`).
     pub again: Option<String>,
+    /// Watching a match of the tournament we are in: what gets us back to its table.
+    pub hall: Option<String>,
     pub server_addr: Option<String>,
     /// Set while the seat is not ours: from the connection dropping (or
     /// "Rejoin Last Match") until the server sends the game again.
@@ -612,6 +618,11 @@ pub struct Reconnect {
 }
 
 impl ResumeInfo {
+    /// What gets us back to the table of the match that is over, or that we watch.
+    pub(crate) fn way_back(&self) -> Option<&String> {
+        self.again.as_ref().or(self.hall.as_ref())
+    }
+
     /// The game goes on at `addr`, on `whose` computer.
     pub(crate) fn move_to(&mut self, addr: String, whose: String) {
         self.server_addr = Some(addr);
@@ -941,7 +952,8 @@ pub fn poll_net(
                 // Game's over — don't try to reconnect when the socket closes.
                 // Its token still gets us back to the table.
                 resume.again = resume.token.take().filter(|_| link.play_again);
-                let more = link.series.is_some_and(|s| s.after(winner).winner().is_none());
+                let more = link.series.is_some_and(|s| s.after(winner).winner().is_none())
+                    || link.table.is_some_and(|table| table.tournament);
                 match crate::storage::load(RESUME_STORAGE_KEY).filter(|_| more && resume.again.is_some()) {
                     // Closed now, the game has the way back to the match.
                     Some(seat) => {
@@ -1108,6 +1120,8 @@ pub fn teardown_net_session(
     mut showing: ResMut<crate::systems::watching::Showing>,
 ) {
     *takeback = Default::default();
+    // A tournament goes on after its match, and is there to come back to.
+    let in_a_cup = resume.again.is_some() && link.table.is_some_and(|table| table.tournament);
     *link = ServerLink::default();
     *showing = Default::default();
     #[cfg(not(target_arch = "wasm32"))]
@@ -1133,7 +1147,7 @@ pub fn teardown_net_session(
     // Leaving on purpose (or after game over) — the persisted rejoin entry is
     // for coming back to a match, so clear it on a clean exit. Leaving because
     // the server can't be reached is not one: the match may still be there.
-    if resume.down.is_none() {
+    if resume.down.is_none() && resume.hall.is_none() && !in_a_cup {
         crate::storage::remove(RESUME_STORAGE_KEY);
     }
     *resume = ResumeInfo::default();
@@ -1422,21 +1436,22 @@ fn remaining_cost_label(cost: &str, pool: &crabomination::mana::ManaPool) -> Opt
 #[derive(Component)]
 struct PendingCastBannerText;
 
-fn pending_cast_banner_label(pc: &PendingCast, view: &CurrentView) -> String {
+fn pending_cast_banner_label(pc: &PendingCast, view: &CurrentView, esc: &str) -> String {
     let remaining = view.0.as_ref().and_then(|cv| {
         let me = cv.players.iter().find(|p| p.seat == cv.your_seat)?;
         remaining_cost_label(hint_cost_str(&pc.hint)?, &me.mana_pool)
     });
     match remaining {
         Some(missing) => {
-            format!("{} — {missing} to go · tap mana sources, or Esc to cancel", pc.hint)
+            format!("{} — {missing} to go · tap mana sources, or {esc} to cancel", pc.hint)
         }
-        None => format!("{} — tap mana sources, or Esc to cancel", pc.hint),
+        None => format!("{} — tap mana sources, or {esc} to cancel", pc.hint),
     }
 }
 
 fn update_pending_cast_banner(
     mut commands: Commands,
+    binds: Res<crate::keybinds::Keybinds>,
     pending: Res<PendingManaCast>,
     view: Res<CurrentView>,
     existing: Query<Entity, With<PendingCastBanner>>,
@@ -1445,13 +1460,13 @@ fn update_pending_cast_banner(
     match (&pending.0, existing.iter().next()) {
         (Some(pc), Some(_)) => {
             // Live update: the remaining-cost readout shrinks as sources tap.
-            let label = pending_cast_banner_label(pc, &view);
+            let label = pending_cast_banner_label(pc, &view, binds.esc());
             for mut text in &mut text_q {
                 text.set(&label);
             }
         }
         (Some(pc), None) => {
-            let label = pending_cast_banner_label(pc, &view);
+            let label = pending_cast_banner_label(pc, &view, binds.esc());
             commands
                 .spawn((
                     Node {

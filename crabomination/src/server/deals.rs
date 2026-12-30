@@ -3,8 +3,9 @@
 //!
 //! Nothing in the rules holds a player to one, and neither does the server. It
 //! passes the offer on, tells the table what was agreed, and says so when
-//! someone breaks it. A bot answers at once ([`bot_agrees`]) and keeps its word
-//! ([`Deals::keep`]).
+//! someone breaks it. A bot answers at once ([`bot_agrees`]), keeps its word
+//! ([`Deals::keep`]), and offers one itself when it is in trouble, or when someone
+//! gets too far ahead for one player to stop ([`Deals::from_bots`]).
 //!
 //! A deal lasts until the next turn of whoever offered it: what they asked for
 //! until it begins, what they promised until it is over, so that each of the two
@@ -14,12 +15,16 @@
 use std::time::{Duration, Instant};
 
 use crate::card::CardId;
-use crate::game::types::{Attack, AttackTarget, StackItem};
+use crate::game::types::{Attack, AttackTarget, StackItem, TurnStep};
 use crate::game::{GameAction, GameState, Target};
 use crate::net::{Deal, DealStands, DealView, Promise};
 
 /// How long an offer stands without an answer.
 const OFFER_FOR: Duration = Duration::from_secs(60);
+
+/// For how many turns of the table a bot that has offered a deal offers no other,
+/// and no bot offers another to someone who didn't want one.
+const ENOUGH_FOR: u32 = 3;
 
 struct Entry {
     view: DealView,
@@ -46,6 +51,18 @@ pub(super) struct Deals {
     last_id: u64,
     /// Something the table has yet to see.
     news: bool,
+    /// What the bots remember of it, by seat.
+    minds: Vec<Mind>,
+}
+
+/// What there is to remember about a seat for the deals that bots offer.
+#[derive(Clone, Copy, Default)]
+struct Mind {
+    /// A bot's last turn, and whether it has thought about a deal since.
+    turn: u32,
+    thought: bool,
+    /// No deal is offered by it, or to it, before this turn.
+    not_before: u32,
 }
 
 /// `text` for the log, about these two.
@@ -151,6 +168,7 @@ impl Deals {
             return Some(format!("{} and {} have a deal: {}", name(by), name(to), deal.words(by, to, None, name)));
         }
         if !accept && [by, to].contains(&seat) {
+            self.leave_be(state, to);
             self.list.remove(at);
             self.news = true;
             return (seat == to).then(|| format!("{} turned down {}'s deal", name(to), name(by)));
@@ -163,6 +181,11 @@ impl Deals {
     /// point.
     pub fn look(&mut self, state: &GameState, point: u64) -> News {
         let mut news = News::new();
+        self.minds.resize(state.players.len(), Mind::default());
+        let active = &mut self.minds[state.active_player_idx];
+        if active.turn != state.turn_number {
+            (active.turn, active.thought) = (state.turn_number, false);
+        }
         if self.list.is_empty() {
             return news;
         }
@@ -246,8 +269,11 @@ impl Deals {
     }
 
     /// Offers nobody has answered in time go.
-    pub fn time_up(&mut self, now: Instant) {
+    pub fn time_up(&mut self, state: &GameState, now: Instant) {
         let before = self.list.len();
+        let unanswered = |e: &&Entry| e.view.stands == DealStands::Offered && now >= e.offered + OFFER_FOR;
+        let silent: Vec<usize> = self.list.iter().filter(unanswered).map(|e| e.view.to).collect();
+        silent.into_iter().for_each(|seat| self.leave_be(state, seat));
         self.list.retain(|e| e.view.stands != DealStands::Offered || now < e.offered + OFFER_FOR);
         self.news |= self.list.len() != before;
     }
@@ -270,6 +296,53 @@ impl Deals {
             e.turn = e.turn.min(state.turn_number);
             e.stack = state.stack.len();
         }
+    }
+
+    /// Whoever sits there has heard enough of deals for a while.
+    fn leave_be(&mut self, state: &GameState, seat: usize) {
+        let players = state.players.iter().filter(|p| p.is_alive()).count() as u32;
+        if let Some(mind) = self.minds.get_mut(seat) {
+            mind.not_before = state.turn_number + ENOUGH_FOR * players;
+        }
+    }
+
+    /// The offer that one of the `bots` makes now, if any does: right after its
+    /// turn, for what it asks to last until its next. `open` to one: whom it can
+    /// ask. Only people are, as a game in which the bots spare each other is one
+    /// against all of them.
+    pub fn from_bots(&mut self, state: &GameState, bots: &[bool], open: &[bool]) -> Option<u64> {
+        // What the game waits for may well settle the matter.
+        if !others_left(state) || !state.stack.is_empty() || !state.attacking().is_empty() {
+            return None;
+        }
+        let over = |seat: usize| state.active_player_idx != seat || state.step >= TurnStep::PostCombatMain;
+        for by in (0..bots.len()).filter(|&s| bots[s] && state.players[s].is_alive()) {
+            let Some(mind) = self.minds.get_mut(by).filter(|m| m.turn > 0 && !m.thought && over(by)) else { continue };
+            mind.thought = true;
+            if state.turn_number < mind.not_before {
+                continue;
+            }
+            let busy = |seat: usize| {
+                self.minds[seat].not_before > state.turn_number
+                    || self.list.iter().any(|e| [e.view.by, e.view.to].contains(&seat) && !matches!(e.view.stands, DealStands::Broken { .. }))
+            };
+            let mut whom: Vec<usize> = (0..open.len())
+                .filter(|&s| open[s] && !bots[s] && state.players[s].is_alive() && !state.same_team(s, by) && !busy(s))
+                .collect();
+            // Whoever could hurt it most is asked first, but the others before one
+            // who is far ahead of them: that is who it is about.
+            let leader = far_ahead(state);
+            let leads = |s| leader.is_some_and(|leader| state.same_team(s, leader));
+            whom.sort_by_key(|&s| (leads(s), std::cmp::Reverse(power(state, s))));
+            let wants = whom.into_iter().find_map(|to| Some((to, bot_wants(state, by, to)?)));
+            if let Some((to, deal)) = wants
+                && let Ok(id) = self.offer(state, by, to, deal)
+            {
+                self.leave_be(state, by);
+                return Some(id);
+            }
+        }
+        None
     }
 
     /// The deals as the table should see them, if that is news.
@@ -314,9 +387,42 @@ impl Deals {
     }
 }
 
+/// How far along `seat` is, by the creatures it has and its life.
+fn ahead(state: &GameState, seat: usize) -> i64 {
+    power(state, seat) * 2 + i64::from(state.effective_life(seat))
+}
+
+/// Whoever is so far ahead of all others that those had better stand together.
+fn far_ahead(state: &GameState) -> Option<usize> {
+    let mut all: Vec<(i64, usize)> =
+        (0..state.players.len()).filter(|&s| state.players[s].is_alive()).map(|s| (ahead(state, s), s)).collect();
+    all.sort_unstable_by(|a, b| b.cmp(a));
+    let (first, leader) = *all.first()?;
+    let next = all.iter().find(|(_, s)| !state.same_team(*s, leader))?.0;
+    (first * 2 > next * 3).then_some(leader)
+}
+
+/// What the bot `me` would like to agree on with `them`, if anything.
+fn bot_wants(state: &GameState, me: usize, them: usize) -> Option<Deal> {
+    let (mine, theirs) = (power(state, me), power(state, them));
+    let both = |promise| Deal { ask: promise, give: promise };
+    if let Some(leader) = far_ahead(state)
+        && ![me, them].iter().any(|&s| state.same_team(s, leader))
+        && mine > 0
+        && theirs > 0
+    {
+        return Some(both(Promise::Attack(leader)));
+    }
+    // It is in trouble, and would take the same offer from them.
+    let truce = both(Promise::NoAttack);
+    let from_them = DealView { id: 0, by: them, to: me, deal: truce, stands: DealStands::Offered };
+    (theirs * 3 >= i64::from(state.effective_life(me)) && bot_agrees(state, &from_them)).then_some(truce)
+}
+
 /// Whether the bot in `seat` takes the offer. It gives up an attack for one it
 /// is spared, or if there wasn't much in it; not one that would win it the game,
-/// nor on whoever is far ahead of the rest.
+/// nor on whoever is far ahead of the rest. Those it goes for together with the
+/// others.
 pub(super) fn bot_agrees(state: &GameState, offer: &DealView) -> bool {
     let (me, them) = (offer.to, offer.by);
     let (mine, theirs) = (power(state, me), power(state, them));
@@ -326,7 +432,7 @@ pub(super) fn bot_agrees(state: &GameState, offer: &DealView) -> bool {
             if mine >= life(them) {
                 return false;
             }
-            let ahead = |seat: usize| power(state, seat) * 2 + life(seat);
+            let ahead = |seat: usize| ahead(state, seat);
             let opponents = (0..state.players.len())
                 .filter(|&s| s != them && state.players[s].is_alive() && !state.same_team(s, me));
             let next = opponents.map(ahead).max().unwrap_or(0);
@@ -337,6 +443,7 @@ pub(super) fn bot_agrees(state: &GameState, offer: &DealView) -> bool {
                 Promise::Nothing => !leads && mine * 4 < life(them),
             }
         }
+        Promise::Attack(at) if offer.deal.give != Promise::Nothing => mine > 0 && far_ahead(state) == Some(at),
         // It plays its own cards as it sees fit, and picks its own fights.
         Promise::LeaveAlone | Promise::Attack(_) | Promise::Nothing => false,
     }
@@ -346,7 +453,7 @@ pub(super) fn bot_agrees(state: &GameState, offer: &DealView) -> bool {
 mod tests {
     use super::*;
     use crate::catalog;
-    use crate::game::{TurnStep, multi_player_game};
+    use crate::game::multi_player_game;
 
     const TRUCE: Deal = Deal { ask: Promise::NoAttack, give: Promise::NoAttack };
 
@@ -519,7 +626,7 @@ mod tests {
         let third = deals.offer(&state, 0, 1, TRUCE).unwrap();
         assert_eq!(deals.answer(&state, 1, third, false).as_deref(), Some("P1 turned down P0's deal"));
         let id = deals.offer(&state, 0, 1, TRUCE).unwrap();
-        deals.time_up(deals.wake_at().unwrap());
+        deals.time_up(&state, deals.wake_at().unwrap());
         assert_eq!(deals.answer(&state, 1, id, true), None, "too late");
         // Not between two, however many began.
         state.players[2].life = 0;
@@ -530,6 +637,57 @@ mod tests {
         let (mut state, _) = table();
         state.assign_teams(vec![vec![0, 1], vec![2, 3]]).unwrap();
         assert!(deals.offer(&state, 0, 1, TRUCE).is_err() && deals.offer(&state, 0, 2, TRUCE).is_err());
+    }
+
+    /// A bot in trouble asks a person for a truce after its turn, once, and does what
+    /// it can to have two of them stop whoever is about to win.
+    #[test]
+    fn bots_offer_deals_too() {
+        let bots = [false, false, true, true];
+        let open = [true, true, false, false];
+        let (mut state, _) = table();
+        let mut deals = Deals::default();
+        let turn = |deals: &mut Deals, state: &mut GameState, turn, seat| {
+            turn_of(state, turn, seat);
+            deals.look(state, 0);
+            assert_eq!(deals.from_bots(state, &bots, &open), None, "not in the middle of its turn");
+            state.step = TurnStep::End;
+            deals.look(state, 0);
+            let id = deals.from_bots(state, &bots, &open)?;
+            deals.views().into_iter().find(|v| v.id == id).map(|v| (v.by, v.to, v.deal))
+        };
+        assert_eq!(turn(&mut deals, &mut state, 3, 2), None, "nothing to fear");
+        // Bob could kill either bot in two attacks, and Ann hasn't much.
+        for _ in 0..3 {
+            state.add_card_to_battlefield(1, catalog::serra_angel());
+        }
+        state.players[2].life = 28;
+        state.players[3].life = 12;
+        assert_eq!(turn(&mut deals, &mut state, 7, 2), Some((2, 1, TRUCE)));
+        assert_eq!(turn(&mut deals, &mut state, 8, 3), None, "one offer at a time is enough");
+        let id = deals.offered_to(1).unwrap().id;
+        assert!(deals.answer(&state, 1, id, false).unwrap().contains("turned down"));
+        assert_eq!(turn(&mut deals, &mut state, 11, 2), None, "nor right after a no");
+        assert_eq!(turn(&mut deals, &mut state, 12, 3), None, "from the other bot either");
+        assert_eq!(turn(&mut deals, &mut state, 27, 2), Some((2, 1, TRUCE)), "later again");
+        assert_eq!(deals.from_bots(&state, &bots, &[true, false, false, false]), None);
+
+        // Too much for one of them alone.
+        for _ in 0..12 {
+            state.add_card_to_battlefield(1, catalog::serra_angel());
+        }
+        let mut deals = Deals::default();
+        let both = Deal { ask: Promise::Attack(1), give: Promise::Attack(1) };
+        assert_eq!(turn(&mut deals, &mut state, 31, 2), Some((2, 0, both)));
+        // It would say yes to that itself, but not to doing it alone.
+        let offer = |deal| DealView { id: 1, by: 0, to: 3, deal, stands: DealStands::Offered };
+        assert!(bot_agrees(&state, &offer(both)));
+        assert!(!bot_agrees(&state, &offer(Deal { give: Promise::Nothing, ..both })));
+        // With two sides left there is nobody to make a deal about.
+        state.players[0].life = 0;
+        state.players[3].life = 0;
+        state.check_state_based_actions();
+        assert_eq!(turn(&mut Deals::default(), &mut state, 35, 2), None);
     }
 
     /// A bot takes a fair offer, unless it is about to win or the other one is,

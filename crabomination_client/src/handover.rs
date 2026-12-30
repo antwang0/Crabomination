@@ -9,7 +9,7 @@ use crabomination::net::{ClientMsg, HandOver, HandOverAnswer};
 use crabomination::server::handover::{Handing, Progress};
 
 use crate::net_plugin::{CurrentView, MatchEnded, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink, leave_match};
-use crate::online::{Hosting, Reaching, Router};
+use crate::online::{Hosting, Reaching};
 use crate::systems::game_ui::table_awareness::seat_label;
 use crate::systems::top_banners::{NARROW, Question, spawn_questions};
 use crate::theme::{self, UiFonts};
@@ -39,6 +39,8 @@ struct Leaving {
 enum Stage {
     /// The others who play here.
     Ask(Vec<String>),
+    /// The same, if all of them are in a tournament: that can't go on elsewhere.
+    Event(Vec<String>),
     Handing(Handing),
     /// Why a game stays here.
     Stuck(String),
@@ -61,7 +63,9 @@ impl Goodbye {
         if others.is_empty() {
             return false;
         }
-        self.0 = Some(Leaving { then, stage: Stage::Ask(others) });
+        let all_in_event = hosting.in_event(resume.token.as_deref()).len() == others.len();
+        let stage = if all_in_event { Stage::Event(others) } else { Stage::Ask(others) };
+        self.0 = Some(Leaving { then, stage });
         true
     }
 }
@@ -102,6 +106,15 @@ impl Leaving {
                      back to it there. If you stop it, it waits here until you host again."
                 );
                 (text, vec![hand("Hand It Over"), without, stay("Stay")])
+            }
+            Stage::Event(others) => {
+                let are = if others.len() == 1 { "is" } else { "are" };
+                let text = format!(
+                    "{} {are} still in a tournament on this computer, which can't go on without it. If you stop it, \
+                     everyone's place and the games wait here until you host again.",
+                    named(others),
+                );
+                (text, vec![(anyway, Look::Main, Press::Anyway), stay("Stay")])
             }
             Stage::Handing(handing) => (under_way(handing.progress().as_deref()), vec![stay("Cancel")]),
             Stage::Stuck(why) => {
@@ -228,7 +241,7 @@ pub(crate) fn say_goodbye(
             };
             goodbye.0 = Some(Leaving { then, stage });
         }
-        (Some(Press::Anyway), Stage::Ask(_) | Stage::Stuck(_)) => {
+        (Some(Press::Anyway), Stage::Ask(_) | Stage::Event(_) | Stage::Stuck(_)) => {
             goodbye.0 = None;
             commands.queue(move |world: &mut World| go(world, then));
         }
@@ -419,7 +432,7 @@ pub(crate) fn go_along(world: &mut World) {
     let ours = world.resource::<MovingOn>();
     if let Ours::Opening(since) = ours.now {
         let hosting = world.resource::<Hosting>();
-        if matches!(hosting.router(), Some(Router::Asking)) && since.elapsed() < ROUTER {
+        if hosting.asks_router() && since.elapsed() < ROUTER {
             return;
         }
         answer(world, HandOverAnswer::Host { at: hosting.addresses() });
@@ -510,7 +523,7 @@ mod tests {
         let bob = || "Bob".to_string();
         assert_eq!(under_way(None), "Asking the others...");
         let asking = Progress::Asking(vec![bob(), "Cid".into()]);
-        assert_eq!(under_way(Some(&[asking.clone()])), "Asking Bob and Cid whether it can go on at theirs...");
+        assert_eq!(under_way(Some(std::slice::from_ref(&asking))), "Asking Bob and Cid whether it can go on at theirs...");
         let both = [asking.clone(), Progress::Moving(bob())];
         assert_eq!(under_way(Some(&both)), "Moving the game to Bob's computer...");
         assert_eq!(outcome(&both), None);
@@ -523,6 +536,9 @@ mod tests {
         let (says, buttons) = page(Stage::Ask(vec![bob()]));
         assert!(says.starts_with("Bob is still playing on this computer. The game can go on at theirs,"), "{says}");
         assert_eq!(buttons.iter().map(|b| b.0).collect::<Vec<_>>(), ["Hand It Over", "Quit Anyway", "Stay"]);
+        let (says, buttons) = page(Stage::Event(vec![bob(), "Cid".into()]));
+        assert!(says.starts_with("Bob and Cid are still in a tournament on this computer,"), "{says}");
+        assert_eq!(buttons.iter().map(|b| b.0).collect::<Vec<_>>(), ["Quit Anyway", "Stay"]);
         assert!(page(Stage::Stuck("nobody else is there".into())).0.starts_with("The game is still here: nobody else"));
         assert!(page(Stage::Done("Gone.".into(), Instant::now())).1.is_empty());
     }

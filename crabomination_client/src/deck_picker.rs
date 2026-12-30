@@ -306,7 +306,8 @@ fn spawn_overlay(commands: &mut Commands, f: &UiFonts, kind: DeckKind, seats: us
             let others = if seats == 2 { "another of these decks" } else { "others of these decks" };
             p.spawn(note(f, format!("Wins: how often a deck would beat {others}, by the computer's estimate from bot games.")));
             p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
-                r.spawn(note(f, "Press a deck to give it to the player picked above. Esc closes."));
+                let words = "Press a deck to give it to the player picked above. Esc closes.";
+                r.spawn((note(f, words), crate::keybinds::names_esc(words)));
                 button(r, f, "Done", Look::Primary, DoneButton);
             });
         });

@@ -378,7 +378,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         h.spawn(Node { flex_grow: 1.0, ..default() });
         h.spawn(row(2.0)).with_children(|r| {
             if NATIVE {
-                button(r, f, "Learn to Play", Look::Quiet, MenuAction::Learn);
+                button(r, f, "Learn to Play", Look::Quiet, crate::lesson::list::ListButton::Open);
                 button(r, f, "Puzzles", Look::Quiet, crate::systems::puzzles::OpenPuzzlesButton);
             } else {
                 // The Play page has them, and a browser doesn't have that.
@@ -585,7 +585,7 @@ fn own_decks(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
         button(r, f, "Open File", Look::Plain, crate::deck_import::ImportDeckButton);
     });
     if NATIVE {
-        d.spawn(ui::note(f, "Or drop a decklist file on this window."));
+        d.spawn(ui::note(f, "You can also paste the link to a deck on Archidekt, or drop a decklist file on this window."));
     }
 }
 
@@ -1096,13 +1096,19 @@ fn online_note(format: MatchFormat) -> &'static str {
     match format {
         MatchFormat::Commander => "For 2 to 6 players. Bots can fill the empty seats, and you can bring your own deck.",
         MatchFormat::Constructed(_) => {
-            "For 2 players. You can bring your own deck, or be dealt one. You choose at the table what cards are allowed."
+            "For 2 players, or a tournament of up to 8. Bring your own deck, or be dealt one. You choose at the table what \
+             cards are allowed."
         }
-        MatchFormat::Sealed => "For 2 to 4 players. Everyone opens six packs and builds a deck from them, bots too.",
+        MatchFormat::Sealed => {
+            "For 2 to 4 players, up to 8 in a tournament. Everyone opens six packs and builds a deck from them, bots too."
+        },
         MatchFormat::Cube => {
-            "For 2 players, each dealt a deck. Or 2 to 4 of you draft your own. The cube can be one of yours."
+            "For 2 players, each dealt a deck. Or draft your own: 2 to 4 of you, up to 8 in a tournament. The cube can be \
+             one of yours."
         }
-        MatchFormat::Sos => "For 2 players, each dealt a deck. Or 2 to 4 of you draft your own.",
+        MatchFormat::Sos => {
+            "For 2 players, each dealt a deck. Or draft your own: 2 to 4 of you, up to 8 in a tournament."
+        },
     }
 }
 
@@ -1342,7 +1348,7 @@ fn menu_actions(
     let play = match action {
         MenuAction::Play => NetMode::LocalBot,
         MenuAction::WatchBots => NetMode::SpectateBots,
-        MenuAction::Learn => NetMode::Lesson,
+        MenuAction::Learn => NetMode::Lesson(crate::lesson::Kind::First),
         MenuAction::NotNow => {
             crate::config::update_store(&mut store, |config| config.gameplay.lesson_declined = true);
             for offer in &offers {
@@ -1493,8 +1499,8 @@ fn apply_cli_boot_hint(
         (NetMode::LocalBot, format)
     } else if let Some(seats) = harness.fixture_seats.take() {
         (NetMode::LayoutFixture { seats }, if seats > 2 { MatchFormat::Commander } else { MatchFormat::default() })
-    } else if std::mem::take(&mut harness.lesson) {
-        (NetMode::Lesson, MatchFormat::default())
+    } else if let Some(kind) = harness.lesson.take() {
+        (NetMode::Lesson(kind), MatchFormat::default())
     } else if let Some(path) = hint.0.take() {
         (NetMode::LoadDebugState { path }, fields.format)
     } else {

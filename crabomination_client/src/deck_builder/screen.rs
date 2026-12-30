@@ -81,6 +81,9 @@ pub(super) enum Says {
     Help,
     /// The deck's Commander bracket.
     Bracket,
+    /// How far bots are with testing it.
+    #[cfg(not(target_arch = "wasm32"))]
+    Test,
     /// The cards that Constructed is played with.
     Cards,
     /// The set whose cards show.
@@ -131,7 +134,7 @@ pub(super) struct BadgeCount(&'static str);
 #[derive(Component)]
 pub(super) struct OverRoot(Over);
 
-fn hover(name: &str) -> UiCardHover {
+pub(super) fn hover(name: &str) -> UiCardHover {
     UiCardHover { path: card_front_asset_path(name), name: name.to_string(), id: None }
 }
 
@@ -447,9 +450,13 @@ fn side(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         // Two lines high, so that what is above it seldom moves.
         p.spawn((Node { flex_shrink: 0.0, min_height: Val::Px(37.0), ..column(3.0) }, Verdict));
         p.spawn(Node { flex_shrink: 0.0, ..row(6.0) }).with_children(|r| {
-            button(r, f, "Sample Hand", Look::Plain, Act::Hand);
-            button(r, f, "Copy", Look::Quiet, Act::Copy);
-            button(r, f, "Paste", Look::Quiet, (Act::Paste, Sometimes::Theirs));
+            // Four of them, close together to fit.
+            let near = |b: EntityCommands| with_node(b, |mut n| n.padding = UiRect::axes(Val::Px(10.0), Val::Px(8.0)));
+            near(button(r, f, "Sample Hand", Look::Plain, Act::Hand));
+            #[cfg(not(target_arch = "wasm32"))]
+            near(button_with(r, f, "", Look::Plain, (Act::ShowTest, Sometimes::Theirs), Says::Test));
+            near(button(r, f, "Copy", Look::Quiet, Act::Copy));
+            near(button(r, f, "Paste", Look::Quiet, (Act::Paste, Sometimes::Theirs)));
         });
     });
     side.insert(PreviewAnchor);
@@ -766,6 +773,11 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
         Says::Advisor if format == MatchFormat::Commander => "Win odds".into(),
         Says::Advisor => "Better cards, by how bots do with them".into(),
         Says::Bracket => bench.bracket.as_ref().map_or_else(String::new, |b| bracket_title(b.bracket)),
+        #[cfg(not(target_arch = "wasm32"))]
+        Says::Test => match bench.testing {
+            Some((played, of)) => format!("Test {played}/{of}"),
+            None => "Test Deck".into(),
+        },
         Says::Help if net::is_whole(deck) => "Improve".into(),
         Says::Help if deck.size() == 0 => "Build".into(),
         Says::Help => "Finish".into(),
@@ -787,18 +799,20 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
 pub(super) fn draw_texts(
     bench: Res<Bench>,
     fields: Res<MenuFields>,
+    binds: Res<crate::keybinds::Keybinds>,
     mut texts: Query<(Ref<Says>, &mut Text)>,
     mut dims: Query<(&Dims, &mut TextColor)>,
     mut sometimes: Query<(&Sometimes, &mut Node)>,
 ) {
-    let all = bench.is_changed() || fields.is_changed();
+    let all = bench.is_changed() || fields.is_changed() || binds.is_changed();
     if !all && !texts.iter().any(|(s, _)| s.is_added()) {
         return;
     }
     let cards = cards::ready();
     let stats = cards.map(|cards| bench.deck.stats(cards)).unwrap_or_default();
     for (says, mut text) in &mut texts {
-        set_text(&mut text, say(*says, &bench, fields.format, &stats, cards));
+        let words = say(*says, &bench, fields.format, &stats, cards);
+        set_text(&mut text, if *says == Says::Hint { binds.on_this(words) } else { words });
     }
     for (label, mut color) in &mut dims {
         let can = match label.0 {
@@ -1164,6 +1178,8 @@ pub(super) fn draw_over(
             Over::Tips => tips(p, &fonts),
             Over::Art(name) => art::spawn(p, &fonts, name),
             Over::Strength { bracket, wins } => strength(p, &fonts, bracket, *wins),
+            #[cfg(not(target_arch = "wasm32"))]
+            Over::Trial => super::trial::spawn(p, &fonts),
         });
 }
 

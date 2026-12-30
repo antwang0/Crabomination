@@ -1750,6 +1750,13 @@ fn view_card_name(
                 _ => None,
             })
         })
+        // A commander on its way to the command zone lies in the graveyard, or wherever
+        // it went.
+        .or_else(|| {
+            let in_graveyard = cv.players.iter().flat_map(|p| &p.graveyard).map(|c| (c.id, &c.name));
+            let in_exile = cv.exile.iter().map(|c| (c.id, &c.name));
+            in_graveyard.chain(in_exile).find(|(at, _)| *at == id).map(|(_, name)| name.clone())
+        })
         .unwrap_or_else(|| fallback.to_string())
 }
 
@@ -1849,7 +1856,7 @@ fn spawn_cancel_button(panel: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) {
         ))
         .with_children(|b| {
             b.spawn((
-                Text::new("Cancel (Esc)"),
+                crate::keybinds::esc_text("Cancel (Esc)"),
                 ui_fonts.tf(16.0),
                 TextColor(theme::text_secondary()),
                 bevy::picking::Pickable::IGNORE,

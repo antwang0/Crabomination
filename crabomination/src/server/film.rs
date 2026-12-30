@@ -12,6 +12,10 @@
 //! stepping through nothing: what happens in them goes with the next step.
 //! What a player took back is not in it at all.
 
+// A browser has no files to keep one in.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};

@@ -37,6 +37,7 @@ mod deck_builder;
 #[cfg(not(target_arch = "wasm32"))]
 mod deck_drop;
 mod deck_import;
+mod deck_link;
 mod deck_picker;
 mod deck_tile;
 mod game;
@@ -383,7 +384,7 @@ fn main() {
             theme::UiFontsPlugin,
             colors::ColorsPlugin,
             ui_button::UiButtonPlugin,
-            systems::scroll::ScrollPlugin,
+            (systems::scroll::ScrollPlugin, systems::rulings::RulingsPlugin),
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
             series::SeriesPlugin,
@@ -493,6 +494,8 @@ fn main() {
                 layout_harness::spawn_mana_gallery.run_if(in_state(AppState::InGame)),
                 layout_harness::hover_card_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::hover_tip_for_screenshot.run_if(in_state(AppState::InGame)),
+                #[cfg(not(target_arch = "wasm32"))]
+                layout_harness::play_pad_file.run_if(|args: Res<layout_harness::HarnessArgs>| args.pad.is_some()),
                 layout_harness::hold_alt_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::take_back_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::zoom_on_card_for_screenshot
@@ -1102,7 +1105,13 @@ fn main() {
             Update,
             (
                 (systems::pointing::point, systems::pointing::hear_pointing).chain(),
-                (systems::deals::use_deal_menu, systems::deals::sync_deal_panel, systems::deals::sync_offers).chain(),
+                (
+                    systems::deals::tell_bots,
+                    systems::deals::use_deal_menu,
+                    systems::deals::sync_deal_panel,
+                    systems::deals::sync_offers,
+                )
+                    .chain(),
                 systems::stand_in::say_we_are_here,
             )
                 .run_if(in_state(AppState::InGame)),

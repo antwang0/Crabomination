@@ -71,10 +71,8 @@ enum KbRow {
     MyHand,
 }
 
-/// Rows-of-selectables for the current view. Each row's `Vec` is in
-/// the spatial left-to-right order matching the world-X of the
-/// corresponding entities, so A/D stepping through the inner vector
-/// mirrors moving the cursor left/right on screen.
+/// Rows-of-selectables for the current view, in the view's order
+/// ([`in_sight_order`] puts them as they lie on the screen).
 fn build_rows(cv: &crabomination::net::ClientView) -> Vec<(KbRow, Vec<KbSelection>)> {
     let viewer = cv.your_seat;
 
@@ -95,10 +93,6 @@ fn build_rows(cv: &crabomination::net::ClientView) -> Vec<(KbRow, Vec<KbSelectio
         })
         .unwrap_or_default();
 
-    // Battlefield iteration order mirrors the spatial slot order used
-    // by `bf_card_transform` (slot N is at offset N - center along X),
-    // so iterating `cv.battlefield.iter().filter(...)` matches what
-    // the player sees on screen.
     let collect_bf = |mine: bool, want_back_row: bool| -> Vec<KbSelection> {
         cv.battlefield
             .iter()
@@ -143,6 +137,26 @@ fn build_rows(cv: &crabomination::net::ClientView) -> Vec<(KbRow, Vec<KbSelectio
     // Preserve all rows (even empty ones) so the row-index used by W/S
     // matches `ROW_ORDER`. Empty rows are skipped during navigation.
     rows.into_iter().collect()
+}
+
+/// Each row from left to right as the cards lie on the screen: the hand is
+/// sorted there, piles are put together, and an opponent's side may be turned
+/// round. What isn't on it keeps its order, at the end.
+fn in_sight_order(rows: &mut [(KbRow, Vec<KbSelection>)], x: &impl Fn(KbSelection) -> Option<f32>) {
+    for (_, row) in rows {
+        row.sort_by(|a, b| x(*a).unwrap_or(f32::MAX).total_cmp(&x(*b).unwrap_or(f32::MAX)));
+    }
+}
+
+/// The one of `row` that is nearest to `from` across the screen, or else as
+/// far along the row.
+fn beside(row: &[KbSelection], from: KbSelection, column: usize, x: &impl Fn(KbSelection) -> Option<f32>) -> KbSelection {
+    let near = |here: f32| {
+        let far = |s: &KbSelection| Some((x(*s)? - here).abs());
+        let there = row.iter().filter_map(|s| Some((*s, far(s)?)));
+        there.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(s, _)| s)
+    };
+    x(from).and_then(near).unwrap_or(row[column.min(row.len() - 1)])
 }
 
 /// Locate the current selection within the rows. Returns
@@ -193,6 +207,8 @@ pub fn handle_keyboard_cursor_input(
     esc: Res<crate::systems::esc::EscFocus>,
     text_input: crate::systems::input_guard::TextInputGuard,
     modals: Query<(), crate::systems::modal_keys::ModalRoots>,
+    cards: Query<(&GameCardId, &GlobalTransform), Or<(With<crate::card::HandCard>, With<crate::card::BattlefieldCard>)>>,
+    camera: Query<&GlobalTransform, With<crate::MainCamera>>,
 ) {
     // Yield input to focused text fields / modals so typing doesn't
     // move the gameplay cursor. Settings modal also captures all
@@ -204,7 +220,7 @@ pub fn handle_keyboard_cursor_input(
     }
     let Some(cv) = view.0.as_ref() else { return };
 
-    let rows = build_rows(cv);
+    let mut rows = build_rows(cv);
     if rows.iter().all(|(_, l)| l.is_empty()) {
         cursor.selection = None;
         return;
@@ -260,6 +276,15 @@ pub fn handle_keyboard_cursor_input(
         return;
     }
 
+    let right_of = camera.single().map_or(Vec3::X, |at| *at.right());
+    let places: bevy::platform::collections::HashMap<_, f32> =
+        cards.iter().map(|(id, at)| (id.0, at.translation().dot(right_of))).collect();
+    let x = |s: KbSelection| match s {
+        KbSelection::Hand(id) | KbSelection::Battlefield(id) => places.get(&id).copied(),
+        KbSelection::PlayerZone(_) => None,
+    };
+    in_sight_order(&mut rows, &x);
+
     // If nothing selected yet, first input lands on the first item of
     // a sensible row. `MyHand` is the most common starting point;
     // fall back to the first non-empty row if the hand is empty.
@@ -295,16 +320,12 @@ pub fn handle_keyboard_cursor_input(
         return;
     }
 
-    // Row change: move up or down. Preserve the column index by
-    // clamping into the new row's length so the cursor lands roughly
-    // beneath/above where it was.
+    // Row change: move up or down, to what is above or beneath.
     let dir = if row_up { -1 } else { 1 };
     let Some(new_row) = step_row(&rows, row_idx, dir) else {
         return;
     };
-    let new_len = rows[new_row].1.len();
-    let new_col = col_idx.min(new_len.saturating_sub(1));
-    cursor.selection = Some(rows[new_row].1[new_col]);
+    cursor.selection = Some(beside(&rows[new_row].1, rows[row_idx].1[col_idx], col_idx, &x));
 }
 
 /// Place / move the `KeyboardSelected` marker each frame so it always
@@ -326,12 +347,17 @@ pub fn drop_kb_selection_on_mouse(
     mut cursor: ResMut<KeyboardCursor>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<bevy::input::mouse::AccumulatedMouseMotion>,
+    mut pointer: MessageReader<CursorMoved>,
     selected_q: Query<(Entity, Has<crate::card::PointerHovered>), With<KeyboardSelected>>,
 ) {
+    // A remote desktop or a tablet moves the pointer without the raw motion of a mouse.
+    let moved = pointer.read().filter_map(|m| m.delta).fold(motion.delta, |sum, delta| {
+        if delta.length_squared() > sum.length_squared() { delta } else { sum }
+    });
     if cursor.selection.is_none() && selected_q.is_empty() {
         return;
     }
-    if mouse.get_just_pressed().next().is_none() && motion.delta.length_squared() < MOUSE_TAKEOVER_PX * MOUSE_TAKEOVER_PX {
+    if mouse.get_just_pressed().next().is_none() && moved.length_squared() < MOUSE_TAKEOVER_PX * MOUSE_TAKEOVER_PX {
         return;
     }
     cursor.selection = None;
@@ -555,5 +581,25 @@ mod tests {
         seen.sort_unstable();
         seen.dedup();
         assert_eq!(seen.len(), reachable.len(), "no seat is listed twice");
+    }
+
+    /// The arrows go along the cards as they lie, not as the view lists them:
+    /// the hand on the table is sorted, and ← went to a card four further on
+    /// (2026-12-29). Up and down go to what is above or beneath.
+    #[test]
+    fn the_arrows_follow_the_table() {
+        let hand = |n: u32| KbSelection::Hand(crabomination::card::CardId(n));
+        let me = KbSelection::PlayerZone(0);
+        // As they lie: 3, 1, 2; the fourth has no card on the table yet.
+        let x = |s: KbSelection| match s {
+            KbSelection::Hand(id) => [None, Some(1.0), Some(2.0), Some(0.0), None][id.0 as usize],
+            _ => None,
+        };
+        let mut rows = vec![(KbRow::MyHand, vec![hand(4), hand(1), hand(2), hand(3)]), (KbRow::MyPlayer, vec![me])];
+        in_sight_order(&mut rows, &x);
+        assert_eq!(rows[0].1, [hand(3), hand(1), hand(2), hand(4)]);
+        assert_eq!(beside(&rows[0].1, hand(2), 0, &x), hand(2));
+        assert_eq!(beside(&rows[0].1, me, 1, &x), hand(1), "where it has no place: as far along");
+        assert_eq!(beside(&rows[1].1, hand(2), 2, &x), me);
     }
 }

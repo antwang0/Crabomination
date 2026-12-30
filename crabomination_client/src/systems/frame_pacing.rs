@@ -19,7 +19,9 @@
 //! * **Nothing** — it waits [`IDLE_WAIT`]. Timers read true `Time`, so
 //!   anything scheduled (a clock, a delayed panel) lands within that wait.
 //!
-//! Input wakes the loop as it always does (winit window/device events), and
+//! Input wakes the loop as it always does (winit window/device events; a
+//! controller doesn't, so with one plugged in it looks more often,
+//! [`PAD_WAIT`]), and
 //! a server message wakes it the moment it arrives ([`wake_on_net_messages`]),
 //! so an idle table answers a click or an opponent's play without the wait.
 //!
@@ -49,6 +51,10 @@ use bevy::winit::{UpdateMode, WinitSettings};
 pub const IDLE_WAIT: Duration = Duration::from_millis(250);
 /// Wait between frames while only ambient light moves, focused (~30 fps).
 pub const AMBIENT_WAIT: Duration = Duration::from_micros(33_333);
+/// The longest wait with a controller in hand, and with one only plugged in:
+/// unlike a key, a press on it wakes nothing.
+const PAD_WAIT: Duration = AMBIENT_WAIT;
+const PAD_PLUGGED_WAIT: Duration = Duration::from_millis(66);
 /// The same two waits while the window is out of focus.
 const UNFOCUSED_IDLE_WAIT: Duration = Duration::from_secs(1);
 const UNFOCUSED_AMBIENT_WAIT: Duration = Duration::from_millis(100);
@@ -85,7 +91,7 @@ impl Plugin for FramePacingPlugin {
         if !enabled {
             return;
         }
-        app.insert_resource(settings(false))
+        app.insert_resource(settings(false, None))
             .add_systems(Last, pace_frames);
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
@@ -135,11 +141,11 @@ fn wait_for_the_device(
     }
 }
 
-fn settings(ambient: bool) -> WinitSettings {
+fn settings(ambient: bool, pad: Option<Duration>) -> WinitSettings {
     let (focused, unfocused) =
         if ambient { (AMBIENT_WAIT, UNFOCUSED_AMBIENT_WAIT) } else { (IDLE_WAIT, UNFOCUSED_IDLE_WAIT) };
     WinitSettings {
-        focused_mode: UpdateMode::reactive(focused),
+        focused_mode: UpdateMode::reactive(pad.map_or(focused, |pad| pad.min(focused))),
         unfocused_mode: UpdateMode::reactive_low_power(unfocused),
     }
 }
@@ -188,6 +194,8 @@ fn pace_frames(
     mut material_events: MessageReader<AssetEvent<StandardMaterial>>,
     mut image_events: MessageReader<AssetEvent<Image>>,
     state: Res<State<crate::menu::AppState>>,
+    pointer: Option<Res<crate::systems::gamepad::PadPointer>>,
+    binds: Res<crate::keybinds::Keybinds>,
     mut lights: ResMut<LightMotion>,
     mut winit: ResMut<WinitSettings>,
     mut redraw: MessageWriter<RequestRedraw>,
@@ -207,7 +215,8 @@ fn pace_frames(
     if transient || changes.any() || materials_moved || art_arrived || state.is_changed() {
         redraw.write(RequestRedraw);
     }
-    let want = settings(ambient);
+    let plugged = pointer.is_some_and(|p| p.plugged);
+    let want = settings(ambient, plugged.then(|| if binds.pad().is_some() { PAD_WAIT } else { PAD_PLUGGED_WAIT }));
     if winit.focused_mode != want.focused_mode || winit.unfocused_mode != want.unfocused_mode {
         *winit = want;
     }

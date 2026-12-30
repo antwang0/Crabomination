@@ -108,6 +108,32 @@ pub fn chips(cv: &ClientView, link: &ServerLink, seat: usize) -> Vec<(String, bo
         .collect()
 }
 
+/// Tell each match whether the bots may offer us deals, and again when that is
+/// changed. They do unless told otherwise, and not in a lesson, which has enough to
+/// say.
+pub fn tell_bots(
+    gameplay: Res<crate::config::GameplayConfig>,
+    lesson: Res<crate::lesson::Lesson>,
+    link: Res<ServerLink>,
+    view: Res<CurrentView>,
+    outbox: Option<Res<NetOutbox>>,
+    mut told: Local<Option<bool>>,
+) {
+    let Some(cv) = &view.0 else {
+        *told = None;
+        return;
+    };
+    let yes = gameplay.bot_deals && !lesson.is_coaching();
+    // Whoever gets back into a game is still known for what they said.
+    if told.unwrap_or(true) == yes || is_watching(cv) || !link.speaks(13) {
+        return;
+    }
+    if let Some(outbox) = &outbox {
+        outbox.submit_msg(ClientMsg::BotDeals { yes });
+        *told = Some(yes);
+    }
+}
+
 /// Open and close the menu, and send what is picked in it or in the banner.
 #[allow(clippy::too_many_arguments)]
 pub fn use_deal_menu(

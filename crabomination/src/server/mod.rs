@@ -159,6 +159,7 @@ pub mod aside;
 pub mod handover;
 mod deals;
 mod draft_table;
+mod event;
 mod upkeep_recursion;
 mod graveyard_to_top;
 mod regrowth_sink;
@@ -827,6 +828,8 @@ fn play(
 
     // What players point at (`ServerMsg::Pointed`), no faster than they talk.
     let mut pointing: Vec<talk::Pace> = (0..n).map(|_| talk::Pace::default()).collect();
+    // Who would rather not hear of deals from the bots.
+    let mut no_bot_deals = vec![false; n];
     // Who the game waits for, and since when they haven't done anything.
     let mut waited: Option<(usize, Instant)> = None;
     // What the players have promised each other. Beside the state, like the
@@ -1066,6 +1069,15 @@ fn play(
                     return capture_outcome(&state);
                 }
                 continue;
+            }
+        }
+        if asked.is_none() {
+            let theirs: Vec<bool> = (0..n).map(|i| bots[i].is_some() && !chairs.has_bot(i)).collect();
+            let knows = |i: usize| links[i].as_ref().is_none_or(|link| link.protocol() >= 12);
+            let open: Vec<bool> =
+                (0..n).map(|i| connected[i] && !chairs.is_away(i) && !no_bot_deals[i] && knows(i)).collect();
+            if deals.from_bots(&state, &theirs, &open).is_some() {
+                tell_deals(&mut deals, &state, history.latest(), seat_tx, spectator_tx);
             }
         }
         // The bots' thinking is nobody's time: the seat on the clock was billed
@@ -1802,6 +1814,7 @@ fn play(
                     Ok(_) => {}
                 }
             }
+            ClientMsg::BotDeals { yes } => no_bot_deals[seat] = !yes,
             ClientMsg::AnswerDeal { id, accept } => {
                 if let Some(text) = deals.answer(&state, seat, id, accept) {
                     broadcast_notice(&text, seat_tx, spectator_tx);
@@ -1944,7 +1957,7 @@ fn tell_deals(
     for text in deals.look(state, point) {
         broadcast_notice(&text, seat_tx, spectator_tx);
     }
-    deals.time_up(Instant::now());
+    deals.time_up(state, Instant::now());
     if let Some(deals) = deals.news() {
         send_to_all(ServerMsg::Deals { deals }, seat_tx, spectator_tx);
     }

@@ -14,6 +14,7 @@
 //! [`FIXED`] rows: listed in the overlay, not remappable.
 
 use bevy::prelude::*;
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// A remappable keyboard action.
@@ -150,7 +151,7 @@ pub const FIXED: &[(Section, &str, &str)] = &[
     (Section::General, "Esc", "Cancel / close / back"),
     (Section::General, "Hover", "Preview card beside cursor"),
     (Section::General, "Ctrl (hold)", "Zoom camera to hovered card"),
-    (Section::General, "Alt (hold)", "Centered card · counters & P/T"),
+    (Section::General, "Alt (hold)", "Large card · counters, P/T, rulings"),
     (Section::General, "1 – 6", "Camera on a seat (again: back home)"),
     (Section::General, "Click a step", "Cycle stop / skip for that step"),
     (Section::Cards, "Click · Enter", "Play / cast / select target"),
@@ -175,17 +176,92 @@ pub const SHARED_DEFAULTS: &[(Action, Action, &str)] = &[
     (Action::SerumPowder, Action::PlanarDie, "the mulligan prompt owns the keyboard"),
 ];
 
-/// The key each remappable action is on now.
+/// The key each remappable action is on now, and what the player holds.
 #[derive(Resource, Clone, Debug)]
 pub struct Keybinds {
     keys: HashMap<Action, KeyCode>,
+    /// A controller is in the player's hands: what is said names its buttons.
+    pad: Option<PadMake>,
 }
 
 impl Default for Keybinds {
     fn default() -> Self {
-        Self { keys: BINDINGS.iter().map(|b| (b.action, b.default)).collect() }
+        Self { keys: BINDINGS.iter().map(|b| (b.action, b.default)).collect(), pad: None }
     }
 }
+
+/// Whose names a controller's buttons have. The buttons themselves are told
+/// apart by where they are.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PadMake {
+    /// Xbox, and every one that copies it.
+    #[default]
+    Xbox,
+    PlayStation,
+    Nintendo,
+}
+
+impl PadMake {
+    pub fn of(vendor: Option<u16>) -> Self {
+        match vendor {
+            Some(0x054c) => PadMake::PlayStation,
+            Some(0x057e) => PadMake::Nintendo,
+            _ => PadMake::Xbox,
+        }
+    }
+
+    pub fn name(self, button: GamepadButton) -> &'static str {
+        use GamepadButton as B;
+        let names = match button {
+            B::South => ["A", "Cross", "B"],
+            B::East => ["B", "Circle", "A"],
+            B::West => ["X", "Square", "Y"],
+            B::North => ["Y", "Triangle", "X"],
+            B::LeftTrigger => ["LB", "L1", "L"],
+            B::RightTrigger => ["RB", "R1", "R"],
+            B::LeftTrigger2 => ["LT", "L2", "ZL"],
+            B::RightTrigger2 => ["RT", "R2", "ZR"],
+            B::LeftThumb => ["Left stick, pressed", "L3", "Left stick, pressed"],
+            B::RightThumb => ["Right stick, pressed", "R3", "Right stick, pressed"],
+            B::Select => ["Select", "Share", "−"],
+            B::Start => ["Start", "Options", "+"],
+            _ => return "",
+        };
+        names[self as usize]
+    }
+}
+
+/// The controller's button for `action`. What has none is on the table to be
+/// clicked.
+pub fn pad_button(action: Action) -> Option<GamepadButton> {
+    Some(match action {
+        Action::Pass => GamepadButton::West,
+        Action::Hint => GamepadButton::North,
+        Action::Attack => GamepadButton::RightTrigger,
+        Action::EndTurn => GamepadButton::LeftTrigger,
+        Action::AbilityMenu => GamepadButton::Select,
+        Action::React => GamepadButton::RightThumb,
+        Action::Point => GamepadButton::LeftThumb,
+        Action::ToggleHelp => GamepadButton::Start,
+        _ => return None,
+    })
+}
+
+/// The help panel's rows for a controller.
+const PAD_ROWS: &[(&[GamepadButton], &str)] = &[
+    (&[GamepadButton::South], "Click · play / select / press what is lit"),
+    (&[GamepadButton::East], "Cancel / back · the menu"),
+    (&[GamepadButton::West], "Pass"),
+    (&[GamepadButton::North], "Hint"),
+    (&[GamepadButton::RightTrigger], "Attack / confirm the attack"),
+    (&[GamepadButton::LeftTrigger], "End your turn"),
+    (&[GamepadButton::LeftTrigger2], "Hold: the card, large, with its rulings"),
+    (&[GamepadButton::RightTrigger2], "A card's other uses (a right click)"),
+    (&[GamepadButton::Select], "A permanent's abilities"),
+    (&[GamepadButton::LeftThumb], "Point at a card or player"),
+    (&[GamepadButton::RightThumb], "Reactions"),
+    (&[GamepadButton::Start], "This list"),
+];
 
 impl Keybinds {
     pub fn key(&self, action: Action) -> KeyCode {
@@ -197,9 +273,87 @@ impl Keybinds {
         keyboard.just_pressed(self.key(action))
     }
 
-    /// The key's name as the overlay and a button label print it.
+    /// What the player presses for `action`, as the overlay and a button's
+    /// label print it: a key, or a button of the controller they hold.
     pub fn label(&self, action: Action) -> String {
-        key_label(self.key(action))
+        self.on_pad(action).map_or_else(|| key_label(self.key(action)), str::to_string)
+    }
+
+    fn on_pad(&self, action: Action) -> Option<&'static str> {
+        Some(self.pad?.name(pad_button(action)?))
+    }
+
+    /// [`Self::label`] behind a button's name, " (E)". Nothing for one that
+    /// the controller in hand has no button for: it is clicked.
+    pub fn tag(&self, action: Action) -> String {
+        match self.pad.is_some() && pad_button(action).is_none() {
+            true => String::new(),
+            false => format!(" ({})", self.label(action)),
+        }
+    }
+
+    /// The player picks up a controller, or goes back to the keyboard.
+    pub fn hold(&mut self, pad: Option<PadMake>) {
+        self.pad = pad;
+    }
+
+    pub fn pad(&self) -> Option<PadMake> {
+        self.pad
+    }
+
+    /// What cancels and closes.
+    pub fn esc(&self) -> &'static str {
+        self.pad.map_or("Esc", |make| make.name(GamepadButton::East))
+    }
+
+    /// What is held to see a card large.
+    pub fn large_view(&self) -> &'static str {
+        self.pad.map_or("Alt", |make| make.name(GamepadButton::LeftTrigger2))
+    }
+
+    /// What acts on the card or button that is lit.
+    pub fn choose(&self) -> &'static str {
+        self.pad.map_or("Click / Enter", |make| make.name(GamepadButton::South))
+    }
+
+    /// What goes from one card to the next.
+    pub fn steps(&self) -> &'static str {
+        if self.pad.is_some() { "D-pad" } else { "Tab / ← →" }
+    }
+
+    /// `words` with the key for `action` in place of `{}`, and the one that
+    /// closes in place of `Esc`. " ({})" goes where the controller has no
+    /// button for it.
+    fn fill(&self, action: Option<Action>, words: &str) -> String {
+        let said = match action {
+            Some(action) if self.tag(action).is_empty() => words.replace(" ({})", "").replace("{} or ", ""),
+            Some(action) => words.replace("{}", &self.label(action)),
+            None => words.to_string(),
+        };
+        self.on_this(said)
+    }
+
+    /// What `words` say of the mouse and of two keys, said of the controller
+    /// while one is in hand.
+    pub fn on_this(&self, words: String) -> String {
+        use GamepadButton as B;
+        let Some(make) = self.pad else { return words };
+        let said = [
+            ("Esc", B::East),
+            ("hold Alt", B::LeftTrigger2),
+            ("Click to add", B::South),
+            ("ight-click", B::RightTrigger2),
+            ("middle-click", B::LeftThumb),
+        ];
+        said.into_iter().fold(words, |words, (mouse, button)| {
+            let name = make.name(button);
+            match mouse {
+                "hold Alt" => words.replace(mouse, &format!("hold {name}")),
+                "Click to add" => words.replace(mouse, &format!("{name} to add")),
+                "ight-click" => words.replace("right-click", name).replace("Right-click a card", &format!("{name} on a card")),
+                _ => words.replace(mouse, name),
+            }
+        })
     }
 
     pub fn set(&mut self, action: Action, key: KeyCode) {
@@ -290,19 +444,36 @@ pub fn binding(action: Action) -> &'static Binding {
 
 /// A label that names a shortcut's key: `{}` in it is the key it is on now
 /// ([`update_key_labels`]).
-#[derive(Component, Clone, Copy)]
-pub struct KeyLabel(Action, &'static str);
+#[derive(Component, Clone)]
+pub struct KeyLabel(Option<Action>, Cow<'static, str>);
 
 /// The text of a [`KeyLabel`]: on its default key until the next update.
 pub fn key_text(action: Action, words: &'static str) -> (Text, KeyLabel) {
-    (Text::new(words.replace("{}", &key_label(binding(action).default))), KeyLabel(action, words))
+    (Text::new(words.replace("{}", &key_label(binding(action).default))), KeyLabel(Some(action), words.into()))
+}
+
+/// The text of a label that names Esc: the controller's button for it while
+/// one is in hand.
+pub fn esc_text(words: impl Into<Cow<'static, str>>) -> (Text, KeyLabel) {
+    let words = words.into();
+    (Text::new(words.clone()), KeyLabel(None, words))
+}
+
+/// For a text that is there already, with Esc in it.
+pub fn names_esc(words: impl Into<Cow<'static, str>>) -> KeyLabel {
+    KeyLabel(None, words.into())
+}
+
+/// For a text that is there already, which `words` fill.
+pub fn names_key(action: Action, words: &'static str) -> KeyLabel {
+    KeyLabel(Some(action), words.into())
 }
 
 /// Keep every [`KeyLabel`] on its shortcut's live key.
 pub fn update_key_labels(binds: Res<Keybinds>, mut labels: Query<(&mut Text, Ref<KeyLabel>)>) {
     for (mut text, label) in &mut labels {
         if binds.is_changed() || label.is_added() {
-            let want = label.1.replace("{}", &binds.label(label.0));
+            let want = binds.fill(label.0, &label.1);
             if text.0 != want {
                 text.0 = want;
             }
@@ -343,6 +514,14 @@ pub fn key_label(key: KeyCode) -> String {
         .or_else(|| debug.strip_prefix("Digit"))
         .unwrap_or(&debug)
         .to_string()
+}
+
+/// The overlay's rows for the controller in hand.
+pub fn pad_rows(make: PadMake) -> Vec<(String, String)> {
+    let sticks = [("Left stick", "Move the pointer"), ("Right stick", "Scroll"), ("D-pad", "Next card, or next button")];
+    let sticks = sticks.map(|(keys, does)| (keys.to_string(), does.to_string()));
+    let named = |buttons: &[GamepadButton]| buttons.iter().map(|b| make.name(*b)).collect::<Vec<_>>().join(" · ");
+    sticks.into_iter().chain(PAD_ROWS.iter().map(|(buttons, does)| (named(buttons), does.to_string()))).collect()
 }
 
 /// The overlay's rows for `section`: the remappable bindings at their current
@@ -476,5 +655,17 @@ mod tests {
         assert_eq!(key_label(KeyCode::Digit3), "3");
         assert_eq!(key_label(KeyCode::F1), "F1");
         assert_eq!(key_label(KeyCode::Backquote), "`");
+    }
+
+    /// Words about the mouse and Alt are about the controller while one is in
+    /// hand, and else as they were written.
+    #[test]
+    fn what_a_hint_says_of_the_mouse_it_says_of_the_controller() {
+        let words = "Click to add · right-click to take out · middle-click for its art · hold Alt to read";
+        let mut binds = Keybinds::default();
+        assert_eq!(binds.on_this(words.into()), words);
+        binds.hold(Some(PadMake::PlayStation));
+        assert_eq!(binds.on_this(words.into()), "Cross to add · R2 to take out · L3 for its art · hold L2 to read");
+        assert_eq!(binds.on_this("Right-click a card. Press Esc.".into()), "R2 on a card. Press Circle.");
     }
 }

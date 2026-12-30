@@ -368,7 +368,7 @@ pub fn sync_undo_history(
                         ));
                     });
             }
-            panel.spawn((Text::new("Esc to close"), fonts.tf(12.0), TextColor(theme::text_muted())));
+            panel.spawn((crate::keybinds::esc_text("Esc to close"), fonts.tf(12.0), TextColor(theme::text_muted())));
         });
 }
 

@@ -519,7 +519,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                 .with_children(|row| {
                     let place = Shelf::open(DECKS).map(|s| s.place()).unwrap_or_default();
                     row.spawn((
-                        Text::new(format!("{place} · Esc closes")),
+                        crate::keybinds::esc_text(format!("{place} · Esc closes")),
                         tf(12.0),
                         TextColor(theme::text_muted()),
                         Node { flex_grow: 1.0, flex_shrink: 1.0, ..default() },

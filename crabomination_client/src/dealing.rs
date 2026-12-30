@@ -485,6 +485,64 @@ fn table(fields: &MenuFields, kind: DeckKind, seats: usize, yours: Option<Import
     decks
 }
 
+/// The decks that one is tested against (`deck_builder`'s Test Deck): some about as good,
+/// each in several games, so that there is something to say about every one of them.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct Gauntlet {
+    yours: ImportedDeck,
+    others: Vec<SeatsDeck>,
+    fields: MenuFields,
+    format: MatchFormat,
+    seats: usize,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Gauntlet {
+    /// So many are looked for, for a table of two and for others.
+    const OTHERS: [usize; 2] = [8, 9];
+
+    pub(crate) fn new(fields: &MenuFields, format: MatchFormat, yours: ImportedDeck, seats: usize) -> Self {
+        let mut others = Vec::new();
+        if let Some(kind) = DeckKind::of(format) {
+            let near = Strength::of(&yours.commanders, &yours.main).score;
+            let all = vec![DeckChoice::Random; Self::OTHERS[usize::from(seats > 2)]];
+            // The same ones for the same deck.
+            others = resolve(kind, &all, Some(near), u64::from(near.to_bits()));
+            let mut names = std::collections::HashSet::new();
+            others.retain(|d| names.insert(d.name.clone()));
+        }
+        Gauntlet { yours, others, fields: fields.clone(), format, seats }
+    }
+
+    /// Game number `n`, with the deck that is tested in the first seat, and what the
+    /// others are.
+    pub(crate) fn game(&self, n: u32) -> (GameState, Vec<String>) {
+        if self.others.is_empty() {
+            // A sealed deck meets another every time.
+            let (theirs, _) = opponent_of(&self.fields, self.format, &self.yours.main, rand::random());
+            let colors = colors_of(&[], &theirs);
+            let mains = [arcs(&self.yours.main), arcs(&theirs)];
+            let name = format!("{} decks", crabomination::selfplay::color_identity_name(colors));
+            return (crabomination::draft::deal_limited(mains.iter().map(Vec::as_slice)), vec![name]);
+        }
+        // Everyone in turn, and in other company every time around.
+        let (n, of) = (n as usize, self.others.len());
+        let each = (self.seats - 1).min(of);
+        let mut order: Vec<usize> = (0..of).collect();
+        order.shuffle(&mut rand::rngs::StdRng::seed_from_u64((n * each / of) as u64));
+        let theirs: Vec<&SeatsDeck> = (0..each).map(|i| &self.others[order[(n * each + i) % of]]).collect();
+        let names = theirs.iter().map(|d| d.name.clone()).collect();
+        if self.seats == 2 {
+            let mains = [arcs(&self.yours.main), arcs(&theirs[0].main)];
+            return (crabomination::draft::deal_limited(mains.iter().map(Vec::as_slice)), names);
+        }
+        let yours = SeatDeck { commanders: &self.yours.commanders, main: &self.yours.main };
+        let theirs = theirs.iter().map(|d| SeatDeck { commanders: &d.commanders, main: &d.main });
+        let seats: Vec<SeatDeck<'_>> = std::iter::once(yours).chain(theirs).collect();
+        (crabomination::pod::build_pod_template_from(&seats), names)
+    }
+}
+
 /// A Commander game: every bot is named after the deck it plays, which its
 /// commander tells anyway.
 fn pod(fields: &MenuFields, yours: Option<ImportedDeck>, player: Option<&str>, seed: u64) -> Dealt {

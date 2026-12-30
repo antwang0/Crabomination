@@ -20,7 +20,7 @@ duels and four-player Commander pods, and bots trained by self-play.
   Reality Fracture) and Draft, both against bots or online with friends, and
   Commander for 2 to 6 players.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
-  decision modals, a game log, undo/take-back, a guided first game (menu →
+  decision modals, a game log, undo/take-back, four guided games (menu →
   Learn to Play), puzzles, a deck builder, and a portrait, playmat and card
   backs of your choice. Settings has color blind
   friendly colors, high contrast, UI size and reduced motion.
@@ -95,6 +95,13 @@ joining games.
 - **Variant** adds planes with rules of their own (**Planechase**), one player
   against all the others (**Archenemy**), two teams of two that take their turns
   together (**Two-Headed Giant**), or two teams of three (**Emperor**).
+- **Learn to Play** has four short games that say what to do next and why: a first
+  game, answering spells on the other player's turn, fights in combat, and
+  Commander with four at the table.
+- Hold **Alt** over a card for a large view of it, with the official rulings on it.
+- A **controller** does everything but type: the left stick moves a pointer, the
+  D-pad goes from card to card or button to button, and **Start** lists the rest. The
+  hints name its buttons while you hold one.
 - **Cube** drafts the game's own cube or one of yours: paste its card list.
 
 <br clear="right">
@@ -125,6 +132,11 @@ joining games.
 - **Best of three** makes it a match for two. Between games you're both back at
   the table: the loser says who goes first, either of you can sideboard, and
   the next game starts when you're both ready.
+- **Tournament** has 4, 6 or 8 of you play three rounds of matches for two, each
+  against someone else with about as many points, with one deck throughout. The
+  standings show how everyone does, and whoever is done with their match can watch
+  another. Bots fill the open seats. After a draft or with sealed decks it works the
+  same.
 - **Draft** (Cube and Secrets of Strixhaven) has 2 to 4 of you draft first, from
   the same packs, with bots in the other places of a pod of eight. Everyone picks
   at the same time, then builds a deck in the deck builder, and the game starts
@@ -166,7 +178,9 @@ joining games.
 - **Deals** (`,`) in a game of three sides or more: ask someone not to attack you
   until your next turn, or to attack someone else, and say what you give for it.
   The table sees what was agreed, and who breaks it. Bots answer too, and keep their
-  word. Nothing in the rules holds anyone to a deal.
+  word. They also offer some themselves, when they are in trouble or someone gets too
+  far ahead; **Deals from bots** in the settings turns that off. Nothing in the rules
+  holds anyone to a deal.
 - **Watching** a game, the buttons at the lower right pause it, step through it and
   set the speed, on a server too: the game goes on without you, and **Catch Up** gets
   you back to it. You can
@@ -235,6 +249,16 @@ menu offers the same.
 **Build a Deck** in the menu has every card in the game to search, with the
 deck's mana curve, whether it is legal, and sample hands. It saves to **Your
 Decks**, where any deck can be played or changed again.
+
+Wherever a decklist can be pasted, so can the link to a public deck on
+[Archidekt](https://archidekt.com). The other deck sites have no way in for programs;
+copy the list itself from those (most have an Export button).
+
+**Test Deck** has bots play the deck many times against others about as good, in the
+background while you go on with it. It says how often it won and against what it did
+worst, how often it was short of lands or drew too many, and which cards got stuck in
+hand. Bots play some decks worse than a person does, combos above all, so the number
+is best for comparing two versions of a deck.
 
 **Open a Sealed Pool** (under Sealed) deals you six packs of Secrets of
 Strixhaven or Reality Fracture to build from. For those two sets a trained deck

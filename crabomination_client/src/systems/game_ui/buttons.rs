@@ -123,6 +123,18 @@ pub fn update_attack_button_label(
 
 // ── Pass-priority button ─────────────────────────────────────────────────────
 
+/// What the pass button does now, as it says itself. `blocks` are the blocks picked and
+/// not yet declared, if they are to be.
+pub fn pass_does(cv: &crabomination::net::ClientView, blocks: Option<&[(crabomination::card::CardId, crabomination::card::CardId)]>) -> &'static str {
+    match blocks.filter(|_| cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat)) {
+        Some([]) => "No blocks",
+        Some(_) => "Block",
+        None if !cv.stack.is_empty() => "Resolve",
+        None if super::table_awareness::planning_attack(cv) => "No attack",
+        None => "Pass",
+    }
+}
+
 /// Update the Pass Priority button's background color and label to reflect
 /// whether the viewer has priority and what the stack looks like.
 pub fn update_pass_button(
@@ -158,21 +170,14 @@ pub fn update_pass_button(
     // hover affordance manually instead of attaching a static `HoverTint`
     // at spawn time (which would fight the swaps).
     let key = binds.label(crate::keybinds::Action::Pass);
-    let (new_bg, new_label, urgent): (Color, String, bool) =
-        if your_priority && cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat) && !blocking.declared {
-            let action = if blocking.assignments.is_empty() { "No blocks" } else { "Block" };
-            (theme::BUTTON_PRIMARY_BG, format!("{action} ({key})"), false)
-        } else if your_priority && top_is_opp_spell {
-            (theme::BUTTON_URGENT_BG, format!("Resolve ({key})"), true)
-        } else if your_priority && !cv.stack.is_empty() {
-            (theme::BUTTON_PRIMARY_BG, format!("Resolve ({key})"), false)
-        } else if your_priority && super::table_awareness::planning_attack(cv) {
-            (theme::BUTTON_INFO_BG, format!("No attack ({key})"), false)
-        } else if your_priority {
-            (theme::BUTTON_INFO_BG, format!("Pass ({key})"), false)
-        } else {
-            (theme::BUTTON_DISABLED_BG, "Waiting…".into(), false)
-        };
+    let does = pass_does(cv, (!blocking.declared).then_some(&blocking.assignments));
+    let (new_bg, urgent) = match does {
+        _ if !your_priority => (theme::BUTTON_DISABLED_BG, false),
+        "Resolve" if top_is_opp_spell => (theme::BUTTON_URGENT_BG, true),
+        "Resolve" | "Block" | "No blocks" => (theme::BUTTON_PRIMARY_BG, false),
+        _ => (theme::BUTTON_INFO_BG, false),
+    };
+    let new_label = if your_priority { format!("{does} ({key})") } else { "Waiting…".into() };
     *bg = BackgroundColor(new_bg);
     label.0 = new_label;
     let mut entity = commands.entity(btn_entity);
@@ -283,7 +288,7 @@ pub fn update_turn_buttons(
             TurnButtonLabel::EndTurn => ("End Turn", "Ending", Action::EndTurn, ff.end_turn.is_some() && ff.end_turn == turn),
             TurnButtonLabel::NextTurn => ("Next Turn", "Skipping", Action::NextTurn, ff.next_turn.is_some()),
         };
-        let want = format!("{} ({})", if on { format!("{lit}…") } else { name.to_string() }, binds.label(action));
+        let want = format!("{}{}", if on { format!("{lit}…") } else { name.to_string() }, binds.tag(action));
         if text.0 != want {
             text.0 = want;
         }
@@ -319,8 +324,8 @@ pub fn handle_auto_pass_toggle(
     if key || pressed {
         ff.manual_priority = !ff.manual_priority;
     }
-    let key = binds.label(crate::keybinds::Action::HoldPriority);
-    let want = if ff.manual_priority { format!("Auto-pass: Off ({key})") } else { format!("Auto-pass: On ({key})") };
+    let key = binds.tag(crate::keybinds::Action::HoldPriority);
+    let want = format!("Auto-pass: {}{key}", if ff.manual_priority { "Off" } else { "On" });
     if let Ok(mut t) = label_q.single_mut()
         && t.0 != want
     {
@@ -378,8 +383,8 @@ pub fn update_roll_button(
         crate::ui_kit::show(&mut node, cost.is_some());
     }
     let Some(cost) = cost else { return };
-    let key = binds.label(crate::keybinds::Action::PlanarDie);
-    let label = if cost == 0 { format!("Roll Planar Die ({key})") } else { format!("Roll Planar Die ({key}) {{{cost}}}") };
+    let key = binds.tag(crate::keybinds::Action::PlanarDie);
+    let label = if cost == 0 { format!("Roll Planar Die{key}") } else { format!("Roll Planar Die{key} {{{cost}}}") };
     for mut text in &mut labels {
         if text.text() != label {
             text.set(&label);

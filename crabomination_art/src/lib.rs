@@ -60,6 +60,7 @@ pub mod choose;
 #[cfg(target_arch = "wasm32")]
 #[path = "choose_browser.rs"]
 pub mod choose;
+pub mod rulings;
 #[cfg(not(target_arch = "wasm32"))]
 mod embedded_assets;
 #[cfg(not(target_arch = "wasm32"))]

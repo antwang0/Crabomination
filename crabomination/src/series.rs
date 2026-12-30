@@ -145,6 +145,11 @@ impl Series {
         }
     }
 
+    /// Whether its decks are of a player's own cards, not drafted or opened.
+    pub fn is_constructed(&self) -> bool {
+        self.constructed
+    }
+
     /// Deal the next game, in which `first` goes first.
     pub fn deal(&self, first: usize) -> GameState {
         let mut state = self.seats.lock().unwrap_or_else(|p| p.into_inner()).clone();

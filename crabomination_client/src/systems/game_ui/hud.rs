@@ -663,7 +663,9 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                         crate::systems::takeback::UndoButton,
                     ))
                     .with_children(|p| {
-                        p.spawn((caption(format!("Undo ({})", key(A::TakeBack)), 12.0), crate::systems::takeback::UndoButtonLabel));
+                        let undo = format!("Undo{}", binds.tag(A::TakeBack));
+                        let names_key = crate::keybinds::names_key(A::TakeBack, "Undo ({})");
+                        p.spawn((caption(undo, 12.0), names_key, crate::systems::takeback::UndoButtonLabel));
                         p.spawn((caption(String::new(), 12.0), crate::systems::takeback::UndoButtonCaption));
                     });
                 });

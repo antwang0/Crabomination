@@ -178,8 +178,8 @@ pub enum NetMode {
     /// Menu → Puzzles: a local match from benchmark item `index`'s position
     /// (`server::blunder::items`), judged by `systems::puzzles`.
     Puzzle { index: usize },
-    /// Menu → Learn to Play: the guided first game (`crate::lesson`).
-    Lesson,
+    /// Menu → Learn to Play: a game with a coach (`crate::lesson`).
+    Lesson(crate::lesson::Kind),
     /// Re-claim a seat in a still-running match after a crash/restart,
     /// using the resume token persisted under
     /// `net_plugin::RESUME_STORAGE_KEY`. No session is spawned here —
@@ -935,10 +935,10 @@ pub fn start_net_session_from_menu(world: &mut World) {
             let bot = || resumed_bot(&bots, BotStrength::Medium);
             spawn_against(world, state, 0, bot);
         }
-        NetMode::Lesson => {
-            let state = crate::lesson::table::deal(&menu_player_name(world));
-            world.insert_resource(crate::lesson::Lesson::begin());
-            spawn_against(world, state, 0, || Box::new(crate::lesson::table::PracticeBot::at_a_pace()));
+        NetMode::Lesson(kind) => {
+            let state = crate::lesson::table::deal(kind, &menu_player_name(world));
+            world.insert_resource(crate::lesson::Lesson::begin(kind));
+            spawn_against(world, state, 0, move || Box::new(crate::lesson::table::PracticeBot::at_a_pace(kind)));
         }
         NetMode::LoadDebugState { path } => match spawn_loaded_debug_state(world, &path) {
             Ok(()) => eprintln!("net: loaded debug state from {}", path.display()),

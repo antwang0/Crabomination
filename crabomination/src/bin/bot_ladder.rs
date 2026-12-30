@@ -443,6 +443,21 @@ fn parse_profile(name: &str) -> Option<Pilot> {
     // `<profile>+cfix`: any profile with `EvalWeights::color_fixing` on.
     // `<profile>+tread`: `EvalWeights::trick_read` on; `<profile>+det<N>`:
     // N redeals averaged per combat sim.
+    // `mcts-pod-N` (`-par4`: on four workers): the search for a Commander bot
+    // of the client's (x79b), the share leaf on the evaluation that its bots
+    // have there, against `fra-fixes`, which is that bot without the search.
+    if let Some(rest) = name.strip_prefix("mcts-pod-")
+        && let (n, search_threads) = rest.strip_suffix("-par4").map_or((rest, 1), |n| (n, 4))
+        && let Ok(iterations) = n.parse()
+    {
+        return Some(Pilot::Mcts(MctsConfig {
+            iterations,
+            horizon_turns: 3,
+            weights: EvalWeights { pod_share_leaf: 30, ..EvalWeights::commander() },
+            search_threads,
+            ..MctsConfig::default()
+        }));
+    }
     if let Some(base) = name.strip_suffix("+tread") {
         return Some(match parse_profile(base)? {
             Pilot::Scored(w) => Pilot::Scored(EvalWeights { trick_read: true, ..w }),

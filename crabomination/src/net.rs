@@ -252,6 +252,8 @@ pub enum ClientMsg {
     OfferDeal { to: usize, deal: Deal },
     /// The answer to the offer `id`. From whoever made it, a no takes it back.
     AnswerDeal { id: u64, accept: bool },
+    /// Whether the bots may offer this player deals. They do unless told not to.
+    BotDeals { yes: bool },
     /// Mid-match: this player wants to put the game aside and go on another
     /// day, or would rather not. It is put aside ([`ServerMsg::PutAside`]) once
     /// everyone who is there wants to; one who doesn't ends the matter.
@@ -553,13 +555,18 @@ pub struct TableSettings {
     /// from 1. `0`: an archenemy who is drawn as the game starts.
     #[serde(default)]
     pub lead: u8,
+    /// Three rounds of duels between its four, six or eight seats, with standings
+    /// ([`LobbyInfo::event`]). Each of them is played with two seats and this set. Not in
+    /// Commander, nor with a [`Self::variant`].
+    #[serde(default)]
+    pub tournament: bool,
 }
 
 impl TableSettings {
     /// The protocol a peer has to speak to read them, and to play at the
     /// table.
     pub fn since(&self) -> u32 {
-        self.variant.since()
+        self.variant.since().max(if self.tournament { 13 } else { 0 })
     }
 }
 
@@ -642,6 +649,55 @@ pub struct LobbyInfo {
     /// Cube: the one of the host's own that it plays with, if any.
     #[serde(default)]
     pub cube: Option<CubeInfo>,
+    /// The tournament that is played at it, or was before it took players for another.
+    #[serde(default)]
+    pub event: Option<EventInfo>,
+}
+
+/// How a tournament stands ([`TableSettings::tournament`]). Its seats are those of the
+/// table it began at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EventInfo {
+    /// The current round, from 1, or the last one.
+    pub round: u8,
+    pub rounds: u8,
+    /// Who plays in each seat.
+    pub names: Vec<String>,
+    /// The duels of the round.
+    pub pairings: Vec<EventPairing>,
+    /// Everyone, from the first place to the last.
+    pub places: Vec<EventPlace>,
+    /// Between two rounds: who is, for the next one.
+    pub ready: Vec<bool>,
+    /// In how many seconds that begins, whoever is ready.
+    pub next_in: Option<u32>,
+    pub over: bool,
+}
+
+/// One of the duels of a tournament's round.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventPairing {
+    pub seats: [usize; 2],
+    /// The games each has won.
+    pub wins: [u8; 2],
+    pub done: bool,
+    /// While it is played, what to watch it by ([`ClientMsg::SpectateMatch`]).
+    pub match_id: Option<u64>,
+}
+
+/// How a seat does in a tournament.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventPlace {
+    pub seat: usize,
+    /// From 1. Two with nothing between them share one.
+    pub place: u8,
+    /// Three for a match won, one for a draw.
+    pub points: u8,
+    pub won: u8,
+    pub lost: u8,
+    pub drawn: u8,
+    /// How well those they met did, in percent: the first tiebreaker.
+    pub opponents: u8,
 }
 
 /// How likely each deck at a table is to win ([`crate::deck_odds`]), as far as

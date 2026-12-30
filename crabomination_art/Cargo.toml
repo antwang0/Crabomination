@@ -22,6 +22,7 @@ download = []
 
 [dependencies]
 crabomination_base = { path = "../crabomination_base" }
+serde = { version = "1.0.230", features = ["derive"] }
 
 # `fill_art <assets dir>`: the prefetch, run to completion. Not a server
 # feature on purpose — art is the web host's, and a multi-hour fill has no
@@ -40,6 +41,5 @@ ureq = "3.6"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 serde_json = "1.0.157"
 # Scryfall's bulk card file (`BulkIndex`): gzipped JSONL, read as it streams.
-# Both already in the tree (flate2 through ureq's gzip support).
-serde = { version = "1.0.230", features = ["derive"] }
+# Already in the tree, through ureq's gzip support.
 flate2 = "1.1"

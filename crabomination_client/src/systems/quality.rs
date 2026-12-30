@@ -219,7 +219,7 @@ pub fn setup_quality_panel(
                 ))
                 .with_children(|b| {
                     b.spawn((
-                        Text::new("Close (Esc)"),
+                        crate::keybinds::esc_text("Close (Esc)"),
                         tf(13.0),
                         TextColor(theme::TEXT_PRIMARY),
                         Pickable::IGNORE,
@@ -322,13 +322,21 @@ pub fn handle_leave_game_button(
     mut settings: ResMut<SettingsOpen>,
     mut pending: ResMut<crate::menu::PendingNetMode>,
     mut next_state: ResMut<NextState<crate::menu::AppState>>,
+    resume: Res<crate::net_plugin::ResumeInfo>,
+    fields: Res<crate::menu::MenuFields>,
+    mut lobby_server: ResMut<crate::menu::PendingLobbyServer>,
 ) {
     if !leave_q.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
     settings.0 = false;
     pending.0 = None;
-    next_state.set(crate::menu::AppState::Menu);
+    // Whoever watches a match of their own tournament goes back to that.
+    let table = resume.hall.as_ref().and_then(|_| crate::systems::game_over::back_to_table(&resume, &fields));
+    next_state.set(if table.is_some() { crate::menu::AppState::Lobby } else { crate::menu::AppState::Menu });
+    if table.is_some() {
+        lobby_server.0 = table;
+    }
 }
 
 /// The Esc menu's "Ask me again".

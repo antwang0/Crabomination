@@ -276,6 +276,11 @@ impl Hosting {
         self.on.as_ref()?.router.as_ref().map(port_map::Opened::state)
     }
 
+    /// Whether the router has yet to say if it lets players in.
+    pub(crate) fn asks_router(&self) -> bool {
+        matches!(self.router(), Some(Router::Asking))
+    }
+
     pub(crate) const CAN: bool = true;
 
     /// With `dir` for what it keeps.
@@ -326,6 +331,11 @@ impl Hosting {
     /// The others who play on it: all but the one whose seat has this `token`.
     pub(crate) fn company(&self, token: Option<&str>) -> Vec<String> {
         self.on.as_ref().map_or_else(Vec::new, |hosted| hosted.host.leaving().company(token))
+    }
+
+    /// Of those, the ones in a tournament.
+    pub(crate) fn in_event(&self, token: Option<&str>) -> Vec<String> {
+        self.on.as_ref().map_or_else(Vec::new, |hosted| hosted.host.leaving().in_event(token))
     }
 
     /// Have their games go on at their computers. `by` is us.
@@ -406,6 +416,10 @@ impl Hosting {
     pub(crate) fn local_addr(&self) -> Option<String> {
         None
     }
+    pub(crate) fn in_event(&self, _token: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+
     pub(crate) fn company(&self, _token: Option<&str>) -> Vec<String> {
         vec![]
     }
@@ -427,6 +441,10 @@ impl Hosting {
     }
     pub(crate) fn router(&self) -> Option<Router> {
         None
+    }
+
+    pub(crate) fn asks_router(&self) -> bool {
+        false
     }
     pub(crate) fn playing(&self) -> usize {
         0

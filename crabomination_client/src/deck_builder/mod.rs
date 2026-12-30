@@ -17,8 +17,10 @@ mod deck;
 mod net;
 mod query;
 mod screen;
+#[cfg(not(target_arch = "wasm32"))]
+mod trial;
 
-use bevy::clipboard::{Clipboard, ClipboardRead};
+use bevy::clipboard::Clipboard;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
@@ -30,6 +32,7 @@ use crabomination::printings::Rarity;
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
 
 use crate::deck_import::import_deck;
+use crate::deck_link::{Got, Incoming};
 use crate::menu::{AppState, ImportedDeck, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
 use crate::net_plugin::{LobbyState, NetOutbox, ServerLink};
 use crate::saved_decks::SavedDeck;
@@ -46,7 +49,16 @@ impl Plugin for DeckBuilderPlugin {
     fn build(&self, app: &mut App) {
         use crate::systems::ui::{hover_card_preview, peek_popup};
         #[cfg(not(target_arch = "wasm32"))]
-        app.add_plugins(crate::deck_drop::DeckDropPlugin);
+        app.add_plugins(crate::deck_drop::DeckDropPlugin)
+            .init_resource::<trial::Trial>()
+            .add_systems(OnExit(AppState::DeckBuilder), trial::end)
+            .add_systems(
+                Update,
+                (trial::follow, trial::draw)
+                    .chain()
+                    .after(screen::draw_over)
+                    .run_if(in_state(AppState::DeckBuilder)),
+            );
         app.init_resource::<ToBuild>()
             .init_resource::<Bench>()
             .init_resource::<Unfinished>()
@@ -195,6 +207,9 @@ struct Bench {
     judged: Option<(Deck, MatchFormat, bool)>,
     /// The deck as our table last had it from us, done or not.
     shared: Deck,
+    /// The games played of those the deck is tested in, while it is.
+    #[cfg(not(target_arch = "wasm32"))]
+    testing: Option<(u32, u32)>,
     /// How the last thing done went.
     said: String,
     over: Option<Over>,
@@ -261,6 +276,9 @@ enum Over {
     /// What makes the deck's bracket, and how likely it is to win a game with
     /// so many stock decks at the table, once it can be played.
     Strength { bracket: Verdict, wins: Option<f32> },
+    /// How the deck does when bots play it ([`trial`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    Trial,
 }
 
 const HAND: usize = 7;
@@ -453,6 +471,13 @@ enum Act {
     Help,
     /// Tell what makes the bracket, and the chance to win.
     Strength,
+    /// Have bots play it, show how that goes, and stop them ([`trial`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    Test,
+    #[cfg(not(target_arch = "wasm32"))]
+    ShowTest,
+    #[cfg(not(target_arch = "wasm32"))]
+    StopTest,
     /// Choose a pool to open, and open it.
     ChoosePool,
     OpenPool(SealedSet),
@@ -800,6 +825,8 @@ struct Leaving<'w, 's> {
     series: Option<ResMut<'w, Series>>,
     lobby: Res<'w, LobbyState>,
     outbox: Option<Res<'w, NetOutbox>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    trial: ResMut<'w, trial::Trial>,
 }
 
 impl Leaving<'_, '_> {
@@ -810,7 +837,7 @@ impl Leaving<'_, '_> {
 }
 
 #[derive(Component)]
-struct Pasted(ClipboardRead);
+struct Pasted(Incoming);
 
 fn act(
     mut todo: MessageReader<Do>,
@@ -956,6 +983,20 @@ fn do_one(
         Act::SuggestLands => bench.change(|deck| deck.suggest_lands(cards, menu.format)),
         Act::Help => bench.help = !bench.thinking,
         Act::Strength => bench.over = bench.strength(cards),
+        #[cfg(not(target_arch = "wasm32"))]
+        Act::ShowTest if bench.testing.is_some() => bench.over = Some(Over::Trial),
+        #[cfg(not(target_arch = "wasm32"))]
+        Act::Test | Act::ShowTest => {
+            let list = bench.deck.list();
+            // Another time around only when it is asked for: the window tells of the last.
+            let shown = act == Act::ShowTest && leaving.trial.is_of(&list, menu.format);
+            match if shown { Ok(()) } else { leaving.trial.run(list, &bench.name, menu) } {
+                Ok(()) => bench.over = Some(Over::Trial),
+                Err(why) => (bench.said, bench.over) = (format!("Bots can't play it yet: {why}."), None),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        Act::StopTest => leaving.trial.stop(),
         Act::ChoosePool => bench.over = Some(Over::Pool),
         Act::OpenPool(set) => bench.open_pool(set),
         Act::ChooseCards => bench.over = Some(Over::Cards),
@@ -982,7 +1023,7 @@ fn do_one(
                 "Can't copy it.".into()
             };
         }
-        Act::Paste => _ = leaving.commands.spawn(Pasted(clipboard.fetch_text())),
+        Act::Paste => _ = leaving.commands.spawn(Pasted(Incoming::Clipboard(clipboard.fetch_text()))),
         Act::Hand if bench.deck.pile(Part::Main).is_empty() => {
             bench.said = "There is nothing to draw yet.".into();
         }
@@ -1062,9 +1103,24 @@ fn paste(
     mut fields: ResMut<MenuFields>,
 ) {
     for (entity, mut read) in &mut pasting {
-        let Some(read) = read.0.poll_result() else { continue };
+        let list = match read.0.poll() {
+            None => continue,
+            Some(Got::Soon(what)) => {
+                bench.said = what;
+                continue;
+            }
+            Some(Got::List(list)) => Ok(list),
+            Some(Got::Not(why)) => Err(why),
+        };
         commands.entity(entity).despawn();
-        let deck = Deck::read(&read.unwrap_or_default());
+        let list = match list {
+            Ok(list) => list,
+            Err(why) => {
+                bench.said = why;
+                continue;
+            }
+        };
+        let deck = Deck::read(&list);
         if deck.is_empty() {
             bench.said = "The clipboard has no decklist.".into();
             continue;
@@ -1201,6 +1257,7 @@ mod tests {
                 .init_resource::<Bench>()
                 .init_resource::<Unfinished>()
                 .init_resource::<net::Thoughts>()
+                .init_resource::<trial::Trial>()
                 .init_resource::<FieldFocus>()
                 .init_resource::<MenuStatus>()
                 .init_resource::<PendingNetMode>()
@@ -1313,6 +1370,52 @@ mod tests {
         assert!(b.goes_to(AppState::Menu));
         let saved = saved_decks::find("Krenko, Mob Boss").unwrap();
         assert_eq!(saved.text, "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Lightning Bolt\n");
+    }
+
+    /// Bots test the deck while it is being worked on, and their report is about it as
+    /// it was.
+    #[test]
+    fn bots_test_the_deck() {
+        let _shelf = TestShelf::take();
+        let list = "Deck\n4 Lightning Bolt\n4 Goblin Guide\n4 Monastery Swiftspear\n4 Lava Spike\n20 Mountain\n";
+        let list = ToBuild::List { name: None, text: list.into() };
+        let mut b = Builder::open(MatchFormat::Constructed(CardPool::Any), list);
+        b.act(Act::ShowTest);
+        assert_eq!(b.bench().over, None);
+        assert!(b.bench().said.starts_with("Bots can't play it yet: "), "{}", b.bench().said);
+        for _ in 0..24 {
+            b.act(Act::More(Part::Main, "Mountain"));
+        }
+        b.act(Act::ShowTest);
+        assert_eq!(b.bench().over, Some(Over::Trial), "{}", b.bench().said);
+        fn trial(b: &Builder) -> &trial::Trial {
+            b.app.world().resource()
+        }
+        let of = trial(&b).progress().unwrap().1;
+        let began = Instant::now();
+        while trial(&b).report().unwrap().games() == 0 {
+            assert!(began.elapsed().as_secs() < 300);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        b.act(Act::Test);
+        assert_eq!(trial(&b).progress().unwrap().1, of, "it is at it already");
+        b.act(Act::StopTest);
+        b.act(Act::CloseOver);
+        while trial(&b).progress().is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let report = trial(&b).report().unwrap();
+        assert!(report.games() < of && report.even() == 0.5);
+        assert_eq!(report.matchups().iter().map(|(_, won)| won.of).sum::<u32>(), report.wins().of);
+
+        // To look at again, and not to be played again for that.
+        b.act(Act::ShowTest);
+        assert_eq!((trial(&b).progress(), b.bench().over.clone()), (None, Some(Over::Trial)));
+        // Another deck gets a report of its own.
+        b.act(Act::More(Part::Main, "Mountain"));
+        b.act(Act::Test);
+        assert!(trial(&b).progress().is_some_and(|(played, _)| played == 0));
+        b.act(Act::StopTest);
     }
 
     /// A Commander deck has its bracket all along, and once it can be played a

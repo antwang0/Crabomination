@@ -21,6 +21,7 @@ use crabomination::server::lobby::HOLD_SEAT_FOR;
 use crabomination::variant::Variant;
 
 use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
+use crate::deck_link::{Got, Incoming, is_link};
 use crate::asides::Asides;
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, Invitation, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
@@ -33,6 +34,7 @@ use crate::systems::reactions::Muted;
 use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldEntered, TextField, TypingSet};
 
+mod cup;
 mod own_deck;
 mod screen;
 mod talk;
@@ -69,7 +71,7 @@ impl Plugin for LobbyUiPlugin {
             .add_systems(Update, (watch_connection, remember_seat, note_players, watch_match_start).chain().run_if(on_a_visit))
             .add_systems(Update, watch_draft.before(screen::show_view).run_if(in_state(AppState::Lobby).or_else(draft_is_online)))
             .add_systems(Update, call_back.run_if(in_state(AppState::DeckBuilder)))
-            .add_systems(Update, screen::show_clock.run_if(on_a_visit));
+            .add_systems(Update, (screen::show_clock, cup::show_clock).run_if(on_a_visit));
     }
 }
 
@@ -165,14 +167,17 @@ enum Stage {
     Drafted,
     /// It is between two games of a match.
     Between,
+    /// It plays a tournament, and we aren't in one of its matches.
+    Event,
 }
 
 impl Stage {
     fn of(info: &LobbyInfo) -> Stage {
-        match (&info.series, &info.draft) {
-            (Some(_), _) => Stage::Between,
-            (None, Some(_)) => Stage::Drafted,
-            (None, None) => Stage::Open,
+        match (&info.series, cup::on(info), &info.draft) {
+            (Some(_), ..) => Stage::Between,
+            (None, Some(_), _) => Stage::Event,
+            (None, None, Some(_)) => Stage::Drafted,
+            (None, None, None) => Stage::Open,
         }
     }
 }
@@ -243,7 +248,11 @@ fn end_visit(to: Res<State<AppState>>, mut visit: ResMut<Visit>) {
 /// deck for, and the lobby says what happened.
 fn call_back(lobby: Res<LobbyState>, link: Res<ServerLink>, mut next: ResMut<NextState<AppState>>) {
     let gone = match &lobby.joined {
-        Some((info, _)) => !matches!((&info.series, &info.draft), (Some(_), _) | (_, Some(DraftStage::Built { .. }))),
+        Some((info, _)) => match Stage::of(info) {
+            Stage::Between => false,
+            Stage::Drafted => !matches!(info.draft, Some(DraftStage::Built { .. })),
+            Stage::Open | Stage::Event => true,
+        },
         None => link.remote,
     };
     if gone {
@@ -263,7 +272,7 @@ fn watch_draft(
     if visit.leaving || visit.arriving.is_some() {
         return;
     }
-    let draft = lobby.joined.as_ref().and_then(|(info, _)| info.draft.as_ref());
+    let draft = lobby.joined.as_ref().filter(|(info, _)| cup::on(info).is_none()).and_then(|(info, _)| info.draft.as_ref());
     if let Some(DraftStage::Built { your_deck, .. }) = draft
         && visit.our_deck != *your_deck
     {
@@ -667,7 +676,8 @@ enum Act {
     TogglePrivate,
     ToggleMatch,
     ToggleDraft,
-    /// How many seats the table has, in Commander, Sealed or a draft.
+    ToggleTournament,
+    /// How many seats the table has, in Commander, Sealed, a draft or a tournament.
     SetSeats(u8),
     /// Whose packs are opened in Sealed.
     SetPacks(SealedSet),
@@ -723,21 +733,25 @@ fn act(
     mut clipboard: ResMut<bevy::clipboard::Clipboard>,
     mut muted: ResMut<Muted>,
     asides: Res<Asides>,
+    mut resume: ResMut<ResumeInfo>,
     // A browser hands the clipboard over some frames later.
-    mut pasting: Local<Option<bevy::clipboard::ClipboardRead>>,
+    mut incoming: Local<Option<Incoming>>,
 ) {
-    if let Some(read) = pasting.as_mut()
-        && let Some(result) = read.poll_result()
-    {
-        *pasting = None;
-        match result {
-            Ok(decklist) if !decklist.trim().is_empty() => {
+    if let Some(got) = incoming.as_mut().and_then(Incoming::poll) {
+        match got {
+            Got::Soon(what) => lobby.last_error = Some(what),
+            Got::Not(why) => {
+                *incoming = None;
+                lobby.last_error = Some(why);
+            }
+            Got::List(decklist) => {
+                *incoming = None;
+                lobby.last_error = None;
                 if let Some(o) = &outbox {
                     let name = suggested_name(&decklist, None);
                     o.submit_msg(ClientMsg::SetLobbyDeck { decklist, name });
                 }
             }
-            _ => lobby.last_error = Some("the clipboard has no text; copy a decklist first".into()),
         }
     }
     let pressed = buttons.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, act)| *act);
@@ -774,7 +788,12 @@ fn act(
             }
         },
         Act::Join(lobby_id) => ClientMsg::JoinLobby { lobby_id },
-        Act::Watch(match_id) => ClientMsg::SpectateMatch { match_id },
+        Act::Watch(match_id) => {
+            // From a tournament's table, one goes back there.
+            let token = lobby.seat_token.clone().or_else(|| visit.token.clone());
+            resume.hall = token.filter(|_| lobby.joined.as_ref().is_some_and(|(info, _)| cup::on(info).is_some()));
+            ClientMsg::SpectateMatch { match_id }
+        }
         Act::Answer { nth, join } => {
             if nth >= lobby.invited.len() {
                 return;
@@ -799,6 +818,7 @@ fn act(
         | Act::TogglePrivate
         | Act::ToggleMatch
         | Act::ToggleDraft
+        | Act::ToggleTournament
         | Act::SetSeats(_)
         | Act::SetPacks(_)
         | Act::SetTimer(_)
@@ -817,6 +837,14 @@ fn act(
                 Act::SetLead(lead) => TableSettings { lead, ..settings },
                 Act::ToggleMatch => TableSettings { best_of_three: !settings.best_of_three, ..settings },
                 Act::ToggleDraft => TableSettings { draft: !settings.draft, ..settings },
+                // It has other sizes, and none of the variants.
+                Act::ToggleTournament => TableSettings {
+                    tournament: !settings.tournament,
+                    seats: 0,
+                    variant: Variant::None,
+                    lead: 0,
+                    ..settings
+                },
                 _ => TableSettings { private: !settings.private, ..settings },
             };
             if lobby.joined.is_none() {
@@ -836,6 +864,12 @@ fn act(
                 _ => lobby.last_error = Some("can't reach the clipboard; read the invite out instead".into()),
             }
             return;
+        }
+        // Whoever gives up a match of a tournament is still in that.
+        Act::Leave if lobby.joined.as_ref().is_some_and(|(info, _)| cup::duel(info)) => {
+            outbox.submit_msg(ClientMsg::LeaveLobby);
+            let Some(token) = lobby.seat_token.clone().or_else(|| visit.token.clone()) else { return };
+            ClientMsg::PlayAgain { token }
         }
         Act::Leave if visit.seen_games => ClientMsg::LeaveLobby,
         // Or the server would hold the seat, and the other player wait.
@@ -886,6 +920,10 @@ fn act(
         }
         Act::PlayFile => {
             let path = fields.deck_path.trim();
+            if is_link(path) {
+                *incoming = Some(Incoming::Text(path.into()));
+                return;
+            }
             match crate::deck_import::read_deck_file(path) {
                 Ok(decklist) => {
                     let name = suggested_name(&decklist, Some(path.as_ref()));
@@ -898,7 +936,7 @@ fn act(
             }
         }
         Act::PlayPasted => {
-            *pasting = Some(clipboard.fetch_text());
+            *incoming = Some(Incoming::Clipboard(clipboard.fetch_text()));
             return;
         }
         // No list is a stock deck.
@@ -1380,6 +1418,76 @@ mod tests {
         until(&mut bob, at(AppState::Lobby));
         assert_eq!(view(&bob), View::Table(Stage::Open));
         assert_eq!(bob.world().resource::<LobbyState>().last_error.as_deref(), Some("Ann left, so the match is over"));
+    }
+
+    /// Two friends and two bots at a tournament: after a match everyone is back at its
+    /// table, from where they can watch the others, and the next round begins once
+    /// both are ready.
+    #[test]
+    fn a_tournament_goes_on_at_its_table() {
+        let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
+            .unwrap();
+        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::default()));
+        until(&mut ann, |w| players(w) == 1);
+        press(&mut ann, Act::ToggleTournament);
+        until(&mut ann, |w| w.resource::<LobbyState>().joined.as_ref().is_some_and(|(info, _)| info.capacity == 4));
+        let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
+        until(&mut bob, |w| players(w) == 2);
+        press(&mut ann, Act::Start);
+        let event = |w: &World| w.resource::<LobbyState>().joined.as_ref()?.0.event.clone();
+        let give_up = |app: &mut App| {
+            until(app, started);
+            assert!(app.world().resource::<ServerLink>().table.is_some_and(|table| table.tournament));
+            app.world().resource::<NetOutbox>().submit(crabomination::game::GameAction::Concede);
+            until(app, |w| w.resource::<ResumeInfo>().again.is_some());
+            let token = app.world().resource::<ResumeInfo>().again.clone().unwrap();
+            let saved = crate::storage::load(RESUME_STORAGE_KEY).expect("a way back");
+            assert_eq!(saved.lines().skip(1).collect::<Vec<_>>(), [&token, "Modern", "table"]);
+            token
+        };
+        // Bob plays on while Ann is back.
+        let anns = give_up(&mut ann);
+        let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns.clone()));
+        until(&mut ann, |w| players(w) == 1);
+        assert_eq!(view(&ann), View::Table(Stage::Event));
+        let now = event(ann.world()).unwrap();
+        assert_eq!((now.round, now.rounds, now.over, cup::between(&now)), (1, 3, false, false));
+        assert_eq!(now.names[..2], ["Ann".to_string(), "Bob".to_string()]);
+        let bobs_match = now.pairings.iter().find(|p| p.seats.contains(&1)).unwrap().match_id.unwrap();
+        press(&mut ann, Act::Watch(bobs_match));
+        until(&mut ann, |w| w.resource::<crate::net_plugin::CurrentView>().0.is_some());
+        let back = ann.world().resource::<ResumeInfo>().way_back().cloned();
+        assert_eq!(back, Some(anns.clone()), "to the tournament");
+        let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns.clone()));
+        until(&mut ann, |w| players(w) == 1);
+
+        let bobs = give_up(&mut bob);
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
+        for app in [&mut bob, &mut ann] {
+            until(app, |w| players(w) == 2 && event(w).is_some_and(|event| cup::between(&event) && event.next_in.is_some()));
+            assert!(app.world().resource::<LobbyState>().round_due.is_some());
+            let (info, me) = table(app);
+            assert_eq!(cup::waits_for(info.event.as_ref().unwrap(), &info, me), "Round 2 begins once everyone is ready.");
+            press(app, Act::Ready(true));
+            // It is said before the other is looked at.
+            app.update();
+        }
+        // Both lost, so they are against each other, before the pause is over.
+        let due = ann.world().resource::<LobbyState>().round_due.unwrap();
+        for app in [&mut ann, &mut bob] {
+            until(app, started);
+        }
+        assert!(Instant::now() < due, "it began when both were ready");
+        let [anns, bobs] = concede(ann, bob);
+        let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));
+        until(&mut ann, |w| event(w).is_some_and(|event| event.round == 2));
+        // Whoever leaves it has a bot play the rest for them. (The two there are still
+        // at it: they take a minute here.)
+        press(&mut ann, Act::Leave);
+        until(&mut ann, at(AppState::Menu));
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
+        until(&mut bob, |w| players(w) == 1 && event(w).is_some_and(|event| event.round == 2));
+        assert_eq!(view(&bob), View::Table(Stage::Event));
     }
 
     /// The pick the draft is at.

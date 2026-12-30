@@ -119,7 +119,7 @@ pub fn sync_game_over_modal(
     };
     if !existing.is_empty() {
         // The server says the match is over just after the view that shows it.
-        if resume.is_changed() && resume.again.is_some() {
+        if resume.is_changed() && resume.way_back().is_some() {
             for mut node in &mut play_again {
                 node.display = Display::Flex;
             }
@@ -259,8 +259,8 @@ pub fn sync_game_over_modal(
                             });
                         }
                     }
-                    if lesson.is_on() {
-                        crate::lesson::panel::afterword(p, &ui_fonts, &binds, winner == Some(cv.your_seat));
+                    if let Some(kind) = lesson.kind() {
+                        crate::lesson::panel::afterword(p, &ui_fonts, &binds, kind, winner == Some(cv.your_seat));
                     } else {
                         // Match stats block: turn count + one line per seat.
                         p.spawn(lines()).with_children(|p| {
@@ -291,6 +291,7 @@ pub fn sync_game_over_modal(
                 });
 
                 let watching = cv.your_seat == crabomination::net::SPECTATOR_SEAT;
+                let cup = resume.hall.is_some() || link.table.is_some_and(|table| table.tournament);
                 let goes_on = !watching && standing.is_some_and(|standing| standing.winner().is_none());
                 if goes_on && let Some(series) = &series {
                     crate::series::go_on(p, &ui_fonts, series);
@@ -307,7 +308,7 @@ pub fn sync_game_over_modal(
                     ..default()
                 })
                 .with_children(|row| {
-                    let shown = if link.remote { resume.again.is_some() } else { !goes_on };
+                    let shown = if link.remote { resume.way_back().is_some() } else { !goes_on };
                     let mut again = row.spawn((
                         Button,
                         Node {
@@ -323,6 +324,7 @@ pub fn sync_game_over_modal(
                         b.spawn((
                             Text::new(match (link.remote, goes_on) {
                                 (true, true) => "Next Game",
+                                (true, false) if cup => "Back to the Tournament",
                                 (true, false) => "Play Again",
                                 (false, _) => "Rematch",
                             }),
@@ -336,6 +338,13 @@ pub fn sync_game_over_modal(
                     } else {
                         again.insert(RematchButton);
                     }
+                    let next_lesson = lesson.kind().and_then(|kind| kind.next());
+                    if let Some(next) = next_lesson {
+                        let button = crate::lesson::list::NextLessonButton(next);
+                        let look = crate::ui_kit::Look::Primary;
+                        crate::ui_kit::button(row, &ui_fonts, format!("Next Lesson: {}", next.title()), look, button)
+                            .insert_if(crate::systems::modal_keys::StartHere, || winner == Some(cv.your_seat));
+                    }
                     row.spawn((
                         Button,
                         Node {
@@ -347,7 +356,7 @@ pub fn sync_game_over_modal(
                         HoverTint::new(BUTTON_INFO_BG),
                         NewGameButton,
                     ))
-                    .insert_if(crate::systems::modal_keys::StartHere, || lesson.is_on())
+                    .insert_if(crate::systems::modal_keys::StartHere, || lesson.is_on() && next_lesson.is_none())
                     .with_children(|b| {
                         b.spawn((
                             Text::new(match goes_on {
@@ -682,14 +691,14 @@ pub fn handle_watch_replay_button(
 }
 
 /// The way back to the table of the match just played, if it is there.
-fn back_to_table(
+pub(crate) fn back_to_table(
     resume: &crate::net_plugin::ResumeInfo,
     fields: &crate::menu::MenuFields,
 ) -> Option<crate::menu::LobbyConnect> {
     Some(crate::menu::LobbyConnect {
         addr: resume.server_addr.clone()?,
         name: crate::menu::sanitize_name(&fields.player_name),
-        then: crate::menu::Arrival::PlayAgain(resume.again.clone()?),
+        then: crate::menu::Arrival::PlayAgain(resume.way_back()?.clone()),
         whom: None,
     })
 }

@@ -12,6 +12,7 @@ use crate::card::{
 use crate::game::GraveyardBrowserState;
 use crate::net_plugin::CurrentView;
 use crate::systems::inspector::NowLine;
+use crate::systems::rulings;
 use crate::colors::{ColorMode, Tone};
 use crate::theme::{self, UiFonts};
 
@@ -53,6 +54,7 @@ pub struct PeekPopup {
     path: String,
     info: Vec<(String, bool)>,
     now: Vec<NowLine>,
+    rulings: rulings::Shown,
 }
 
 #[derive(Component)]
@@ -522,6 +524,11 @@ fn help_columns(binds: &crate::keybinds::Keybinds, replay: bool) -> [Vec<(&'stat
     };
     let sections: Vec<_> =
         Section::ALL.into_iter().filter(applies).map(|s| (s.title(), help_rows(binds, s))).collect();
+    if let Some(make) = binds.pad() {
+        let mut rows = crate::keybinds::pad_rows(make);
+        let more = rows.split_off(rows.len().div_ceil(2));
+        return [vec![("Pointer and cards", rows)], vec![("Shortcuts", more)]];
+    }
     // A section costs its rows plus a header line.
     let total: usize = sections.iter().map(|(_, r)| r.len() + 1).sum();
     let mut left = Vec::new();
@@ -579,6 +586,8 @@ pub(crate) fn spawn_shortcut_help(
 ) {
     let tf = |s: f32| ui_fonts.tf(s);
     let columns = help_columns(binds, replay);
+    let pad = binds.pad();
+    use crate::keybinds::Action;
 
     commands
         .spawn((
@@ -614,7 +623,7 @@ pub(crate) fn spawn_shortcut_help(
             ))
             .with_children(|panel| {
                 panel.spawn((
-                    Text::new("Keyboard Shortcuts"),
+                    Text::new(if pad.is_some() { "Controller" } else { "Keyboard Shortcuts" }),
                     ui_fonts.title(22.0),
                     TextColor(theme::ACCENT_GOLD),
                 ));
@@ -756,7 +765,7 @@ pub(crate) fn spawn_shortcut_help(
                     });
 
                 panel.spawn((
-                    Text::new("Press F1, ?, or Esc to close"),
+                    Text::new(format!("Press {}, or {} to close", if pad.is_some() { binds.label(Action::ToggleHelp) } else { "F1, ?".into() }, binds.esc())),
                     tf(12.0),
                     TextColor(theme::text_muted()),
                 ));
@@ -780,6 +789,8 @@ pub fn peek_popup(
     existing_popup: Query<(Entity, &PeekPopup)>,
     asset_server: Res<AssetServer>,
     ui_fonts: Res<UiFonts>,
+    mut rulings: ResMut<rulings::Rulings>,
+    art: Option<Res<scryfall::CardArtDir>>,
 ) {
     let alt_held = keyboard.pressed(KeyCode::AltLeft) || keyboard.pressed(KeyCode::AltRight);
     // A card a UI node names (a decision modal's, the stack panel's) first:
@@ -800,7 +811,7 @@ pub fn peek_popup(
     };
     // Same card already showing, and nothing has happened in the game.
     let showing = existing_popup.single().ok();
-    if showing.is_some_and(|(_, popup)| popup.path == front_path) && !view.is_changed() {
+    if showing.is_some_and(|(_, popup)| popup.path == front_path) && !view.is_changed() && !rulings.is_changed() {
         return;
     }
 
@@ -821,10 +832,14 @@ pub fn peek_popup(
     // Why a card in hand can't be played, over its text.
     now.extend(card_id.zip(view.0.as_ref()).and_then(|(id, cv)| crate::systems::why_not::line(cv, id)));
 
+    // Asking marks nothing: an answer does.
+    let asked = name.as_deref().zip(art.as_deref());
+    let said = asked.map_or(rulings::Shown::Nothing, |(name, art)| rulings.bypass_change_detection().on(name, art));
+
     // A different card under a still-held Alt, or the same one with something
     // new to say, rebuilds the popup.
     if let Some((entity, popup)) = showing {
-        if popup.path == front_path && popup.info == info && popup.now == now {
+        if popup.path == front_path && popup.info == info && popup.now == now && popup.rulings == said {
             return;
         }
         commands.entity(entity).despawn();
@@ -847,7 +862,7 @@ pub fn peek_popup(
             },
             BackgroundColor(theme::OVERLAY_BG_LIGHT),
             Pickable::IGNORE,
-            PeekPopup { path: front_path, info: info.clone(), now: now.clone() },
+            PeekPopup { path: front_path, info: info.clone(), now: now.clone(), rulings: said.clone() },
             // Above `MODAL`: reading a card has to work from inside a
             // decision prompt (the Alt-peek-in-modals backlog item).
             GlobalZIndex(theme::layer::CARD_PEEK),
@@ -877,7 +892,7 @@ pub fn peek_popup(
             // art-only, so surface them here too (not just on the small
             // cursor-side preview), with the inspector under them.
             let panel = Node {
-                width: Val::Px(300.0),
+                flex_shrink: 0.0,
                 max_height: Val::Px(POPUP_HEIGHT),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(Val::Px(12.0)),
@@ -886,7 +901,18 @@ pub fn peek_popup(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             };
-            spawn_card_notes(parent, &ui_fonts, panel, 13.0, info, now);
+            // What was ruled on it goes under that, as far down as there is room.
+            let beside = Node {
+                width: Val::Px(if said == rulings::Shown::Nothing { 300.0 } else { 360.0 }),
+                max_height: Val::Percent(96.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(8.0),
+                ..default()
+            };
+            parent.spawn((beside, Pickable::IGNORE)).with_children(|parent| {
+                spawn_card_notes(parent, &ui_fonts, panel, 13.0, info, now);
+                rulings::spawn(parent, &ui_fonts, &said);
+            });
         });
 }
 
@@ -1328,7 +1354,7 @@ pub fn fade_in_hover_preview(
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn hover_card_preview(
     mut commands: Commands,
-    keyboard: Res<ButtonInput<KeyCode>>,
+    (keyboard, binds): (Res<ButtonInput<KeyCode>>, Res<crate::keybinds::Keybinds>),
     time: Res<Time<Real>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     hovered_cards: Query<(&CardFrontTexture, Option<&GameCardId>, &GlobalTransform), (With<Card>, With<CardHovered>)>,
@@ -1403,7 +1429,7 @@ pub fn hover_card_preview(
         .and_then(crabomination::catalog::lookup_by_name)
         .is_some_and(|d| d.back_face.is_some())
     {
-        info.push(("Double-faced — hold Alt to see both faces.".to_string(), true));
+        info.push((format!("Double-faced — hold {} to see both faces.", binds.large_view()), true));
     }
     // CR 903.10a — a hovered commander (battlefield or command zone) lists
     // the commander damage it has dealt each other player.

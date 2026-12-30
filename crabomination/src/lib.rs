@@ -41,6 +41,7 @@ pub mod deck_odds;
 pub mod deck_upgrade;
 pub mod deck_policy;
 pub mod deck_race;
+pub mod deck_test;
 pub mod decision;
 pub mod demo;
 pub mod draft;

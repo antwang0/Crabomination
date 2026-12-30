@@ -72,8 +72,16 @@ impl Report {
 #[derive(Debug, Default)]
 pub struct Leaving {
     wish: Mutex<Option<Wish>>,
-    /// The people playing here: the token and the name of each.
-    company: Mutex<Vec<(String, String)>>,
+    company: Mutex<Vec<Player>>,
+}
+
+/// Someone who is playing here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Player {
+    pub token: Option<String>,
+    pub name: String,
+    /// Whether that is in a tournament, which can't go on elsewhere.
+    pub in_event: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -121,7 +129,7 @@ impl Leaving {
         self.wish.lock().unwrap_or_else(|p| p.into_inner()).take()
     }
 
-    pub(super) fn note_company(&self, now: Vec<(String, String)>) {
+    pub(super) fn note_company(&self, now: Vec<Player>) {
         let mut company = self.company.lock().unwrap_or_else(|p| p.into_inner());
         if *company != now {
             *company = now;
@@ -130,8 +138,18 @@ impl Leaving {
 
     /// The names of the others who are playing here.
     pub fn company(&self, token: Option<&str>) -> Vec<String> {
+        self.others(token, |_| true)
+    }
+
+    /// Of those, the ones who are in a tournament, which can't go on elsewhere.
+    pub fn in_event(&self, token: Option<&str>) -> Vec<String> {
+        self.others(token, |p| p.in_event)
+    }
+
+    fn others(&self, token: Option<&str>, which: impl Fn(&Player) -> bool) -> Vec<String> {
         let company = self.company.lock().unwrap_or_else(|p| p.into_inner());
-        company.iter().filter(|(t, _)| Some(t.as_str()) != token).map(|(_, name)| name.clone()).collect()
+        let others = company.iter().filter(|p| token.is_none() || p.token.as_deref() != token);
+        others.filter(|p| which(p)).map(|p| p.name.clone()).collect()
     }
 }
 
