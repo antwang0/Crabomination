@@ -565,6 +565,7 @@ Asked for after "Twelve more". Protocol 13.
 7. **A deck by its link** ✅ (`deck_link.rs`), wherever a list can be pasted or a file opened. Archidekt only: its staff
    say reading its API is fine ([thread](https://archidekt.com/forum/thread/40353)), though it is undocumented. The
    other sites have no stated way in, so the game says to copy the list. Not in a browser, which may not ask another site.
+   Tried on fourteen real decks (2026-12-30): every card known. The old ones have `null` where newer ones say yes or no.
 8. **Test Deck** ✅ in the deck builder (`crabomination::deck_test`, `deck_builder/trial.rs`): 60 bot games at a time in
    the background against the game's own decks nearest in strength, with the win rate's 95 % interval.
 9. **Official rulings** ✅ beside a card's text while Alt is held (`crabomination_art::rulings`, `systems/rulings.rs`),

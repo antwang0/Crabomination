@@ -133,12 +133,13 @@ mod archidekt {
     /// of each, is about a tenth of it.
     const MAX_BYTES: u64 = 8 << 20;
 
+    // In a deck from before there was such a thing, or that nobody has changed since,
+    // much of this is `null`.
+
     #[derive(Deserialize)]
     struct Deck {
-        #[serde(default)]
-        name: String,
-        #[serde(default)]
-        categories: Vec<Category>,
+        name: Option<String>,
+        categories: Option<Vec<Category>>,
         cards: Vec<Entry>,
     }
 
@@ -147,15 +148,9 @@ mod archidekt {
     #[serde(rename_all = "camelCase")]
     struct Category {
         name: String,
-        #[serde(default = "yes")]
-        included_in_deck: bool,
+        included_in_deck: Option<bool>,
         /// The commander's, as whoever built the deck may call it.
-        #[serde(default)]
-        is_premier: bool,
-    }
-
-    fn yes() -> bool {
-        true
+        is_premier: Option<bool>,
     }
 
     #[derive(Deserialize)]
@@ -163,11 +158,8 @@ mod archidekt {
     struct Entry {
         quantity: u32,
         /// The first is the one that counts.
-        #[serde(default)]
         categories: Option<Vec<String>>,
-        #[serde(default)]
-        companion: bool,
-        #[serde(default)]
+        companion: Option<bool>,
         deleted_at: Option<String>,
         card: Card,
     }
@@ -214,14 +206,15 @@ mod archidekt {
     /// The decklist in one of Archidekt's answers.
     pub(super) fn read_deck(json: &[u8]) -> Option<String> {
         let deck: Deck = serde_json::from_slice(json).ok()?;
+        let piles = deck.categories.unwrap_or_default();
         let named = |pick: fn(&Category) -> bool| -> HashSet<&str> {
-            deck.categories.iter().filter(|c| pick(c)).map(|c| c.name.as_str()).collect()
+            piles.iter().filter(|c| pick(c)).map(|c| c.name.as_str()).collect()
         };
-        let (premier, left_out) = (named(|c| c.is_premier), named(|c| !c.included_in_deck));
+        let (premier, left_out) = (named(|c| c.is_premier == Some(true)), named(|c| c.included_in_deck == Some(false)));
         let [mut commander, mut main, mut side] = [const { String::new() }; 3];
         for entry in deck.cards.iter().filter(|entry| entry.deleted_at.is_none() && entry.quantity > 0) {
             let pile = entry.categories.iter().flatten().next().map_or("", String::as_str);
-            let part = if pile.eq_ignore_ascii_case("sideboard") || entry.companion {
+            let part = if pile.eq_ignore_ascii_case("sideboard") || entry.companion == Some(true) {
                 &mut side
             } else if premier.contains(pile) || pile.eq_ignore_ascii_case("commander") {
                 &mut commander
@@ -233,7 +226,8 @@ mod archidekt {
             let _ = writeln!(part, "{} {}", entry.quantity, entry.card.oracle_card.name);
         }
         let mut list = String::new();
-        let name = deck.name.split_whitespace().collect::<Vec<_>>().join(" ");
+        let name = deck.name.unwrap_or_default();
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
         if !name.is_empty() {
             let _ = writeln!(list, "About\nName {name}\n");
         }
@@ -290,6 +284,9 @@ mod tests {
         };
         let mut gone = card(1, "Shock", serde_json::json!([]));
         gone["deletedAt"] = "2026-01-01T00:00:00Z".into();
+        // As in decks from 2020.
+        let mut old = card(30, "Forest", serde_json::json!(null));
+        old["companion"] = serde_json::Value::Null;
         serde_json::to_vec(&serde_json::json!({
             "id": 7, "name": "Elves  of\nmine", "deckFormat": 3,
             "categories": [
@@ -298,7 +295,7 @@ mod tests {
             ],
             "cards": [
                 card(1, "Marwyn, the Nurturer", serde_json::json!(["The Boss", "Ramp"])),
-                card(30, "Forest", serde_json::json!(null)),
+                old,
                 card(1, "Llanowar Elves", serde_json::json!(["Ramp", "Cut"])),
                 card(1, "Lightning Bolt", serde_json::json!(["Maybeboard"])),
                 card(1, "Counterspell", serde_json::json!(["Cut"])),
