@@ -126,7 +126,7 @@ pub(crate) fn set_text(text: &mut Mut<Text>, to: impl AsRef<str>) {
 // ── Buttons ──────────────────────────────────────────────────────────────────
 
 /// How much a button asks to be pressed.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Look {
     /// The one thing the screen is for.
     Main,

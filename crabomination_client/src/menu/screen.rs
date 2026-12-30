@@ -83,6 +83,7 @@ impl Plugin for MenuPlugin {
                     refresh_hosting,
                     refresh_lan_games,
                     list_players,
+                    crate::asides::show_more,
                     crate::asides::list_asides,
                     crate::asides::forget_aside,
                     continue_aside,
@@ -594,7 +595,7 @@ fn online_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 n.flex_basis = Val::Px(0.0);
             };
             let join = ui::panel(p, f, "Join a game", |j| {
-                j.spawn((column(6.0), crate::asides::AsidesPanel));
+                j.spawn((column(6.0), crate::asides::AsidesPanel::default()));
                 // Browsers can't search the network.
                 if NATIVE {
                     j.spawn((column(6.0), LanGamesPanel));

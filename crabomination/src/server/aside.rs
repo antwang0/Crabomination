@@ -11,6 +11,10 @@
 //! for the others for as long as they need, or has a bot play for them if the
 //! ones who are there say so. When they all leave, it is put aside again.
 //!
+//! A table where something goes on without a game being played (a draft, decks to
+//! build, a match between two games, a tournament between two rounds) is put
+//! aside in the same way, and is on the shelf without a record (`lobby::rest`).
+//!
 //! [`ClientMsg::PutAside`]: crate::net::ClientMsg::PutAside
 //! [`ClientMsg::TakeUp`]: crate::net::ClientMsg::TakeUp
 
@@ -125,6 +129,11 @@ impl Aside {
         self.question.as_ref().map(|q| q.until)
     }
 
+    /// There is nothing to put aside any more.
+    pub fn drop_it(&mut self) {
+        self.question = None;
+    }
+
     /// How it stands, for someone who has just come.
     pub fn stands(&self) -> Option<AsideAsked> {
         self.shown.clone()
@@ -146,12 +155,13 @@ const KEPT_FOR: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 const PREFIX: &str = "aside-";
 
-/// A game that was put aside.
+/// A game that was put aside, or a table without one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Game {
     pub code: String,
     /// Each player's seat, name and token (`ServerMsg::ResumeToken`).
     pub players: Vec<(usize, String, String)>,
+    /// 0: there was no game being played.
     pub turn: u32,
     /// The table it is played at, as the lobby server writes one down.
     pub table: serde_json::Value,
@@ -171,7 +181,7 @@ impl Game {
 
 /// The games that were put aside at a server, beside the matches it is running:
 /// for each, `aside-<code>.json` ([`Game`]) and `aside-<code>.jsonl`, the
-/// match's record.
+/// match's record, if one was being played.
 pub struct Shelf(PathBuf);
 
 impl Shelf {
@@ -210,14 +220,21 @@ impl Shelf {
         self.games().into_iter().find(|game| game.knows(token))
     }
 
-    /// Put `game` on it, whose record is at `record`. The oldest go once there
-    /// are too many.
-    pub fn put(&self, game: &Game, record: &Path) -> std::io::Result<()> {
+    /// Whether the game with this code was being played.
+    pub fn has_record(&self, code: &str) -> bool {
+        self.record(code).exists()
+    }
+
+    /// Put `game` on it, whose record is at `record` if it was being played. The
+    /// oldest go once there are too many.
+    pub fn put(&self, game: &Game, record: Option<&Path>) -> std::io::Result<()> {
         let part = self.0.join("aside.new");
         let mut f = game_record::private_file(&part)?;
         f.write_all(serde_json::to_string(game)?.as_bytes())?;
         drop(f);
-        std::fs::rename(record, self.record(&game.code))?;
+        if let Some(record) = record {
+            std::fs::rename(record, self.record(&game.code))?;
+        }
         std::fs::rename(part, self.file(&game.code))?;
         let now = SystemTime::now();
         for (i, (at, old)) in self.dated().iter().enumerate() {
@@ -236,7 +253,7 @@ impl Shelf {
         std::fs::create_dir_all(&self.0)?;
         let part = self.0.join("aside.record");
         game_record::private_file(&part)?.write_all(record.as_bytes())?;
-        self.put(&game, &part)?;
+        self.put(&game, Some(&part))?;
         Ok(game)
     }
 
@@ -307,7 +324,7 @@ mod tests {
         };
         for n in 0..KEPT + 2 {
             std::fs::write(&record, format!("{n}")).unwrap();
-            shelf.put(&game(n), &record).unwrap();
+            shelf.put(&game(n), Some(&record)).unwrap();
             assert!(!record.exists());
             // A file's time can be as coarse as this.
             std::thread::sleep(Duration::from_millis(5));
@@ -325,6 +342,11 @@ mod tests {
         assert!(shelf.find("b7").is_none());
         shelf.forget("C008");
         assert_eq!(shelf.games().len(), KEPT - 2);
+        // A table without a game.
+        shelf.put(&game(60), None).unwrap();
+        assert!(shelf.find("b60").is_some() && shelf.has_record("C009") && !shelf.has_record("C060"));
+        shelf.forget("C060");
+        assert!(shelf.find("b60").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

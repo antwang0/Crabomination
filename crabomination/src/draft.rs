@@ -1493,8 +1493,8 @@ mod tests {
     fn a_draft_comes_back_with_what_was_noted() {
         let mut pod = DraftPod::new(DraftPool::Cube);
         pod.packs[0][0][0] = crate::catalog::cogwork_grinder;
-        pod.advance(0, PickAction::Remove(0));
-        pod.advance(0, PickAction::Take(1));
+        pod.advance(0, PickAction::Take(0));
+        pod.advance(0, PickAction::Remove(1));
         pod.notes[0].note_name(AETHER_SEARCHER, "Shock");
         pod.owed_name_notes[0].push(SMUGGLER_CAPTAIN);
         (pod.locked[3], pod.sneaks_used[0], pod.vanguards_used[0]) = (true, 1, 2);

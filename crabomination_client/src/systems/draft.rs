@@ -28,6 +28,7 @@
 
 mod pack;
 mod screens;
+pub(crate) use pack::SIDE_W as PICKS_W;
 use pack::*;
 use screens::*;
 

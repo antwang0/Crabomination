@@ -80,12 +80,13 @@ pub(super) enum Saved {
 
 impl TableDraft {
     /// To write down, for a server that picks the table up again
-    /// ([`Self::restore`]). `None` if what was written before is to stay.
-    pub(super) fn save(&self, now: Instant) -> Option<Saved> {
+    /// ([`Self::restore`]), `kept` if the table is one for another day. `None` if what was
+    /// written before is to stay.
+    pub(super) fn save(&self, now: Instant, kept: bool) -> Option<Saved> {
         Some(match self {
             Self::Picking(draft) => Saved::Picking { pod: draft.pod.save(), taking: draft.taking.clone() },
             Self::Opening(_) => Saved::Opening,
-            Self::Built(built) => Saved::Built(built.save(now)?),
+            Self::Built(built) => Saved::Built(built.save(now, kept)?),
         })
     }
 
@@ -118,6 +119,23 @@ impl TableDraft {
             Self::Picking(draft) => draft.since = now,
             Self::Opening(_) => {}
             Self::Built(built) => built.wait_for_player(now),
+        }
+    }
+
+    /// Nobody's time runs from `now` on: not that for the decks, and the lobby sees to
+    /// that for a pick.
+    pub(super) fn pause(&mut self, now: Instant) {
+        if let Self::Built(built) = self {
+            built.pause(now);
+        }
+    }
+
+    /// It does again.
+    pub(super) fn go_on(&mut self, now: Instant) {
+        match self {
+            Self::Picking(draft) => draft.since = now,
+            Self::Opening(_) => {}
+            Self::Built(built) => built.go_on(now),
         }
     }
 }
@@ -310,6 +328,8 @@ pub(super) struct Built {
     since: Option<Instant>,
     /// When time is up for that, if there is a limit.
     due: Option<Instant>,
+    /// It isn't running: what there is left of it.
+    paused: Option<Duration>,
     /// It is, and the decks are being finished.
     finishing: Option<Making>,
     over: bool,
@@ -325,6 +345,9 @@ pub(super) struct SavedDecks {
     played: bool,
     /// When time is up, in seconds since 1970.
     due: Option<u64>,
+    /// Or the seconds that are left: while it isn't running, and at a table for another day.
+    #[serde(default)]
+    left: Option<u64>,
 }
 
 fn unix_now() -> f64 {
@@ -349,7 +372,7 @@ impl Built {
     fn new(decks: Vec<Deck>, bots: Vec<Deck>) -> Self {
         let seats = decks.len();
         let (ready, begun) = (vec![false; seats], vec![None; seats]);
-        Self { decks, ready, bots, begun, since: None, due: None, finishing: None, over: false }
+        Self { decks, ready, bots, begun, since: None, due: None, paused: None, finishing: None, over: false }
     }
 
     /// The players begin on their decks at `now`, with this much time, if there
@@ -362,6 +385,7 @@ impl Built {
     /// There is another limit from `now` on, or none any more.
     pub(super) fn limit(&mut self, limit: Option<Duration>, now: Instant) {
         if let Some(since) = self.since.filter(|_| !self.time_is_up()) {
+            self.paused = None;
             self.due = limit.map(|limit| (since + limit).max(now + LAST_CALL));
         }
     }
@@ -371,10 +395,25 @@ impl Built {
         self.due = self.due.map(|due| due.max(now + LAST_CALL));
     }
 
+    /// The time doesn't run from `now` on. However little was left, it is a [`LAST_CALL`]
+    /// once it does again.
+    pub(super) fn pause(&mut self, now: Instant) {
+        if let Some(due) = self.due.take_if(|_| self.finishing.is_none() && !self.over) {
+            self.paused = Some(due.saturating_duration_since(now).max(LAST_CALL));
+        }
+    }
+
+    /// It does again.
+    pub(super) fn go_on(&mut self, now: Instant) {
+        if let Some(left) = self.paused.take() {
+            self.due = Some(now + left);
+        }
+    }
+
     /// Whole seconds left for the decks, if there is a limit; 0 once they are
     /// being finished.
     pub(super) fn seconds(&self, now: Instant) -> Option<u32> {
-        let left = self.due?.saturating_duration_since(now);
+        let left = self.paused.or_else(|| Some(self.due?.saturating_duration_since(now)))?;
         Some(if self.time_is_up() { 0 } else { left.as_secs_f32().ceil() as u32 })
     }
 
@@ -411,9 +450,15 @@ impl Built {
 
     /// To write down. Not while decks are being finished: what they are made of
     /// is what was written before.
-    fn save(&self, now: Instant) -> Option<SavedDecks> {
+    ///
+    /// The time runs on while the server is down, unless the table is one to come back to
+    /// another day (`kept`). That one has the whole minutes that are left, or it would be
+    /// written every second.
+    fn save(&self, now: Instant, kept: bool) -> Option<SavedDecks> {
         let lists = |decks: &[Deck]| decks.iter().map(Deck::list).collect();
-        let due = self.due.map(|due| unix_now() + due.saturating_duration_since(now).as_secs_f64());
+        let left = |due: Instant| due.saturating_duration_since(now).as_secs_f64();
+        let due = self.due.filter(|_| !kept).map(|due| unix_now() + left(due));
+        let minutes = self.due.filter(|_| kept).map(|due| (left(due) / 60.0).ceil() as u64 * 60);
         (!self.time_is_up()).then(|| SavedDecks {
             decks: lists(&self.decks),
             bots: lists(&self.bots),
@@ -421,6 +466,7 @@ impl Built {
             played: self.since.is_none(),
             // Down, or there would be a second more than the limit.
             due: due.map(|due| due as u64),
+            left: self.paused.map(|left| left.as_secs_f64().ceil() as u64).or(minutes),
         })
     }
 
@@ -435,6 +481,7 @@ impl Built {
         let left = |due: u64| Duration::from_secs_f64((due as f64 - unix_now()).max(0.0));
         built.since = (!saved.played).then_some(now);
         built.due = saved.due.map(|due| now + left(due));
+        built.paused = saved.left.map(|left| Duration::from_secs(left).max(LAST_CALL));
         Some(built)
     }
 
@@ -472,7 +519,7 @@ impl Built {
     pub(super) fn into_next_game(mut self) -> Self {
         self.ready.fill(false);
         self.begun.fill(None);
-        (self.since, self.due, self.finishing, self.over) = (None, None, None, false);
+        (self.since, self.due, self.paused, self.finishing, self.over) = (None, None, None, None, false);
         for (deck, bots) in self.decks.iter_mut().zip(&self.bots).filter(|(deck, _)| deck.main.is_empty()) {
             *deck = bots.clone();
         }
@@ -627,7 +674,7 @@ mod tests {
 
     /// `draft` as the server's next run has it.
     fn again(draft: &TableDraft, format: LobbyFormat, seats: usize) -> Option<TableDraft> {
-        let saved = serde_json::to_string(&draft.save(Instant::now())?).unwrap();
+        let saved = serde_json::to_string(&draft.save(Instant::now(), false)?).unwrap();
         let saved = serde_json::from_str(&saved).unwrap();
         TableDraft::restore(&saved, format, None, TableSettings::default(), seats, Instant::now())
     }
@@ -775,7 +822,7 @@ mod tests {
         assert_eq!(built.begun(3), None, "it is as the table has it");
 
         // The server goes down for a moment, and the next one has it all.
-        let saved = serde_json::to_string(&built.save(start + 4 * minute).unwrap()).unwrap();
+        let saved = serde_json::to_string(&built.save(start + 4 * minute, false).unwrap()).unwrap();
         let back = Built::restore(&serde_json::from_str(&saved).unwrap(), start).unwrap();
         let lists = |built: &Built| [&built.decks, &built.bots].map(|decks| decks.iter().map(Deck::list).collect::<Vec<_>>());
         assert_eq!(lists(&back), lists(&built));
@@ -786,7 +833,7 @@ mod tests {
 
         assert_eq!(built.keep_time(start + 10 * minute + LATE_MAIL), Limit::Up);
         assert_eq!((built.time_is_up(), built.seconds(start)), (true, Some(0)));
-        assert!(built.save(start).is_none());
+        assert!(built.save(start, false).is_none());
         // Too late.
         built.begin(2, "").unwrap();
         built.limit(None, start);
@@ -810,6 +857,42 @@ mod tests {
         }
         let built = built.into_next_game();
         assert!(!built.time_is_up() && built.seconds(start).is_none() && built.begun.iter().all(Option::is_none));
+    }
+
+    /// While the table waits for its players the time for the decks stands still, also
+    /// written down.
+    #[test]
+    fn a_limit_can_be_paused() {
+        let start = Instant::now();
+        let minute = Duration::from_secs(60);
+        let mut built = Built::new(vec![Deck::default(); 2], Vec::new());
+        built.start_clock(Some(10 * minute), start);
+        built.pause(start + 4 * minute);
+        built.pause(start + 5 * minute);
+        assert_eq!((built.seconds(start + 90 * minute), built.keep_time(start + 90 * minute)), (Some(360), Limit::Open));
+        let again = |saved: SavedDecks| {
+            Built::restore(&serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap(), start).unwrap()
+        };
+        let mut back = again(built.save(start + 50 * minute, true).unwrap());
+        back.wait_for_player(start);
+        assert_eq!(back.seconds(start + 90 * minute), Some(360));
+        back.go_on(start + 90 * minute);
+        assert_eq!(back.seconds(start + 91 * minute), Some(300));
+        // The server goes down with it running: that is no reason to lose any of it at a
+        // table for another day, however long it is down.
+        let second = Duration::from_secs(1);
+        let kept = |at: Instant| back.save(at, true).unwrap();
+        assert_eq!((kept(start + 91 * minute + second).due, kept(start + 91 * minute + second).left), (None, Some(300)));
+        assert_eq!(kept(start + 91 * minute + 59 * second).left, Some(300), "not another text every second");
+        assert_eq!(again(kept(start + 99 * minute)).seconds(start), Some(60), "there is always a minute");
+        assert!(back.save(start + 91 * minute, false).unwrap().due.is_some());
+        // The host has set another limit meanwhile, or none.
+        built.limit(Some(7 * minute), start + 5 * minute);
+        built.pause(start + 5 * minute);
+        assert_eq!(built.seconds(start + 50 * minute), Some(120));
+        built.limit(None, start);
+        built.go_on(start);
+        assert_eq!(built.seconds(start), None);
     }
 
     /// Someone who comes back to nobody, or finds a shorter limit, has time to

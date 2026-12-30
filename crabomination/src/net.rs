@@ -94,7 +94,8 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 ///
 /// 13: five and six seats at a Commander table ([`TableSettings::seats`]). A
 /// game can be put aside and taken up another day ([`ClientMsg::PutAside`],
-/// [`ServerMsg::PutAside`], [`ClientMsg::TakeUp`]): not while someone at the
+/// [`ServerMsg::PutAside`], [`ClientMsg::TakeUp`]), and so can a table where
+/// something goes on: not while someone at the
 /// table has an older client, which couldn't agree to it. Likewise for a game
 /// that moves to another player's computer when its host leaves ([`HandOver`]).
 pub const PROTOCOL: u32 = 13;
@@ -254,9 +255,11 @@ pub enum ClientMsg {
     AnswerDeal { id: u64, accept: bool },
     /// Whether the bots may offer this player deals. They do unless told not to.
     BotDeals { yes: bool },
-    /// Mid-match: this player wants to put the game aside and go on another
-    /// day, or would rather not. It is put aside ([`ServerMsg::PutAside`]) once
-    /// everyone who is there wants to; one who doesn't ends the matter.
+    /// Mid-match, or at a table with a draft, decks to build, a match between two
+    /// games or a tournament between two rounds: this player wants to put it aside
+    /// and go on another day, or would rather not. It is put aside
+    /// ([`ServerMsg::PutAside`]) once everyone who is there wants to; one who
+    /// doesn't ends the matter.
     PutAside { yes: bool },
     /// Before a match: go on with a game that was put aside, in the seat that
     /// had `token` ([`ServerMsg::ResumeToken`]). If nobody has taken it up yet,
@@ -652,6 +655,10 @@ pub struct LobbyInfo {
     /// The tournament that is played at it, or was before it took players for another.
     #[serde(default)]
     pub event: Option<EventInfo>,
+    /// It was put aside, and waits for the players of its `held_seats` as long as
+    /// they need. Nobody's time runs until they are back or have been given up on.
+    #[serde(default)]
+    pub waits: bool,
 }
 
 /// How a tournament stands ([`TableSettings::tournament`]). Its seats are those of the
@@ -1079,7 +1086,8 @@ pub enum ServerMsg {
     AsideAsked { asked: Option<AsideAsked> },
     /// The game is put aside, and this connection is done. With the seat's token
     /// it goes on another day ([`ClientMsg::TakeUp`]). Also the answer to
-    /// [`ClientMsg::Resume`] by someone who was away when it was.
+    /// [`ClientMsg::Resume`] or [`ClientMsg::PlayAgain`] by someone who was away
+    /// when it was. `turn` is 0 for a table where no game was being played.
     PutAside { code: String, turn: u32 },
     /// The host is leaving: how the game goes on without them.
     HandOver { step: HandOver },

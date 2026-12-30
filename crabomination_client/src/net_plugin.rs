@@ -415,6 +415,13 @@ impl LobbyState {
     /// Seconds left at `now` to build the decks at our table, if there is a
     /// limit.
     pub(crate) fn deck_seconds(&self, now: Instant) -> Option<u32> {
+        // While the table waits for someone, the time doesn't run.
+        if let Some((crabomination::net::LobbyInfo { waits: true, draft, .. }, _)) = &self.joined {
+            return match draft {
+                Some(crabomination::net::DraftStage::Built { seconds, .. }) => *seconds,
+                _ => None,
+            };
+        }
         let due = self.decks_due.filter(|_| self.joined.is_some());
         due.map(|due| due.saturating_duration_since(now).as_secs_f32().ceil() as u32)
     }
@@ -514,6 +521,12 @@ impl ServerLink {
     /// (protocol 10).
     pub(crate) fn has_variants(&self) -> bool {
         self.version.is_some_and(|v| v.protocol >= 10)
+    }
+
+    /// Whether a table where no game is being played can be put aside for another
+    /// day (protocol 13).
+    pub(crate) fn puts_tables_aside(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 13)
     }
 
     /// Whether the server passes on how the players have their side of the
@@ -1048,6 +1061,9 @@ pub fn poll_net(
                 // Nothing to reconnect to, once the server hangs up.
                 resume.down = None;
                 put_aside = true;
+                // To the server we are at no table by now: the list of games
+                // that may follow would clear what is noted of ours below.
+                queue.clear();
                 commands.queue(move |world: &mut World| crate::asides::put_aside(world, code, turn));
             }
             ServerMsg::HandOver { step } => {

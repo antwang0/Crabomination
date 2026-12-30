@@ -17,6 +17,7 @@ mod deck;
 mod net;
 mod query;
 mod screen;
+pub(crate) use screen::SIDE_W;
 #[cfg(not(target_arch = "wasm32"))]
 mod trial;
 

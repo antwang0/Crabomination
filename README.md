@@ -158,6 +158,11 @@ joining games.
   once everyone at the table agrees. It waits in your list under **Online**, where
   **Continue** picks it up at the same turn. If you hosted it, that hosts it again;
   otherwise the host has to be there first, and can send you a new invite.
+- The same button is there during a draft, while you build your decks, between two
+  games of a match and between two rounds of a tournament. When you come back, no
+  clock runs until everyone is there, or the host has given the seats of the missing
+  to bots. **Copy Invite** beside the name of who is missing has what to send them. The
+  table is kept by itself from then on, should you all leave again.
 - If you host and have to go, closing the game asks what becomes of the others'
   game: **Hand It Over** asks them who can have it, and moves it to the first
   one that everybody can reach. They notice a second or two, and you can come
@@ -217,6 +222,12 @@ told only which cards it is, so nobody can send you a picture of their own, and
 
 A game against bots is kept when you leave it, or if the program closes: the menu
 offers **Continue**, with the log and the replay from its first turn.
+
+So is a draft against bots, and a Sealed pool once you have put a card of it in your
+deck. When the deck is built, all seven others at the table are there to play, one
+after another, with your record so far. The last three such drafts and pools are kept.
+
+A game or a table online is kept with **Put Aside**, as above.
 
 ## Watching a game again
 

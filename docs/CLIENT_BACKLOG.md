@@ -531,6 +531,29 @@ stand-in.
 - 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
 
+## Sessions to come back to (2026-12-30) — shipped, with residuals
+
+"Is there a way to continue draft/sealed/sessions?" Still protocol 13, which no release speaks yet.
+
+1. **A draft or a Sealed pool against bots is kept** ✅ (`runs.rs`): saved after every pick (`SavedPod`, with what the cards
+   that matter in a draft noted) and with every change to the deck. The menu offers the latest; three are kept.
+2. **All seven opponents** ✅: `AppState::Run` lists who is still to be played and how it went against the others, and the end
+   screen leads to the next one. The first match against each counts.
+3. **A table online is put aside without a game** ✅: during a draft, while decks are opened and built, between two games of a
+   match, between two rounds of a tournament. Everyone there is asked (`server/lobby/rest.rs`, the same `Aside` as in a
+   game), it goes on the shelf without a record (`Shelf::put`), and `TakeUp` opens it again: all other seats are held and
+   no clock runs (`LobbyInfo::waits`) until everyone is back or the host seats bots. From then until its next game starts
+   it goes back on the shelf by itself, a minute after the last one left or when the server closes; the time for the
+   decks is written down as minutes left then, not as an hour (`Built::save`). In the client `lobby_ui/aside.rs`: the
+   button, the question and whom the table waits for, with the invite to send them, on the table's page and over the
+   draft and the deck builder.
+
+Open:
+- A table can't be handed to another host, only a game.
+- It can't be put aside while a tournament's round is on, nor from the page of a duel in it.
+- Someone who is still on the last game's end screen isn't asked; they hear of it when they press Play Again.
+- In a browser a draft or pool is kept too, but an unfinished game is not.
+
 ## The next twelve (2026-12-29) — shipped, with residuals
 
 Asked for after "Twelve more". Protocol 13.
@@ -554,7 +577,7 @@ Asked for after "Twelve more". Protocol 13.
    a player has one token throughout, and comes back with it to their duel's next game or else to the standings
    (`lobby_ui/cup.rs`). A `PlayAgain` that comes before the server knows its match is over is held for up to five
    seconds (`Driver::see_to_early`).
-   Open: it can't be handed to another host, nor put aside; it does survive a restart of its server.
+   Open: it can't be handed to another host; it does survive a restart of its server.
 5. **A harder Commander bot** ✅. Hard thinks ahead with three or more players too (`MctsConfig::for_pod`: 256 rollouts within
    two seconds, on up to four threads), where it was Medium by another name. One seat of the
    same with only 64 rollouts won 386 of 1,200 games against three Medium bots, 1.29x its share, 95 % [1.20x, 1.37x]

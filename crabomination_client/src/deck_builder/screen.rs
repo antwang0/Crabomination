@@ -18,7 +18,7 @@ use super::{Act, Bench, Between, Do, Field, HAND, Over, Seek, Supply};
 use crate::mana_text::{ManaText, mana_text};
 use crate::menu::{FormatPick, MatchFormat, MenuFields};
 use crate::scryfall::card_front_asset_path;
-use crate::systems::lobby_ui::{chat_button, deck_clock, sentence};
+use crate::systems::lobby_ui::{chat_button, deck_clock, put_aside_button, sentence};
 use crate::systems::ui_card_hover::{PreviewAnchor, UiCardHover};
 use crate::theme::{self, HoverTint, RADIUS_BUTTON, UiFonts};
 use crate::ui_button::Button;
@@ -30,7 +30,8 @@ use crate::ui_kit::{
 /// Can play a game of its own.
 pub(super) const NATIVE: bool = cfg!(not(target_arch = "wasm32"));
 
-const SIDE_W: f32 = 372.0;
+/// The deck, beside the cards.
+pub(crate) const SIDE_W: f32 = 372.0;
 const GAP: f32 = 8.0;
 /// About how wide a card in the grid is: it stretches to fill the row.
 const CARD_W: f32 = 150.0;
@@ -382,6 +383,7 @@ fn turn_by_wheel(scroll: On<PointerScroll>, mut todo: MessageWriter<Do>, mut so_
 fn footer(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { flex_shrink: 0.0, min_height: Val::Px(18.0), ..row(12.0) }).with_children(|r| {
         chat_button(r, f);
+        put_aside_button(r, f);
         r.spawn((text(f, "", 14.0, theme::ACCENT_ORANGE), Says::Status));
         spacer(r);
         r.spawn((note(f, ""), Says::Hint));

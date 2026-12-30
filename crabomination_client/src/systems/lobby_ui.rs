@@ -34,12 +34,14 @@ use crate::systems::reactions::Muted;
 use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldEntered, TextField, TypingSet};
 
+mod aside;
 mod cup;
 mod own_deck;
 mod screen;
 mod talk;
 use own_deck::OwnDeck;
 use screen::CodeField;
+pub(crate) use aside::{put_aside_button, table_put_aside};
 pub(crate) use screen::{deck_clock, draft_line, sentence};
 pub(crate) use talk::chat_button;
 
@@ -49,7 +51,7 @@ impl Plugin for LobbyUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Visit>()
             .init_resource::<Muted>()
-            .add_plugins(talk::plugin)
+            .add_plugins((talk::plugin, aside::plugin))
             .add_systems(OnEnter(AppState::Lobby), connect_to_lobby_server)
             .add_systems(OnExit(AppState::Lobby), (screen::despawn, end_visit, put_away_chooser))
             .add_systems(
@@ -122,6 +124,13 @@ struct Visit {
     saved: Option<String>,
     /// Off to the menu, once the server has us off the table.
     leaving: bool,
+}
+
+impl Visit {
+    /// What gets our seat at the table back: a draft at it gave us a new one.
+    fn seat<'a>(&'a self, lobby: &'a LobbyState) -> Option<&'a String> {
+        lobby.seat_token.as_ref().or(self.token.as_ref())
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -300,6 +309,12 @@ pub(crate) fn leave_draft(world: &mut World) {
     if let Some(outbox) = world.get_resource::<NetOutbox>() {
         outbox.submit_msg(ClientMsg::LeaveLobby);
     }
+    world.resource_scope(|world, mut asides: Mut<Asides>| {
+        let lobby = world.resource::<LobbyState>();
+        if aside::for_good(lobby) {
+            asides.forget_seat(world.resource::<Visit>().seat(lobby));
+        }
+    });
     let mut visit = world.resource_mut::<Visit>();
     // Then to the list, where we came from there.
     visit.leaving = !visit.seen_games;
@@ -437,8 +452,7 @@ fn watch_connection(
     let addr = resume.server_addr.clone().unwrap_or_else(|| "the server".into());
     let why = link.why_lost(&addr);
     let held = visit.lost.is_some() || lobby.joined.as_ref().is_some_and(|(info, _)| Stage::of(info) != Stage::Open);
-    // A draft at it gave us a new one.
-    let token = lobby.seat_token.clone().or_else(|| visit.token.clone()).filter(|_| held);
+    let token = visit.seat(&lobby).filter(|_| held).cloned();
     let name = visit.name.clone();
     commands.queue(move |world: &mut World| {
         hang_up(world);
@@ -458,7 +472,7 @@ fn remember_seat(mut visit: ResMut<Visit>, lobby: Res<LobbyState>, resume: Res<R
         return;
     }
     let table = lobby.joined.as_ref().map(|(info, _)| info).filter(|info| Stage::of(info) != Stage::Open);
-    let token = lobby.seat_token.as_ref().or(visit.token.as_ref());
+    let token = visit.seat(&lobby);
     let seat = match (table, token, &resume.server_addr) {
         (Some(info), Some(token), Some(addr)) => {
             Some(format!("{addr}\n{token}\n{}\ntable", MatchFormat::from(info).key()))
@@ -583,8 +597,16 @@ pub(crate) fn played_deck(world: &World) -> Option<PlayedDeck> {
 
 /// The server filled our game and started the match. The net session is
 /// already live, so `start_net_session_from_menu` no-ops.
-fn watch_match_start(lobby: Res<LobbyState>, mut next_state: ResMut<NextState<AppState>>) {
+fn watch_match_start(
+    lobby: Res<LobbyState>,
+    visit: Res<Visit>,
+    mut asides: ResMut<Asides>,
+    mut next_state: ResMut<NextState<AppState>>,
+) {
     if lobby.match_started {
+        // What we were known by at the table isn't good for coming back to it
+        // another day: the game has something else for that.
+        asides.forget_seat(visit.seat(&lobby));
         next_state.set(AppState::InGame);
     }
 }
@@ -732,7 +754,7 @@ fn act(
     codes: Query<(Entity, &TextField), With<CodeField>>,
     mut clipboard: ResMut<bevy::clipboard::Clipboard>,
     mut muted: ResMut<Muted>,
-    asides: Res<Asides>,
+    mut asides: ResMut<Asides>,
     mut resume: ResMut<ResumeInfo>,
     // A browser hands the clipboard over some frames later.
     mut incoming: Local<Option<Incoming>>,
@@ -769,6 +791,9 @@ fn act(
         visit.choosing = false;
     }
     let settings = lobby.joined.as_ref().map_or(visit.new_table, |(info, _)| info.settings);
+    if act == Act::Leave && aside::for_good(&lobby) {
+        asides.forget_seat(visit.seat(&lobby));
+    }
     let msg = match act {
         Act::ToMenu => return,
         Act::ChooseDeck(open) => {
@@ -790,8 +815,8 @@ fn act(
         Act::Join(lobby_id) => ClientMsg::JoinLobby { lobby_id },
         Act::Watch(match_id) => {
             // From a tournament's table, one goes back there.
-            let token = lobby.seat_token.clone().or_else(|| visit.token.clone());
-            resume.hall = token.filter(|_| lobby.joined.as_ref().is_some_and(|(info, _)| cup::on(info).is_some()));
+            let event = lobby.joined.as_ref().is_some_and(|(info, _)| cup::on(info).is_some());
+            resume.hall = visit.seat(&lobby).filter(|_| event).cloned();
             ClientMsg::SpectateMatch { match_id }
         }
         Act::Answer { nth, join } => {
@@ -868,7 +893,7 @@ fn act(
         // Whoever gives up a match of a tournament is still in that.
         Act::Leave if lobby.joined.as_ref().is_some_and(|(info, _)| cup::duel(info)) => {
             outbox.submit_msg(ClientMsg::LeaveLobby);
-            let Some(token) = lobby.seat_token.clone().or_else(|| visit.token.clone()) else { return };
+            let Some(token) = visit.seat(&lobby).cloned() else { return };
             ClientMsg::PlayAgain { token }
         }
         Act::Leave if visit.seen_games => ClientMsg::LeaveLobby,
@@ -1281,17 +1306,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A host that keeps its games in `dir`, once the last one has let go of it.
+    fn keeper(dir: &std::path::Path) -> LobbyHost {
+        while std::fs::File::open(dir.join("lock")).is_ok_and(|f| f.try_lock().is_err()) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let options = HostOptions { port: 0, name: "test".into(), save_dir: Some(dir.into()), announce: false };
+        LobbyHost::start(options).unwrap()
+    }
+
     /// Both put their game aside, which each then has a way back to: Bob by the
     /// invite, which finds him his seat.
     #[test]
     fn players_go_on_with_a_game_another_day() {
         let dir = std::env::temp_dir().join(format!("crab-client-aside-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let host = || {
-            let options = HostOptions { port: 0, name: "test".into(), save_dir: Some(dir.clone()), announce: false };
-            LobbyHost::start(options).unwrap()
-        };
-        let first = host();
+        let first = keeper(&dir);
         let mut ann = visitor(&first, "Ann", Arrival::Create(MatchFormat::default()));
         until(&mut ann, |w| players(w) == 1);
         let mut bob = visitor(&first, "Bob", Arrival::OnlyGame);
@@ -1318,12 +1348,7 @@ mod tests {
         assert_eq!((format(&kept[0]), format(&kept[1])), (Some(MatchFormat::default()), Some(MatchFormat::default())));
         drop(first);
 
-        // The first server lets go of the directory in a moment.
-        let free = || std::fs::File::open(dir.join("lock")).is_ok_and(|f| f.try_lock().is_ok());
-        while !free() {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let again = host();
+        let again = keeper(&dir);
         let mut ann = visitor(&again, "Ann", Arrival::TakeUp(kept[0].token.clone()));
         until(&mut ann, in_game);
         assert_eq!(ann.world().resource::<ResumeInfo>().token.as_ref(), Some(&kept[0].token), "should the connection drop");
@@ -1333,6 +1358,85 @@ mod tests {
         until(&mut bob, in_game);
         assert_eq!(bob.world().resource::<crate::net_plugin::CurrentView>().0.as_ref().unwrap().your_seat, 1);
         assert_eq!(bob.world().resource::<ServerLink>().format, Some(MatchFormat::default()), "he saw no lobby");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A draft is put aside, and goes on with the pick it was at once both are back.
+    /// When one of them leaves instead, there is nothing for them to come back to.
+    #[test]
+    fn friends_go_on_with_a_draft_another_day() {
+        let dir = std::env::temp_dir().join(format!("crab-client-draft-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = keeper(&dir);
+        let mut ann = visitor(&first, "Ann", Arrival::Create(MatchFormat::Cube));
+        until(&mut ann, |w| players(w) == 1);
+        press(&mut ann, Act::ToggleDraft);
+        let mut bob = visitor(&first, "Bob", Arrival::OnlyGame);
+        until(&mut bob, |w| players(w) == 2);
+        until(&mut ann, |w| players(w) == 2);
+        press(&mut ann, Act::Start);
+        let pick = |w: &World| w.resource::<LobbyState>().draft.as_ref().map_or(0, |(view, _)| view.pick);
+        for app in [&mut ann, &mut bob] {
+            app.add_plugins(aside::plugin).init_resource::<crate::theme::UiFonts>().init_resource::<crate::online::Hosting>();
+            until(app, |w| at(AppState::Drafting)(w) && pick(w) == 1);
+        }
+        for app in [&ann, &bob] {
+            app.world().resource::<NetOutbox>().submit_msg(ClientMsg::DraftPick { pick: 1, card: 0 });
+        }
+        for app in [&mut ann, &mut bob] {
+            until(app, |w| pick(w) == 2);
+        }
+
+        ann.world_mut().spawn((Interaction::Pressed, aside::Press::PutAside));
+        ann.update();
+        let says = |app: &mut App, what: &str| {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            loop {
+                app.update();
+                let mut lines = app.world_mut().query::<&Text>();
+                if lines.iter(app.world()).any(|line| line.0 == what) {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "it says {what:?}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        says(&mut bob, "Ann would like to put the draft aside, and go on with it another day.");
+        says(&mut ann, "Put the draft aside? Waiting for Bob.");
+        bob.world_mut().spawn((Interaction::Pressed, aside::Press::Answer(true)));
+        bob.update();
+        let kept = [bob, ann].map(|mut app| {
+            until(&mut app, |w| at(AppState::Menu)(w) && !w.resource::<Asides>().all().is_empty());
+            assert_eq!(crate::storage::load(RESUME_STORAGE_KEY), None, "nothing to rejoin");
+            // Ann's window stands still until Bob is gone: then she reads at once
+            // that the table is put aside, and the list of games that follows.
+            std::thread::sleep(Duration::from_millis(500));
+            app.world().resource::<Asides>().all()[0].clone()
+        });
+        let [bobs, anns] = kept;
+        let kept = [anns, bobs];
+        assert_eq!(kept[0].about(kept[0].at), "Drafting, pack 1, pick 2, put aside today, hosted by you");
+        assert_eq!((kept[0].name(), kept[1].name()), ("Cube with Bob".into(), "Cube with Ann".into()));
+        drop(first);
+
+        let again = keeper(&dir);
+        let back = |name: &str, kept: &crate::asides::Kept| {
+            let mut app = visitor(&again, name, Arrival::TakeUp(kept.token.clone()));
+            app.add_plugins(aside::plugin).init_resource::<crate::theme::UiFonts>().init_resource::<crate::online::Hosting>();
+            app.world_mut().resource_mut::<Asides>().put(kept.clone());
+            until(&mut app, |w| at(AppState::Drafting)(w) && pick(w) == 2);
+            app
+        };
+        let mut ann = back("Ann", &kept[0]);
+        says(&mut ann, "The table waits for Bob to come back.");
+        let mut bob = back("Bob", &kept[1]);
+        for app in [&mut ann, &mut bob] {
+            until(app, |w| w.resource::<LobbyState>().joined.as_ref().is_some_and(|(info, _)| !info.waits));
+            assert_eq!(app.world().resource::<Asides>().all().len(), 1, "it can be put aside again");
+        }
+        leave_draft(bob.world_mut());
+        until(&mut bob, at(AppState::Menu));
+        assert_eq!(bob.world().resource::<Asides>().all(), []);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

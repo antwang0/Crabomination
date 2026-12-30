@@ -12,7 +12,7 @@ use crabomination::net::{
 };
 use crabomination::variant::Variant;
 
-use super::cup;
+use super::{aside, cup};
 use super::own_deck::{OwnDeck, face_of, own_decks};
 use super::{Act, Stage, View, Visit};
 use crate::cubes::{ChosenCube, CubesButton};
@@ -624,11 +624,14 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, stage: Stage) {
     let event = stage == Stage::Event;
     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(12.0) }).with_children(|h| {
         h.spawn(part(Part::Title, Node { flex_shrink: 1.0, ..row(10.0) }));
-        button(h, f, match stage {
-            Stage::Between => "Leave Match",
-            Stage::Event => "Leave Tournament",
-            Stage::Open | Stage::Drafted => "Leave",
-        }, Look::Plain, Act::Leave);
+        h.spawn(Node { flex_shrink: 0.0, align_items: AlignItems::Stretch, ..row(8.0) }).with_children(|h| {
+            aside::put_aside_button(h, f);
+            button(h, f, match stage {
+                Stage::Between => "Leave Match",
+                Stage::Event => "Leave Tournament",
+                Stage::Open | Stage::Drafted => "Leave",
+            }, Look::Plain, Act::Leave);
+        });
     });
     columns(
         p,
@@ -809,6 +812,7 @@ fn seat_rows(
     new_server: bool,
     muted: &Muted,
     decks: &[OwnDeck],
+    copied: Option<&str>,
 ) {
     // Whoever leaves a match of a tournament has lost it: the server sees to that.
     let hosting = hosts(info, me) && !cup::duel(info);
@@ -876,8 +880,15 @@ fn seat_rows(
                 odds_of(r, f, info, slot);
                 r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(2.0) }).with_children(|c| {
                     c.spawn(text(f, format!("{} isn't back yet", held.name), 15.0, theme::text_muted()));
-                    c.spawn(note(f, "Their seat is kept for a few minutes."));
+                    c.spawn(note(f, if info.waits {
+                        "The table waits for them."
+                    } else {
+                        "Their seat is kept for a few minutes."
+                    }));
                 });
+                if info.waits {
+                    button(r, f, aside::invite_label(info, copied), Look::Plain, aside::Press::Invite);
+                }
                 if hosting {
                     let label = match Stage::of(info) {
                         Stage::Between => "End Match",
@@ -1240,7 +1251,7 @@ const LAST_MINUTE: u32 = 60;
 
 /// Whether the players of a table have had their time for the decks, and the
 /// game is about to start.
-fn time_is_up(info: &LobbyInfo) -> bool {
+pub(super) fn time_is_up(info: &LobbyInfo) -> bool {
     matches!(info.draft, Some(DraftStage::Built { seconds: Some(0), .. }))
 }
 
@@ -1527,8 +1538,9 @@ pub(super) fn fill_parts(
                 });
             }
             (Part::Seats, Some((info, me))) => {
-                fill(e, format!("{info:?} {me} {muted:?} {}", visit.decks.len()), &mut |p| {
-                    seat_rows(p, f, info, *me, new_server, &muted, &visit.decks)
+                let copied = visit.copied.as_deref().filter(|_| info.waits);
+                fill(e, format!("{info:?} {me} {muted:?} {} {copied:?}", visit.decks.len()), &mut |p| {
+                    seat_rows(p, f, info, *me, new_server, &muted, &visit.decks, copied)
                 });
             }
             (Part::Odds, Some((info, me))) => {

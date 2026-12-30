@@ -11,7 +11,7 @@ use crate::server::event::{BREAK, Pairing};
 
 /// How long the seat of someone who plays a duel, or watches one, is kept: until they
 /// are back.
-const AWAY: Duration = Duration::from_secs(30 * 24 * 3600);
+pub(super) const AWAY: Duration = Duration::from_secs(30 * 24 * 3600);
 /// How long a tournament waits when there is nobody at it.
 const KEEP_EVENT_FOR: Duration = Duration::from_secs(3600);
 
@@ -70,6 +70,9 @@ impl LobbyManager {
     /// How long the table at `at` waits for someone who drops.
     pub(super) fn patience(&self, at: usize) -> Duration {
         let lobby = &self.lobbies[at];
+        if lobby.waits {
+            return AWAY;
+        }
         let hall = match &lobby.duel_of {
             Some((code, _)) => self.lobbies.iter().find(|l| l.code == *code && l.event.is_some()),
             None => Some(lobby).filter(|l| l.event_on()),
@@ -137,6 +140,7 @@ impl LobbyManager {
             self.give_to_bot(lobby_id, slot, true, out);
         }
         let Some(lobby) = self.lobbies.iter_mut().find(|l| l.id == lobby_id) else { return };
+        lobby.call_off(out);
         let Some(event) = &mut lobby.event else { return };
         let duels = event.begin_round().len();
         for at in 0..duels {
@@ -204,6 +208,7 @@ impl LobbyManager {
             draft: None,
             event: None,
             duel_of: Some((lobby.code.clone(), at)),
+            kept: false,
             text: OnceCell::new(),
         };
         Some(StartMatch {
@@ -622,6 +627,44 @@ mod tests {
         let host = cup.m.lobbies[0].members()[0];
         let out = cup.m.handle(host, ClientMsg::StartLobby);
         assert_eq!(out.duels.len(), 2);
+    }
+
+    /// It is put aside between two rounds, and only then. Another day the next round waits
+    /// for everyone, or until a bot has the seat of whoever doesn't come.
+    #[test]
+    fn a_tournament_goes_on_another_day() {
+        let mut cup = Cup::new(&["Ann", "Bob"], TableSettings::default());
+        cup.m.keeps = true;
+        cup.plays(0, true);
+        let (ann, _) = cup.back(0);
+        let out = cup.m.handle(ann, ClientMsg::PutAside { yes: true });
+        assert!(matches!(&out.sends[..], [(_, ServerMsg::LobbyError { message })] if message.contains("two of its rounds")));
+        cup.plays(1, true);
+        let (bob, _) = cup.back(1);
+        cup.m.handle(ann, ClientMsg::PutAside { yes: true });
+        let out = cup.m.handle(bob, ClientMsg::PutAside { yes: true });
+        let id = cup.m.lobbies[0].id;
+        assert_eq!(out.rest, [id]);
+        let game = cup.m.write_down(id, cup.now).unwrap();
+        assert_eq!(cup.m.put_aside(id).sends.len(), 2);
+        let table: SavedTable = serde_json::from_value(game.table).unwrap();
+        cup.m.reopen(table.restore(cup.now).unwrap(), cup.now);
+
+        let (ann, out) = cup.back(0);
+        let info = Cup::told(&out, ann);
+        assert!(info.waits);
+        let bob = Some(info.held_seats[0].name.clone());
+        cup.ready(ann);
+        cup.wait(Duration::from_secs(24 * 3600));
+        assert_eq!((cup.event().round, cup.event().next_in, cup.event().places[0].points), (1, None, 3));
+        let out = cup.m.handle(ann, ClientMsg::RemoveFromLobby { slot: 1, name: bob });
+        cup.run(out);
+        cup.wait(Duration::ZERO);
+        assert_eq!(cup.event().round, 2, "she was ready, and Bob has a bot");
+        assert!(cup.event().pairings.iter().filter(|p| p.match_id.is_some()).count() == 2);
+        // He is late, and there for the round after it.
+        let (_, out) = cup.back(1);
+        assert!(out.sends.iter().any(|(_, msg)| matches!(msg, ServerMsg::LobbyJoined { .. })));
     }
 
     /// Between two games of a duel its players are at a table of their own. Whoever

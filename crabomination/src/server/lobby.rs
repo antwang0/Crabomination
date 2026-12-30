@@ -44,7 +44,7 @@ use crate::sideboard;
 use crate::stock_decks::{self, StockDeck};
 use crate::variant::Variant;
 
-use super::aside::{self, Keep, Shelf};
+use super::aside::{self, Aside, Keep, Shelf};
 use super::draft_table::{self, Built, DROPPED_PICK, Limit, Opening, Picking, Saved, TableDraft};
 use super::event::{self, Event, SavedEvent};
 use super::handover;
@@ -301,6 +301,7 @@ pub struct ConnId(pub u64);
 const NOBODY: &str = "Player";
 
 mod hall;
+mod rest;
 
 /// How many of those at no table a table hears of ([`ServerMsg::Around`]).
 const MOST_AROUND: usize = 50;
@@ -587,6 +588,14 @@ struct Lobby {
     stock: Stock,
     /// Who asked for each deck's chance to win ([`ClientMsg::WinOdds`]).
     odds_for: Vec<ConnId>,
+    /// Whether to put it aside, while its players decide on that (`rest`).
+    aside: Aside,
+    /// It was put aside before.
+    kept: bool,
+    /// And waits for whoever hasn't been back since. Nobody's time runs.
+    waits: bool,
+    /// Since when nobody is at it, if it was `kept`.
+    empty_since: Option<Instant>,
 }
 
 /// The table of a tournament, by its code, and which of the round's duels this is.
@@ -791,6 +800,7 @@ impl Lobby {
             },
             cube: self.cube.as_ref().map(|cube| CubeInfo { name: cube.name.clone(), cards: cube.cards.len() }),
             event: self.event.as_ref().map(|event| event.info(Instant::now())),
+            waits: self.waits,
         }
     }
 
@@ -948,6 +958,7 @@ impl Lobby {
             draft: None,
             event: None,
             duel_of: self.duel_of.clone(),
+            kept: self.kept,
             text: OnceCell::new(),
         }
     }
@@ -1115,6 +1126,8 @@ struct Table {
     event: Option<Event>,
     /// The tournament it is a duel of. Its players go back to that after it.
     duel_of: Option<DuelOf>,
+    /// It was put aside before (`rest`), and no game has begun at it since.
+    kept: bool,
     /// While its match is being played, when nothing about it changes: what
     /// there is to write down.
     text: OnceCell<Option<String>>,
@@ -1150,6 +1163,8 @@ struct SavedTable {
     event: Option<SavedEvent>,
     #[serde(default)]
     duel_of: Option<DuelOf>,
+    #[serde(default)]
+    kept: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1182,7 +1197,7 @@ impl SavedTable {
             TableSeat::Bot { kind, runner } => SavedSeat::Bot { kind: *kind, runner: *runner },
         });
         let draft = match draft {
-            Some(draft) => Some(draft.save(now)?),
+            Some(draft) => Some(draft.save(now, table.kept)?),
             None => None,
         };
         Some(Self {
@@ -1197,6 +1212,7 @@ impl SavedTable {
             draft,
             event: event.map(Event::save),
             duel_of: table.duel_of.clone(),
+            kept: table.kept,
         })
     }
 
@@ -1240,6 +1256,7 @@ impl SavedTable {
             draft,
             event,
             duel_of: self.duel_of,
+            kept: self.kept,
             text: OnceCell::new(),
         })
     }
@@ -1248,6 +1265,11 @@ impl SavedTable {
 impl Table {
     fn knows(&self, token: &str) -> bool {
         self.seats.iter().any(|s| matches!(s, TableSeat::Player(who) if who.token == token))
+    }
+
+    /// What to keep of it ([`game_of`]).
+    fn game(&self, turn: u32) -> Option<aside::Game> {
+        game_of(self, self.series.as_ref(), self.draft.as_ref(), self.event.as_ref(), turn)
     }
 }
 
@@ -1259,12 +1281,15 @@ pub struct LobbyOutcome {
     pub start: Option<StartMatch>,
     /// The duels of a tournament's round.
     pub duels: Vec<StartMatch>,
+    /// The lobbies to put aside.
+    rest: Vec<u64>,
 }
 
 impl LobbyOutcome {
     fn append(&mut self, other: Self) {
         self.sends.extend(other.sends);
         self.duels.extend(other.duels);
+        self.rest.extend(other.rest);
         self.start = self.start.take().or(other.start);
     }
 
@@ -1310,6 +1335,8 @@ pub struct LobbyManager {
     around: HashMap<ConnId, Vec<String>>,
     /// The codes of the games that were put aside here.
     aside: Vec<String>,
+    /// Whether there is somewhere to put them.
+    keeps: bool,
     /// Who may run bot seats.
     pub bot_policy: BotPolicy,
     /// The server's own [`TableSettings::move_seconds`], for a host who
@@ -1408,13 +1435,13 @@ impl LobbyManager {
             // Lobby-phase chat: relayed to the sender's lobby-mates.
             ClientMsg::Chat { text } => self.chat(conn, &text),
             ClientMsg::Invite { name } => self.invite(conn, &name),
+            ClientMsg::PutAside { yes } => self.ask_aside(conn, yes, Instant::now()),
             // The transport answers the connection's own messages.
             ClientMsg::Hello { .. }
             | ClientMsg::Pong { .. }
             | ClientMsg::Resume { .. }
             | ClientMsg::TakeUp { .. }
             | ClientMsg::BotDeals { .. }
-            | ClientMsg::PutAside { .. }
             | ClientMsg::HandOver { .. }
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }
@@ -1522,6 +1549,10 @@ impl LobbyManager {
             state,
             stock,
             odds_for: Vec::new(),
+            aside: Aside::default(),
+            kept: false,
+            waits: false,
+            empty_since: None,
         });
         id
     }
@@ -1648,7 +1679,11 @@ impl LobbyManager {
         if let Some(TableDraft::Built(built)) = &mut lobby.draft
             && settings.build_minutes != was.build_minutes
         {
-            built.limit(build_limit(settings), Instant::now());
+            let now = Instant::now();
+            built.limit(build_limit(settings), now);
+            if lobby.waits {
+                built.pause(now);
+            }
         }
         if !settings.best_of_three {
             lobby.between = None;
@@ -1871,7 +1906,9 @@ impl LobbyManager {
                 out.send(conn, bot_stays(lobby.format));
             }
             Slot::Held { .. } if lobby.seats_stay() => {
-                self.give_to_bot(lobby_id, slot, false, &mut out);
+                // It would have waited for them, so they may be back.
+                let back = lobby.waits;
+                self.give_to_bot(lobby_id, slot, back, &mut out);
                 self.notify_members(lobby_id, &mut out);
             }
             Slot::Bot { .. } | Slot::Held { .. } => {
@@ -1987,6 +2024,9 @@ impl LobbyManager {
         self.first_one_back(lobby_id, now);
         self.conn_lobby.insert(conn, lobby_id);
         self.notify_members(lobby_id, &mut out);
+        if let Some(asked) = self.lobbies.iter().find(|l| l.id == lobby_id).and_then(|l| l.aside.stands()) {
+            out.send(conn, ServerMsg::AsideAsked { asked: Some(asked) });
+        }
         self.push_browser_list(&mut out);
         out
     }
@@ -2305,6 +2345,9 @@ impl LobbyManager {
         if let Some(mut built) = built {
             eprintln!("lobby: a {} table has its decks to build", lobby.format.label());
             built.start_clock(build_limit(lobby.settings), now);
+            if lobby.waits {
+                built.pause(now);
+            }
             lobby.draft = Some(TableDraft::Built(built));
             let minutes = lobby.settings.build_minutes;
             let unaware = |conn: &ConnId| self.older.get(conn).is_some_and(|protocol| *protocol < 7);
@@ -2316,7 +2359,7 @@ impl LobbyManager {
             return true;
         }
         let Some(TableDraft::Picking(draft)) = &mut lobby.draft else { return false };
-        if draft.over() {
+        if draft.over() || lobby.waits {
             return false;
         }
         let late = |draft: &Picking| limit.is_some_and(|limit| now >= draft.due(limit));
@@ -2374,7 +2417,7 @@ impl LobbyManager {
     fn show_draft(&self, lobby_id: u64, now: Instant, out: &mut LobbyOutcome) {
         let Some(lobby) = self.lobbies.iter().find(|l| l.id == lobby_id) else { return };
         let Some(TableDraft::Picking(draft)) = &lobby.draft else { return };
-        let due = pick_limit(lobby.settings).map(|limit| draft.due(limit));
+        let due = pick_limit(lobby.settings).filter(|_| !lobby.waits).map(|limit| draft.due(limit));
         let waiting = |seat: &usize| draft.open(*seat) && !matches!(lobby.seats[*seat], Slot::Bot { .. });
         let waiting: Vec<_> = (0..lobby.seats.len()).filter(waiting).collect();
         for (seat, s) in lobby.seats.iter().enumerate() {
@@ -2442,14 +2485,7 @@ impl LobbyManager {
             Some(serde_json::to_string(&saved).expect("lists and names"))
         };
         let open = self.lobbies.iter().filter(|l| l.goes_on()).map(|l| {
-            let mut table = l.table();
-            table.ended = Some(now);
-            // Someone may be back for the seat that a bot has now.
-            for (seat, s) in table.seats.iter_mut().zip(&l.seats) {
-                if let Slot::Bot { instead_of: Some(who), .. } = s {
-                    *seat = TableSeat::Player(who.clone());
-                }
-            }
+            let table = l.as_left(now);
             (l.code.clone(), text(&table, l.between.as_ref().map(|b| &b.series), l.draft.as_ref(), l.event.as_ref()))
         });
         let left = self.tables.values().filter_map(|t| {
@@ -2467,7 +2503,9 @@ impl LobbyManager {
     /// What there is to do as time goes by: see to the seats held for someone,
     /// and to the drafts and decks that waited for them or for a slow player.
     pub fn tick(&mut self, now: Instant) -> LobbyOutcome {
-        let mut out = self.expire(now);
+        let mut out = LobbyOutcome::default();
+        self.see_to_rests(now, &mut out);
+        out.append(self.expire(now));
         let drafts = self.lobbies.iter().filter(|l| l.draft.is_some() && !l.event_on());
         let ids: Vec<u64> = drafts.map(|l| l.id).collect();
         for id in ids {
@@ -2692,7 +2730,10 @@ impl LobbyManager {
     }
 
     fn leave(&mut self, conn: ConnId) -> LobbyOutcome {
-        let mut out = self.remove_from_lobby(conn);
+        let mut out = match self.leave_for_now(conn, Instant::now()) {
+            Some(out) => out,
+            None => self.remove_from_lobby(conn),
+        };
         // The leaver is browsing again — hand them a fresh list.
         if self.conns.contains(&conn) {
             out.send(conn, self.lobby_list_msg());
@@ -2712,6 +2753,7 @@ impl LobbyManager {
             return self.go_on(lobby_id, out);
         }
         let mut lobby = self.lobbies.remove(idx);
+        lobby.call_off(out);
         for m in lobby.members() {
             self.conn_lobby.remove(&m);
             // The members are leaving the lobby system for a match; the driver
@@ -2731,7 +2773,7 @@ impl LobbyManager {
                 Slot::Held { .. } => SeatSpec::Bot(BotKind::default()),
             })
             .collect();
-        let mut table = lobby.table();
+        let mut table = Table { kept: false, ..lobby.table() };
         let seat_labels = seat_names(&lobby);
         let (format, settings) = (lobby.format, lobby.settings);
         let built = match lobby.draft.take() {
@@ -3032,9 +3074,15 @@ impl<G> Driver<G> {
     fn new(options: LobbyOptions) -> Self {
         let (done_tx, done_rx) = mpsc::channel();
         let move_seconds = super::action_timeout_from_env().map_or(0, |d| d.as_secs().min(3600) as u16);
+        let saves = options.save_dir.as_deref().and_then(SaveDir::open);
         Self {
-            mgr: LobbyManager { bot_policy: options.bot_policy, move_seconds, ..LobbyManager::new() },
-            saves: options.save_dir.as_deref().and_then(SaveDir::open),
+            mgr: LobbyManager {
+                bot_policy: options.bot_policy,
+                move_seconds,
+                keeps: saves.is_some(),
+                ..LobbyManager::new()
+            },
+            saves,
             options,
             channels: HashMap::default(),
             registry: HashMap::default(),
@@ -3096,7 +3144,7 @@ impl<G> Driver<G> {
                 all.push(handover::Report::failed("a tournament can't go on at another computer"));
                 continue;
             }
-            let (Some(game), Some(record)) = (game_of(table, 0), r.record.clone()) else {
+            let (Some(game), Some(record)) = (table.game(0), r.record.clone()) else {
                 all.push(handover::Report::failed("it isn't written down here"));
                 continue;
             };
@@ -3215,9 +3263,17 @@ impl<G> Driver<G> {
         let playing = |token: &str| self.mgr.tables.values().any(|t| t.ended.is_none() && t.knows(token));
         let due: Vec<_> = self.early.extract_if(.., |(_, token, until)| *until <= now || !playing(token)).collect();
         for (id, token, _) in due {
-            if self.channels.contains_key(&id) {
-                let outcome = self.mgr.handle(id, ClientMsg::PlayAgain { token });
-                self.apply(outcome);
+            if !self.channels.contains_key(&id) {
+                continue;
+            }
+            // It may have been put aside while they were gone.
+            let aside = if self.mgr.knows(&token) { None } else { self.shelf().and_then(|shelf| shelf.find(&token)) };
+            match aside {
+                Some(game) => self.tell_aside(id, game),
+                None => {
+                    let outcome = self.mgr.handle(id, ClientMsg::PlayAgain { token });
+                    self.apply(outcome);
+                }
             }
         }
     }
@@ -3228,16 +3284,10 @@ impl<G> Driver<G> {
     fn resume(&mut self, id: ConnId, token: &str) {
         let Some(target) = self.registry.get(token) else {
             // It may have been put aside while they were gone.
-            let msg = match self.shelf().and_then(|shelf| shelf.find(token)) {
-                Some(game) if !self.mgr.older.get(&id).is_some_and(|p| *p < 13) => {
-                    ServerMsg::PutAside { code: game.code, turn: game.turn }
-                }
-                Some(_) => ServerMsg::LobbyError {
-                    message: "that match was put aside for another day, and only a newer version of the game can go on with it".into(),
-                },
-                None => ServerMsg::LobbyError { message: "that match is over".into() },
-            };
-            self.tell(id, msg);
+            match self.shelf().and_then(|shelf| shelf.find(token)) {
+                Some(game) => self.tell_aside(id, game),
+                None => self.tell(id, ServerMsg::LobbyError { message: "that match is over".into() }),
+            }
             return;
         };
         let (match_id, seat, reattach_tx) = (target.match_id, target.seat, target.reattach_tx.clone());
@@ -3259,6 +3309,17 @@ impl<G> Driver<G> {
         }
     }
 
+    /// `game`, which `id` has come back for, was put aside while they were gone.
+    fn tell_aside(&self, id: ConnId, game: aside::Game) {
+        let msg = if self.mgr.older.get(&id).is_some_and(|p| *p < 13) {
+            let message = "that match was put aside for another day, and only a newer version of the game can go on with it";
+            ServerMsg::LobbyError { message: message.into() }
+        } else {
+            ServerMsg::PutAside { code: game.code, turn: game.turn }
+        };
+        self.tell(id, msg);
+    }
+
     /// The games put aside here.
     fn shelf(&self) -> Option<Shelf> {
         self.saves.as_ref().map(|dir| Shelf::new(&dir.path))
@@ -3268,8 +3329,8 @@ impl<G> Driver<G> {
     /// shelf.
     fn put_aside(&mut self, match_id: u64, turn: u32, record: &Path) {
         let kept = self.shelf().zip(self.mgr.tables.remove(&match_id)).and_then(|(shelf, table)| {
-            let game = game_of(&table, turn)?;
-            shelf.put(&game, record).inspect_err(|e| eprintln!("lobby: can't put {} aside: {e}", game.code)).ok()?;
+            let game = table.game(turn)?;
+            shelf.put(&game, Some(record)).inspect_err(|e| eprintln!("lobby: can't put {} aside: {e}", game.code)).ok()?;
             eprintln!("lobby: game {} is put aside at turn {turn}", game.code);
             Some(game.code)
         });
@@ -3277,6 +3338,26 @@ impl<G> Driver<G> {
             Some(code) => self.mgr.aside.push(code),
             None => set_aside(record),
         }
+    }
+
+    /// The players of this table want to go on another day, or have all gone.
+    fn rest(&mut self, lobby_id: u64) {
+        let now = Instant::now();
+        let kept = self.mgr.write_down(lobby_id, now).is_some_and(|game| self.shelve(&game));
+        let outcome = if kept { self.mgr.put_aside(lobby_id) } else { self.mgr.stays(lobby_id, now) };
+        self.apply(outcome);
+        self.save_tables();
+    }
+
+    /// Put a table without a game on the shelf: whether that worked.
+    fn shelve(&self, game: &aside::Game) -> bool {
+        let Some(shelf) = self.shelf() else { return false };
+        let put = shelf.put(game, None);
+        match &put {
+            Ok(()) => eprintln!("lobby: table {} is put aside", game.code),
+            Err(e) => eprintln!("lobby: can't put {} aside: {e}", game.code),
+        }
+        put.is_ok()
     }
 
     /// The token of the player who goes by `id`'s name in the game with this
@@ -3290,6 +3371,9 @@ impl<G> Driver<G> {
         }
         if let Some(game) = self.shelf()?.games().iter().find(|game| game.code == code) {
             return game.token_of(&name).map(String::from);
+        }
+        if let Some(token) = self.mgr.waited_for(&code, &name) {
+            return Some(token);
         }
         let (match_id, table) = self.mgr.tables.iter().find(|(_, t)| t.code == code && t.ended.is_none())?;
         let running = self.running.get(match_id).filter(|r| r.kept)?;
@@ -3311,10 +3395,26 @@ impl<G> Driver<G> {
         }
         // It may be put aside right now.
         self.prune_finished();
+        // Or was a table without a game, and is open again.
+        if self.mgr.knows(token) {
+            return self.back_at_table(id, token);
+        }
         let Some((shelf, game)) = self.shelf().and_then(|shelf| shelf.find(token).map(|game| (shelf, game))) else {
             let message = "that game is no longer kept here".into();
             return self.tell(id, ServerMsg::LobbyError { message });
         };
+        if !shelf.has_record(&game.code) {
+            let table = serde_json::from_value::<SavedTable>(game.table).ok().and_then(|t| t.restore(Instant::now()));
+            let Some(table) = table else {
+                let message = "this server is another version of the game by now, which can't set that table up again".into();
+                return self.tell(id, ServerMsg::LobbyError { message });
+            };
+            self.mgr.reopen(table, Instant::now());
+            self.back_at_table(id, token);
+            // In this order there is always one of them.
+            self.save_tables();
+            return shelf.forget(&game.code);
+        }
         let taken = || -> Result<_, String> {
             let table = serde_json::from_value::<SavedTable>(game.table.clone()).map_err(|e| e.to_string())?;
             let table = table.restore(Instant::now()).ok_or("its table can't be set up again")?;
@@ -3345,6 +3445,14 @@ impl<G> Driver<G> {
                 self.tell(id, ServerMsg::LobbyError { message });
             }
         }
+    }
+
+    /// To the table where `token` has a seat, by which they are known there if they lose
+    /// the connection.
+    fn back_at_table(&mut self, id: ConnId, token: &str) {
+        self.tell(id, ServerMsg::SeatToken { token: token.into() });
+        let outcome = self.mgr.handle(id, ClientMsg::PlayAgain { token: token.into() });
+        self.apply(outcome);
     }
 
     /// Route a connection into a running match as a read-only spectator. Its
@@ -3389,6 +3497,9 @@ impl<G> Driver<G> {
         }
         for start in outcome.start.into_iter().chain(outcome.duels) {
             self.start(start);
+        }
+        for lobby_id in outcome.rest {
+            self.rest(lobby_id);
         }
     }
 
@@ -3482,7 +3593,13 @@ impl<G> Driver<G> {
     /// And the tables: that of each match goes back to it, and the others wait
     /// for whoever comes back to one.
     fn restore_saved(&mut self) {
-        let tables = self.saves.as_mut().map(SaveDir::tables).unwrap_or_default();
+        let mut tables = self.saves.as_mut().map(SaveDir::tables).unwrap_or_default();
+        // One that was put aside before is again. The server may have gone down as it did
+        // so, or as it opened it.
+        let shelved: Vec<String> = self.shelf().map(|shelf| shelf.games()).unwrap_or_default().into_iter().map(|g| g.code).collect();
+        tables.retain(|t| {
+            !(shelved.contains(&t.code) || t.kept && t.game(0).is_some_and(|game| self.shelve(&game)))
+        });
         let (halls, mut tables): (Vec<_>, Vec<_>) = tables.into_iter().partition(|t| t.event.is_some());
         let now = Instant::now();
         halls.into_iter().for_each(|hall| self.mgr.reopen_hall(hall, now));
@@ -3677,8 +3794,14 @@ impl<G> Driver<G> {
 
 /// What is written down of the game at `table` when it goes on another day, or at
 /// another server.
-fn game_of(table: &Table, turn: u32) -> Option<aside::Game> {
-    let saved = SavedTable::new(table, table.series.as_ref(), table.draft.as_ref(), None, Instant::now())?;
+fn game_of(
+    table: &Table,
+    series: Option<&Series>,
+    draft: Option<&TableDraft>,
+    event: Option<&Event>,
+    turn: u32,
+) -> Option<aside::Game> {
+    let saved = SavedTable::new(table, series, draft, event, Instant::now())?;
     let players = table.seats.iter().enumerate().filter_map(|(seat, s)| match s {
         TableSeat::Player(who) => Some((seat, who.name.clone(), who.token.clone())),
         TableSeat::Bot { .. } => None,
@@ -4216,7 +4339,7 @@ mod tests {
         text
     }
 
-    fn lobby_error(out: &LobbyOutcome) -> Option<String> {
+    pub(super) fn lobby_error(out: &LobbyOutcome) -> Option<String> {
         out.sends.iter().find_map(|(_, msg)| match msg {
             ServerMsg::LobbyError { message } => Some(message.clone()),
             _ => None,
@@ -4256,7 +4379,7 @@ mod tests {
     }
 
     /// The lobby as `conn` was last told it.
-    fn info_for(out: &LobbyOutcome, conn: ConnId) -> LobbyInfo {
+    pub(super) fn info_for(out: &LobbyOutcome, conn: ConnId) -> LobbyInfo {
         out.sends
             .iter()
             .rev()
@@ -4789,7 +4912,7 @@ mod tests {
     }
 
     /// Start the lobby `host` is in and play it to the end.
-    fn play_out(m: &mut LobbyManager, host: u64, match_id: u64, ended: Instant) {
+    pub(super) fn play_out(m: &mut LobbyManager, host: u64, match_id: u64, ended: Instant) {
         let start = m.handle(ConnId(host), ClientMsg::StartLobby).start;
         begin(m, start, match_id);
         m.match_over(match_id, Some(Some(0)), ended);
@@ -4837,7 +4960,7 @@ mod tests {
 
     /// Ann and Bob, on connections 1 and 2, at a table for a match, Bob with
     /// a deck and a sideboard of his own.
-    fn a_match(m: &mut LobbyManager) -> LobbyInfo {
+    pub(super) fn a_match(m: &mut LobbyManager) -> LobbyInfo {
         for (c, name) in [(1, "Ann"), (2, "Bob")] {
             m.register(ConnId(c));
             m.handle(ConnId(c), ClientMsg::JoinMatch { name: name.into() });
@@ -4851,7 +4974,7 @@ mod tests {
 
     /// Ann and Bob go back to the table on new connections: how it looks to
     /// each.
-    fn both_back(m: &mut LobbyManager, conns: [u64; 2], now: Instant) -> [LobbyInfo; 2] {
+    pub(super) fn both_back(m: &mut LobbyManager, conns: [u64; 2], now: Instant) -> [LobbyInfo; 2] {
         let mut out = LobbyOutcome::default();
         for (seat, (c, name)) in conns.into_iter().zip(["Ann", "Bob"]).enumerate() {
             m.register(ConnId(c));
@@ -5010,14 +5133,14 @@ mod tests {
         assert!(m.lobbies.is_empty());
     }
 
-    fn draft_view(out: &LobbyOutcome, conn: u64) -> Option<crate::net::DraftView> {
+    pub(super) fn draft_view(out: &LobbyOutcome, conn: u64) -> Option<crate::net::DraftView> {
         out.sends.iter().rev().find_map(|(c, msg)| match msg {
             ServerMsg::Draft(view) if *c == ConnId(conn) => Some((**view).clone()),
             _ => None,
         })
     }
 
-    fn seat_token(out: &LobbyOutcome, conn: u64) -> Option<String> {
+    pub(super) fn seat_token(out: &LobbyOutcome, conn: u64) -> Option<String> {
         out.sends.iter().find_map(|(c, msg)| match msg {
             ServerMsg::SeatToken { token } if *c == ConnId(conn) => Some(token.clone()),
             _ => None,
@@ -5026,7 +5149,7 @@ mod tests {
 
     /// Ann and Bob, on connections 1 and 2, at a table that drafts with
     /// `settings`, and what starting it told them.
-    fn a_draft(m: &mut LobbyManager, settings: TableSettings) -> LobbyOutcome {
+    pub(super) fn a_draft(m: &mut LobbyManager, settings: TableSettings) -> LobbyOutcome {
         for (c, name) in [(1, "Ann"), (2, "Bob")] {
             m.register(ConnId(c));
             m.handle(ConnId(c), ClientMsg::JoinMatch { name: name.into() });
@@ -5041,7 +5164,7 @@ mod tests {
 
     /// Everyone in `conns` takes the first card until the draft is over: what
     /// the last pick told them.
-    fn draft_all(m: &mut LobbyManager, conns: &[u64]) -> LobbyOutcome {
+    pub(super) fn draft_all(m: &mut LobbyManager, conns: &[u64]) -> LobbyOutcome {
         loop {
             let mut out = LobbyOutcome::default();
             for &c in conns {
@@ -6586,6 +6709,83 @@ mod flood_tests {
         b.tx.send(ClientMsg::SubmitAction(crate::game::GameAction::Concede)).unwrap();
         for c in [&a, &b] {
             wait_for(c, |m| matches!(m, ServerMsg::MatchOver { .. }).then_some(()));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The same in the middle of a draft: there is no game then, but the table and its
+    /// packs. Whoever comes back to it after that is told that it was put aside.
+    #[test]
+    fn a_table_goes_on_another_day() {
+        let dir = std::env::temp_dir().join(format!("crab-rest-{}-{:x}", std::process::id(), random_u64()));
+        let mut server = Served::start(Some(dir.clone()));
+        let named = |server: &mut Served, name: &str| {
+            let c = server.connect();
+            c.tx.send(ClientMsg::JoinMatch { name: name.into() }).unwrap();
+            c
+        };
+        let [a, b] = ["Ann", "Bob"].map(|name| named(&mut server, name));
+        let settings = TableSettings { draft: true, ..Default::default() };
+        a.tx.send(ClientMsg::CreateLobby { name: "draft".into(), format: LobbyFormat::Cube, settings }).unwrap();
+        let at_table = |m| if let ServerMsg::LobbyJoined { lobby, .. } = m { Some(lobby) } else { None };
+        let code = wait_for(&a, at_table).code;
+        b.tx.send(ClientMsg::JoinByCode { code: code.clone() }).unwrap();
+        wait_for(&a, |m| at_table(m).filter(|l| l.players == 2));
+        a.tx.send(ClientMsg::StartLobby).unwrap();
+        let token = |c: &crate::server::ClientChannel| {
+            wait_for(c, |m| if let ServerMsg::SeatToken { token } = m { Some(token) } else { None })
+        };
+        let [a_token, b_token] = [&a, &b].map(token);
+        let pack = |m| if let ServerMsg::Draft(view) = m { Some(view) } else { None };
+        let was = wait_for(&b, pack);
+        a.tx.send(ClientMsg::PutAside { yes: true }).unwrap();
+        wait_for(&b, |m| matches!(m, ServerMsg::AsideAsked { asked: Some(_) }).then_some(()));
+        b.tx.send(ClientMsg::PutAside { yes: true }).unwrap();
+        let aside = |m| if let ServerMsg::PutAside { code, turn } = m { Some((code, turn)) } else { None };
+        for c in [&a, &b] {
+            assert_eq!(wait_for(c, aside), (code.clone(), 0));
+        }
+        let shelf = Shelf::new(&dir);
+        let deadline = Instant::now() + HANGS;
+        while left_a_game(&dir) {
+            assert!(Instant::now() < deadline, "it is on the shelf, and nowhere else");
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(shelf.find(&b_token).is_some_and(|game| !shelf.has_record(&game.code)));
+        drop((a, b, server));
+
+        while !std::fs::File::open(dir.join("lock")).is_ok_and(|f| f.try_lock().is_ok()) {
+            assert!(Instant::now() < deadline, "the server is down");
+            thread::sleep(Duration::from_millis(20));
+        }
+        let mut server = Served::start(Some(dir.clone()));
+        let b = named(&mut server, "Bob");
+        b.tx.send(ClientMsg::PlayAgain { token: b_token.clone() }).unwrap();
+        assert_eq!(wait_for(&b, aside), (code.clone(), 0));
+        let a = named(&mut server, "Ann");
+        a.tx.send(ClientMsg::TakeUp { token: a_token.clone() }).unwrap();
+        assert_eq!(token(&a), a_token);
+        let table = wait_for(&a, at_table);
+        assert_eq!((table.waits, table.held_seats.len(), table.code), (true, 1, code.clone()));
+        while !left_a_game(&dir) || !shelf.games().is_empty() {
+            assert!(Instant::now() < deadline, "it is a table again");
+            thread::sleep(Duration::from_millis(20));
+        }
+        // The same with the token would do.
+        b.tx.send(ClientMsg::JoinByCode { code: code.clone() }).unwrap();
+        assert_eq!(token(&b), b_token);
+        assert_eq!(wait_for(&b, pack).pack, was.pack);
+        wait_for(&a, |m| at_table(m).filter(|l| !l.waits && l.players == 2));
+        // It goes down with it, and has it aside again.
+        drop((a, b, server));
+        while !std::fs::File::open(dir.join("lock")).is_ok_and(|f| f.try_lock().is_ok()) {
+            assert!(Instant::now() < deadline, "the server is down");
+            thread::sleep(Duration::from_millis(20));
+        }
+        let _server = Served::start(Some(dir.clone()));
+        while left_a_game(&dir) || shelf.find(&a_token).is_none() {
+            assert!(Instant::now() < deadline, "it is on the shelf again");
+            thread::sleep(Duration::from_millis(20));
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
