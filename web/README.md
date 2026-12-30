@@ -37,7 +37,7 @@ the local network for servers.
 
 | | profile | cold build | client-only rebuild | wasm |
 |---|---|---|---|---|
-| `web/build.sh` | `wasm-release` | ~50 min on 4 cores (2026-12-30) | ~5 min | 284 MB, 24.7 MB as a site packs it |
+| `web/build.sh` | `wasm-release` | 21 min on GitHub, ~50 here, 4 cores each (2026-12-30) | ~5 min | 284 MB, 24.7 MB as a site packs it |
 | `web/build.sh --debug` | `wasm-dev` | ~8.5 min on 24 cores (2026-10-05) | ~1.5 min | 317 MB |
 
 `wasm-release` has no LTO, and the engine in 16 units: with either the other way
