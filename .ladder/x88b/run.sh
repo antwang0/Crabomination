@@ -4,8 +4,13 @@
 # in both seats, and that bot reads every simulated attack and block with all four FRA nets. The ends stay with the four nets.
 #   `-v1`: the simulated lines are read by one of the four, another each world. `-v0`: by the material evaluation, no net.
 # Which one plays: both are priced first (corpus_regret --a P-vX --b P --classes play --one-in 4, all 600 recorded games; the two asks share
-#   their dice, so only the check's verdict differs). The cheaper of the two in CPU whose mean loss a decision is under 0.02 points plays
+#   their dice, so only the check's verdict differs; that is 19,108 spots, 9 hours, so the first 3,000 in the tool's random order, as in
+#   x76: settled with no price read). The cheaper of the two in CPU whose mean loss a decision is under 0.02 points plays
 #   the match (the whole check was worth +0.126 +- 0.082 there, x76). If neither is under it, no match.
+# Added 2026-12-31, still before a price was read or a game played: `-vq`, the check stops after 4, 8 or 12 worlds once the answer is
+#   clear (the gap is over two standard errors, or no world told the two moves apart). At 96 recorded checks that is 9.3 worlds of 16, no
+#   check turned round, 5 small gaps (0.0001 a check, of a mean 0.037) read as none. It joins whichever reader plays, if 400 more recorded
+#   positions keep its loss under 0.001 a check; without a reader it plays alone.
 # FRA sealed, client nets, paired, pinned search. Twelve cells of 10 games x 12 decks (1,440 games), none played before:
 #   8011 8017 8039 | 8053 8069 8081 | 8087 8089 8093 | 8101 8111 8117. Stop and fail after six cells if pooled < 47.0.
 #   PROPOSE (the user decides) iff pooled >= 49.5 and no group of three < 46.0. "No loss" is the question: what it buys is time, not
