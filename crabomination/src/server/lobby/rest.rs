@@ -350,6 +350,9 @@ mod tests {
         let code = m.lobbies[0].code.clone();
         assert_eq!(m.waited_for(&code, "Bob"), Some(bobs.clone()));
         assert_eq!(m.waited_for(&code, "Eve"), None);
+        // The clock again: a slow machine has spent a second by now, and what a joiner is
+        // shown is timed by the clock itself.
+        let now = Instant::now();
         comes(&mut m, 22, "Bob", &bobs, now);
         comes(&mut m, 21, "Ann", &anns, now);
         let out = m.tick(now);
