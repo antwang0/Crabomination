@@ -1250,8 +1250,12 @@ mod tests {
         move |w| *w.resource::<State<AppState>>().get() == state
     }
 
+    /// The format comes last, and with it the way back is saved again: two
+    /// visitors of one test save it in the same place.
     fn started(world: &World) -> bool {
-        world.resource::<LobbyState>().match_started && world.resource::<ResumeInfo>().token.is_some()
+        world.resource::<LobbyState>().match_started
+            && world.resource::<ResumeInfo>().token.is_some()
+            && world.resource::<ServerLink>().format.is_some()
     }
 
     /// The match they are in begins, and Ann gives it up at once: what each
