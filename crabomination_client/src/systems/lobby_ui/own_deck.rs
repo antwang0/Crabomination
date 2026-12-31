@@ -24,10 +24,13 @@ pub(super) struct OwnDeck {
 /// Your saved decks that can be played in `format`.
 pub(super) fn own_decks(format: MatchFormat) -> Vec<OwnDeck> {
     let own = |saved: SavedDeck| {
-        let (commanders, main, label) = match (format, saved.commander_seat()) {
-            (MatchFormat::Commander, Some((commanders, main))) => (commanders, main, saved.commanders()),
-            // A Commander deck may be legal in the others, but is not for them.
-            (MatchFormat::Commander, None) | (_, Some(_)) => return None,
+        let (commanders, main, label) = match format {
+            MatchFormat::Commander(kind) => {
+                let (commanders, main) = saved.commander_seat(kind)?;
+                (commanders, main, saved.commanders())
+            }
+            // One of Commander may be legal in the others, but is not for them.
+            _ if !saved.commanders().is_empty() => return None,
             _ => (Vec::new(), import_deck(&saved.text, format).ok()?.main, saved.name.clone()),
         };
         let face = DeckFace::of(&commanders, &main, Some(colors_of(&commanders, &main)));

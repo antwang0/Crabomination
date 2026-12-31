@@ -1,5 +1,6 @@
 //! Ways to play that change the table rather than the decks: Planechase (CR
-//! 901), Archenemy (CR 904), Emperor (CR 809) and Two-Headed Giant (CR 810).
+//! 901), Archenemy (CR 904), Emperor (CR 809), Two-Headed Giant (CR 810) and
+//! [Kingdoms](crate::kingdoms).
 //!
 //! Archenemy is the one of Commander decks: the archenemy has 60 life and goes
 //! first, and the others share 60. They take their turns one after another
@@ -21,6 +22,7 @@ pub enum Variant {
     Archenemy,
     Emperor,
     TwoHeadedGiant,
+    Kingdoms,
 }
 
 /// The archenemy's life, and what the others share.
@@ -34,7 +36,8 @@ const TEAMS: usize = 2;
 const PER_TEAM: usize = 3;
 
 impl Variant {
-    pub const ALL: [Self; 5] = [Self::None, Self::Planechase, Self::TwoHeadedGiant, Self::Archenemy, Self::Emperor];
+    pub const ALL: [Self; 6] =
+        [Self::None, Self::Planechase, Self::TwoHeadedGiant, Self::Archenemy, Self::Emperor, Self::Kingdoms];
 
     /// The protocol it first appeared in ([`crate::net::PROTOCOL`]): an older
     /// peer can't read the settings of a table that has it.
@@ -42,6 +45,7 @@ impl Variant {
         match self {
             Self::None | Self::Planechase | Self::Archenemy | Self::Emperor => 0,
             Self::TwoHeadedGiant => 12,
+            Self::Kingdoms => 13,
         }
     }
 
@@ -52,6 +56,7 @@ impl Variant {
             Self::Archenemy => "Archenemy",
             Self::Emperor => "Emperor",
             Self::TwoHeadedGiant => "Two-Headed Giant",
+            Self::Kingdoms => "Kingdoms",
         }
     }
 
@@ -70,6 +75,9 @@ impl Variant {
             Self::Emperor => {
                 "Two teams of three. The emperor sits in the middle, and a team is out when its emperor is. You attack the player beside you, and your spells only reach so far."
             }
+            Self::Kingdoms => {
+                "Everyone has a secret role, and only the King's is known. The Knight wins with the King, the Bandits when the King is out, and the Renegade by being the last one left."
+            }
         }
     }
 
@@ -80,23 +88,24 @@ impl Variant {
             Self::Archenemy => 3..=4,
             Self::TwoHeadedGiant => 4..=4,
             Self::Emperor => TEAMS * PER_TEAM..=TEAMS * PER_TEAM,
+            Self::Kingdoms => 4..=6,
         }
     }
 
-    /// The seats a table can have for it where the players make their decks: a
-    /// draft or Sealed.
+    /// The seats a table can have for it that isn't one for Commander.
     pub fn limited_seats(self) -> std::ops::RangeInclusive<usize> {
-        let seats = self.seats();
-        *seats.start()..=(*seats.end()).min(4)
+        match self {
+            Self::TwoHeadedGiant => 4..=4,
+            _ => 2..=6,
+        }
     }
 
-    /// Whether a game for two can have it, as one with decks of sixty is.
+    /// Whether a game for two can have it.
     pub fn for_two(self) -> bool {
         self.seats().contains(&2)
     }
 
-    /// Whether players who make their decks at the table can have it: a draft or
-    /// Sealed.
+    /// Whether a game that isn't Commander can have it.
     pub fn for_limited(self) -> bool {
         self.for_two() || self == Self::TwoHeadedGiant
     }
@@ -107,7 +116,7 @@ impl Variant {
     /// seat's partner. `None` where it is everyone for themselves.
     pub fn side(self, seat: usize, lead: usize) -> Option<(usize, bool)> {
         match self {
-            Self::None | Self::Planechase => None,
+            Self::None | Self::Planechase | Self::Kingdoms => None,
             Self::Archenemy => Some(if seat == lead { (0, true) } else { (1, false) }),
             Self::TwoHeadedGiant => Some((usize::from(seat != 0 && seat != Self::partner(lead)), false)),
             Self::Emperor => {
@@ -181,6 +190,7 @@ impl Variant {
                 // CR 809.4: the emperor of one team, whichever, goes first.
                 game.set_starting_player((lead + rng.random_range(0..TEAMS) * PER_TEAM) % seats);
             }
+            Self::Kingdoms => game.found_kingdom(),
         }
     }
 }

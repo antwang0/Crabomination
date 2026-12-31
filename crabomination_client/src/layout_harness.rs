@@ -360,7 +360,7 @@ pub fn fixture_state(seats: usize, partners: bool, viewer_hand: Option<usize>) -
             .iter()
             .map(|d| crabomination::pod::SeatDeck { commanders: d.commanders, main: d.main })
             .collect();
-        crabomination::demo::build_commander_pod_seeded(&stock, 7)
+        crabomination::demo::build_commander_pod_seeded(&stock, crabomination::format::CommanderKind::Commander, 7)
     };
     for seat in 0..g.players.len() {
         g.players[seat].name = if seat == 0 { "You".into() } else { format!("Bot {seat}") };
@@ -527,8 +527,8 @@ pub fn open_deck_picker_for_screenshot(
     }
     *done = true;
     if args.deck_picker {
-        fields.format = crate::menu::MatchFormat::Commander;
-        picker.open(crate::dealing::DeckKind::Pod);
+        fields.format = crate::menu::MatchFormat::COMMANDER;
+        picker.open(crate::dealing::DeckKind::Pod(Default::default()));
         return;
     }
     if let Some(format) = args.menu_format {
@@ -608,12 +608,12 @@ pub fn open_shortcut_help_for_screenshot(
 /// `--draft`: start a Cube draft from the menu.
 pub fn start_draft_for_screenshot(
     args: Res<HarnessArgs>,
-    mut format: ResMut<crate::menu::PendingDraftFormat>,
+    mut draft: ResMut<crate::menu::PendingDraft>,
     mut next_state: ResMut<NextState<crate::menu::AppState>>,
     mut done: Local<bool>,
 ) {
     if args.draft && !*done {
-        format.0 = crate::menu::MatchFormat::Cube;
+        *draft = default();
         next_state.set(crate::menu::AppState::Drafting);
         *done = true;
     }

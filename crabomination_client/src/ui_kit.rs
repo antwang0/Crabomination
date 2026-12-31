@@ -139,6 +139,13 @@ pub(crate) enum Look {
     Faint,
 }
 
+/// Whether a screen below a panel can have the keys again. The one that closed
+/// the panel is still there to read for two frames. `wait` is the caller's own.
+pub(crate) fn keys_are_free(open: bool, wait: &mut u8) -> bool {
+    *wait = if open { 2 } else { wait.saturating_sub(1) };
+    !open && *wait == 0
+}
+
 pub(crate) fn button<'a>(
     parent: &'a mut ChildSpawnerCommands,
     f: &UiFonts,

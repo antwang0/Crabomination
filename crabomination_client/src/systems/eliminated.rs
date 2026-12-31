@@ -40,10 +40,16 @@ pub fn two_sides(cv: &crabomination::net::ClientView) -> bool {
     teams.len() == 2
 }
 
+/// Whether it says something how long a player lasted: not between two sides, nor
+/// in Kingdoms, which some win who are out.
+pub fn has_places(cv: &crabomination::net::ClientView) -> bool {
+    !two_sides(cv) && cv.players.iter().all(|p| p.role.is_none())
+}
+
 /// "You finished 3rd of 4" — the viewer's placing, when they have one.
 pub fn placing_line(cv: &crabomination::net::ClientView) -> Option<String> {
     let me = cv.players.iter().find(|p| p.seat == cv.your_seat)?;
-    let place = me.placement.filter(|_| !two_sides(cv))?;
+    let place = me.placement.filter(|_| has_places(cv))?;
     Some(format!("You finished {} of {}", ordinal(place), cv.players.len()))
 }
 
@@ -120,7 +126,13 @@ pub fn sync_out_panel(
         Some(line) => format!("You're out — {}", line.trim_start_matches("You finished ")),
         None => "You're out".to_string(),
     };
-    let detail = out_detail(me).unwrap_or_default();
+    use crabomination::kingdoms::Role;
+    let mut detail = out_detail(me).unwrap_or_default();
+    detail += match me.role {
+        Some(Role::Knight) => ". You still win if the King does",
+        Some(Role::Bandit) => ". You still win if the King goes out",
+        _ => "",
+    };
     let button = |label: &'static str, bg: Color| {
         (
             Button,

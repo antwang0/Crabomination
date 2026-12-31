@@ -14,11 +14,13 @@
 //! the seat's picks so far, greedy, ties broken on mana value. No synergy or
 //! archetype detection.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
+use crate::boosters::{self, SetCode};
 use crate::fxhash::HashMap;
 
-use rand::{Rng, RngExt};
+use rand::{Rng, RngExt, SeedableRng};
 
 use crate::card::{CardDefinition, CreatureType, Keyword};
 use crate::cube::{CardFactory, all_cube_cards};
@@ -244,11 +246,15 @@ impl<'a> SosPacks<'a> {
 
 impl DraftPool {
     /// Roll one 15-card pack: uniform for Cube (`generate_pack`), stratified
-    /// by color for SoS (`generate_sos_pack`).
+    /// by color for SoS (`generate_sos_pack`), by rarity for a set.
     pub fn generate_pack<R: Rng>(self, pool: &[CardFactory], rng: &mut R) -> Vec<CardFactory> {
         match self {
             DraftPool::Cube | DraftPool::Own => generate_pack(pool, rng),
             DraftPool::Sos => generate_sos_pack(pool, rng),
+            DraftPool::Set(code) => match boosters::of(code) {
+                Some(one) => one.roll(rng),
+                None => generate_pack(pool, rng),
+            },
         }
     }
 }
@@ -827,12 +833,14 @@ pub fn sos_draft_pool_ref() -> &'static [CardFactory] {
     POOL.get_or_init(crate::sos_mode::all_sos_cards)
 }
 
-/// Which cards a draft draws from: the curated cube pool, or the Secrets of
-/// Strixhaven cards (`sos_mode::all_sos_cards`).
+/// Which cards a draft draws from: the curated cube pool, the Secrets of
+/// Strixhaven cards (`sos_mode::all_sos_cards`), or the boosters of a set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DraftPool {
     Cube,
     Sos,
+    /// Packs as they were printed ([`crate::boosters`]).
+    Set(SetCode),
     /// A cube of the players' own ([`crate::own_cube`]), which only the pod
     /// knows the cards of.
     Own,
@@ -843,15 +851,17 @@ impl DraftPool {
         match self {
             DraftPool::Cube => draft_pool(),
             DraftPool::Sos => sos_draft_pool(),
+            DraftPool::Set(code) => boosters::of(code).map(|one| one.all().collect()).unwrap_or_default(),
             DraftPool::Own => Vec::new(),
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Cow<'static, str> {
         match self {
-            DraftPool::Cube => "Cube",
-            DraftPool::Sos => "SoS",
-            DraftPool::Own => "Your cube",
+            DraftPool::Cube => "Cube".into(),
+            DraftPool::Sos => "SoS".into(),
+            DraftPool::Set(code) => code.title(),
+            DraftPool::Own => "Your cube".into(),
         }
     }
 }
@@ -1037,6 +1047,9 @@ pub struct DraftPod {
     /// Paliano Vanguards a seat has turned face down; each one buys one
     /// creature-type note.
     vanguards_used: Vec<u32>,
+    /// What each round's packs are opened with, where they are to be the same
+    /// for everyone ([`crate::daily`]).
+    seed: Option<u64>,
 }
 
 /// A [`DraftPod`] by the names of its cards.
@@ -1049,6 +1062,8 @@ pub struct SavedPod {
     /// By seat, what the cards that matter in a draft did.
     #[serde(default)]
     matters: Vec<SavedMatters>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seed: Option<u64>,
 }
 
 /// See [`SavedPod::matters`].
@@ -1068,6 +1083,11 @@ impl SavedPod {
     pub fn round_and_pick(&self) -> (u32, u32) {
         (self.pack_round, self.pick_in_round)
     }
+
+    /// How many cards that seat has.
+    pub fn picked(&self, seat: usize) -> usize {
+        self.picks.get(seat).map_or(0, Vec::len)
+    }
 }
 
 impl DraftPod {
@@ -1077,13 +1097,29 @@ impl DraftPod {
     }
 
     pub fn with_pool(pool_kind: DraftPool, pool: Vec<CardFactory>) -> Self {
-        let mut rng = rand::rng();
         let mut pod = Self::empty(pool_kind, pool);
-        for seat in 0..POD_SIZE {
-            let pack = pod.open_pack(&mut rng);
-            pod.packs[seat].push(pack);
-        }
+        pod.open_round();
         pod
+    }
+
+    /// One whose packs are the same each time, for the same picks.
+    pub fn seeded(pool_kind: DraftPool, seed: u64) -> Self {
+        let mut pod = Self { seed: Some(seed), ..Self::empty(pool_kind, pool_kind.factories()) };
+        pod.open_round();
+        pod
+    }
+
+    /// One pack for each seat.
+    fn open_round(&mut self) {
+        let mut rng = match self.seed {
+            Some(seed) => rand::rngs::StdRng::seed_from_u64(seed.wrapping_add(u64::from(self.pack_round))),
+            None => rand::make_rng(),
+        };
+        self.packs.iter_mut().for_each(Vec::clear);
+        for seat in 0..POD_SIZE {
+            let pack = self.open_pack(&mut rng);
+            self.packs[seat].push(pack);
+        }
     }
 
     /// A pack that nobody has seen: of the players' own cube, cards that weren't
@@ -1098,7 +1134,7 @@ impl DraftPod {
     }
 
     /// Before the first packs are opened.
-    fn empty(pool_kind: DraftPool, pool: Vec<CardFactory>) -> Self {
+    pub fn empty(pool_kind: DraftPool, pool: Vec<CardFactory>) -> Self {
         Self {
             pool,
             pool_kind,
@@ -1113,6 +1149,7 @@ impl DraftPod {
             round_picks: vec![0; POD_SIZE],
             sneaks_used: vec![0; POD_SIZE],
             vanguards_used: vec![0; POD_SIZE],
+            seed: None,
         }
     }
 
@@ -1216,6 +1253,7 @@ impl DraftPod {
                     vanguards_used: self.vanguards_used[seat],
                 })
                 .collect(),
+            seed: self.seed,
         }
     }
 
@@ -1226,7 +1264,7 @@ impl DraftPod {
             names.iter().map(|name| crate::card_registry::factory_by_name(name)).collect()
         };
         let packs = |packs: &Vec<Vec<String>>| -> Option<Vec<_>> { packs.iter().map(cards).collect() };
-        let mut pod = Self::empty(kind, pool);
+        let mut pod = Self { seed: saved.seed, ..Self::empty(kind, pool) };
         (pod.pack_round, pod.pick_in_round) = (saved.pack_round, saved.pick_in_round);
         pod.packs = saved.packs.iter().map(packs).collect::<Option<_>>()?;
         pod.picks = saved.picks.iter().map(cards).collect::<Option<_>>()?;
@@ -1276,12 +1314,7 @@ impl DraftPod {
         if self.pack_round > PACKS_PER_SEAT {
             return false;
         }
-        let mut rng = rand::rng();
-        self.packs.iter_mut().for_each(Vec::clear);
-        for seat in 0..POD_SIZE {
-            let pack = self.open_pack(&mut rng);
-            self.packs[seat].push(pack);
-        }
+        self.open_round();
         true
     }
 

@@ -103,7 +103,7 @@ fn listed(picker: &DeckPicker, kind: DeckKind, strengths: Option<&[Strength]>, s
         choice: DeckChoice::Stock(i),
         name: stock[i].name.into(),
         // The pool is what was picked.
-        detail: if any || kind == DeckKind::Pod { stock[i].detail.clone() } else { String::new() },
+        detail: if any || matches!(kind, DeckKind::Pod(_)) { stock[i].detail.clone() } else { String::new() },
         strength: strengths.map(|all| all[i]),
         chance: None,
         face: DeckFace::default(),
@@ -248,7 +248,7 @@ fn spawn_overlay(commands: &mut Commands, f: &UiFonts, kind: DeckKind, seats: us
         (whole, BackgroundColor(theme::OVERLAY_BG_HEAVY), GlobalZIndex(theme::layer::MODAL), DeckPickerRoot, MenuRoot);
     commands.spawn(root).with_children(|root| {
         let title = match kind {
-            DeckKind::Pod => "Commander decks".to_string(),
+            DeckKind::Pod(kind) => format!("{} decks", kind.label()),
             DeckKind::Sixty(pool) => format!("{} decks", pool.label()),
         };
         let window = panel(root, f, &title, |p| {
@@ -457,7 +457,7 @@ mod tests {
 
     #[test]
     fn the_menu_label_sums_up_the_picks() {
-        let mut fields = MenuFields { format: MatchFormat::Commander, pod_size: 4, ..Default::default() };
+        let mut fields = MenuFields { format: MatchFormat::COMMANDER, pod_size: 4, ..Default::default() };
         let label = |fields: &MenuFields| decks_summary(fields, DeckKind::of(fields.format).unwrap());
         fields.pod_decks.0[0] = DeckChoice::Stock(0);
         assert_eq!(label(&fields), "Sigarda (GW) vs random");

@@ -406,7 +406,7 @@ mod tests {
             code: code.into(),
             addr: addr.into(),
             token: format!("t-{code}"),
-            format: MatchFormat::Commander.key(),
+            format: MatchFormat::COMMANDER.key(),
             with: with.iter().map(|s| s.to_string()).collect(),
             turn: 7,
             stage: String::new(),

@@ -193,7 +193,8 @@ pub(crate) fn play() {
         None => SeatOccupant::Bot(bots.bot(seats)),
     };
     let occupants = (0..seats).map(sit).collect();
-    let game = SteppedMatch::new(state, occupants, human.into_iter().collect(), MatchOptions::default());
+    let options = MatchOptions { chess_clock: state.house.clock(), ..Default::default() };
+    let game = SteppedMatch::new(state, occupants, human.into_iter().collect(), options);
 
     let table: Rc<RefCell<Option<Table>>> = Rc::default();
     let wake = {

@@ -17,13 +17,41 @@ use crate::card::{CardId, Zone};
 use crate::decision::{Decision, DecisionAnswer, DeciderKind};
 
 impl GameState {
+    /// Whether `id` is the spell beside the planeswalker that leads an
+    /// Oathbreaker deck.
+    pub(crate) fn is_signature_spell(&self, id: CardId) -> bool {
+        self.commander_kind == crate::format::CommanderKind::Oathbreaker
+            && self.players.iter().any(|p| {
+                p.commanders.contains(&id)
+                    && (p.command.iter())
+                        .chain(p.graveyard.iter())
+                        .chain(p.hand.iter())
+                        .chain(p.library.iter())
+                        .chain(self.exile.iter())
+                        .any(|c| c.id == id && (c.definition.is_instant() || c.definition.is_sorcery()))
+            })
+    }
+
+    /// Whether commander `id` of `seat` is a signature spell, and what goes
+    /// with it isn't on the battlefield under their control.
+    pub(crate) fn signature_spell_waits(&self, seat: usize, id: CardId) -> bool {
+        self.is_signature_spell(id)
+            && !self.battlefield.iter().any(|c| c.controller == seat && self.players[seat].commanders.contains(&c.id))
+    }
+
     /// The SBA sweep's CR 903.9a pass. A prompting owner's commanders are left
     /// for [`pose_commander_return`](Self::pose_commander_return).
     pub(super) fn commander_zone_return_sba(&mut self) {
         for owner in 0..self.players.len() {
             for i in 0..self.players[owner].commanders.len() {
                 let id = self.players[owner].commanders[i];
-                let Some(zone) = self.commander_return_zone(owner, id) else {
+                let zone = self.commander_return_zone(owner, id);
+                // There is nothing else to do with a signature spell.
+                if let Some(zone) = zone.filter(|_| self.is_signature_spell(id)) {
+                    self.return_commander(owner, id, zone);
+                    continue;
+                }
+                let Some(zone) = zone else {
                     if self.commander_return_declined.contains(&id) {
                         self.commander_return_declined.retain(|d| *d != id);
                     }

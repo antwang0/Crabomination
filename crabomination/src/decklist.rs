@@ -47,6 +47,7 @@ use std::sync::OnceLock;
 use crate::fxhash::{HashMap, HashSet};
 
 use crate::cube::CardFactory;
+use crate::format::CommanderKind;
 
 /// Result of parsing a decklist: factory lists expanded by count, plus
 /// the lines that didn't resolve against the catalog.
@@ -115,12 +116,17 @@ impl DecklistParse {
     /// guessing the leader. Only resolved cards are read; unknown names are
     /// the caller's to report.
     pub fn commander_list(&self) -> Result<CommanderList, Vec<String>> {
+        self.command_list(CommanderKind::Commander)
+    }
+
+    /// [`Self::commander_list`] by the rules of `kind`.
+    pub fn command_list(&self, kind: CommanderKind) -> Result<CommanderList, Vec<String>> {
         let mut commanders = self.commanders.clone();
         let mut main = self.main.clone();
         let mut sideboard = self.sideboard.clone();
         if commanders.is_empty()
             && (1..=2).contains(&sideboard.len())
-            && sideboard.iter().all(|f| f().is_legendary())
+            && sideboard.iter().map(|f| f()).all(|def| def.is_legendary() || kind.leads(&def) || kind.is_signature(&def))
         {
             commanders = std::mem::take(&mut sideboard);
         }
@@ -134,12 +140,14 @@ impl DecklistParse {
         if self.sideboard_is_implicit {
             main.append(&mut sideboard);
         }
+        // The planeswalker first, then its spell.
+        commanders.sort_by_key(|f| kind.is_signature(&f()));
         let deck = crate::format::Deck {
             main: main.iter().map(|f| f()).collect(),
             commanders: commanders.iter().map(|f| f()).collect(),
             sideboard: sideboard.iter().map(|f| f()).collect(),
         };
-        match crate::format::validate_commander_deck(&deck) {
+        match crate::format::validate_command_deck(&deck, kind) {
             Ok(()) => Ok(CommanderList { commanders, main }),
             Err((generic, cmd)) => Err(cmd
                 .iter()
@@ -198,7 +206,9 @@ fn section_header(line: &str) -> Option<Section> {
         // A header is optional: Attraction cards route there from any
         // section, since they can't legally be anywhere else.
         "attractions" | "attraction deck" => Some(Section::Main),
-        "commander" | "commanders" => Some(Section::Commander),
+        "commander" | "commanders" | "oathbreaker" | "oathbreakers" | "signature spell" | "signature spells" => {
+            Some(Section::Commander)
+        }
         // Companion: the card still files with the maindeck (no dedicated
         // outside-the-game zone on import yet).
         "companion" => Some(Section::Main),
@@ -285,7 +295,7 @@ fn resolve(by_key: &HashMap<String, CardFactory>, name: &str) -> Option<CardFact
 }
 
 /// Split a leading `4 ` / `4x ` count off a line; `None` count = 1.
-fn split_count(line: &str) -> (u32, &str) {
+pub(crate) fn split_count(line: &str) -> (u32, &str) {
     let mut digits_end = 0;
     for (i, c) in line.char_indices() {
         if c.is_ascii_digit() {
@@ -376,6 +386,11 @@ fn import_index() -> &'static ImportIndex {
         }
         ImportIndex { by_key, names }
     })
+}
+
+/// The card that a list means by `name`.
+pub fn find_card(name: &str) -> Option<CardFactory> {
+    resolve(&import_index().by_key, name)
 }
 
 /// What an unknown (folded) name most likely meant — see

@@ -487,6 +487,13 @@ pub(crate) fn seat_flags(seat: usize, flags: &SeatFlags) {
     }
 }
 
+/// `name` sits at `seat` from now on, in place of a bot (`late`).
+pub(crate) fn sits(seat: usize, name: &str) {
+    if active() {
+        write_line(&serde_json::json!({ "sits": { "seat": seat, "name": name } }));
+    }
+}
+
 /// The chess clocks as one is handed over (`None`: an unclocked bot), so a
 /// restart doesn't refill them.
 pub(crate) fn clocks(left: &[Option<std::time::Duration>]) {
@@ -544,6 +551,7 @@ pub enum Line {
     Checkpoint { why: String, rng: u64, state: Box<GameState> },
     Turn(Fingerprint),
     Seat { seat: usize, flags: SeatFlags },
+    Sits { seat: usize, name: String },
     Clocks { left_ms: Vec<Option<u64>> },
     Restored {},
 }
@@ -665,6 +673,10 @@ pub(super) fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut Gam
         Line::Seat { seat, flags } => {
             let player = state.players.get_mut(*seat).ok_or_else(|| format!("line {i}: no seat {seat}"))?;
             flags.put(player);
+        }
+        Line::Sits { seat, name } => {
+            let player = state.players.get_mut(*seat).ok_or_else(|| format!("line {i}: no seat {seat}"))?;
+            player.name.clone_from(name);
         }
         Line::Search { .. } | Line::Clocks { .. } | Line::Restored {} => {}
     }

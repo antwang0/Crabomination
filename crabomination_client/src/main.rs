@@ -31,6 +31,7 @@ mod card;
 mod colors;
 mod config;
 mod cubes;
+mod daily;
 mod dealing;
 mod debug_export;
 mod deck_builder;
@@ -41,11 +42,13 @@ mod deck_link;
 mod deck_picker;
 mod deck_tile;
 mod game;
+mod house;
 mod install;
 mod keybinds;
 mod layout_harness;
 mod lesson;
 mod local_match;
+mod look_back;
 mod looks;
 mod mana_text;
 mod menu;
@@ -58,6 +61,7 @@ mod runs;
 mod saved_decks;
 mod scryfall;
 mod series;
+mod sets;
 mod storage;
 #[cfg(target_arch = "wasm32")]
 mod ws_client;
@@ -401,7 +405,7 @@ fn main() {
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
             (series::SeriesPlugin, runs::RunsPlugin),
-            cubes::CubesPlugin,
+            (cubes::CubesPlugin, sets::SetsPlugin, house::HousePlugin, look_back::LookBackPlugin, daily::DailyPlugin),
             looks::LooksPlugin,
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,

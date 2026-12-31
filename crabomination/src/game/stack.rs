@@ -9718,7 +9718,7 @@ impl GameState {
             let lost_to_commander = self
                 .commander_damage
                 .iter()
-                .any(|((victim, _), amt)| *victim == i && *amt >= 21);
+                .any(|((victim, _), amt)| *victim == i && *amt >= self.commander_damage_loses());
             // Phyrexian Unlife — the life half of the loss SBA is skipped
             // (poison / commander losses still apply). The check is a
             // whole-board static walk, so it runs only behind the
@@ -9846,6 +9846,9 @@ impl GameState {
     /// opponent leaves, whatever else is pending).
     #[inline]
     pub(crate) fn settle_game_over_if_decided(&mut self, events: &mut Vec<GameEvent>) {
+        if self.kingdom.is_some() && self.game_over.is_none() {
+            return self.settle_kingdom(events);
+        }
         if self.game_over.is_none() {
             // One seat walk, no allocation (this used to build and sort two
             // `Vec`s every sweep): is more than one team still alive?

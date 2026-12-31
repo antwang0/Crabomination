@@ -28,7 +28,7 @@ use bevy::prelude::*;
 use crabomination::bracket::Verdict;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
-use crabomination::format::CardPool;
+use crabomination::format::{CardPool, CommanderKind};
 use crabomination::printings::Rarity;
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
 
@@ -73,7 +73,7 @@ impl Plugin for DeckBuilderPlugin {
             .add_systems(
                 Update,
                 (
-                    keys.before(TypingSet),
+                    keys.before(TypingSet).run_if(crate::sets::not_picking).run_if(crate::look_back::not_looking_back),
                     (
                         (typed, load, press, screen::enter_set, act, hear_server, paste, judge, net::think, (share, keep_run), search)
                             .chain(),
@@ -419,7 +419,7 @@ impl Bench {
             self.save()?;
         }
         self.deck = Deck::from_pool(&sealed_pool_of(set, rand::random(), SEALED_PACKS));
-        self.name = crate::saved_decks::new_name(&format!("{} Sealed", crate::menu::packs_of(set)));
+        self.name = crate::saved_decks::new_name(&format!("{} Sealed", set.title()));
         (self.saved, self.clean, self.past, self.future) = Default::default();
         self.side = false;
         self.filter = Filter { order: Order::Net, ..default() };
@@ -489,10 +489,11 @@ enum Act {
     StopTest,
     /// Choose a pool to open, and open it.
     ChoosePool,
-    OpenPool(SealedSet),
+    /// Of the set that is picked ([`MenuFields::set`]).
+    OpenPool,
     /// Choose the cards that Constructed is played with.
     ChooseCards,
-    PlayWith(CardPool),
+    PlayWith(MatchFormat),
     Undo,
     Redo,
     Copy,
@@ -692,7 +693,7 @@ fn load(
     // What isn't saved is there to lose from the start.
     bench.clean = if saved.is_some() { (name.clone(), deck.clone()) } else { Default::default() };
     fields.format = format_for(&deck, &fields);
-    if fields.format == MatchFormat::Commander && deck.is_empty() {
+    if fields.format.is_commander() && deck.is_empty() {
         bench.seek = Seek::Commander;
     }
     (bench.name, bench.saved, bench.deck) = (name, saved, deck);
@@ -701,11 +702,13 @@ fn load(
 /// The format to build `deck` for: the menu's, unless it plainly is another's.
 fn format_for(deck: &Deck, menu: &MenuFields) -> MatchFormat {
     if !deck.pile(Part::Commander).is_empty() {
-        return MatchFormat::Commander;
+        // Of the kind it is a deck for, if that can be told.
+        let mut kinds = std::iter::once(menu.kind).chain(CommanderKind::ALL).map(MatchFormat::Commander);
+        return kinds.find(|format| deck.ruling(*format).is_ready()).unwrap_or(MatchFormat::Commander(menu.kind));
     }
     let constructed = MatchFormat::Constructed(menu.pool);
     match menu.format {
-        MatchFormat::Commander => {
+        MatchFormat::Commander(_) => {
             let pools = std::iter::once(constructed).chain(CardPool::ALL.map(MatchFormat::Constructed));
             pools.into_iter().find(|format| deck.ruling(*format).is_ready()).unwrap_or(menu.format)
         }
@@ -902,8 +905,10 @@ fn act(
     };
     for act in acts {
         bench.said.clear();
-        if let Act::PlayWith(pool) = act {
-            (menu.pool, menu.format) = (pool, MatchFormat::Constructed(pool));
+        if let Act::PlayWith(format) = act {
+            menu.format = format;
+            menu.pool = format.pool().unwrap_or(menu.pool);
+            menu.kind = format.commander().unwrap_or(menu.kind);
         }
         do_one(act, &mut bench, cards, &menu, &mut clipboard, &mut leaving);
     }
@@ -946,7 +951,7 @@ fn do_one(
             Act::Play => return play_run(id, bench, menu, leaving),
             // It is kept as it is ([`keep_run`]).
             Act::Leave | Act::LeaveAnyway => return leaving.home(),
-            Act::Paste | Act::ChoosePool | Act::OpenPool(_) => {
+            Act::Paste | Act::ChoosePool | Act::OpenPool => {
                 return bench.said = "Only the cards you opened can go in this deck.".into();
             }
             _ => {}
@@ -956,7 +961,8 @@ fn do_one(
         Act::Add(name) => {
             let Some(card) = cards.get(name) else { return };
             if bench.seek != Seek::Cards {
-                bench.change(|deck| deck.lead_with(card, cards));
+                let kind = menu.format.commander().unwrap_or_default();
+                bench.change(|deck| deck.lead_with(card, cards, kind));
                 bench.seek = Seek::Cards;
                 // It was a commander's name that was searched for.
                 bench.filter.text.clear();
@@ -1043,9 +1049,9 @@ fn do_one(
         #[cfg(not(target_arch = "wasm32"))]
         Act::StopTest => leaving.trial.stop(),
         Act::ChoosePool => bench.over = Some(Over::Pool),
-        Act::OpenPool(set) => {
+        Act::OpenPool => {
             bench.over = None;
-            match bench.open_pool(set) {
+            match bench.open_pool(crate::sets::sealed(menu.set)) {
                 Ok(run) => bench.run = Some(leaving.runs.begin(run)),
                 Err(why) => bench.said = why,
             }
@@ -1247,7 +1253,7 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
     }
     let Some(cards) = cards::ready().filter(|_| bench.opening.is_none()) else { return };
     let format = fields.format;
-    let pod = format == MatchFormat::Commander;
+    let pod = format.is_commander();
     if bench.seek != Seek::Cards && !pod {
         bench.seek = Seek::Cards;
     } else if pod
@@ -1271,12 +1277,13 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
         return;
     }
     let rules = crate::deck_import::rules(format);
+    let kind = format.commander().unwrap_or_default();
     let leader = asked.leader.and_then(|name| cards.get(name));
     let mut found = cards.find(&asked.filter, |card| {
         let fits = match asked.seek {
             Seek::Cards => asked.identity.is_none_or(|identity| card.identity.is_subset_of(identity)),
-            Seek::Commander => card.leads,
-            Seek::Partner => leader.is_some_and(|leader| cards::may_partner(leader, card)),
+            Seek::Commander => card.leads_in(kind),
+            Seek::Partner => leader.is_some_and(|leader| cards::may_partner(leader, card, kind)),
         };
         let there = asked.pool.as_ref().is_none_or(|pool| pool.binary_search(&card.name).is_ok());
         fits && there && (!asked.legal || rules.legality(card.name).is_allowed())
@@ -1307,7 +1314,8 @@ fn judge(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
         return;
     }
     bench.ruling = bench.deck.ruling(format);
-    let commander = format == MatchFormat::Commander && !bench.deck.is_empty();
+    // Commander itself has them, its kin don't.
+    let commander = format == MatchFormat::COMMANDER && !bench.deck.is_empty();
     bench.bracket = commander.then(|| crabomination::bracket::check(bench.deck.names()));
     bench.advisor = net::Advisor::of(&bench.deck, format, pooled, bench.ruling.is_ready(), cards);
     if bench.net().is_none() && bench.filter.order == Order::Net {
@@ -1417,7 +1425,7 @@ mod tests {
     #[test]
     fn a_commander_deck_from_nothing_to_saved() {
         let _shelf = TestShelf::take();
-        let mut b = Builder::open(MatchFormat::Commander, ToBuild::New);
+        let mut b = Builder::open(MatchFormat::COMMANDER, ToBuild::New);
         assert_eq!(b.bench().seek, Seek::Commander);
         assert!(b.bench().found.iter().all(|c| c.leads));
         b.search("krenko mob");
@@ -1509,7 +1517,7 @@ mod tests {
         let _shelf = TestShelf::take();
         let list = "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Gamble\n1 Mana Vault\n1 Ruination\n96 Mountain\n";
         saved_decks::save_as("Krenko", list, None).unwrap();
-        let mut b = Builder::open(MatchFormat::Commander, ToBuild::Saved(saved_decks::find("Krenko").unwrap()));
+        let mut b = Builder::open(MatchFormat::COMMANDER, ToBuild::Saved(saved_decks::find("Krenko").unwrap()));
         assert_eq!(b.bench().bracket.as_ref().unwrap().bracket, 5);
         b.act(Act::TakeBack("Ruination"));
         b.act(Act::Strength);
@@ -1628,7 +1636,7 @@ mod tests {
         let list = ToBuild::List { name: None, text: "30 Mountain\n1 Krenko, Mob Boss\n".into() };
         let mut b = Builder::open(MatchFormat::default(), list);
         assert_eq!(b.bench().seek, Seek::Cards);
-        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::Commander;
+        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::COMMANDER;
         b.app.update();
         assert_eq!((b.bench().seek, b.bench().found[0].name), (Seek::Commander, "Krenko, Mob Boss"));
         b.act(Act::Add("Krenko, Mob Boss"));
@@ -1643,7 +1651,8 @@ mod tests {
         let _shelf = TestShelf::take();
         let mut b = Builder::open(MatchFormat::Sealed, ToBuild::Pool);
         assert_eq!(b.bench().over, Some(Over::Pool));
-        b.act(Act::OpenPool(SealedSet::Fra));
+        b.app.world_mut().resource_mut::<MenuFields>().set = SealedSet::Fra.code();
+        b.act(Act::OpenPool);
         assert_eq!((b.bench().over.clone(), b.bench().name.as_str()), (None, "Reality Fracture Sealed"));
         let pool = b.bench().deck.clone();
         assert_eq!((pool.size(), pool.side_size()), (0, 84));
@@ -1689,7 +1698,7 @@ mod tests {
         let deck = b.bench().deck.clone();
         let runs = b.app.world_mut().remove_resource::<Runs>().unwrap();
         assert!(runs.opened().is_some_and(|run| !run.is_on() && run.name == "Reality Fracture Sealed"));
-        let mut b = Builder::open(MatchFormat::Commander, ToBuild::Run);
+        let mut b = Builder::open(MatchFormat::COMMANDER, ToBuild::Run);
         b.app.insert_resource(runs);
         b.app.world_mut().insert_resource(ToBuild::Run);
         b.app.world_mut().run_system_cached(enter).unwrap();

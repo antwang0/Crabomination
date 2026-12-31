@@ -53,7 +53,7 @@ impl Rarity {
     }
 
     fn of(letter: u8) -> Option<Rarity> {
-        Some(match letter {
+        Some(match letter.to_ascii_lowercase() {
             b'c' => Rarity::Common,
             b'u' => Rarity::Uncommon,
             b'r' => Rarity::Rare,
@@ -75,6 +75,8 @@ pub struct Set {
     /// One to look for cards by, rather than promos, a list of reprints, or a
     /// set only a computer has.
     pub main: bool,
+    /// It has boosters to draft, or to build a deck of ([`crate::boosters`]).
+    pub drafted: bool,
 }
 
 /// What is known of one card.
@@ -87,9 +89,15 @@ pub struct Printed {
 impl Printed {
     /// The sets it is in, the first first, by code, and its rarity there.
     pub fn sets(self) -> impl Iterator<Item = (&'static str, Rarity)> {
+        self.printings().map(|(code, rarity, _)| (code, rarity))
+    }
+
+    /// The same, and whether the set's boosters have it.
+    pub(crate) fn printings(self) -> impl Iterator<Item = (&'static str, Rarity, bool)> {
         self.sets.split(' ').filter_map(|one| {
             let (code, rarity) = one.split_at_checked(one.len().checked_sub(1)?)?;
-            Some((code, Rarity::of(rarity.as_bytes()[0])?))
+            let letter = rarity.as_bytes()[0];
+            Some((code, Rarity::of(letter)?, letter.is_ascii_uppercase()))
         })
     }
 
@@ -103,6 +111,9 @@ impl Printed {
             Format::Vintage => 4,
             Format::Pauper => 5,
             Format::Commander => 6,
+            Format::Brawl => 7,
+            Format::Oathbreaker => 8,
+            Format::PauperCommander => 9,
             _ => return None,
         };
         Some(match self.legal.as_bytes().get(place) {
@@ -132,8 +143,8 @@ static SETS: LazyLock<Vec<Set>> = LazyLock::new(|| {
     let read = |line: &'static str| {
         let mut parts = line.split('\t');
         let (code, released) = (parts.next()?, parts.next()?);
-        let main = parts.next()? == "+";
-        Some(Set { code, name: parts.next()?, released, main })
+        let marks = parts.next()?;
+        Some(Set { code, name: parts.next()?, released, main: marks.starts_with('+'), drafted: marks.ends_with('b') })
     };
     SETS_TEXT.lines().skip(1).filter_map(read).collect()
 });
@@ -142,6 +153,11 @@ static SETS: LazyLock<Vec<Set>> = LazyLock::new(|| {
 /// card, both halves.
 pub fn printed(name: &str) -> Option<Printed> {
     CARDS.get(&fold_name(name)).copied()
+}
+
+/// Every card, by its name as [`fold_name`] has it.
+pub(crate) fn cards() -> impl Iterator<Item = (&'static str, Printed)> {
+    CARDS.iter().map(|(name, card)| (name.as_str(), *card))
 }
 
 /// Whether the card named `name` is legal in `format`, if that has a list of

@@ -22,16 +22,21 @@ use crate::dealing::{Decks, Lead, name_seats};
 use crate::local_match::{self, Bots, LocalMatch};
 use crate::saved_decks::DeckName;
 use crate::series::Series;
+use crabomination::boosters::SetCode;
 use crabomination::cube::build_cube_state;
+use crabomination::draft::DraftNotes;
+use crabomination::duel_draft::DraftStyle;
+use crabomination::house::HouseRules;
+use crate::systems::draft::Plan;
 use crabomination::sos_mode::build_sos_state;
 use crabomination::demo::{build_commander_state, build_demo_state};
-use crabomination::format::CardPool;
+use crabomination::format::{CardPool, CommanderKind};
 use crabomination::game::GameState;
 // Aliased: `bevy::prelude::Color` is the other `Color` in this file.
 use crabomination::mana::{Color as MtgColor, ColorSet};
 use crabomination::sos_mode::College;
 use crabomination::invite::{self, JoinTarget};
-use crabomination::net::LobbyFormat;
+use crabomination::net::{LobbyFormat, TableSettings};
 use crabomination::variant::Variant;
 use crabomination::server::game_record::Journal;
 use crabomination::server::{
@@ -51,14 +56,15 @@ pub enum AppState {
     /// `AuditTarget` and transitions into `InGame` with an
     /// audit-tailored state (see `crate::audit::build_audit_state`).
     Audit,
-    /// 8-seat booster draft against 7 bots. Owned by
-    /// `crate::systems::draft::DraftPlugin`; cards are drawn from
-    /// either the cube pool or the Secrets of Strixhaven pool
-    /// depending on `PendingDraftFormat`. On completion it goes on in `Run`.
+    /// A draft against bots, or at a table online. Owned by
+    /// `crate::systems::draft::DraftPlugin`; `PendingDraft` says of what, and
+    /// how. On completion it goes on in `Run`.
     Drafting,
     /// The seven opponents of a draft or a Sealed pool against bots, to be played one
     /// after another (`crate::runs`).
     Run,
+    /// The Daily Draft, and how friends did with the same packs (`crate::daily`).
+    Daily,
     /// Building a deck from every card there is (`crate::deck_builder`).
     /// `ToBuild` says which.
     DeckBuilder,
@@ -106,23 +112,21 @@ pub enum Arrival {
     TakeUp(String),
 }
 
-/// Set by the menu when the player picks "Draft"; read by the draft
-/// plugin to choose which card pool the booster packs sample from.
-/// Defaults to `Cube` so older save/restore paths still work.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PendingDraftFormat(pub MatchFormat);
+/// Set by the menu when the player begins a draft against bots, for the draft's
+/// screens to read.
+#[derive(Resource, Clone)]
+pub struct PendingDraft(pub Plan);
 
-impl Default for PendingDraftFormat {
+impl Default for PendingDraft {
     fn default() -> Self {
-        Self(MatchFormat::Cube)
+        Self(Plan::of(MatchFormat::Cube))
     }
 }
 
 /// The decks of a match of a draft or a Sealed pool against bots (`crate::runs`). When
 /// present at the `OnEnter(AppState::InGame)` boundary,
-/// `start_net_session_from_menu` builds a 2-player match from these
-/// decks via `crabomination::draft::build_draft_match_state` instead
-/// of rolling a fresh random match. The resource is taken (drained) on
+/// `start_net_session_from_menu` builds a match from these decks
+/// (`dealing::deal_drafted`) instead of rolling a fresh random one. The resource is taken (drained) on
 /// consumption, so the next match from the menu is the format's own; a
 /// rematch puts it back ([`MatchStart`]).
 #[derive(Resource, Clone, Debug)]
@@ -132,12 +136,22 @@ pub struct DraftedDecks {
     pub player_deck: Vec<crabomination::cube::CardFactory>,
     /// The cards the player drafted and left out of it.
     pub player_side: Vec<crabomination::cube::CardFactory>,
-    pub opponent_deck: Vec<crabomination::cube::CardFactory>,
-    pub opponent_label: String,
-    /// CR 905.2b — the two seats' draft notes, carried into the match.
-    pub notes: [crabomination::draft::DraftNotes; 2],
-    /// Which one (`runs::Run::id`), and which of its opponents this is.
-    pub run: Option<(u64, usize)>,
+    /// CR 905.2b — what the player's cards noted in the draft, carried into the
+    /// match.
+    pub notes: DraftNotes,
+    /// Whom they play: one, or several at once, each for themselves.
+    pub others: Vec<DraftedSeat>,
+    /// Which one (`runs::Run::id`), and which of its opponents this is; `None`
+    /// for several of them.
+    pub run: Option<(u64, Option<usize>)>,
+}
+
+/// A bot's deck of a draft or a Sealed pool.
+#[derive(Clone, Debug)]
+pub struct DraftedSeat {
+    pub label: String,
+    pub deck: Vec<crabomination::cube::CardFactory>,
+    pub notes: DraftNotes,
 }
 
 /// Filled in by the menu when the user picks an option; drained by
@@ -208,9 +222,9 @@ pub enum MatchFormat {
     /// so a deck that tests well here is being tested against the same
     /// field the tool reports on.
     Sealed,
-    /// Commander pod: 100-card singleton, 40 life, commanders seated in
-    /// the command zone before the opening-hand draw.
-    Commander,
+    /// Decks that commanders lead, seated in the command zone before the
+    /// opening-hand draw: Commander itself, or one of its kin.
+    Commander(CommanderKind),
 }
 
 impl Default for MatchFormat {
@@ -220,6 +234,28 @@ impl Default for MatchFormat {
 }
 
 impl MatchFormat {
+    pub(crate) const COMMANDER: MatchFormat = MatchFormat::Commander(CommanderKind::Commander);
+
+    /// Which of the games with commanders it is, if it is one.
+    pub(crate) fn commander(self) -> Option<CommanderKind> {
+        match self {
+            MatchFormat::Commander(kind) => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// The cards of Constructed.
+    pub(crate) fn pool(self) -> Option<CardPool> {
+        match self {
+            MatchFormat::Constructed(pool) => Some(pool),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_commander(self) -> bool {
+        self.commander().is_some()
+    }
+
     /// Sealed and Cube: the 40-card formats the FRA fixes bundle was
     /// measured in under the client's pilot (see [`local_bot`]).
     pub(crate) fn is_limited(self) -> bool {
@@ -230,7 +266,7 @@ impl MatchFormat {
         matches!(self, MatchFormat::Constructed(_))
     }
 
-    /// The same but for the pool of cards.
+    /// The same but for the pool of cards, or the kind of Commander.
     pub(crate) fn is_like(self, other: MatchFormat) -> bool {
         std::mem::discriminant(&self) == std::mem::discriminant(&other)
     }
@@ -242,7 +278,7 @@ impl MatchFormat {
             MatchFormat::Cube => build_cube_state(),
             MatchFormat::Sos => build_sos_state(),
             MatchFormat::Sealed => build_sealed_state(),
-            MatchFormat::Commander => build_commander_state(),
+            MatchFormat::Commander(_) => build_commander_state(),
         }
     }
 
@@ -254,7 +290,10 @@ impl MatchFormat {
             "cube" => Some(MatchFormat::Cube),
             "sos" => Some(MatchFormat::Sos),
             "sealed" => Some(MatchFormat::Sealed),
-            "commander" | "edh" => Some(MatchFormat::Commander),
+            "commander" | "edh" => Some(MatchFormat::COMMANDER),
+            "brawl" => Some(MatchFormat::Commander(CommanderKind::Brawl)),
+            "oathbreaker" => Some(MatchFormat::Commander(CommanderKind::Oathbreaker)),
+            PAUPER_COMMANDER | "pdh" => Some(MatchFormat::Commander(CommanderKind::Pauper)),
             pool => CardPool::named(pool).map(MatchFormat::Constructed),
         }
     }
@@ -263,6 +302,9 @@ impl MatchFormat {
     pub(crate) fn key(self) -> String {
         match self {
             MatchFormat::Constructed(pool) => format!("{pool:?}"),
+            // There is a pool of that name.
+            MatchFormat::Commander(CommanderKind::Pauper) => PAUPER_COMMANDER.into(),
+            MatchFormat::Commander(kind) => format!("{kind:?}"),
             format => format!("{format:?}"),
         }
     }
@@ -273,17 +315,18 @@ impl MatchFormat {
             MatchFormat::Cube => "Cube",
             MatchFormat::Sos => "SoS",
             MatchFormat::Sealed => "Sealed",
-            MatchFormat::Commander => "Commander",
+            MatchFormat::Commander(kind) => kind.label(),
         }
     }
 
-    /// In the order the menu lists them, Constructed once for all its pools.
+    /// In the order the menu lists them, Constructed once for all its pools and
+    /// Commander once for all its kinds.
     pub(crate) const ALL: [MatchFormat; 5] = [
         MatchFormat::Constructed(CardPool::Modern),
-        MatchFormat::Commander,
+        MatchFormat::COMMANDER,
+        MatchFormat::Sealed,
         MatchFormat::Cube,
         MatchFormat::Sos,
-        MatchFormat::Sealed,
     ];
 
     /// The name in full.
@@ -296,17 +339,22 @@ impl MatchFormat {
 
     /// The name in a list of [`Self::ALL`].
     pub(crate) fn kind(self) -> &'static str {
-        if self.is_constructed() { "Constructed" } else { self.title() }
+        match self {
+            MatchFormat::Constructed(_) => "Constructed",
+            MatchFormat::Commander(_) => "Commander",
+            MatchFormat::Sealed => "Draft & Sealed",
+            _ => self.title(),
+        }
     }
 
     /// What tells it from the others, in a few words.
     fn tagline(self) -> &'static str {
         match self {
             MatchFormat::Constructed(_) => "Standard, Modern, Pauper…",
-            MatchFormat::Commander => "2 to 6 players, 40 life",
+            MatchFormat::Commander(_) => "And Brawl, Oathbreaker, Pauper",
             MatchFormat::Cube => "Powerful cards, or a draft",
             MatchFormat::Sos => "College decks, or a draft",
-            MatchFormat::Sealed => "Forty from six packs",
+            MatchFormat::Sealed => "Open packs of any real set",
         }
     }
 
@@ -318,10 +366,8 @@ impl MatchFormat {
                 pool.about()
             )
             .into(),
-            MatchFormat::Commander => {
-                "Each player leads a 100-card deck with a commander of their own. Pick a deck for every seat, \
-                 or leave it to chance."
-                    .into()
+            MatchFormat::Commander(kind) => {
+                format!("{} Pick a deck for every seat, or leave it to chance.", kind.about()).into()
             }
             MatchFormat::Cube => {
                 "Both of you get a random two-color deck from a cube: the built-in one of powerful cards, or \
@@ -334,8 +380,9 @@ impl MatchFormat {
                     .into()
             }
             MatchFormat::Sealed => {
-                "Open a pool of six packs, build 40 cards from it, and play seven bots that did the same. Play is \
-                 for a single match, with the deck in decks/sealed.txt, or one made for you if it isn't there."
+                "Pick a set, and draft its packs with seven bots or open six of them for yourself. Build 40 cards from \
+                 what you get, then play the others one after another. Play is for a single game at once, with decks \
+                 that are made for you."
                     .into()
             }
         }
@@ -343,7 +390,7 @@ impl MatchFormat {
 
     /// Draft a deck for it first, instead of being dealt one.
     fn has_draft(self) -> bool {
-        matches!(self, MatchFormat::Cube | MatchFormat::Sos)
+        matches!(self, MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed)
     }
 
     /// The gamemode to ask a server for.
@@ -353,36 +400,30 @@ impl MatchFormat {
             MatchFormat::Cube => LobbyFormat::Cube,
             MatchFormat::Sos => LobbyFormat::Sos,
             MatchFormat::Sealed => LobbyFormat::Sealed,
-            MatchFormat::Commander => LobbyFormat::Commander,
+            MatchFormat::Commander(_) => LobbyFormat::Commander,
         }
     }
 
-    /// What a table in a lobby plays, with cards from `pool`.
-    pub(crate) fn at_table(format: LobbyFormat, pool: CardPool) -> MatchFormat {
+    /// What a table in a lobby plays, by its settings.
+    pub(crate) fn at_table(format: LobbyFormat, settings: TableSettings) -> MatchFormat {
         match format {
-            LobbyFormat::Constructed => MatchFormat::Constructed(pool),
+            LobbyFormat::Constructed => MatchFormat::Constructed(settings.cards),
             LobbyFormat::Cube => MatchFormat::Cube,
             LobbyFormat::Sos => MatchFormat::Sos,
             LobbyFormat::Sealed => MatchFormat::Sealed,
-            LobbyFormat::Commander => MatchFormat::Commander,
+            LobbyFormat::Commander => MatchFormat::Commander(settings.kind),
         }
     }
 }
 
 impl From<&crabomination::net::LobbyInfo> for MatchFormat {
     fn from(info: &crabomination::net::LobbyInfo) -> Self {
-        MatchFormat::at_table(info.format, info.settings.cards)
+        MatchFormat::at_table(info.format, info.settings)
     }
 }
 
-/// What to call the packs of a set.
-pub(crate) fn packs_of(set: crabomination::fra_mode::SealedSet) -> &'static str {
-    use crabomination::fra_mode::SealedSet;
-    match set {
-        SealedSet::Sos => "Strixhaven",
-        SealedSet::Fra => "Reality Fracture",
-    }
-}
+/// What Pauper Commander is written down as.
+const PAUPER_COMMANDER: &str = "paupercommander";
 
 /// Where the Sealed mode reads your deck from: `$CRAB_SEALED_DECK` if
 /// set, otherwise `<repo>/decks/sealed.txt`.
@@ -694,9 +735,18 @@ pub(crate) struct MenuFields {
     pub(crate) bots: BotStrength,
     /// The pool of cards for Constructed, while another format is picked.
     pub(crate) pool: CardPool,
-    /// Commander only: seats in the local pod, human included, where the
-    /// variant doesn't settle it ([`Self::seats_in`]).
+    /// Which Commander is played, while another format is picked.
+    pub(crate) kind: CommanderKind,
+    /// The seats of a game here, the player's included, where the variant
+    /// doesn't settle it ([`Self::seats_in`]): in Commander, and in the others.
     pub(crate) pod_size: usize,
+    pub(crate) table_size: usize,
+    /// The set whose packs are drafted, or opened for Sealed.
+    pub(crate) set: SetCode,
+    /// How a deck is drafted.
+    pub(crate) style: DraftStyle,
+    /// The player's own rules, for every game here.
+    pub(crate) house: HouseRules,
     /// What the deck picker has chosen for the seats of a Commander game, and
     /// for those of a duel with decks of sixty.
     pub(crate) pod_decks: Decks,
@@ -742,7 +792,12 @@ impl Default for MenuFields {
             best_of_three: saved.best_of_three,
             bots: saved.bot_strength,
             pool: CardPool::default(),
+            kind: CommanderKind::default(),
             pod_size: 4,
+            table_size: 2,
+            set: crate::sets::last_picked(&saved.set),
+            style: DraftStyle::default(),
+            house: HouseRules::default(),
             pod_decks: Decks::for_a_pod(),
             duel_decks: Decks::default(),
             variant: Variant::None,
@@ -993,7 +1048,7 @@ pub(crate) fn menu_player_name(world: &World) -> String {
 
 fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
     let player = menu_player_name(world);
-    let fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
+    let mut fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
     // A deck the player brings comes before one they drafted, and that before
     // a card on test, which comes before the decks they picked. Taken, so that
     // the next game from the menu is what the menu says.
@@ -1008,6 +1063,10 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         name_seats(&mut state, Some(&player), "Bot");
         // It is the player's to play first.
         return spawn_bot_match(world, format, state, None, None);
+    }
+    if drafted.as_ref().is_some_and(|decks| decks.others.len() > 1) && fields.variant.side(0, 0).is_some() {
+        // Each of them is for themselves.
+        fields.variant = Variant::None;
     }
     let mut dealt = match (imported, drafted) {
         (None, Some(decks)) => crate::dealing::deal_drafted(decks, &player),
@@ -1111,7 +1170,7 @@ impl MatchStart {
     }
 
     /// The run it is a match of, and which opponent's ([`DraftedDecks::run`]).
-    pub(crate) fn run(&self) -> Option<(u64, usize)> {
+    pub(crate) fn run(&self) -> Option<(u64, Option<usize>)> {
         self.drafted.as_ref()?.run
     }
 

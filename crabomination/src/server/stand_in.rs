@@ -80,6 +80,8 @@ pub(super) struct Chairs {
     /// Whoever has had a bot in their seat, or came to it from a record: only
     /// there can the state say someone else has it ([`Self::set_up`]).
     changed: Vec<bool>,
+    /// The names of those who came after the start to play for a bot (`late`).
+    late: Vec<Option<String>>,
 }
 
 /// How someone comes back to their seat ([`Chairs::come_back`]).
@@ -98,7 +100,7 @@ fn needed(voters: &[usize]) -> usize {
 
 impl Chairs {
     pub fn new(seats: usize, stand_in: Option<StandIn>) -> Self {
-        Self { chairs: (0..seats).map(|_| None).collect(), stand_in, changed: vec![false; seats] }
+        Self { chairs: (0..seats).map(|_| None).collect(), stand_in, changed: vec![false; seats], late: vec![None; seats] }
     }
 
     /// `seat`'s player is gone from now on, and concedes after `grace`. If they
@@ -300,6 +302,12 @@ impl Chairs {
         self.chairs.iter().enumerate().filter(|(seat, _)| !state.players[*seat].eliminated).filter_map(absent).collect()
     }
 
+    /// `seat` is no longer a bot's own, but `name`'s.
+    pub fn sit_down(&mut self, seat: usize, name: String) {
+        self.changed[seat] = true;
+        self.late[seat] = Some(name);
+    }
+
     /// Someone else may have had `seat` when the record was written.
     pub fn came_from_record(&mut self, seat: usize) {
         self.changed[seat] = true;
@@ -310,6 +318,10 @@ impl Chairs {
     pub fn set_up(&self, state: &mut GameState, bots: &[Option<Box<dyn Bot>>]) {
         for (seat, bot) in bots.iter().enumerate().filter(|(seat, _)| self.changed[*seat]) {
             let player = &mut state.players[seat];
+            if let Some(name) = self.late[seat].as_ref().filter(|name| **name != player.name) {
+                player.name.clone_from(name);
+                super::game_record::sits(seat, name);
+            }
             let was = SeatFlags::of(player);
             match bot {
                 Some(bot) => {

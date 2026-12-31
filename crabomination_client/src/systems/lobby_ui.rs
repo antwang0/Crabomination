@@ -13,8 +13,10 @@ use std::time::Duration;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
-use crabomination::format::CardPool;
+use crabomination::duel_draft::DraftStyle;
+use crabomination::format::{CardPool, CommanderKind};
 use crabomination::fra_mode::SealedSet;
+use crabomination::house::HouseRules;
 use crabomination::invite::{self, JoinTarget};
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo, TableSettings};
 use crabomination::server::lobby::HOLD_SEAT_FOR;
@@ -23,11 +25,13 @@ use crabomination::variant::Variant;
 use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
 use crate::deck_link::{Got, Incoming, is_link};
 use crate::asides::Asides;
+use crate::house::{HousePanel, HouseSet};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, Invitation, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
 use crate::online::{Dial, Reach, Router};
 use crate::players::Players;
 use crate::saved_decks::suggested_name;
+use crate::sets;
 use crate::systems::draft::draft_is_online;
 use crate::systems::match_history::PlayedDeck;
 use crate::systems::reactions::Muted;
@@ -422,7 +426,34 @@ fn only_game(lobbies: &[LobbyInfo]) -> Option<u64> {
 
 /// The rules of the games in the menu, as far as a table has the same.
 fn rules_of(fields: &MenuFields) -> TableSettings {
-    TableSettings { cards: fields.pool, variant: fields.variant_in(fields.format), ..Default::default() }
+    TableSettings {
+        cards: fields.pool,
+        variant: fields.variant_in(fields.format),
+        kind: fields.kind,
+        set: sets::sealed(fields.set),
+        style: fields.style,
+        house: fields.house,
+        ..Default::default()
+    }
+}
+
+/// What a server that the `link` leads to can read of these.
+fn readable(settings: TableSettings, link: &ServerLink) -> TableSettings {
+    if link.speaks(settings.since()) {
+        return settings;
+    }
+    TableSettings {
+        kind: CommanderKind::default(),
+        style: DraftStyle::default(),
+        house: HouseRules::default(),
+        tournament: false,
+        set: match settings.set {
+            SealedSet::Printed(_) => SealedSet::default(),
+            set => set,
+        },
+        variant: if link.speaks(settings.variant.since()) { settings.variant } else { Variant::None },
+        ..settings
+    }
 }
 
 fn new_game(format: MatchFormat, settings: TableSettings) -> ClientMsg {
@@ -681,6 +712,8 @@ enum Act {
     JoinCode,
     Join(u64),
     Watch(u64),
+    /// Play on in that match for the bot in this seat.
+    TakeSeat { match_id: u64, seat: usize },
     /// Join the table that this invitation is to, or put it away.
     Answer { nth: usize, join: bool },
     /// Invite the one that is `.0` in the list of those on this server.
@@ -688,10 +721,15 @@ enum Act {
     /// Of the game about to be made, or the host's own.
     ToggleCheats,
     ToggleBeyond,
+    ToggleLatecomers,
     /// The highest bracket for a Commander deck, 0 for any.
     SetBracket(u8),
     /// The cards of a Constructed game.
     SetCards(CardPool),
+    /// Which Commander.
+    SetKind(CommanderKind),
+    /// How they draft.
+    SetStyle(DraftStyle),
     SetVariant(Variant),
     /// The seat of the archenemy or an emperor, from 1, or 0 for any.
     SetLead(u8),
@@ -699,10 +737,13 @@ enum Act {
     ToggleMatch,
     ToggleDraft,
     ToggleTournament,
-    /// How many seats the table has, in Commander, Sealed, a draft or a tournament.
     SetSeats(u8),
-    /// Whose packs are opened in Sealed.
+    /// Show the sets whose packs there are for Sealed, and make it this one's.
+    ChooseSet,
     SetPacks(SealedSet),
+    /// Show the rules of the house, and make them these.
+    House,
+    SetHouse(HouseRules),
     /// How many seconds a player has for each move.
     SetTimer(u16),
     SetBuildTime(u8),
@@ -741,6 +782,22 @@ enum Act {
     Ready(bool),
 }
 
+/// The panels that settings are chosen in.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Panels<'w, 's> {
+    sets: ResMut<'w, sets::SetPicker>,
+    house: ResMut<'w, HousePanel>,
+    set_picked: MessageReader<'w, 's, sets::SetPicked>,
+    house_set: MessageReader<'w, 's, HouseSet>,
+}
+
+impl Panels<'_, '_> {
+    fn chosen(&mut self) -> Option<Act> {
+        let house = self.house_set.read().last().map(|HouseSet(rules)| Act::SetHouse(*rules));
+        self.set_picked.read().last().map(|sets::SetPicked(code)| Act::SetPacks(sets::sealed(*code))).or(house)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn act(
     mut commands: Commands,
@@ -756,6 +813,7 @@ fn act(
     mut muted: ResMut<Muted>,
     mut asides: ResMut<Asides>,
     mut resume: ResMut<ResumeInfo>,
+    mut panels: Panels,
     // A browser hands the clipboard over some frames later.
     mut incoming: Local<Option<Incoming>>,
 ) {
@@ -778,7 +836,7 @@ fn act(
     }
     let pressed = buttons.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, act)| *act);
     let entered = entered.read().any(|e| codes.contains(e.0)).then_some(Act::JoinCode);
-    let Some(act) = pressed.or(entered) else { return };
+    let Some(act) = pressed.or(entered).or(panels.chosen()) else { return };
     if act == Act::ToMenu {
         commands.queue(back_to_menu);
         return;
@@ -800,11 +858,17 @@ fn act(
             visit.choosing = open;
             return;
         }
+        Act::ChooseSet => return panels.sets.open(settings.set.code()),
+        Act::House => {
+            let format = lobby.joined.as_ref().map_or(fields.format.to_lobby_format(), |(info, _)| info.format);
+            let commanders = format == LobbyFormat::Commander && settings.kind.commander_damage().is_some();
+            return panels.house.open(settings.house, commanders);
+        }
         Act::Create if fields.format.to_lobby_format() == LobbyFormat::Sealed && !link.has_sealed() => {
             lobby.last_error = Some("this server runs an older version of the game, which has no Sealed".into());
             return;
         }
-        Act::Create => new_game(fields.format, visit.new_table),
+        Act::Create => new_game(fields.format, readable(visit.new_table, &link)),
         Act::JoinCode => match codes.single().ok().and_then(|(_, code)| invite::parse(&code.text)) {
             Some(JoinTarget::Code(code) | JoinTarget::Invite { code, .. }) => asides.join(code),
             _ => {
@@ -819,6 +883,7 @@ fn act(
             resume.hall = visit.seat(&lobby).filter(|_| event).cloned();
             ClientMsg::SpectateMatch { match_id }
         }
+        Act::TakeSeat { match_id, seat } => ClientMsg::TakeSeat { match_id, seat },
         Act::Answer { nth, join } => {
             if nth >= lobby.invited.len() {
                 return;
@@ -836,8 +901,12 @@ fn act(
         }
         Act::ToggleCheats
         | Act::ToggleBeyond
+        | Act::ToggleLatecomers
         | Act::SetBracket(_)
         | Act::SetCards(_)
+        | Act::SetKind(_)
+        | Act::SetStyle(_)
+        | Act::SetHouse(_)
         | Act::SetVariant(_)
         | Act::SetLead(_)
         | Act::TogglePrivate
@@ -855,8 +924,12 @@ fn act(
                 Act::SetBuildTime(build_minutes) => TableSettings { build_minutes, ..settings },
                 Act::ToggleCheats => TableSettings { allow_cheats: !settings.allow_cheats, ..settings },
                 Act::ToggleBeyond => TableSettings { no_universes_beyond: !settings.no_universes_beyond, ..settings },
+                Act::ToggleLatecomers => TableSettings { no_latecomers: !settings.no_latecomers, ..settings },
                 Act::SetBracket(max_bracket) => TableSettings { max_bracket, ..settings },
                 Act::SetCards(cards) => TableSettings { cards, ..settings },
+                Act::SetKind(kind) => TableSettings { kind, ..settings },
+                Act::SetStyle(style) => TableSettings { style, ..settings },
+                Act::SetHouse(house) => TableSettings { house, ..settings },
                 // Who leads was about the other one.
                 Act::SetVariant(variant) => TableSettings { variant, lead: 0, ..settings },
                 Act::SetLead(lead) => TableSettings { lead, ..settings },
@@ -1024,9 +1097,13 @@ mod tests {
             .init_resource::<bevy::clipboard::Clipboard>()
             .init_resource::<MenuFields>()
             .init_resource::<crate::menu::MenuStatus>()
-            .init_resource::<crate::menu::PendingDraftFormat>()
+            .init_resource::<crate::menu::PendingDraft>()
             .init_resource::<crate::runs::Runs>()
             .init_resource::<ToBuild>()
+            .init_resource::<sets::SetPicker>()
+            .init_resource::<HousePanel>()
+            .add_message::<sets::SetPicked>()
+            .add_message::<HouseSet>()
             .add_message::<FieldEntered>();
         crate::net_plugin::init_poll_resources(app.world_mut());
         app.insert_resource(PendingLobbyServer(Some(LobbyConnect { addr: addr.into(), name: name.into(), then, whom: None })))
@@ -1096,7 +1173,7 @@ mod tests {
     fn a_visit_goes_to_the_table_and_back_where_it_came_from() {
         let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
             .unwrap();
-        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Commander));
+        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::COMMANDER));
         let seen = until(&mut ann, |w| players(w) == 1 && w.resource::<Visit>().arriving.is_none());
         assert!(matches!(seen[..], [.., View::Connecting(_), View::Table(_)]), "{seen:?}");
         assert!(!seen.contains(&View::Games) || seen[0] == View::Games, "{seen:?}");

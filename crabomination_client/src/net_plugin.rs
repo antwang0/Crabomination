@@ -1040,7 +1040,7 @@ pub fn poll_net(
             }
             ServerMsg::Table { settings, play_again, series, code, format } => {
                 if let Some(format) = format {
-                    let format = crate::menu::MatchFormat::at_table(format, settings.cards);
+                    let format = crate::menu::MatchFormat::at_table(format, settings);
                     save_seat(&resume, format);
                     link.format = Some(format);
                     commands.insert_resource(crate::systems::game_over::ActiveMatchFormat(format));

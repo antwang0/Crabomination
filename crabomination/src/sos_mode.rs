@@ -21,7 +21,6 @@ use crate::card::CardDefinition;
 use crate::catalog::*;
 use crate::game::GameState;
 use crate::mana::Color;
-use crate::player::Player;
 
 type CardFactory = fn() -> CardDefinition;
 
@@ -199,30 +198,15 @@ impl College {
 /// are flagged `wants_ui` so all decisions surface as `pending_decision`
 /// for UI/bot handling.
 pub fn build_sos_state() -> GameState {
+    build_sos_state_for(2)
+}
+
+/// [`build_sos_state`] for so many seats.
+pub fn build_sos_state_for(seats: usize) -> GameState {
     let mut rng = rand::rng();
-    let mut state = GameState::new(vec![Player::new(0, "P0"), Player::new(1, "P1")]);
-
-    let p0_college = random_college(&mut rng);
-    let p1_college = random_college(&mut rng);
-
-    state.players[0].name = format!("P0 ({})", p0_college.name());
-    state.players[1].name = format!("P1 ({})", p1_college.name());
-
-    let p0_deck = sos_deck(p0_college, &mut rng);
-    let p1_deck = sos_deck(p1_college, &mut rng);
-
-    for &f in &p0_deck {
-        state.add_card_to_library(0, crate::cube::card_arc(f));
-    }
-    state.players[0].library.shuffle(&mut rng);
-    for &f in &p1_deck {
-        state.add_card_to_library(1, crate::cube::card_arc(f));
-    }
-    state.players[1].library.shuffle(&mut rng);
-
-    state.players[0].wants_ui = true;
-    state.players[1].wants_ui = true;
-    state
+    let colleges: Vec<College> = (0..seats).map(|_| random_college(&mut rng)).collect();
+    let decks: Vec<_> = colleges.iter().map(|college| sos_deck(*college, &mut rng)).collect();
+    crate::cube::seat_random_decks(colleges.iter().map(|college| college.name()), &decks, &mut rng)
 }
 
 /// Pick one of the five colleges uniformly at random.

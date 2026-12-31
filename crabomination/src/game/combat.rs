@@ -5899,6 +5899,9 @@ impl GameState {
             if let Some(cmdr) = cmdr {
                 self.record_commander_damage(seat, cmdr, n);
             }
+            if let Some(ctrl) = ctrl {
+                self.note_struck(ctrl, seat, n);
+            }
             if n > 0 {
                 // The combat half of the player's damage record; the funnel
                 // kept the rest (`was_dealt_damage_this_turn`, the damaged-by lists).
@@ -6858,6 +6861,7 @@ impl GameState {
                 if let Some(cmdr) = self.commander_card_of(atk.id) {
                     self.record_commander_damage(p, cmdr, amount);
                 }
+                self.note_struck(atk.controller, p, amount);
                 // CR 726 — a creature dealing combat damage to the monarch
                 // makes its controller the new monarch.
                 if amount > 0 && self.monarch == Some(p) {

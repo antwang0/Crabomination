@@ -19,6 +19,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 use crabomination::cube::CardFactory;
+use crabomination::format::CommanderKind;
 
 use crate::deck_builder::ToBuild;
 use crate::deck_import::{ImportReport, import_deck};
@@ -61,14 +62,14 @@ impl SavedDeck {
         led_by(&crabomination::decklist::parse_decklist(&self.text))
     }
 
-    /// The deck as a Commander pod seat — `(commanders, main)` — when it is
-    /// a legal Commander list.
-    pub(crate) fn commander_seat(&self) -> Option<(Vec<CardFactory>, Vec<CardFactory>)> {
+    /// The deck as a seat of a table that plays that kind of Commander —
+    /// `(commanders, main)` — when it is legal there.
+    pub(crate) fn commander_seat(&self, kind: CommanderKind) -> Option<(Vec<CardFactory>, Vec<CardFactory>)> {
         let parsed = crabomination::decklist::parse_decklist(&self.text);
         if !parsed.unknown.is_empty() {
             return None;
         }
-        parsed.commander_list().ok().map(|l| (l.commanders, l.main))
+        parsed.command_list(kind).ok().map(|l| (l.commanders, l.main))
     }
 }
 
@@ -753,7 +754,7 @@ mod tests {
             text.push_str(&format!("1 {}\n", f().name));
         }
         let mut deck = SavedDeck { name: "Krark".into(), text };
-        let (commanders, main) = deck.commander_seat().expect("a legal list");
+        let (commanders, main) = deck.commander_seat(CommanderKind::Commander).expect("a legal list");
         assert_eq!(commanders.len(), 2);
         assert_eq!(commanders.len() + main.len(), 100);
         let both = "Krark, the Thumbless + Rograkh, Son of Rohgahh";
@@ -763,7 +764,7 @@ mod tests {
         deck.name = both.into();
         assert_eq!(deck.listed().led_by, None, "not the name twice");
         let burn = SavedDeck { name: "Burn".into(), text: BURN.into() };
-        assert!(burn.commander_seat().is_none());
+        assert!(burn.commander_seat(CommanderKind::Commander).is_none());
         let listed = burn.listed();
         assert_eq!((listed.about.as_str(), listed.face.card), ("36 cards", Some("Lightning Bolt")));
     }

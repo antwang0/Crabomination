@@ -77,6 +77,11 @@ pub fn sealed_pool_of(set: crate::fra_mode::SealedSet, seed: u64, packs: usize) 
         let rolls = crate::fra_mode::FraPacks::get();
         return (0..packs.max(1)).flat_map(|_| rolls.roll(&mut rng)).collect();
     }
+    if let crate::fra_mode::SealedSet::Printed(code) = set
+        && let Some(boosters) = crate::boosters::of(code)
+    {
+        return (0..packs.max(1)).flat_map(|_| boosters.roll(&mut rng)).collect();
+    }
     // Both the pool and its bucketing are process constants; a training actor
     // opens two pools a game and rebuilt them each time (PERF (-66)).
     let rolls = SosPacks::sos_default();

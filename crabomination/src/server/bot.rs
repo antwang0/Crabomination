@@ -23960,7 +23960,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 let cmd = state.commander_card_of(a.id)?;
                 let dealt = state.commander_damage.get(&(seat, cmd)).copied().unwrap_or(0);
                 let hit = super::heuristic_pt::commander_hit(state, a.card, a.power);
-                (dealt.saturating_add(hit) >= 21).then_some(a.id)
+                (dealt.saturating_add(hit) >= state.commander_damage_loses()).then_some(a.id)
             })
             .collect()
     };

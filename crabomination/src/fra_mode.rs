@@ -12,6 +12,7 @@
 //! mix a sealed pool needs. Rarities are Scryfall's for `fra` (280
 //! non-basics, fetched 2026-10-23).
 
+use crate::boosters::SetCode;
 use crate::card::CardDefinition;
 use rand::{Rng, RngExt};
 
@@ -321,9 +322,32 @@ pub enum SealedSet {
     Sos,
     /// Reality Fracture.
     Fra,
+    /// Packs of any set as they were printed ([`crate::boosters`]). The other
+    /// two are what the nets were trained on, and what a peer says that is
+    /// from before there were these.
+    Printed(SetCode),
 }
 
 impl SealedSet {
+    pub fn code(self) -> SetCode {
+        match self {
+            SealedSet::Sos => SetCode::new("sos"),
+            SealedSet::Fra => SetCode::new("fra"),
+            SealedSet::Printed(code) => Some(code),
+        }
+        .expect("these are codes")
+    }
+
+    /// The set's name.
+    pub fn title(self) -> std::borrow::Cow<'static, str> {
+        self.code().title()
+    }
+
+    /// The packs a draft of the set goes round with.
+    pub fn draft_pool(self) -> crate::draft::DraftPool {
+        crate::draft::DraftPool::Set(self.code())
+    }
+
     /// `CRAB_SEALED_SET` (`sos` | `fra`), read once per process. An unknown
     /// value exits the process rather than running a quiet SOS: a gate that
     /// meant to run on FRA and silently didn't is the measurement this switch

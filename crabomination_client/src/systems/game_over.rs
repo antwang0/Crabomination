@@ -506,7 +506,7 @@ fn outcome_line(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (
 /// when it is the viewer's: "1st  Bot 2 — 31 life", "3rd  You — out on
 /// turn 9 · commander damage". No placings between two sides.
 pub fn pod_standings(cv: &crabomination::net::ClientView) -> Vec<(String, bool)> {
-    use crate::systems::eliminated::{ordinal, out_detail, two_sides};
+    use crate::systems::eliminated::{has_places, ordinal, out_detail};
     let mut seats: Vec<&crabomination::net::PlayerView> = cv.players.iter().collect();
     seats.sort_by_key(|p| (p.placement.unwrap_or(usize::MAX), p.seat));
     seats
@@ -514,9 +514,10 @@ pub fn pod_standings(cv: &crabomination::net::ClientView) -> Vec<(String, bool)>
         .map(|p| {
             let you = p.seat == cv.your_seat;
             let name = if you { "You" } else { p.name.as_str() };
+            let name = p.role.map_or(name.to_string(), |role| format!("{name}, {}", role.label()));
             let place = p.placement.map(ordinal).unwrap_or_else(|| "—".to_string());
             let how = out_detail(p).unwrap_or_else(|| format!("{} life", p.life));
-            (if two_sides(cv) { format!("{name} — {how}") } else { format!("{place}  {name} — {how}") }, you)
+            (if has_places(cv) { format!("{place}  {name} — {how}") } else { format!("{name} — {how}") }, you)
         })
         .collect()
 }

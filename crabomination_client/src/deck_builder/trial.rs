@@ -71,7 +71,7 @@ impl Trial {
             }
             return Ok(());
         }
-        let seats = if format == MatchFormat::Commander { super::net::POD } else { 2 };
+        let seats = if format.is_commander() { super::net::POD } else { 2 };
         let shared = Shared {
             of: AtomicU32::new(GAMES),
             begun: AtomicU32::new(0),

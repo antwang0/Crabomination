@@ -16,13 +16,15 @@ use crabomination::fra_mode::SealedSet;
 use crabomination::mana::ColorSet;
 use serde::{Deserialize, Serialize};
 
+use crate::dealing::MOST_SEATS;
 use crate::deck_builder::ToBuild;
 use crate::deck_import::import_deck;
 use crate::deck_tile::{DeckFace, colors_of, deck_tile};
-use crate::menu::{AppState, DraftedDecks, MatchFormat, MatchStart, MenuFields, MenuStatus, NetMode, PendingNetMode};
+use crate::look_back::{LookBackButton, not_looking_back};
+use crate::menu::{AppState, DraftedDecks, DraftedSeat, MatchFormat, MatchStart, MenuFields, MenuStatus, NetMode, PendingNetMode};
 use crate::net_plugin::CurrentView;
 use crate::series::Series;
-use crate::systems::draft::{DraftSession, SavedDraft};
+use crate::systems::draft::{DraftSession, Plan, SavedDraft};
 use crate::systems::modal_keys::StartHere;
 use crate::theme::{self, UiFonts};
 use crate::ui_button::Interaction;
@@ -71,8 +73,8 @@ pub(crate) struct Opponent {
     outcome: Option<Outcome>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-enum Outcome {
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+pub(crate) enum Outcome {
     Won,
     Lost,
     Drawn,
@@ -98,9 +100,8 @@ fn letters(colors: ColorSet) -> String {
 }
 
 impl Run {
-    pub(crate) fn drafted(format: MatchFormat, draft: SavedDraft) -> Run {
-        let name = format!("{} draft", format.label());
-        Run::new(format, name, Source::Draft(Box::new(draft)), String::new())
+    pub(crate) fn drafted(plan: &Plan, draft: SavedDraft) -> Run {
+        Run::new(plan.format, plan.title(), Source::Draft(Box::new(draft)), String::new())
     }
 
     /// `pool`: the deck as it is so far, with the rest of the pool aside.
@@ -144,6 +145,20 @@ impl Run {
         !self.opponents.is_empty()
     }
 
+    /// How the match against each of them went, if it has been played.
+    pub(crate) fn outcomes(&self) -> impl Iterator<Item = Option<Outcome>> {
+        self.opponents.iter().map(|o| o.outcome)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_outcome(&mut self, at: usize, outcome: Outcome) {
+        self.opponents[at].outcome = Some(outcome);
+    }
+
+    fn is_daily(&self) -> bool {
+        matches!(&self.from, Source::Draft(draft) if draft.daily.is_some())
+    }
+
     fn left(&self) -> usize {
         self.opponents.iter().filter(|o| o.outcome.is_none()).count()
     }
@@ -170,9 +185,9 @@ impl Run {
 
     /// "Cube draft", "Reality Fracture pool".
     fn title(&self) -> String {
-        match self.from {
-            Source::Draft(_) => format!("{} draft", self.format().title()),
-            Source::Sealed(set) => format!("{} pool", crate::menu::packs_of(set)),
+        match &self.from {
+            Source::Draft(draft) => draft.plan(self.format()).title(),
+            Source::Sealed(set) => format!("{} pool", set.title()),
         }
     }
 
@@ -183,7 +198,8 @@ impl Run {
         match &self.from {
             _ if self.is_over() => format!("Your {what} is over: you went {}.", self.record()),
             _ if self.is_on() && left == self.opponents.len() => {
-                format!("Your {what}: your deck is ready, and {} are waiting.", count(left, "opponent"))
+                let are = if left == 1 { "is" } else { "are" };
+                format!("Your {what}: your deck is ready, and {} {are} waiting.", count(left, "opponent"))
             }
             _ if self.is_on() => {
                 format!("Your {what}: you are {}, with {} left.", self.record(), count(left, "opponent"))
@@ -203,7 +219,36 @@ impl Run {
 
     /// Sit down against that one. `Err`: why the deck can't be played.
     fn meet(&mut self, at: usize) -> Result<DraftedDecks, String> {
+        let decks = self.table(&[at])?;
+        Ok(DraftedDecks { run: Some((self.id, Some(at))), ..decks })
+    }
+
+    /// Sit down with so many of them at once, those still to be played first.
+    fn meet_several(&mut self, several: usize) -> Result<DraftedDecks, String> {
+        use rand::seq::SliceRandom;
+        let mut who: Vec<usize> = (0..self.opponents.len()).collect();
+        who.shuffle(&mut rand::rng());
+        who.sort_by_key(|at| self.opponents[*at].outcome.is_some());
+        who.truncate(several);
+        self.table(&who)
+    }
+
+    /// The decks for a game against those.
+    fn table(&mut self, who: &[usize]) -> Result<DraftedDecks, String> {
         let yours = self.playable()?;
+        let others = who.iter().map(|at| self.seat(*at)).collect::<Result<_, _>>()?;
+        Ok(DraftedDecks {
+            name: self.name.clone(),
+            player_deck: yours.main,
+            player_side: yours.side,
+            notes: self.notes.clone(),
+            others,
+            run: Some((self.id, None)),
+        })
+    }
+
+    /// That opponent at a table.
+    fn seat(&mut self, at: usize) -> Result<DraftedSeat, String> {
         let set = match self.from {
             Source::Sealed(set) => Some(set),
             Source::Draft(_) => None,
@@ -213,16 +258,8 @@ impl Run {
             opponent.deck = names(&crabomination::selfplay::random_sealed_opponent_of(set, opponent.seed).0);
         }
         opponent.met = true;
-        let opponent_deck = opponent.cards().ok_or("this version of the game doesn't have all of its cards")?;
-        Ok(DraftedDecks {
-            name: self.name.clone(),
-            player_deck: yours.main,
-            player_side: yours.side,
-            opponent_deck,
-            opponent_label: self.opponent(at),
-            notes: [self.notes.clone(), self.opponents[at].notes.clone()],
-            run: Some((self.id, at)),
-        })
+        let deck = opponent.cards().ok_or("this version of the game doesn't have all of its cards")?;
+        Ok(DraftedSeat { label: self.opponent(at), deck, notes: self.opponents[at].notes.clone() })
     }
 
     /// The player's deck, or why it can't be played.
@@ -244,6 +281,10 @@ pub(crate) struct Runs {
 impl Runs {
     pub(crate) fn get(&self, id: u64) -> Option<&Run> {
         self.all.iter().find(|run| run.id == id)
+    }
+
+    pub(crate) fn all(&self) -> &[Run] {
+        &self.all
     }
 
     pub(crate) fn opened(&self) -> Option<&Run> {
@@ -311,8 +352,9 @@ impl Runs {
 #[derive(Resource, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct AtRun {
     id: u64,
-    opponent: usize,
-    /// It isn't a rematch.
+    /// `None`: several of them.
+    opponent: Option<usize>,
+    /// It isn't a rematch, nor against several.
     counts: bool,
 }
 
@@ -320,7 +362,8 @@ pub(crate) struct AtRun {
 pub(crate) fn sit_down(world: &mut World) {
     let of = world.get_resource::<MatchStart>().and_then(MatchStart::run);
     let at = of.and_then(|(id, opponent)| {
-        let counts = world.get_resource::<Runs>()?.get(id)?.opponents.get(opponent)?.outcome.is_none();
+        let run = world.get_resource::<Runs>()?.get(id)?;
+        let counts = opponent.is_some_and(|at| run.opponents.get(at).is_some_and(|o| o.outcome.is_none()));
         Some(AtRun { id, opponent, counts })
     });
     match at {
@@ -343,13 +386,14 @@ pub(crate) fn follow_match(
         None => cv.game_over,
     };
     let outcome = winner.map(|winner| match winner {
-        Some(seat) if seat == cv.your_seat => Outcome::Won,
+        Some(seat) if cv.same_team(seat, cv.your_seat) => Outcome::Won,
         Some(_) => Outcome::Lost,
         None => Outcome::Drawn,
     });
-    let is = |run: &Run| run.opponents.get(at.opponent).is_some_and(|o| o.outcome == outcome);
+    let Some(opponent) = at.opponent else { return };
+    let is = |run: &Run| run.opponents.get(opponent).is_some_and(|o| o.outcome == outcome);
     if !cv.read_only && runs.get(at.id).is_some_and(|run| !is(run)) {
-        runs.change(at.id, |run| run.opponents[at.opponent].outcome = outcome);
+        runs.change(at.id, |run| run.opponents[opponent].outcome = outcome);
     }
 }
 
@@ -384,7 +428,10 @@ pub(crate) fn go_on(p: &mut ChildSpawnerCommands, f: &UiFonts, here: &Here) {
     p.spawn(column(4.0)).with_children(|p| {
         p.spawn(body(f, run.line()));
         if !at.counts {
-            p.spawn(note(f, "A rematch doesn't count: the first match against each of them does."));
+            p.spawn(note(f, match at.opponent {
+                Some(_) => "A rematch doesn't count: the first match against each of them does.",
+                None => "This one was for fun: the first match against each of them counts.",
+            }));
         }
     });
     p.spawn(row(14.0)).with_children(|r| {
@@ -410,19 +457,19 @@ fn press_go_on(
     if next || standings.iter().any(|i| *i == Interaction::Pressed) {
         runs.open(Some(at.id));
         match runs.opened().and_then(Run::next).filter(|_| next) {
-            Some(opponent) => commands.queue(move |world: &mut World| play(world, opponent)),
+            Some(opponent) => commands.queue(move |world: &mut World| play(world, |run| run.meet(opponent))),
             None => state.set(AppState::Run),
         }
     }
 }
 
-/// Play the opened run's match against that opponent. If the deck can't be, its page
-/// says why.
-fn play(world: &mut World, opponent: usize) {
+/// Play a match of the opened run, with the decks that `meet` has for it. If the
+/// deck can't be played, the run's page says why.
+fn play(world: &mut World, meet: impl FnOnce(&mut Run) -> Result<DraftedDecks, String>) {
     let mut met = None;
     let mut runs = world.resource_mut::<Runs>();
     if let Some(id) = runs.open {
-        runs.change(id, |run| met = Some((run.format(), run.meet(opponent))));
+        runs.change(id, |run| met = Some((run.format(), meet(run))));
     }
     if let Some((format, Ok(decks))) = met {
         world.insert_resource(decks);
@@ -449,6 +496,8 @@ struct OnPage {
 enum Act {
     Choose(usize),
     Play,
+    /// Several of them at once.
+    FreeForAll(usize),
     ChangeDeck,
     SaveDeck,
     ToMenu,
@@ -533,8 +582,23 @@ fn draw(
             if matches!(run.from, Source::Draft(_)) {
                 button(r, f, "Save Deck", Look::Plain, Act::SaveDeck);
             }
+            if matches!(&run.from, Source::Draft(draft) if !draft.looks.is_empty()) {
+                button(r, f, "Look Back at the Draft", Look::Plain, LookBackButton);
+            }
+            if run.is_daily() {
+                button(r, f, "Compare With Friends", Look::Plain, crate::daily::DailyButton);
+            }
             button(r, f, "Back to Menu", Look::Quiet, Act::ToMenu);
         });
+        let most = run.opponents.len().min(MOST_SEATS - 1);
+        if most > 1 && playable.is_ok() {
+            p.spawn(row(8.0)).with_children(|r| {
+                r.spawn(body(f, "Or everyone for themselves, for fun:"));
+                for several in 2..=most {
+                    button(r, f, &format!("{} Players", several + 1), Look::Plain, Act::FreeForAll(several));
+                }
+            });
+        }
         let about = if run.is_over() { "" } else { "It is saved as it is. Go on whenever you like, from the menu." };
         p.spawn(note(f, if on.said.is_empty() { about } else { &on.said }));
         p.spawn(Node { margin: UiRect::bottom(Val::Auto), ..default() });
@@ -546,6 +610,7 @@ fn standing(run: &Run) -> String {
     let (left, of) = (run.left(), run.opponents.len());
     match () {
         _ if run.is_over() => format!("You played them all, and went {}.", run.record()),
+        _ if of == 1 => "Your opponent is waiting.".into(),
         _ if left == of => format!("{} to play, one after another.", count(of, "opponent")),
         _ => format!("You are {}, with {} left.", run.record(), count(left, "opponent")),
     }
@@ -587,8 +652,11 @@ fn press(
         Act::Choose(at) => on.opponent = Some(at),
         Act::Play => {
             if let Some(opponent) = on.opponent.filter(|_| run.playable().is_ok()) {
-                commands.queue(move |world: &mut World| play(world, opponent));
+                commands.queue(move |world: &mut World| play(world, |run| run.meet(opponent)));
             }
+        }
+        Act::FreeForAll(several) => {
+            commands.queue(move |world: &mut World| play(world, |run| run.meet_several(several)));
         }
         Act::ChangeDeck => next.set(build(run, &mut to_build)),
         Act::SaveDeck => {
@@ -626,9 +694,10 @@ pub(crate) struct GoOn(u64);
 pub(crate) struct Dismiss(u64);
 
 /// Back in the menu, those that are over are done with.
-fn look(mut runs: ResMut<Runs>) {
+fn look(mut runs: ResMut<Runs>, fields: Res<MenuFields>) {
     runs.open(None);
     runs.read();
+    crate::daily::note_ours(&runs, &fields.player_name);
     runs.forget(Run::is_over);
 }
 
@@ -703,7 +772,7 @@ impl Plugin for RunsPlugin {
             .add_systems(OnEnter(AppState::Run), enter)
             .add_systems(OnExit(AppState::Run), leave)
             .add_systems(OnExit(AppState::InGame), |mut commands: Commands| commands.remove_resource::<AtRun>())
-            .add_systems(Update, (press, draw).chain().run_if(in_state(AppState::Run)))
+            .add_systems(Update, (press.run_if(not_looking_back), draw).chain().run_if(in_state(AppState::Run)))
             .add_systems(Update, press_go_on.run_if(in_state(AppState::InGame)))
             .add_systems(Update, (banner_buttons, show_banner).chain().run_if(in_state(AppState::Menu)));
     }
@@ -737,7 +806,7 @@ mod tests {
         let mut met = None;
         world.resource_mut::<Runs>().change(id, |run| met = run.meet(opponent).ok());
         let decks = met.expect("the deck can be played");
-        assert_eq!((decks.player_deck.len(), decks.opponent_deck.len(), decks.player_side.len()), (40, 40, 1));
+        assert_eq!((decks.player_deck.len(), decks.others[0].deck.len(), decks.player_side.len()), (40, 40, 1));
         world.insert_resource(MatchStart::new(NetMode::LocalBot, MatchFormat::Sealed, None, Some(decks)));
         sit_down(world);
         end_it(app, Some(winner));
@@ -789,6 +858,7 @@ mod tests {
 
         play_it(&mut app, id, 6, Some(0));
         assert_eq!(line(&app, id), format!("{what} is over: you went 5–1–1."));
+        app.init_resource::<MenuFields>();
         app.world_mut().run_system_cached(look).unwrap();
         assert!(app.world().resource::<Runs>().get(id).is_none(), "the menu is done with it");
     }

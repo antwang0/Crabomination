@@ -179,6 +179,9 @@ pub struct GameplayConfig {
     pub deck_path: String,
     /// Play best of three against a bot, not single games. Default: false.
     pub best_of_three: bool,
+    /// The set last drafted or opened packs of, by its code (`crate::sets`).
+    /// Empty = default.
+    pub set: String,
     /// Animation playback speed multiplier (the in-game `[` / `]` keys and
     /// slider persist here). Default: 1.0.
     pub animation_speed: f32,
@@ -246,6 +249,7 @@ impl Default for GameplayConfig {
             join_addr: String::new(),
             deck_path: String::new(),
             best_of_three: false,
+            set: String::new(),
             host_online: false,
             animation_speed: 1.0,
             stops_my: Default::default(),

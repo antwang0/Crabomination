@@ -244,16 +244,19 @@ impl MatchHistory {
 /// The viewer's record of a game that is over for them: finished, or gone on
 /// without them (a pod's first player out). `None` while they are in it.
 pub fn record_of(cv: &crabomination::net::ClientView, format: &str, ended: u64) -> Option<MatchRecord> {
+    use crabomination::kingdoms::Role;
     let me = cv.players.iter().find(|p| p.seat == cv.your_seat)?;
     let won = match cv.game_over {
         Some(winner) => winner.map(|w| cv.same_team(w, cv.your_seat)),
+        // The side they are on may win yet.
+        None if matches!(me.role, Some(Role::Knight | Role::Bandit)) => return None,
         None if me.eliminated => Some(false),
         None => return None,
     };
     let opponents = cv.players.iter().filter(|p| !cv.same_team(p.seat, cv.your_seat)).map(|p| p.name.clone()).collect();
     // CR 800.4 — a pod ranks every seat (`GameState::placement`), but of two
     // sides one has won.
-    let ranked = cv.players.len() > 2 && !super::eliminated::two_sides(cv);
+    let ranked = cv.players.len() > 2 && super::eliminated::has_places(cv);
     let place = me.placement.filter(|_| ranked).map(|at| (at as u8, cv.players.len() as u8));
     let format = format.to_string();
     let deck = String::new();

@@ -481,6 +481,7 @@ pub fn spawn_decision_ui(
                 serum_powders,
                 on_the_play,
                 &starter,
+                cv.players.iter().find(|p| p.seat == cv.your_seat).and_then(|p| p.role),
             );
         }
         DecisionWire::ChooseColor { legal, .. } => {
@@ -1034,6 +1035,7 @@ fn spawn_mulligan_modal(
     serum_powders: &[CardId],
     on_the_play: bool,
     starter_name: &str,
+    role: Option<crabomination::kingdoms::Role>,
 ) {
     let root = commands.spawn((
         Node {
@@ -1084,6 +1086,10 @@ fn spawn_mulligan_modal(
     commands.entity(panel).with_children(|p| {
         p.spawn((Text::default(), ui_fonts.tf(14.0), TextColor(theme::text_secondary()), crate::series::MatchLine));
         p.spawn((Text::new(title), ui_fonts.tf(18.0), TextColor(theme::TEXT_PRIMARY)));
+        if let Some(role) = role {
+            let line = format!("You are the {}. {}", role.label(), role.goal());
+            p.spawn((Text::new(line), ui_fonts.tf(15.0), TextColor(theme::TEXT_INFO)));
+        }
         p.spawn((Text::new(play_line), ui_fonts.tf(14.0), TextColor(play_color)));
         p.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(16.0), ..default() })
         .with_children(|btns| {

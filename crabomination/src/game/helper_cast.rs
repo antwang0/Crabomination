@@ -192,6 +192,9 @@ impl GameState {
             .iter()
             .position(|c| c.id == card_id && self.players[p].commanders.contains(&card_id))
             .ok_or(GameError::CardNotInHand(card_id))?;
+        if self.signature_spell_waits(p, card_id) {
+            return Err(GameError::OathbreakerAway);
+        }
         let card = self.players[p].command.remove(at);
         self.players[p].hand.push(card);
         self.casting_hop = Some((card_id, crate::game::HopFrom::CommandZone));

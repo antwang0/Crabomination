@@ -17,9 +17,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::card::{CardId, CardType, CounterType, CreatureType, Keyword};
 use crate::decision::Decision;
-use crate::format::CardPool;
+use crate::format::{CardPool, CommanderKind};
 use crate::game::types::PlanarFace;
 use crate::game::{GameAction, GameEvent, Target, TurnStep};
+use crate::house::HouseRules;
 use crate::look::Look;
 use crate::mana::{Color, ManaCost, ManaPool};
 use crate::series::Standing;
@@ -208,6 +209,10 @@ pub enum ClientMsg {
     /// spectator. The server routes this connection into the match (replaying
     /// a spectator-safe view) if the id is valid and the match still alive.
     SpectateMatch { match_id: u64 },
+    /// Take the seat of a bot in the running match with this id
+    /// ([`SpectatableInfo::open`]), and play on from where it has got to.
+    /// Answered like the start of a match. Since protocol 13.
+    TakeSeat { match_id: u64, seat: usize },
     /// Reconnect: a fresh connection re-claims a seat in a match it dropped
     /// out of, using the resume token the server issued at match start. The
     /// server routes this connection back into that match (replaying the
@@ -511,10 +516,10 @@ pub struct TableSettings {
     /// Left out of the lobby list: joined by code only.
     #[serde(default)]
     pub private: bool,
-    /// Seats at a Commander or Sealed table or one that drafts, 2 to 4 or as
-    /// many as [`Self::variant`] is for; the others have no choice. `0` leaves it as it is; a new lobby has 4 in
-    /// Commander and otherwise 2. The server reports the number, or `0` where
-    /// there is none to choose.
+    /// Seats at the table, 2 to 6 or as many as [`Self::variant`] or
+    /// [`Self::style`] is for. `0` leaves it as it is; a new lobby has 4 in
+    /// Commander and otherwise 2. An older server reports `0` where it has no
+    /// choice, which is 2.
     #[serde(default)]
     pub seats: u8,
     /// How many seconds a player has for each thing they must do; after them
@@ -523,14 +528,18 @@ pub struct TableSettings {
     #[serde(default)]
     pub move_seconds: u16,
     /// Play a match rather than a game, until someone has won two. For two:
-    /// not at a Commander table, nor in a draft or Sealed with more.
+    /// not at a Commander table, nor at one with more seats.
     #[serde(default)]
     pub best_of_three: bool,
-    /// Cube and Secrets of Strixhaven: draft the decks first, everyone from
-    /// the same packs, rather than be dealt them ([`LobbyInfo::draft`]).
+    /// Cube, Secrets of Strixhaven and Sealed: draft the decks first, everyone
+    /// from the same packs, rather than be dealt them or open packs of their own
+    /// ([`LobbyInfo::draft`]).
     #[serde(default)]
     pub draft: bool,
-    /// Sealed: the set whose packs everyone opens.
+    /// How they draft.
+    #[serde(default)]
+    pub style: crate::duel_draft::DraftStyle,
+    /// Sealed: the set whose packs everyone opens or drafts.
     #[serde(default)]
     pub set: crate::fra_mode::SealedSet,
     /// How many minutes there are to build the decks after a draft or from
@@ -563,13 +572,41 @@ pub struct TableSettings {
     /// Commander, nor with a [`Self::variant`].
     #[serde(default)]
     pub tournament: bool,
+    /// Commander: which one. It says what the decks are made of.
+    #[serde(default)]
+    pub kind: CommanderKind,
+    #[serde(default)]
+    pub house: HouseRules,
+    /// Nobody can take a bot's seat once a game has begun ([`ClientMsg::TakeSeat`]).
+    #[serde(default)]
+    pub no_latecomers: bool,
 }
 
 impl TableSettings {
     /// The protocol a peer has to speak to read them, and to play at the
     /// table.
     pub fn since(&self) -> u32 {
-        self.variant.since().max(if self.tournament { 13 } else { 0 })
+        let new = self.tournament
+            || self.kind != CommanderKind::Commander
+            || self.style != crate::duel_draft::DraftStyle::Booster
+            || !self.house.is_plain()
+            || matches!(self.set, crate::fra_mode::SealedSet::Printed(_));
+        self.variant.since().max(if new { 13 } else { 0 })
+    }
+
+    /// The most notable thing about them that an older version doesn't have.
+    pub fn newest(&self) -> String {
+        if self.tournament {
+            "a tournament".into()
+        } else if self.variant != Variant::None {
+            self.variant.label().into()
+        } else if self.kind != CommanderKind::Commander {
+            self.kind.label().into()
+        } else if matches!(self.set, crate::fra_mode::SealedSet::Printed(_)) {
+            format!("with packs of {}", self.set.title())
+        } else {
+            "by rules of their own".into()
+        }
     }
 }
 
@@ -778,6 +815,10 @@ pub struct DraftView {
     /// How long there is for this pick, where there is a timer
     /// ([`TableSettings::move_seconds`]). After that the server picks.
     pub seconds: Option<u32>,
+    /// A draft for two has no packs, but this. The `card` of a
+    /// [`ClientMsg::DraftPick`] is then the number of what they do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duel: Option<crate::duel_draft::DuelView>,
 }
 
 impl DraftView {
@@ -827,6 +868,9 @@ pub struct SpectatableInfo {
     /// Current turn number, for a "turn N" hint in the listing.
     #[serde(default)]
     pub turn: u32,
+    /// The seats of bots that someone can take ([`ClientMsg::TakeSeat`]).
+    #[serde(default)]
+    pub open: Vec<usize>,
 }
 
 /// A seat whose player dropped, or isn't playing ([`ServerMsg::Absent`]).
@@ -1196,7 +1240,7 @@ impl ServerMsg {
             }
             ServerMsg::Table { settings, play_again, series, format, .. } if settings.since() > protocol => {
                 Some(ServerMsg::Table {
-                    settings: TableSettings { variant: Variant::None, ..*settings },
+                    settings: TableSettings { variant: Variant::None, set: Default::default(), ..*settings },
                     play_again: *play_again,
                     series: *series,
                     code: None,
@@ -1295,6 +1339,9 @@ pub struct ClientView {
     pub exile: Vec<ExileCardView>,
     /// `None` while the game is ongoing; `Some(None)` = draw; `Some(Some(i))` = seat `i` won.
     pub game_over: Option<Option<usize>>,
+    /// The combat damage from one commander that loses this game (CR 903.10a).
+    #[serde(default = "default_commander_damage")]
+    pub commander_damage_loses: u32,
     /// CR 615.12 — true while "damage can't be prevented this turn" is in
     /// effect. Surfaced so UIs can warn that prevention shields are off.
     #[serde(default)]
@@ -1850,6 +1897,10 @@ pub struct SpellCastLock {
     pub off_turn_abilities_locked: bool,
 }
 
+fn default_commander_damage() -> u32 {
+    21
+}
+
 fn default_poison_threshold() -> u32 {
     10
 }
@@ -2245,6 +2296,9 @@ pub struct PlayerView {
     /// everywhere, and the client then falls back to seat-order seating.
     #[serde(default)]
     pub team: usize,
+    /// Their role in a game of Kingdoms, where this viewer knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<crate::kingdoms::Role>,
     /// CR 809: the emperor of that team, which is out of the game with them.
     #[serde(default)]
     pub emperor: bool,

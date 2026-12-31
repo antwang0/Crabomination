@@ -37,8 +37,11 @@ use crate::net_plugin::CurrentView;
 use crate::systems::game_ui::InGameRoot;
 use crate::theme::{self, UiFonts};
 
-/// CR 903.10a — combat damage from a single commander that loses the game.
-pub const COMMANDER_DAMAGE_LETHAL: u32 = 21;
+/// CR 903.10a — the combat damage from a single commander that loses this game,
+/// if it has that rule.
+pub fn lethal_damage(cv: &ClientView) -> Option<u32> {
+    Some(cv.commander_damage_loses).filter(|n| *n < u32::MAX)
+}
 
 /// How long the HUD commander-damage chip pulses after its tally rises.
 const CHIP_FLASH_SECS: f32 = 2.0;
@@ -134,13 +137,11 @@ pub fn commander_damage_dealt(cv: &ClientView, id: CardId, name: &str) -> Vec<(S
 /// "reminder" styling flag (secondary colour) — the header is primary.
 pub fn commander_hover_lines(cv: &ClientView, id: CardId, name: &str) -> Vec<(String, bool)> {
     let dealt = commander_damage_dealt(cv, id, name);
-    if dealt.is_empty() {
-        return Vec::new();
-    }
+    let Some(loses) = lethal_damage(cv).filter(|_| !dealt.is_empty()) else { return Vec::new() };
     let mut lines = vec![("\u{2694} Commander damage dealt:".to_string(), false)];
     lines.extend(dealt.into_iter().map(|(who, n)| {
-        let lethal = if n >= COMMANDER_DAMAGE_LETHAL { "  \u{2620}" } else { "" };
-        (format!("  {who} {n}/{COMMANDER_DAMAGE_LETHAL}{lethal}"), true)
+        let lethal = if n >= loses { "  \u{2620}" } else { "" };
+        (format!("  {who} {n}/{loses}{lethal}"), true)
     }));
     lines
 }
@@ -153,6 +154,8 @@ pub struct LethalCommanderThreat {
     pub defender: usize,
     /// The defender's tally from this commander after the hit.
     pub total: u32,
+    /// The tally that loses them the game.
+    pub loses: u32,
 }
 
 /// How many more times an attacker deals its damage this combat: twice with
@@ -171,10 +174,11 @@ fn strikes_left(cv: &ClientView, p: &crabomination::net::PermanentView) -> u32 {
 
 /// CR 903.10a — every attacking commander that is (so far) unblocked and
 /// whose power, added to what it has already dealt the player it attacks,
-/// reaches 21. Only attacks on a *player* count: damage to a planeswalker or
+/// loses them the game. Only attacks on a *player* count: damage to a planeswalker or
 /// battle isn't commander damage to anyone. Blockers the view already shows
 /// clear the warning; power ≤ 0 never threatens.
 pub fn lethal_commander_threats(cv: &ClientView) -> Vec<LethalCommanderThreat> {
+    let Some(loses) = lethal_damage(cv) else { return Vec::new() };
     let blocked: HashSet<CardId> = cv
         .battlefield
         .iter()
@@ -198,11 +202,12 @@ pub fn lethal_commander_threats(cv: &ClientView) -> Vec<LethalCommanderThreat> {
                 .map(|e| e.amount)
                 .unwrap_or(0);
             let total = already + p.power as u32 * strikes_left(cv, p);
-            (total >= COMMANDER_DAMAGE_LETHAL).then(|| LethalCommanderThreat {
+            (total >= loses).then(|| LethalCommanderThreat {
                 attacker: p.id,
                 attacker_name: p.name.clone(),
                 defender,
                 total,
+                loses,
             })
         })
         .collect()
@@ -427,7 +432,7 @@ pub fn lethal_banner_text(threats: &[LethalCommanderThreat], viewer: usize) -> O
     let mine: Vec<String> = threats
         .iter()
         .filter(|t| t.defender == viewer)
-        .map(|t| format!("{} ({}/{COMMANDER_DAMAGE_LETHAL})", t.attacker_name, t.total))
+        .map(|t| format!("{} ({}/{})", t.attacker_name, t.total, t.loses))
         .collect();
     (!mine.is_empty()).then(|| {
         format!("\u{2620} Lethal commander damage if unblocked: {}", mine.join(", "))

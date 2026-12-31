@@ -163,6 +163,11 @@ pub fn factory_by_name(name: &str) -> Option<CardFactory> {
     name_index().get(name).copied()
 }
 
+/// Every name [`factory_by_name`] finds a card by.
+pub(crate) fn names() -> impl Iterator<Item = (&'static str, CardFactory)> {
+    name_index().iter().map(|(name, make)| (*name, *make))
+}
+
 /// [`lookup_by_name`] straight into an `Arc`, in this frame: the by-value
 /// form hands its 8 KB `CardDefinition` back into the caller's frame, and
 /// `run_effect` is a caller (PERF "run_effect's frame"). Never inline.

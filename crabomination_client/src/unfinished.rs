@@ -17,6 +17,7 @@ use bevy::prelude::*;
 use crabomination::cube::CardFactory;
 use crabomination::draft::DraftNotes;
 use crabomination::game::{GameEvent, GameState};
+use crabomination::house::HouseRules;
 use crabomination::net::{BotKind, TableSettings, wire_events};
 use crabomination::server::game_record::{self, Journal, Restored, SeatRecord, TableRecord};
 use crabomination::server::{ENGINE_STACK_BYTES, MatchOutcome};
@@ -27,7 +28,7 @@ use crate::dealing::{Decks, Lead};
 use crate::deck_builder::ToBuild;
 use crate::game::{CardNames, GameLog};
 use crate::menu::{
-    AppState, BotStrength, DraftedDecks, ImportedDeck, MatchFormat, MatchStart, MenuFields, MenuStatus, NetMode,
+    AppState, BotStrength, DraftedDecks, DraftedSeat, ImportedDeck, MatchFormat, MatchStart, MenuFields, MenuStatus, NetMode,
     PendingNetMode,
 };
 use crate::series::{SavedMatch, Series};
@@ -61,9 +62,16 @@ struct Note {
     brought: Option<List>,
     /// Those of a draft: the player's, the other one's.
     drafted: Option<(List, List, [DraftNotes; 2])>,
+    /// Those of a draft at a table with more seats.
+    #[serde(default)]
+    more_drafted: Vec<(List, DraftNotes)>,
     /// The run they are of, and which opponent's (`crate::runs`).
     #[serde(default)]
-    run: Option<(u64, usize)>,
+    run: Option<(u64, Option<usize>)>,
+    #[serde(default)]
+    table_size: usize,
+    #[serde(default)]
+    house: HouseRules,
     /// The match it is a game of.
     series: Option<SavedMatch>,
 }
@@ -91,6 +99,10 @@ impl Note {
         let fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
         let start = world.get_resource::<MatchStart>();
         let (brought, drafted) = start.map(MatchStart::decks).unwrap_or_default();
+        let theirs = drafted.iter().flat_map(|decks| &decks.others);
+        let mut theirs = theirs.map(|o| (List { name: o.label.clone(), main: names(&o.deck), ..default() }, o.notes.clone()));
+        let first = theirs.next().unwrap_or_default();
+        let more_drafted = theirs.collect();
         Note {
             format: format.key(),
             best_of_three: fields.best_of_three,
@@ -115,9 +127,11 @@ impl Note {
                     side: names(&decks.player_side),
                     ..default()
                 };
-                let other = List { name: decks.opponent_label, main: names(&decks.opponent_deck), ..default() };
-                (own, other, decks.notes)
+                (own, first.0, [decks.notes, first.1])
             }),
+            more_drafted,
+            table_size: fields.table_size,
+            house: fields.house,
             run: start.and_then(MatchStart::run),
             series: world.get_resource::<Series>().map(Series::save),
         }
@@ -137,7 +151,12 @@ impl Note {
         fields.bots = self.bots;
         fields.variant = self.variant;
         fields.lead = self.lead;
+        if let MatchFormat::Commander(kind) = fields.format {
+            fields.kind = kind;
+        }
         fields.pod_size = self.pod_size;
+        fields.table_size = self.table_size;
+        fields.house = self.house;
         fields.pod_decks = self.pod_decks.clone();
         fields.duel_decks = self.duel_decks.clone();
         fields.cube = self.cube.as_deref().map(Into::into);
@@ -153,14 +172,17 @@ impl Note {
                 side: cards(&deck.side)?,
             })
         });
-        let drafted = self.drafted.as_ref().and_then(|(own, other, notes)| {
+        let seat = |list: &List, notes: &DraftNotes| {
+            Some(DraftedSeat { label: list.name.clone(), deck: cards(&list.main)?, notes: notes.clone() })
+        };
+        let drafted = self.drafted.as_ref().and_then(|(own, other, [notes, theirs])| {
+            let more = self.more_drafted.iter().map(|(list, notes)| seat(list, notes));
             Some(DraftedDecks {
                 name: if own.name.is_empty() { self.deck.name.clone() } else { own.name.clone() },
                 player_deck: cards(&own.main)?,
                 player_side: cards(&own.side)?,
-                opponent_deck: cards(&other.main)?,
-                opponent_label: other.name.clone(),
                 notes: notes.clone(),
+                others: std::iter::once(seat(other, theirs)).chain(more).collect::<Option<_>>()?,
                 run: self.run,
             })
         });
@@ -398,7 +420,7 @@ fn offer(entry: &Entry) -> Option<Offer> {
     let run = note.run.map(|(id, _)| id);
     let with = match &note.drafted {
         // One of the opponents of a draft or a pool, whose deck is known.
-        Some((_, theirs, _)) if run.is_some() => format!(" against {}", theirs.name),
+        Some((_, theirs, _)) if run.is_some() && note.more_drafted.is_empty() => format!(" against {}", theirs.name),
         _ if note.deck.name.is_empty() => String::new(),
         _ => format!(" with {}", note.deck.name),
     };
@@ -729,7 +751,7 @@ mod tests {
         world.insert_resource(PlayedDeck { name: "First".into(), odds: None });
         let head = r#"{"start":{"version":1,"players":["Ann","Bot"],"human_seats":[0],"rng":1,"state":{}}}"#;
         let begun = |deck: &str, played: bool| {
-            let mut note = Note::of(&world, MatchFormat::Commander);
+            let mut note = Note::of(&world, MatchFormat::COMMANDER);
             note.deck.name = deck.into();
             let entry = begin(&dir, &note).unwrap();
             let line = if played { r#"{"action":{"seat":0,"rng":1,"action":"PassPriority","outcome":"accepted"}}"# } else { "" };

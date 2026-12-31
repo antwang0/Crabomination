@@ -12,7 +12,7 @@ use crabomination::card::{CardDefinition, CardType};
 use crabomination::color_identity::color_identity;
 use crabomination::cube::CardFactory;
 use crabomination::decklist::fold_name;
-use crabomination::format::is_legal_commander;
+use crabomination::format::{CommanderKind, is_legal_commander};
 use crabomination::mana::ColorSet;
 use crabomination::printings::{self, Printed, Rarity};
 
@@ -130,6 +130,18 @@ pub(super) struct Card {
 }
 
 impl Card {
+    /// Whether it can lead a deck of this kind, if it is legal there.
+    pub(super) fn leads_in(&self, kind: CommanderKind) -> bool {
+        match kind {
+            CommanderKind::Commander => self.leads,
+            CommanderKind::Brawl => self.leads || self.legendary && self.is(Kind::Planeswalker),
+            CommanderKind::Oathbreaker => self.is(Kind::Planeswalker),
+            CommanderKind::Pauper => {
+                self.is(Kind::Creature) && self.printings().any(|(_, rarity)| rarity == Rarity::Uncommon)
+            }
+        }
+    }
+
     pub(super) fn is(&self, kind: Kind) -> bool {
         self.kinds & kind.bit() != 0
     }
@@ -300,8 +312,8 @@ impl Cards {
     }
 
     /// Whether anyone may stand beside `leader`.
-    pub(super) fn has_partner(&self, leader: &Card) -> bool {
-        self.list.iter().any(|card| card.offered && may_partner(leader, card))
+    pub(super) fn has_partner(&self, leader: &Card, kind: CommanderKind) -> bool {
+        self.list.iter().any(|card| card.offered && may_partner(leader, card, kind))
     }
 
     /// The sets one looks for cards by, the newest first, each with how many
@@ -506,9 +518,14 @@ fn color_place(card: &Card) -> u8 {
     }
 }
 
-/// Whether a card may stand beside `leader` as the deck's second commander.
-pub(super) fn may_partner(leader: &Card, card: &Card) -> bool {
+/// Whether a card may stand beside `leader` as the deck's second commander, or
+/// as an Oathbreaker's spell.
+pub(super) fn may_partner(leader: &Card, card: &Card, kind: CommanderKind) -> bool {
     use crabomination::format::commanders_may_pair;
+    if kind == CommanderKind::Oathbreaker {
+        let spell = card.is(Kind::Instant) || card.is(Kind::Sorcery);
+        return spell && card.identity.is_subset_of(leader.identity);
+    }
     if !leader.legendary || !card.legendary || leader.name == card.name {
         return false;
     }
@@ -592,9 +609,9 @@ mod tests {
         let cards = Cards::named(&["Forest", "Lightning Bolt", "Relentless Rats"]);
         let may = |name: &str, n, format| cards.get(name).unwrap().may_have(n, format);
         assert!(may("Lightning Bolt", 4, MatchFormat::default()) && !may("Lightning Bolt", 5, MatchFormat::default()));
-        assert!(may("Lightning Bolt", 1, MatchFormat::Commander) && !may("Lightning Bolt", 2, MatchFormat::Commander));
+        assert!(may("Lightning Bolt", 1, MatchFormat::COMMANDER) && !may("Lightning Bolt", 2, MatchFormat::COMMANDER));
         assert!(may("Lightning Bolt", 9, MatchFormat::Sealed));
-        assert!(may("Forest", 30, MatchFormat::Commander) && may("Relentless Rats", 30, MatchFormat::Commander));
+        assert!(may("Forest", 30, MatchFormat::COMMANDER) && may("Relentless Rats", 30, MatchFormat::COMMANDER));
     }
 
     #[test]
@@ -602,7 +619,7 @@ mod tests {
         let cards = some();
         let with = |name: &str| {
             let leader = cards.get(name).unwrap();
-            cards.find(&Filter::default(), |c| may_partner(leader, c)).into_iter().map(|c| c.name).collect::<Vec<_>>()
+            cards.find(&Filter::default(), |c| may_partner(leader, c, CommanderKind::Commander)).into_iter().map(|c| c.name).collect::<Vec<_>>()
         };
         assert_eq!(with("Tymna the Weaver"), ["Thrasios, Triton Hero"]);
         assert_eq!(with("Atraxa, Praetors' Voice"), [""; 0]);

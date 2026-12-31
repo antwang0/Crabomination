@@ -29,7 +29,7 @@ impl Plugin for MenuPlugin {
         let in_menu = || in_state(AppState::Menu);
         app.init_state::<AppState>()
             .init_resource::<PendingNetMode>()
-            .init_resource::<PendingDraftFormat>()
+            .init_resource::<PendingDraft>()
             .init_resource::<PendingLobbyServer>()
             .init_resource::<MenuFields>()
             .init_resource::<MenuPage>()
@@ -196,6 +196,10 @@ struct ShownFor(fn(MatchFormat) -> bool);
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 enum Setting {
     Pool(CardPool),
+    /// Which Commander.
+    Kind(CommanderKind),
+    /// How a deck is drafted.
+    Style(DraftStyle),
     Players(usize),
     BestOfThree(bool),
     /// How strong the bots play.
@@ -495,6 +499,8 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 for format in MatchFormat::ALL {
                     ui::pick(list, f, format.kind(), Some(format.tagline()), FormatPick { format });
                 }
+                list.spawn(Node { flex_grow: 1.0, ..default() });
+                button(list, f, "Daily Draft", Look::Plain, crate::daily::DailyButton);
             });
             p.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(12.0) }).with_children(|d| {
                 d.spawn((ui::heading(f, "", 22.0), FormatText::Title));
@@ -521,7 +527,8 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
 /// What there is to settle about a game here. The decks picked aren't played by
 /// someone who brings their own, but the rest holds for them too.
 fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
-    let mut line = |label: &str, shown: fn(&MenuFields) -> bool, fill: &mut dyn FnMut(&mut ChildSpawnerCommands)| {
+    type Fill<'a> = &'a mut dyn FnMut(&mut ChildSpawnerCommands);
+    let line = |d: &mut ChildSpawnerCommands, label: &str, shown: fn(&MenuFields) -> bool, fill: Fill| {
         d.spawn((row(8.0), SettingsRow(shown))).with_children(|r| {
             let label = (body(f, label), Node { width: Val::Px(70.0), flex_shrink: 0.0, ..default() });
             r.spawn(label);
@@ -529,8 +536,8 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
             r.spawn(wraps).with_children(|r| fill(r));
         });
     };
-    let mut settings = |label: &str, shown: fn(&MenuFields) -> bool, options: &[(&str, Setting)]| {
-        line(label, shown, &mut |r| {
+    let settings = |d: &mut ChildSpawnerCommands, label: &str, shown: fn(&MenuFields) -> bool, options: &[(&str, Setting)]| {
+        line(d, label, shown, &mut |r| {
             for (label, setting) in options {
                 with_node(ui::pick(r, f, label, None, *setting), |mut n| {
                     n.padding = UiRect::axes(Val::Px(10.0), Val::Px(5.0));
@@ -539,22 +546,28 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
         });
     };
     let pools = CardPool::ALL.map(|pool| (pool.label(), Setting::Pool(pool)));
-    settings("Cards", |fields| fields.format.is_constructed(), &pools);
+    settings(d, "Cards", |fields| fields.format.is_constructed(), &pools);
+    let kinds = CommanderKind::ALL.map(|kind| (kind.label(), Setting::Kind(kind)));
+    settings(d, "Kind", |fields| fields.format.is_commander(), &kinds);
+    line(d, "Set", |fields| fields.format == MatchFormat::Sealed, &mut |r| crate::sets::set_button(r, f));
     let sizes = [("2", 2), ("3", 3), ("4", 4), ("5", 5), ("6", 6)].map(|(label, n)| (label, Setting::Players(n)));
-    settings("Players", |fields| fields.format == MatchFormat::Commander, &sizes);
+    settings(d, "Players", |_| true, &sizes);
     let games = [("One Game", Setting::BestOfThree(false)), ("Best of Three", Setting::BestOfThree(true))];
-    settings("Match", |fields| fields.format != MatchFormat::Commander, &games);
+    settings(d, "Match", |fields| !fields.format.is_commander() && fields.seats_in(fields.format) == 2, &games);
     let bots = BotStrength::ALL.map(|strength| (strength.label(), Setting::Bots(strength)));
-    settings("Bots", |_| true, &bots);
+    settings(d, "Bots", |_| true, &bots);
     let variants = Variant::ALL.map(|variant| (variant.label(), Setting::Variant(variant)));
-    settings("Variant", |_| true, &variants);
+    settings(d, "Variant", |_| true, &variants);
     let leads = [("You", Setting::Lead(Lead::You)), ("A Bot", Setting::Lead(Lead::Bot)), ("Anyone", Setting::Lead(Lead::Anyone))];
     let has_lead = |fields: &MenuFields| matches!(fields.variant_in(fields.format), Variant::Archenemy | Variant::Emperor);
-    settings("Leader", has_lead, &leads);
-    line("Decks", |fields| DeckKind::of(fields.format).is_some(), &mut |r| {
+    settings(d, "Leader", has_lead, &leads);
+    line(d, "House", |_| true, &mut |r| crate::house::house_button(r, f));
+    let styles = DraftStyle::ALL.map(|style| (style.label(), Setting::Style(style)));
+    settings(d, "Draft", |fields| fields.format.has_draft(), &styles);
+    line(d, "Decks", |fields| DeckKind::of(fields.format).is_some(), &mut |r| {
         ui::button_with(r, f, "", Look::Plain, DecksButton, DecksLabel);
     });
-    line("Cube", |fields| fields.format == MatchFormat::Cube, &mut |r| {
+    line(d, "Cube", |fields| fields.format == MatchFormat::Cube, &mut |r| {
         ui::button_with(r, f, "", Look::Plain, crate::cubes::CubesButton, crate::cubes::ChosenCube);
     });
     d.spawn((note(f, ""), SettingsNote, Node::default()));
@@ -793,12 +806,12 @@ fn deal_cards(
     assets: Res<AssetServer>,
     time: Res<Time<Real>>,
     mut cards: Query<(Ref<FanCard>, &mut ImageNode)>,
-    mut dealt: Local<Option<(MatchFormat, usize, [Decks; 2], Option<DeckName>)>>,
+    mut dealt: Local<Option<(MatchFormat, usize, [Decks; 2], Option<DeckName>, SetCode)>>,
     mut waiting: Local<[Option<String>; 3]>,
     mut look_again: Local<f32>,
 ) {
     let decks = [fields.pod_decks.clone(), fields.duel_decks.clone()];
-    let now = (fields.format, fields.seats_in(fields.format), decks, fields.cube.clone());
+    let now = (fields.format, fields.seats_in(fields.format), decks, fields.cube.clone(), fields.set);
     if dealt.as_ref() != Some(&now) || cards.iter().any(|(c, _)| c.is_added()) {
         *waiting = fan_cards(&fields);
         *dealt = Some(now);
@@ -848,12 +861,14 @@ fn fan_cards(fields: &MenuFields) -> [Option<String>; 3] {
             None => named(["Crabomination", "Ragavan, Nimble Pilferer", "Swords to Plowshares"]),
         },
         MatchFormat::Sos => named(["Quandrix, the Proof", "Witherbloom, the Balancer", "Lorehold, the Historian"]),
-        MatchFormat::Sealed => {
-            named(["Prismari, the Inspiration", "Silverquill, the Disputant", "Quandrix, the Proof"])
-        }
-        MatchFormat::Commander => {
+        // The rarest there are in its packs.
+        MatchFormat::Sealed => match crabomination::boosters::of(fields.set) {
+            Some(set) => of_a_deck(&set.mythic.iter().chain(&set.rare).copied().collect::<Vec<_>>()),
+            None => [None, None, None],
+        },
+        MatchFormat::Commander(kind) => {
             let shown = fields.seats_in(fields.format).min(3);
-            let mut commanders = fields.pod_decks.0[..shown].iter().map(DeckChoice::commander);
+            let mut commanders = fields.pod_decks.0[..shown].iter().map(|deck| deck.at(DeckKind::Pod(kind)).commander(kind));
             std::array::from_fn(|_| commanders.next().flatten())
         }
     }
@@ -875,11 +890,11 @@ fn of_a_deck(main: &[crabomination::cube::CardFactory]) -> [Option<String>; 3] {
 
 impl DeckChoice {
     /// The (first) commander it is led by; `None` if that isn't settled yet.
-    fn commander(&self) -> Option<String> {
+    fn commander(&self, kind: CommanderKind) -> Option<String> {
         let first = match self {
             DeckChoice::Random => return None,
             DeckChoice::Stock(i) => crabomination::pod::target_decks().get(*i)?.commanders.first().copied()?,
-            DeckChoice::Saved(name) => crate::saved_decks::find(name)?.commander_seat()?.0.first().copied()?,
+            DeckChoice::Saved(name) => crate::saved_decks::find(name)?.commander_seat(kind)?.0.first().copied()?,
         };
         Some(first().name.to_string())
     }
@@ -967,6 +982,7 @@ fn pick_format(
     if let Some((_, pick)) = picks.iter().find(|(i, p)| **i == Interaction::Pressed && !fields.format.is_like(p.format)) {
         fields.format = match pick.format {
             MatchFormat::Constructed(_) => MatchFormat::Constructed(fields.pool),
+            MatchFormat::Commander(_) => MatchFormat::Commander(fields.kind),
             format => format,
         };
         // Such as why a decklist isn't legal in the last one.
@@ -985,6 +1001,8 @@ impl Setting {
     fn is_set(self, fields: &MenuFields) -> bool {
         match self {
             Setting::Pool(pool) => fields.format == MatchFormat::Constructed(pool),
+            Setting::Kind(kind) => fields.format == MatchFormat::Commander(kind),
+            Setting::Style(style) => fields.style == style,
             Setting::Players(n) => fields.seats_in(fields.format) == n,
             Setting::BestOfThree(on) => fields.best_of_three == on,
             Setting::Bots(strength) => fields.bots == strength,
@@ -997,7 +1015,10 @@ impl Setting {
     fn set(self, fields: &mut MenuFields) {
         match self {
             Setting::Pool(pool) => (fields.pool, fields.format) = (pool, MatchFormat::Constructed(pool)),
-            Setting::Players(n) => fields.pod_size = n,
+            Setting::Kind(kind) => (fields.kind, fields.format) = (kind, MatchFormat::Commander(kind)),
+            Setting::Style(style) => fields.style = style,
+            Setting::Players(n) if fields.format.is_commander() => fields.pod_size = n,
+            Setting::Players(n) => fields.table_size = n,
             Setting::BestOfThree(on) => fields.best_of_three = on,
             Setting::Bots(strength) => fields.bots = strength,
             Setting::Online(on) => fields.host_online = on,
@@ -1009,8 +1030,8 @@ impl Setting {
     /// Whether the picked format and variant leave it to choose.
     fn is_offered(self, fields: &MenuFields) -> bool {
         match self {
-            Setting::Players(n) => fields.variant.seats().contains(&n),
-            Setting::Variant(variant) => fields.format == MatchFormat::Commander || variant.for_two(),
+            Setting::Players(n) => fields.sizes_in(fields.format).contains(&n),
+            Setting::Variant(variant) => fields.format.is_commander() || variant.for_limited(),
             _ => true,
         }
     }
@@ -1054,7 +1075,9 @@ fn offer_options(
         show(&mut node, settings.0(&fields));
     }
     let variant = Some(fields.variant_in(fields.format)).filter(|variant| *variant != Variant::None);
-    let lines = [fields.bots.note(fields.seats_in(fields.format)), variant.map_or("", Variant::about)];
+    let drafts = fields.format.has_draft() && fields.style != DraftStyle::Booster;
+    let style = if drafts { fields.style.about() } else { "" };
+    let lines = [fields.bots.note(fields.seats_in(fields.format)), variant.map_or("", Variant::about), style];
     let about: Vec<&str> = lines.into_iter().filter(|line| !line.is_empty()).collect();
     for (mut text, mut node) in &mut notes {
         show(&mut node, !about.is_empty());
@@ -1090,21 +1113,25 @@ fn describe_format(
 /// What playing `format` on a server means.
 fn online_note(format: MatchFormat) -> &'static str {
     match format {
-        MatchFormat::Commander => "For 2 to 6 players. Bots can fill the empty seats, and you can bring your own deck.",
+        MatchFormat::Commander(_) => {
+            "For 2 to 6 players. Bots can fill the empty seats, and you can bring your own deck. You choose at the table \
+             which kind of Commander it is."
+        }
         MatchFormat::Constructed(_) => {
-            "For 2 players, or a tournament of up to 8. Bring your own deck, or be dealt one. You choose at the table what \
-             cards are allowed."
+            "For 2 to 6 players, or a tournament of up to 8. Bring your own deck, or be dealt one. You choose at the table \
+             what cards are allowed."
         }
         MatchFormat::Sealed => {
-            "For 2 to 4 players, up to 8 in a tournament. Everyone opens six packs and builds a deck from them, bots too."
-        },
+            "For 2 to 6 players, up to 8 in a tournament. Everyone opens six packs of a set and builds a deck from them, or \
+             you draft it. Bots too."
+        }
         MatchFormat::Cube => {
-            "For 2 players, each dealt a deck. Or draft your own: 2 to 4 of you, up to 8 in a tournament. The cube can be \
-             one of yours."
+            "For 2 to 6 players, each dealt a deck. Or draft your own: up to 8 of you in a tournament. The cube can be one \
+             of yours."
         }
         MatchFormat::Sos => {
-            "For 2 players, each dealt a deck. Or draft your own: 2 to 4 of you, up to 8 in a tournament."
-        },
+            "For 2 to 6 players, each dealt a deck. Or draft your own: up to 8 of you in a tournament."
+        }
     }
 }
 
@@ -1322,7 +1349,7 @@ fn menu_actions(
     mut commands: Commands,
     mut online: GoOnline,
     mut pending: ResMut<PendingNetMode>,
-    mut pending_draft: ResMut<PendingDraftFormat>,
+    mut pending_draft: ResMut<PendingDraft>,
     fields: Res<MenuFields>,
     buttons: Query<(&Interaction, &MenuAction), Changed<Interaction>>,
     mut entered: MessageReader<FieldEntered>,
@@ -1387,9 +1414,7 @@ fn menu_actions(
         }
         MenuAction::Restart => return bye.say(&online.hosting, Then::Restart),
         MenuAction::Draft => {
-            // The draft reads its format on entry, and the match after it
-            // takes the decks it leaves behind.
-            pending_draft.0 = format;
+            pending_draft.0 = Plan { format, set: fields.set, style: fields.style, cube: fields.own_cube(), daily: None };
             pending.0 = Some((NetMode::LocalBot, format));
             online.next_state.set(AppState::Drafting);
             return;
@@ -1494,7 +1519,7 @@ fn apply_cli_boot_hint(
     pending.0 = Some(if let Some(format) = boot_format.0.take() {
         (NetMode::LocalBot, format)
     } else if let Some(seats) = harness.fixture_seats.take() {
-        (NetMode::LayoutFixture { seats }, if seats > 2 { MatchFormat::Commander } else { MatchFormat::default() })
+        (NetMode::LayoutFixture { seats }, if seats > 2 { MatchFormat::COMMANDER } else { MatchFormat::default() })
     } else if let Some(kind) = harness.lesson.take() {
         (NetMode::Lesson(kind), MatchFormat::default())
     } else if let Some(path) = hint.0.take() {
@@ -1542,7 +1567,7 @@ mod tests {
                 assert!(crabomination::catalog::lookup_by_name(name).is_some(), "{name}");
             }
             // The other bots' decks are dealt when the game starts.
-            let face_up = if format == MatchFormat::Commander { 2 } else { 3 };
+            let face_up = if format.is_commander() { 2 } else { 3 };
             assert_eq!(cards.iter().flatten().count(), face_up, "{format:?}");
         }
     }
@@ -1561,7 +1586,10 @@ mod tests {
     #[test]
     fn a_server_plays_the_format_that_is_picked() {
         for format in MatchFormat::ALL {
-            assert_eq!(MatchFormat::at_table(format.to_lobby_format(), CardPool::Modern), format);
+            assert_eq!(MatchFormat::at_table(format.to_lobby_format(), TableSettings::default()), format);
         }
+        let brawl = MatchFormat::Commander(CommanderKind::Brawl);
+        let settings = TableSettings { kind: CommanderKind::Brawl, ..default() };
+        assert_eq!(MatchFormat::at_table(brawl.to_lobby_format(), settings), brawl);
     }
 }

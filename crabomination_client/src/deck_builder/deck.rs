@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crabomination::card::CardDefinition;
 use crabomination::cube::CardFactory;
 use crabomination::decklist::{UnknownCard, parse_decklist};
-use crabomination::format;
+use crabomination::format::{self, CommanderKind};
 use crabomination::mana::{Color, ColorSet};
 
 use super::cards::{Card, Cards, Kind, VALUES};
@@ -275,12 +275,12 @@ impl Deck {
     /// Put it in charge: beside the commander there is if the two can pair,
     /// and otherwise in its place. The one it replaces, and a copy of it in
     /// the deck, are gone.
-    pub(super) fn lead_with(&mut self, card: &Card, cards: &Cards) {
+    pub(super) fn lead_with(&mut self, card: &Card, cards: &Cards, kind: CommanderKind) {
         if self.copies(Part::Commander, card.name) > 0 {
             return;
         }
         let pairs = match self.commanders.as_slice() {
-            [(one, _)] => cards.get(one).is_some_and(|one| super::cards::may_partner(one, card)),
+            [(one, _)] => cards.get(one).is_some_and(|one| super::cards::may_partner(one, card, kind)),
             _ => false,
         };
         if !pairs {
@@ -319,7 +319,7 @@ impl Deck {
         let spells = self.size() - has;
         let wants = lands.min(size.saturating_sub(spells)).saturating_sub(has) as u32;
         let mut asks = self.stats(cards).pips;
-        if let Some(identity) = self.identity(cards).filter(|_| format == MatchFormat::Commander) {
+        if let Some(identity) = self.identity(cards).filter(|_| format.is_commander()) {
             for c in Color::ALL {
                 asks[c as usize] *= u32::from(identity.contains(c));
                 // Its colours may be all there is to go by yet.
@@ -378,17 +378,21 @@ impl Deck {
         let (size, whole) = (self.size(), usual(format).0);
         let to_go = whole.saturating_sub(size);
         let cards = crate::ui_kit::count(to_go, "card");
-        if format == MatchFormat::Commander && self.commanders.is_empty() {
+        if format.is_commander() && self.commanders.is_empty() {
+            let leader = match format {
+                MatchFormat::Commander(CommanderKind::Oathbreaker) => "a planeswalker to lead it",
+                _ => "a commander",
+            };
             ruling.missing = Some(match to_go {
-                0 => "It needs a commander.".into(),
-                _ => format!("{cards} to go, a commander among them."),
+                0 => format!("It needs {leader}."),
+                _ => format!("{cards} to go, {leader} among them."),
             });
             return ruling;
         }
         let parsed = parse_decklist(&known.list());
         let defs = |cards: &[CardFactory]| cards.iter().map(|make| make()).collect::<Vec<_>>();
         let mut wrong: Vec<String> = match format {
-            MatchFormat::Commander => parsed.commander_list().err().unwrap_or_default(),
+            MatchFormat::Commander(kind) => parsed.command_list(kind).err().unwrap_or_default(),
             _ => {
                 let mut deck = format::Deck { main: defs(&parsed.main), ..Default::default() };
                 // What a limited deck leaves out is all of its pool.
@@ -423,7 +427,9 @@ impl Deck {
 pub(super) fn usual(format: MatchFormat) -> (usize, usize) {
     match format {
         MatchFormat::Constructed(_) => (60, 24),
-        MatchFormat::Commander => (100, 37),
+        MatchFormat::Commander(CommanderKind::Brawl) => (60, 25),
+        MatchFormat::Commander(CommanderKind::Oathbreaker) => (60, 23),
+        MatchFormat::Commander(_) => (100, 37),
         MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => (40, 17),
     }
 }
@@ -503,7 +509,7 @@ mod tests {
         let cards = Cards::named(&["Thrasios, Triton Hero", "Tymna the Weaver", "Krenko, Mob Boss"]);
         let mut deck = Deck::read("1 Thrasios, Triton Hero\n");
         let lead = |deck: &mut Deck, name: &str| {
-            deck.lead_with(cards.get(name).unwrap(), &cards);
+            deck.lead_with(cards.get(name).unwrap(), &cards, CommanderKind::Commander);
             deck.pile(Part::Commander).iter().map(|(c, _)| *c).collect::<Vec<_>>()
         };
         assert_eq!(lead(&mut deck, "Tymna the Weaver"), ["Tymna the Weaver"]);
@@ -533,9 +539,9 @@ mod tests {
         assert_eq!(has(&deck, "Mountain"), 0);
 
         let mut deck = Deck::default();
-        deck.lead_with(cards.get("Krenko, Mob Boss").unwrap(), cards);
+        deck.lead_with(cards.get("Krenko, Mob Boss").unwrap(), cards, CommanderKind::Commander);
         deck.add(Part::Main, "Counterspell");
-        deck.suggest_lands(cards, MatchFormat::Commander);
+        deck.suggest_lands(cards, MatchFormat::COMMANDER);
         assert_eq!((has(&deck, "Mountain"), has(&deck, "Island")), (37, 0), "only its commander's colors");
 
         let mut deck = Deck::read("4 Sol Ring\n");
@@ -555,7 +561,7 @@ mod tests {
         assert_eq!(missing(&Deck::default(), MatchFormat::default()), "60 cards to go.");
         let mut deck = Deck::read(BURN);
         assert_eq!(missing(&deck, MatchFormat::default()), "28 cards to go.");
-        assert_eq!(missing(&deck, MatchFormat::Commander), "68 cards to go, a commander among them.");
+        assert_eq!(missing(&deck, MatchFormat::COMMANDER), "68 cards to go, a commander among them.");
         for _ in 0..28 {
             deck.add(Part::Main, "Mountain");
         }
@@ -569,7 +575,7 @@ mod tests {
         assert_eq!(deck.ruling(MatchFormat::Sealed).wrong, ["1 line of the list can't be found."]);
 
         let pod = Deck::read("Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Counterspell\n");
-        let ruling = pod.ruling(MatchFormat::Commander);
+        let ruling = pod.ruling(MatchFormat::COMMANDER);
         assert_eq!(ruling.missing.unwrap(), "98 cards to go.");
         assert!(ruling.wrong.len() == 1 && ruling.wrong[0].contains("Counterspell"), "{:?}", ruling.wrong);
     }

@@ -49,7 +49,7 @@ pub(crate) fn spread_face_attacks(
     });
     free.sort_by_key(|&id| (std::cmp::Reverse(power(id)), id));
     let mut others: Vec<usize> =
-        defenders.into_iter().filter(|&d| d != first && !cant_be_spilled_at(state, seat, d)).collect();
+        defenders.into_iter().filter(|&d| d != first && !cant_be_spilled_at(state, seat, d) && !state.spares(seat, d)).collect();
     others.sort_by_key(|&d| (std::cmp::Reverse(state.hostile_opponent_score(seat, d)), d));
 
     let finished = |d: usize, powers: &mut Vec<i32>| {

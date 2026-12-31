@@ -2707,6 +2707,16 @@ pub struct ColdState {
     /// Cold: only a trigger chain past the exact watch's period writes it.
     #[serde(skip)]
     pub(crate) drain_watch: Option<Box<drain_shortcut::DrainWatch>>,
+    /// The house rules, set before the game begins.
+    #[serde(default)]
+    pub house: crate::house::HouseRules,
+    /// Which game with commanders it is, where it is one.
+    #[serde(default)]
+    pub commander_kind: crate::format::CommanderKind,
+    /// The roles of a game of Kingdoms. Cold: written before the game, and by
+    /// combat damage to the King.
+    #[serde(default)]
+    pub kingdom: Option<crate::kingdoms::Kingdom>,
 }
 
 impl crate::cow::CowRelease for ColdState {}
@@ -6808,7 +6818,11 @@ impl GameState {
             p.life_at_turn_start = life;
         }
         self.skip_first_draw = self.players.len() <= 2;
-        self.priority_to_actor = matches!(format, crate::format::Format::Commander | crate::format::Format::Brawl);
+        let kind = crate::format::CommanderKind::of(format);
+        self.priority_to_actor = kind.is_some();
+        if let Some(kind) = kind.filter(|kind| *kind != self.commander_kind) {
+            self.commander_kind = kind;
+        }
 
         // Two-Headed Giant — Phase F. Pair consecutive seats into teams (0+1, 2+3,
         // …; CR 810.1) and seed each team's shared life. Callers can re-pair with
@@ -6941,6 +6955,7 @@ impl GameState {
             + (10 - untapped.min(10)) as i64
             - shielded
             - cant_lose
+            + self.leaning(seat, q)
     }
 
     /// CR 800.4j — the seat that actually receives priority when `seat` would:
@@ -7484,7 +7499,14 @@ impl GameState {
             && self
                 .commander_damage
                 .iter()
-                .any(|((victim, _), &d)| d >= 21 && self.players.get(*victim).is_some_and(|p| p.is_alive())))
+                .any(|((victim, _), &d)| {
+                    d >= self.commander_damage_loses() && self.players.get(*victim).is_some_and(|p| p.is_alive())
+                }))
+    }
+
+    /// The combat damage from one commander that loses the game (CR 903.10a).
+    pub fn commander_damage_loses(&self) -> u32 {
+        self.commander_kind.commander_damage().unwrap_or(u32::MAX)
     }
 
     /// CR 704.5c / 810.8d — the poison total that loses the game: ten for a
@@ -7887,7 +7909,8 @@ impl GameState {
         source_card_id: crate::card::CardId,
         amount: u32,
     ) {
-        if amount == 0 {
+        let counts = !self.house.no_commander_damage && self.commander_kind.commander_damage().is_some();
+        if amount == 0 || !counts {
             return;
         }
         let entry = self
@@ -30583,7 +30606,10 @@ impl GameState {
     /// CR 103.5 / 103.5c — cards put on the bottom after `mulligans_taken`
     /// mulligans: in a multiplayer game the first one is free.
     pub fn mulligan_cards_owed(&self, mulligans_taken: usize) -> usize {
-        if self.players.len() > 2 { mulligans_taken.saturating_sub(1) } else { mulligans_taken }
+        // CR 103.5c — Brawl's is free in a duel too.
+        let brawl = self.commander_kind == crate::format::CommanderKind::Brawl;
+        let free = self.players.len() > 2 || self.house.free_mulligan || brawl;
+        if free { mulligans_taken.saturating_sub(1) } else { mulligans_taken }
     }
 
     fn set_mulligan_decision(&mut self, player: usize, mulligans_taken: usize, next_player: Option<usize>) {

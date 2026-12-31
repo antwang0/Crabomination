@@ -320,6 +320,10 @@ pub(crate) fn team_label(cv: &ClientView, seat: usize) -> Option<String> {
     if let Some(archenemy) = &cv.archenemy {
         return (archenemy.seat == seat).then(|| "Archenemy".to_string());
     }
+    // In Kingdoms they have a role, where it is known.
+    if cv.players.iter().any(|p| p.role.is_some()) {
+        return cv.players.iter().find(|p| p.seat == seat)?.role.map(|role| role.label().to_string());
+    }
     let mut teams: Vec<usize> = cv.players.iter().map(|p| p.team).collect();
     teams.sort_unstable();
     let shared = teams.windows(2).any(|w| w[0] == w[1]);
@@ -471,7 +475,10 @@ pub(super) fn spawn_opponent_summary(
         row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip(p.name.clone()));
     }
     if let Some(team) = team_label(cv, p.seat) {
-        spawn_text_chip(row, ui_fonts, team, 12.0, theme::chip_info(), theme::text_body());
+        let chip = spawn_text_chip(row, ui_fonts, team, 12.0, theme::chip_info(), theme::text_body());
+        if let Some(role) = p.role {
+            row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip::new(role.goal()));
+        }
     }
     let (life_bg, life_fg) = life_badge_style(p.life);
     let readout = super::life_ticker::LifeReadout {

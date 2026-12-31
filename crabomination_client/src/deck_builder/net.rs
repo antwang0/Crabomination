@@ -43,7 +43,7 @@ impl Advisor {
     pub(super) fn of(deck: &Deck, format: MatchFormat, pooled: bool, whole: bool, cards: &Cards) -> Option<Advisor> {
         match format {
             MatchFormat::Sealed | MatchFormat::Sos => Net::of(deck, format, pooled, cards).map(Advisor::Net),
-            MatchFormat::Commander | MatchFormat::Constructed(_) if whole && !pooled => Some(Advisor::Odds(format)),
+            MatchFormat::COMMANDER | MatchFormat::Constructed(_) if whole && !pooled => Some(Advisor::Odds(format)),
             _ => None,
         }
     }
@@ -314,7 +314,7 @@ fn upgrade(deck: &Deck, format: MatchFormat, unwanted: &[&str], cards: &Cards) -
 }
 
 fn rate(bench: &Bench, net: &Thoughts, cards: &Cards) -> Option<Rating> {
-    if let Some(Advisor::Odds(MatchFormat::Commander)) = bench.advisor {
+    if let Some(Advisor::Odds(MatchFormat::COMMANDER)) = bench.advisor {
         return bench.wins(cards).map(|wins| Rating::Wins((100.0 * wins).round() as u8));
     }
     let advisor = bench.net().filter(|a| a.opened && bench.deck.size() == SIZE)?;

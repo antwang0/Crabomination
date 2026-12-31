@@ -103,8 +103,13 @@ pub(crate) fn start(world: &mut World, game: LocalMatch, kept: Kept) {
         }
     };
     let (entry, journal) = kept.journal.unzip();
-    let options =
-        MatchOptions { snapshot_sink: Some(Arc::clone(&sink)), journal, resumed: kept.resumed, ..Default::default() };
+    let options = MatchOptions {
+        snapshot_sink: Some(Arc::clone(&sink)),
+        journal,
+        resumed: kept.resumed,
+        chess_clock: state.house.clock(),
+        ..Default::default()
+    };
     crate::menu::spawn_match_thread(move || {
         let outcome = run_match_with(state, occupants, watching, options);
         if let Some(entry) = entry {

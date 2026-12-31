@@ -3795,6 +3795,8 @@ impl TriggerPush {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum GameError {
+    #[error("Your signature spell can only be cast while your Oathbreaker is on the battlefield")]
+    OathbreakerAway,
     #[error("You don't have priority")]
     NotYourPriority,
     /// CR 508.1 / 509.1 — nobody acts in a declaration step before it is made.

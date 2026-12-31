@@ -64,10 +64,10 @@ pub(crate) fn import_deck(text: &str, format: MatchFormat) -> Result<ImportedDec
     if parsed.main.is_empty() && parsed.commanders.is_empty() {
         return Err(ImportProblems::one_line("No cards found — is that a decklist?"));
     }
-    if format == MatchFormat::Commander {
-        // CR 903 — the commander section, pair, identity and 100-card
+    if let MatchFormat::Commander(kind) = format {
+        // CR 903 — the commander section, pair, identity, size and
         // singleton rules, all checked by the engine.
-        return match parsed.commander_list() {
+        return match parsed.command_list(kind) {
             Ok(list) => Ok(ImportedDeck { main: list.main, commanders: list.commanders, ..default() }),
             Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
         };
@@ -84,7 +84,7 @@ pub(crate) fn rules(format: MatchFormat) -> crabomination::format::Format {
     use crabomination::format::Format;
     match format {
         MatchFormat::Constructed(pool) => pool.format(),
-        MatchFormat::Commander => Format::Commander,
+        MatchFormat::Commander(kind) => kind.format(),
         // Cube / SoS pools and sealed lists play limited-style 40-card rules.
         MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => Format::Draft,
     }
@@ -507,7 +507,7 @@ mod tests {
         assert_eq!(problems.heading, "It isn't a legal Modern deck:");
         assert!(!problems.lines.is_empty());
 
-        let Err(problems) = import_deck("Commander\n1 Lightning Bolt\n", MatchFormat::Commander) else {
+        let Err(problems) = import_deck("Commander\n1 Lightning Bolt\n", MatchFormat::COMMANDER) else {
             panic!("imported")
         };
         assert_eq!(problems.heading, "It isn't a legal Commander deck:");

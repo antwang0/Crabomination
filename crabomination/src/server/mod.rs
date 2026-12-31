@@ -158,6 +158,7 @@ mod tap_maker;
 mod donate_draw;
 pub mod aside;
 pub mod handover;
+pub mod late;
 mod deals;
 mod draft_table;
 mod event;
@@ -365,6 +366,8 @@ enum Inbox {
     FromSpectator(u64, String),
     /// The spectator with this number has gone.
     SpectatorLeft(u64),
+    /// Someone takes a bot's seat ([`MatchOptions::late_rx`]).
+    Late(late::Latecomer),
     /// See [`MatchOptions::orders`].
     HandOver(Option<Box<handover::Order>>),
 }
@@ -580,11 +583,11 @@ fn capture_outcome(state: &GameState) -> MatchOutcome {
             .iter()
             .enumerate()
             .map(|(seat, p)| {
-                // CR 903.10a — did any single commander deal this seat 21+?
+                // CR 903.10a — did any single commander deal this seat too much?
                 let took_cmd = state
                     .commander_damage
                     .iter()
-                    .any(|(&(victim, _), &amt)| victim == seat && amt >= 21);
+                    .any(|(&(victim, _), &amt)| victim == seat && amt >= state.commander_damage_loses());
                 classify_loss(p, took_cmd)
             })
             .collect(),
@@ -623,6 +626,10 @@ pub struct MatchOptions {
     /// Spectators joining after the start: each gets a spectator-safe view
     /// and every later broadcast.
     pub spectate_rx: Option<mpsc::Receiver<Watcher>>,
+    /// Who takes a bot's seat after the start (`late`). Only with `reattach_rx`.
+    pub late_rx: Option<mpsc::Receiver<late::Latecomer>>,
+    /// Kept up to date with how the match stands.
+    pub pulse: Option<Arc<late::Pulse>>,
     pub reconnect_grace: Duration,
     /// Bots for the seats of players who dropped, if the others want one
     /// (`stand_in`). Only with `reattach_rx`.
@@ -657,6 +664,8 @@ impl Default for MatchOptions {
             snapshot_sink: None,
             reattach_rx: None,
             spectate_rx: None,
+            late_rx: None,
+            pulse: None,
             reconnect_grace: RECONNECT_GRACE,
             stand_in: None,
             talk_after: None,
@@ -759,6 +768,8 @@ async fn play(
         snapshot_sink,
         reattach_rx,
         spectate_rx,
+        late_rx,
+        pulse,
         reconnect_grace,
         stand_in,
         talk_after: _,
@@ -818,7 +829,7 @@ async fn play(
 
     let reconnect_enabled = reattach_rx.is_some();
     let spectate_enabled = spectate_rx.is_some();
-    let talk::Room { names: _, seat_tx, watchers, spectator_tx, inbox: merged_rx, seat_epoch, connected, pace } = room;
+    let talk::Room { names, seat_tx, watchers, spectator_tx, inbox: merged_rx, seat_epoch, connected, pace } = room;
     let mut bots: Vec<Option<Box<dyn Bot>>> = Vec::with_capacity(n);
     // Bot seats a player's client runs: the actor routes their answers in.
     let mut remote: Vec<Option<remote_bot::RemoteBotHandle>> = vec![None; n];
@@ -949,6 +960,10 @@ async fn play(
         let forward_tx = merged_tx.clone();
         steps::forward(spectate_rx, move |watcher| forward_tx.send(Inbox::AddSpectator(watcher)).is_ok(), || {});
     }
+    if let Some(late_rx) = late_rx {
+        let forward_tx = merged_tx.clone();
+        steps::forward(late_rx, move |late| forward_tx.send(Inbox::Late(late)).is_ok(), || {});
+    }
     if let Some(orders) = orders {
         let forward_tx = merged_tx.clone();
         steps::forward(orders, move |order| forward_tx.send(Inbox::HandOver(order)).is_ok(), || {});
@@ -1021,6 +1036,9 @@ async fn play(
     let mut held: VecDeque<Inbox> = VecDeque::new();
 
     loop {
+        if let Some(pulse) = &pulse {
+            pulse.note(&state);
+        }
         hint::cancel_stale(&mut hint_jobs, &state);
         // A bot is to act: its thinking is on nobody's clock. The slice ran
         // on until the bots were done, and billed the human for all of it.
@@ -1386,8 +1404,36 @@ async fn play(
         };
         bill_clock(&mut clock_left, &mut clock_since);
         let Some(inbox) = next else { continue };
+        let inbox = match inbox {
+            Inbox::Late(late::Latecomer { seat, name, token, channel }) => {
+                let free = bots.get(seat).is_some_and(Option::is_some) && !chairs.has_bot(seat) && !state.players[seat].eliminated;
+                if !free || state.is_game_over() {
+                    let text = "Nobody can take that seat any more. You're watching the game.".to_string();
+                    let _ = channel.tx.send(ServerMsg::Notice { text });
+                    Inbox::AddSpectator(Watcher { name, channel })
+                } else {
+                    let _ = channel.tx.send(ServerMsg::ResumeToken { token });
+                    let text = format!("{name} takes over for {}", state.players[seat].name);
+                    broadcast_notice(&text, seat_tx, spectator_tx);
+                    bots[seat] = None;
+                    if let Some(handle) = remote[seat].take() {
+                        handle.detach();
+                    }
+                    names[seat].clone_from(&name);
+                    chairs.sit_down(seat, name);
+                    chairs.set_up(&mut state, &bots);
+                    decision_log::plays_themselves(seat, true);
+                    human_seats += 1;
+                    clock_left[seat] = chess_clock;
+                    broadcast_views(&state, seat_tx, spectator_tx);
+                    Inbox::Attach(seat, channel)
+                }
+            }
+            inbox => inbox,
+        };
 
         let (seat, msg, came_in) = match inbox {
+            Inbox::Late(_) => unreachable!("seen to above"),
             Inbox::FromSeat(seat, msg, came_in) => (seat, msg, came_in),
             Inbox::Disconnected(seat, epoch) => {
                 // Ignore a stale disconnect from a connection that was
@@ -1863,6 +1909,7 @@ async fn play(
             | ClientMsg::Invite { .. }
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }
+            | ClientMsg::TakeSeat { .. }
             | ClientMsg::ConfigureBot { .. } => {}
             // A volunteer's move for a bot seat it runs; the next poll of
             // that seat's `RemoteBot` plays it. From anyone else, ignored.
@@ -2108,7 +2155,8 @@ async fn drive_bots(
             // plainly as it can; without it the match stood still.
             let (actor, awaited) = (expected_actor(state, &GameAction::PassPriority), awaited_seat(state));
             let next = if awaited == actor {
-                bot.next_action(state, seat)
+                let seen = state.as_seen_by(seat);
+                bot.next_action(seen.as_ref().unwrap_or(state), seat)
             } else {
                 (awaited == seat).then(|| controlled_move(state, actor))
             };
@@ -2666,6 +2714,16 @@ fn apply_debug(
     // Before anyone sees it, as with an action: a server that dies here
     // brings back the board its players last saw.
     game_record::checkpoint(state, "debug");
+    broadcast_views(state, seat_tx, spectator_tx);
+    true
+}
+
+/// Show everyone the game as it stands, where that isn't what came of an action.
+fn broadcast_views(
+    state: &GameState,
+    seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
+    spectator_tx: &[mpsc::Sender<ServerMsg>],
+) {
     for (i, maybe_tx) in seat_tx.iter().enumerate() {
         if let Some(tx) = maybe_tx {
             let _ = tx.send(ServerMsg::View(Box::new(view::project(state, i))));
@@ -2674,7 +2732,6 @@ fn apply_debug(
     for tx in spectator_tx {
         let _ = tx.send(ServerMsg::View(Box::new(view::project_spectator(state))));
     }
-    true
 }
 
 /// An engine rejection as `seat` reads it in the log. The `GameError`

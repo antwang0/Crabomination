@@ -625,7 +625,7 @@ pub(super) fn spawn_stat_chip(
     ui_fonts: &UiFonts,
     kind: StatChipKind,
     text: String,
-) {
+) -> Entity {
     let (bg, fg) = stat_chip_style(kind);
     let mut chip = parent.spawn((
         Node {
@@ -658,6 +658,7 @@ pub(super) fn spawn_stat_chip(
                 chip.spawn((Text::new(text), ui_fonts.tf(12.0), TextColor(fg), Pickable::IGNORE));
             }
         });
+    chip.id()
 }
 
 /// A chip that names a card, which shows it on hover: a plane or a scheme has
@@ -766,11 +767,11 @@ pub(super) fn commander_short_name(name: &str) -> String {
 }
 
 /// `(background, text)` for a commander-damage chip, graded by proximity to
-/// the CR 903.10a lethal threshold of 21 from a single commander. Tracked
+/// what loses the game (CR 903.10a), 21 from a single commander. Tracked
 /// quietly while low, ambers as it climbs, and goes danger-red once a single
 /// extra hit from a typical commander could be lethal. Pure helper.
-fn commander_damage_style(amount: u32) -> (Color, Color) {
-    match amount {
+fn commander_damage_style(amount: u32, loses: u32) -> (Color, Color) {
+    match amount + 21 - loses.min(21) {
         0..=10 => (Color::srgba(0.30, 0.18, 0.18, 1.0), theme::ACCENT_GOLD),
         11..=17 => (Color::srgba(0.40, 0.26, 0.10, 1.0), Color::srgb(1.0, 0.80, 0.42)),
         _ => (Color::srgb(0.52, 0.12, 0.12), theme::TEXT_PRIMARY),
@@ -785,8 +786,9 @@ fn spawn_commander_damage_chip(
     parent: &mut ChildSpawnerCommands,
     ui_fonts: &UiFonts,
     entry: &crabomination::net::CommanderDamageEntry,
+    loses: u32,
 ) {
-    let (bg, fg) = commander_damage_style(entry.amount);
+    let (bg, fg) = commander_damage_style(entry.amount, loses);
     parent
         .spawn((
             Node {
@@ -799,7 +801,7 @@ fn spawn_commander_damage_chip(
             BackgroundColor(bg),
             Pickable::IGNORE,
             crate::systems::hover_tip::HoverTip(format!(
-                "Combat damage from {}: 21 from one commander loses the game",
+                "Combat damage from {}: {loses} from one commander loses the game",
                 entry.source_name
             )),
             // Lets `commander_ui::pulse_commander_damage_chips` flash the chip
@@ -809,7 +811,7 @@ fn spawn_commander_damage_chip(
         .with_children(|chip| {
             chip.spawn((
                 Text::new(format!(
-                    "\u{2694} {} {}/21",
+                    "\u{2694} {} {}/{loses}",
                     commander_short_name(&entry.source_name),
                     entry.amount
                 )),
@@ -1071,9 +1073,9 @@ fn spawn_link_chips(
         spawn_stat_chip(row, ui_fonts, StatChipKind::Muted, "Muted".to_string());
     }
     match (link.away.is_away(seat), link.rtt_ms.get(seat).copied().flatten()) {
-        (Some(Absence::Bot), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::StandIn, "Bot playing".to_string()),
-        (Some(Absence::Idle { .. }), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::Idle, "Idle".to_string()),
-        (Some(Absence::Gone { .. }), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::Away, "Away".to_string()),
+        (Some(Absence::Bot), _) => _ = spawn_stat_chip(row, ui_fonts, StatChipKind::StandIn, "Bot playing".to_string()),
+        (Some(Absence::Idle { .. }), _) => _ = spawn_stat_chip(row, ui_fonts, StatChipKind::Idle, "Idle".to_string()),
+        (Some(Absence::Gone { .. }), _) => _ = spawn_stat_chip(row, ui_fonts, StatChipKind::Away, "Away".to_string()),
         (None, Some(ms)) => {
             let kind = if ms >= SLOW_PING_MS { StatChipKind::PingSlow } else { StatChipKind::Ping };
             spawn_stat_chip(row, ui_fonts, kind, format!("{ms} ms"));
@@ -1126,7 +1128,10 @@ pub fn update_player_stats_chips(
     }
     commands.entity(row).with_children(|row| {
         if let Some(team) = super::table_awareness::team_label(cv, p.seat) {
-            spawn_stat_chip(row, &ui_fonts, StatChipKind::Team, team);
+            let chip = spawn_stat_chip(row, &ui_fonts, StatChipKind::Team, team);
+            if let Some(role) = p.role {
+                row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip::new(role.goal()));
+            }
         }
         if let Some(label) = win_chance_label(cv.win_estimate.filter(|_| gameplay.win_meter)) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::WinChance, label);
@@ -1138,8 +1143,10 @@ pub fn update_player_stats_chips(
         // CR 903.10a commander damage taken — surfaced right next to life
         // since 21 from a single commander is its own loss condition. Only
         // present in Commander games (the vec is empty otherwise).
-        for entry in &p.commander_damage_taken {
-            spawn_commander_damage_chip(row, &ui_fonts, entry);
+        if let Some(loses) = crate::systems::commander_ui::lethal_damage(cv) {
+            for entry in &p.commander_damage_taken {
+                spawn_commander_damage_chip(row, &ui_fonts, entry, loses);
+            }
         }
         // CR 903.8 - the running commander tax, once it's nonzero.
         spawn_commander_tax_chips(row, &ui_fonts, &p.commander_casts);
@@ -1482,8 +1489,8 @@ pub fn update_player_stats_chips(
         }
         // CR 732 day/night — a global designation; show it whenever set.
         match cv.day_night {
-            Some(true) => spawn_stat_chip(row, &ui_fonts, StatChipKind::Day, "☀ day".to_string()),
-            Some(false) => spawn_stat_chip(row, &ui_fonts, StatChipKind::Night, "☾ night".to_string()),
+            Some(true) => _ = spawn_stat_chip(row, &ui_fonts, StatChipKind::Day, "☀ day".to_string()),
+            Some(false) => _ = spawn_stat_chip(row, &ui_fonts, StatChipKind::Night, "☾ night".to_string()),
             None => {}
         }
         // Peace Talks — a table-wide truce; surface once, on the active
@@ -1895,8 +1902,10 @@ pub fn update_opponent_stats_rows(
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::OpenMana, open);
                 }
                 // CR 903.10a commander damage taken — see the viewer row.
-                for entry in &p.commander_damage_taken {
-                    spawn_commander_damage_chip(row, &ui_fonts, entry);
+                if let Some(loses) = crate::systems::commander_ui::lethal_damage(cv) {
+                    for entry in &p.commander_damage_taken {
+                        spawn_commander_damage_chip(row, &ui_fonts, entry, loses);
+                    }
                 }
                 // CR 903.8 - opponents' commander tax is public info too.
                 spawn_commander_tax_chips(row, &ui_fonts, &p.commander_casts);
@@ -2285,9 +2294,10 @@ mod tests {
     fn commander_damage_style_escalates_with_amount() {
         // The danger-red tier (18+, one swing from lethal) must differ from
         // the quietly-tracked low tier so the player gets a clear warning.
-        let (low_bg, _) = commander_damage_style(3);
-        let (mid_bg, _) = commander_damage_style(14);
-        let (high_bg, _) = commander_damage_style(20);
+        let (low_bg, _) = commander_damage_style(3, 21);
+        let (mid_bg, _) = commander_damage_style(14, 21);
+        let (high_bg, _) = commander_damage_style(20, 21);
+        assert_eq!(commander_damage_style(15, 16).0, high_bg, "Brawl");
         assert_ne!(low_bg, mid_bg);
         assert_ne!(mid_bg, high_bg);
         assert_ne!(low_bg, high_bg);

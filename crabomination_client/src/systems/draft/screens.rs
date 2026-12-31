@@ -3,6 +3,8 @@
 //! click handlers.
 
 use super::*;
+use crate::look_back::LookBackButton;
+use crate::ui_kit::{Look as Style, button};
 
 // ── Deckbuilding screen ─────────────────────────────────────────────────────
 
@@ -51,6 +53,9 @@ pub(super) fn spawn_deckbuilding_screen(
                     Pickable::IGNORE,
                 ));
                 spawn_leave_button(h, ui_fonts, session);
+                if !session.looks.is_empty() {
+                    button(h, ui_fonts, "Look Back", Style::Quiet, LookBackButton);
+                }
                 // Same sort toolbar as the drafting screen — the main pile
                 // is hardest to scan exactly here, at 23+ cards.
                 h.spawn((
