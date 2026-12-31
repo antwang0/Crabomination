@@ -161,6 +161,92 @@ pub fn stack_stagger(index: usize, size: usize, token: bool, far: bool) -> Vec3 
 /// X spread per opponent slot when there are multiple opponents.
 const OPP_X_SPREAD: f32 = 14.0;
 
+// ── The table ────────────────────────────────────────────────────────────────
+
+/// Whose boards the table has room for, and whose chair it is seen from.
+///
+/// In a game of more than two, a player who is out has nothing left on the
+/// table (CR 800.4a), so their place goes to the others: four seats become
+/// three, then the two sides of a duel. The order round the table stays, so
+/// whoever sat to the left of someone still does. Someone out themselves sees
+/// the players left as a watcher does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Table {
+    viewer: usize,
+    seats: usize,
+    /// A bit for each seat whose place went to the others.
+    gone: u32,
+}
+
+impl Table {
+    /// A table with everyone at it.
+    pub fn new(viewer: usize, seats: usize) -> Self {
+        Table { viewer, seats, gone: 0 }
+    }
+
+    pub fn of(cv: &crabomination::net::ClientView) -> Self {
+        let mut out: Vec<_> = cv.players.iter().filter(|p| p.eliminated).collect();
+        // Whoever went out last keeps their place: the game is over, and its
+        // last table is what is looked back at.
+        if cv.players.len() - out.len() < 2 {
+            let last = out.iter().map(|p| p.placement.unwrap_or(usize::MAX)).min();
+            out.retain(|p| Some(p.placement.unwrap_or(usize::MAX)) != last);
+        }
+        let gone = out.iter().fold(0, |gone, p| gone | 1u32.checked_shl(p.seat as u32).unwrap_or(0));
+        Table { viewer: cv.your_seat, seats: cv.players.len(), gone }
+    }
+
+    /// Whether `seat` has a board on the table.
+    pub fn has(self, seat: usize) -> bool {
+        seat < self.seats && self.gone & (1 << seat) == 0
+    }
+
+    /// The seats that have one.
+    pub fn seated(self) -> impl Iterator<Item = usize> {
+        (0..self.seats).filter(move |seat| self.has(*seat))
+    }
+
+    /// How many boards are on the table.
+    pub fn boards(self) -> usize {
+        self.seats - self.gone.count_ones() as usize
+    }
+
+    /// Whether nobody at the table sees it as their own: a watcher, or
+    /// someone who is out.
+    pub fn watched(self) -> bool {
+        !self.has(self.viewer)
+    }
+
+    /// `(seat, viewer, seats)` for the layout: a table of only the seats that
+    /// are left, numbered clockwise from the viewer. A seat without a board
+    /// is still where it was, for the blow that put it out to land.
+    fn place(self, seat: usize) -> (usize, usize, usize) {
+        if self.gone == 0 || !self.has(seat) {
+            return (seat, self.viewer, self.seats);
+        }
+        let place = (0..self.seats)
+            .map(|k| (near_seat(self.viewer) + k) % self.seats)
+            .filter(|s| self.has(*s))
+            .position(|s| s == seat)
+            .unwrap_or(0);
+        let viewer = if self.watched() { crabomination::net::SPECTATOR_SEAT } else { 0 };
+        (place, viewer, self.boards())
+    }
+
+    /// Which board of the layout is `seat`'s: 0 for the viewer's own, or the
+    /// nearest to someone watching, then on clockwise.
+    pub fn in_layout(self, seat: usize) -> usize {
+        let (seat, viewer, n) = self.place(seat);
+        clockwise_from(viewer, seat, n)
+    }
+
+    /// Whether `seat` sits across the table.
+    fn is_far(self, seat: usize) -> bool {
+        let (seat, viewer, n_seats) = self.place(seat);
+        is_far(seat, viewer, n_seats)
+    }
+}
+
 // ── Seat helpers ─────────────────────────────────────────────────────────────
 
 /// True if `seat` is the viewer (camera-side player).
@@ -315,7 +401,8 @@ fn is_far(seat: usize, viewer: usize, n_seats: usize) -> bool {
 
 /// Where the camera parks to look at `seat`'s board from behind its edge
 /// (the seat-focus hotkeys): `(look_at, eye)`.
-pub fn seat_focus(seat: usize, viewer: usize, n_seats: usize) -> (Vec3, Vec3) {
+pub fn seat_focus(seat: usize, table: Table) -> (Vec3, Vec3) {
+    let (seat, viewer, n_seats) = table.place(seat);
     let (look_at, back) = match pod_frame(seat, viewer, n_seats) {
         Some(f) => (f.point(Vec3::new(0.0, 0.0, 6.0)), f.rotation() * Vec3::new(0.0, 20.0, 14.0)),
         None => {
@@ -518,7 +605,8 @@ fn far_pile_slot(seat: usize, viewer: usize, n_seats: usize, i: usize) -> Vec3 {
 // ── Pile positions ───────────────────────────────────────────────────────────
 
 /// Bottom-card position of `seat`'s deck pile.
-pub fn deck_position(seat: usize, viewer: usize, n_seats: usize) -> Vec3 {
+pub fn deck_position(seat: usize, table: Table) -> Vec3 {
+    let (seat, viewer, n_seats) = table.place(seat);
     if let Some(f) = pod_frame(seat, viewer, n_seats) {
         return f.point(Vec3::new(-f.strip_x(), 0.0, DECK_Z));
     }
@@ -534,7 +622,8 @@ pub fn deck_position(seat: usize, viewer: usize, n_seats: usize) -> Vec3 {
 }
 
 /// Bottom-card position of `seat`'s graveyard pile.
-pub fn graveyard_position(seat: usize, viewer: usize, n_seats: usize, spread: &Spread) -> Vec3 {
+pub fn graveyard_position(seat: usize, table: Table, spread: &Spread) -> Vec3 {
+    let (seat, viewer, n_seats) = table.place(seat);
     if let Some(f) = pod_frame(seat, viewer, n_seats) {
         return f.point(Vec3::new(-f.strip_x(), 0.0, GRAVEYARD_Z));
     }
@@ -552,7 +641,8 @@ pub fn graveyard_position(seat: usize, viewer: usize, n_seats: usize, spread: &S
 /// Bottom-card position of the shared exile pile. Exile isn't owned by a
 /// seat, so this takes no `seat` — one pile holds every exiled card and
 /// clicking it opens the browser.
-pub fn exile_position(n_seats: usize, spread: &Spread) -> Vec3 {
+pub fn exile_position(table: Table, spread: &Spread) -> Vec3 {
+    let n_seats = table.boards();
     if n_seats <= 2 {
         // Between the two creature rows, so clear of both.
         return Vec3::new(spread.mid_pile_x(0).max(spread.mid_pile_x(1)), 0.0, EXILE_Z);
@@ -639,12 +729,12 @@ fn command_lane(seat: usize, viewer: usize, n_seats: usize, spread: &Spread) -> 
 /// name bar showing.
 pub fn command_zone_card_transform(
     seat: usize,
-    viewer: usize,
-    n_seats: usize,
+    table: Table,
     slot: usize,
     count: usize,
     spread: &Spread,
 ) -> Transform {
+    let (seat, viewer, n_seats) = table.place(seat);
     let lane = command_lane(seat, viewer, n_seats, spread);
     let count = count.max(slot + 1);
     let pitch = if count > 1 { lane.reach / (count - 1) as f32 } else { 0.0 };
@@ -657,7 +747,8 @@ pub fn command_zone_card_transform(
 /// The card-local Y of the end of the `slot`th of `count` command-zone cards
 /// that shows, for a label past it: its bottom edge, unless the card beside
 /// it in the lane lies over that end — then its top.
-pub fn command_zone_open_end(seat: usize, viewer: usize, n_seats: usize, slot: usize, count: usize) -> f32 {
+pub fn command_zone_open_end(seat: usize, table: Table, slot: usize, count: usize) -> f32 {
+    let (seat, viewer, n_seats) = table.place(seat);
     // Which way the lane runs doesn't depend on where it starts.
     let lane = command_lane(seat, viewer, n_seats, &Spread::default());
     let bottom_covered = if lane.later_under { slot > 0 } else { slot + 1 < count.max(slot + 1) };
@@ -692,7 +783,8 @@ const OPP_HAND_STEP: f32 = CARD_WIDTH * 0.18;
 /// Y sits at table level; every current consumer overrides the height
 /// (gizmo arrows raise it to ~0.2–0.3; the combat lurch keeps attackers
 /// gliding flat at Y=0), so only X/Z are meaningful here.
-pub fn player_hand_anchor(seat: usize, viewer: usize, n_seats: usize) -> Vec3 {
+pub fn player_hand_anchor(seat: usize, table: Table) -> Vec3 {
+    let (seat, viewer, n_seats) = table.place(seat);
     if let Some(f) = pod_frame(seat, viewer, n_seats) {
         let z = if is_viewer(seat, viewer) { HAND_CENTER_Z } else { FAR_HAND_Z } - HAND_ANCHOR_PULLBACK;
         return f.point(Vec3::new(0.0, 0.01, z));
@@ -720,12 +812,12 @@ pub fn player_hand_anchor(seat: usize, viewer: usize, n_seats: usize) -> Vec3 {
 /// face-down at the back of the table where size is fine.
 pub fn hand_card_transform(
     seat: usize,
-    viewer: usize,
-    n_seats: usize,
+    table: Table,
     slot: usize,
     total: usize,
     viewer_zoom: f32,
 ) -> Transform {
+    let (seat, viewer, n_seats) = table.place(seat);
     let center = (total as f32 - 1.0) / 2.0;
     let offset = slot as f32 - center;
     // Lower slot = closer to camera so left cards overlap right cards.
@@ -940,11 +1032,13 @@ pub struct Spread {
 
 impl Spread {
     /// The spread of a table's board.
-    pub fn of(battlefield: &[crabomination::net::PermanentView], n_seats: usize) -> Self {
+    pub fn of(battlefield: &[crabomination::net::PermanentView], table: Table) -> Self {
         let mut creatures = [0; 2];
-        if n_seats <= 2 {
-            for (seat, groups) in creatures.iter_mut().enumerate() {
-                *groups = creature_group_count(battlefield, seat);
+        if table.boards() <= 2 {
+            for seat in table.seated() {
+                if let Some(groups) = creatures.get_mut(table.place(seat).0) {
+                    *groups = creature_group_count(battlefield, seat);
+                }
             }
         }
         Spread { creatures }.settled()
@@ -989,13 +1083,13 @@ impl Spread {
 /// clamped to it so neighbouring boards don't overlap.
 pub fn bf_card_transform(
     seat: usize,
-    viewer: usize,
-    n_seats: usize,
+    table: Table,
     slot: usize,
     total: usize,
     back_row: bool,
     tapped: bool,
 ) -> Transform {
+    let (seat, viewer, n_seats) = table.place(seat);
     let tap = |rot: Quat| if tapped { Quat::from_rotation_y(-FRAC_PI_2) * rot } else { rot };
     if let Some(f) = pod_frame(seat, viewer, n_seats) {
         let (x, z) = row_position(slot, total, back_row, RowSpan::fixed(f.half), f.offset);
@@ -1202,22 +1296,21 @@ fn creature_group_count(battlefield: &[crabomination::net::PermanentView], contr
 pub fn creature_card_transform(
     battlefield: &[crabomination::net::PermanentView],
     controller: usize,
-    viewer: usize,
-    n_seats: usize,
+    table: Table,
     card_id: CardId,
     tapped: bool,
 ) -> Option<Transform> {
     let (group_slot, index, total_groups) =
         creature_group_info_from_view(battlefield, controller, card_id)?;
     let base =
-        bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, false, tapped);
+        bf_card_transform(controller, table, group_slot, total_groups, false, tapped);
     // Only tokens share a front-row group.
     let key = PileKey::of(battlefield.iter().find(|c| c.id == card_id)?);
     let size = battlefield
         .iter()
         .filter(|c| c.controller == controller && !in_back_row(c) && PileKey::of(c) == key)
         .count();
-    let stagger = stack_stagger(index, size, true, is_far(controller, viewer, n_seats));
+    let stagger = stack_stagger(index, size, true, table.is_far(controller));
     Some(Transform {
         translation: base.translation + stagger,
         rotation: base.rotation,
@@ -1228,8 +1321,9 @@ pub fn creature_card_transform(
 /// Table-level outline of a seat's board area — `(min, max)` corners at
 /// y = 0, spanning the column width and both battlefield rows plus a small
 /// margin, and a duel creature row as far as `spread` has grown it. Used by
-/// the active-seat glow, the eliminated-player shroud and the printed mat.
-pub fn seat_board_outline(seat: usize, viewer: usize, n_seats: usize, spread: &Spread) -> (Vec3, Vec3) {
+/// the active-seat glow and the printed mat.
+pub fn seat_board_outline(seat: usize, table: Table, spread: &Spread) -> (Vec3, Vec3) {
+    let (seat, viewer, n_seats) = table.place(seat);
     if let Some(f) = pod_frame(seat, viewer, n_seats) {
         let half = f.half + 0.8;
         // A wrapped creature row may use the edge gap, up to the centre line.
@@ -1272,7 +1366,8 @@ pub const REGION_SEAM: f32 = 0.4;
 /// edge is the viewer's), its column in 5-6. Regions run from the table's
 /// centre lines out past the frame and stop [`REGION_SEAM`]/2 short of each
 /// other. `systems::table_tint` shades each in its seat colour.
-pub fn seat_region(seat: usize, viewer: usize, n_seats: usize) -> Rect {
+pub fn seat_region(seat: usize, table: Table) -> Rect {
+    let (seat, viewer, n_seats) = table.place(seat);
     let r = REGION_REACH;
     let s = REGION_SEAM * 0.5;
     // X span for a seat sitting left (−1), centre (0) or right (+1).
@@ -1312,14 +1407,13 @@ pub fn seat_region(seat: usize, viewer: usize, n_seats: usize) -> Rect {
 pub fn back_row_card_transform(
     battlefield: &[crabomination::net::PermanentView],
     controller: usize,
-    viewer: usize,
-    n_seats: usize,
+    table: Table,
     card_id: CardId,
     tapped: bool,
 ) -> Option<Transform> {
     let (group_slot, index, total_groups) =
         back_row_group_info_from_view(battlefield, controller, card_id)?;
-    let base = bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, true, tapped);
+    let base = bf_card_transform(controller, table, group_slot, total_groups, true, tapped);
     // A stack fans out toward the back of the row (its controller's edge of
     // the table) so each land's name strip stays visible; a token pile
     // (Treasures, Clues) fans a few steps and piles up.
@@ -1331,7 +1425,7 @@ pub fn back_row_card_transform(
         .filter(|c| c.controller == controller && in_back_row(c) && c.is_land() == card.is_land())
         .filter(|c| if card.is_land() { c.name == card.name } else { PileKey::of(c) == PileKey::of(card) })
         .count();
-    let stagger = stack_stagger(index, size, token, is_far(controller, viewer, n_seats));
+    let stagger = stack_stagger(index, size, token, table.is_far(controller));
     Some(Transform {
         translation: base.translation + stagger,
         rotation: base.rotation,
@@ -1345,6 +1439,55 @@ mod tests {
 
     /// A spectator sees the table from the first seat's side, at every size.
     /// Matching no seat, a watched duel had both boards on the far edge.
+    /// A player who is out leaves their place to the others: four boards become
+    /// three, then the two of a duel, whoever looks on, and in the same order
+    /// round the table.
+    #[test]
+    fn a_player_who_is_out_makes_room() {
+        let mut state = crabomination::game::multi_player_game(4);
+        let seen = |state: &crabomination::game::GameState, by: usize| {
+            Table::of(&crabomination::server::view::project(state, by))
+        };
+        let near = |table: Table, seat: usize| deck_position(seat, table).z > 0.0;
+        assert_eq!(seen(&state, 1), Table::new(1, 4));
+        state.players[2].life = 0;
+        state.check_state_based_actions();
+        for by in [0, 1, 3] {
+            let table = seen(&state, by);
+            assert_eq!((table.boards(), table.has(2)), (3, false));
+            let order: Vec<usize> = (by..by + 4).map(|s| s % 4).filter(|s| *s != 2).collect();
+            for (place, seat) in order.into_iter().enumerate() {
+                assert_eq!(table.in_layout(seat), place);
+                assert_eq!(deck_position(seat, table), deck_position(place, Table::new(0, 3)), "seat {seat} seen by {by}");
+            }
+        }
+        // Whoever is out sees the rest as a watcher does: nobody's hand is theirs.
+        let out = seen(&state, 2);
+        assert!(out.watched() && !seen(&state, 0).watched());
+        assert!(near(out, 3) && !near(out, 0) && !near(out, 1), "the next in turn is on their side now");
+        assert_eq!(hand_card_transform(3, out, 0, 7, 1.0), hand_card_transform(0, Table::new(crabomination::net::SPECTATOR_SEAT, 3), 0, 7, 1.0));
+
+        state.players[0].life = 0;
+        state.check_state_based_actions();
+        let duel = seen(&state, 3);
+        assert_eq!(duel.boards(), 2);
+        assert_eq!(bf_card_transform(1, duel, 0, 1, false, false), bf_card_transform(1, Table::new(0, 2), 0, 1, false, false));
+        // A duel's rows spread with what is on them, whatever the seats' numbers.
+        let theirs: Vec<_> = (0..9).map(|i| creature(i, 1)).collect();
+        assert_eq!([0, 1].map(|place| Spread::of(&theirs, duel).creatures(place)), [0, 9]);
+
+        // The last to go keeps their board: the end screen is over it.
+        state.players[1].life = 0;
+        state.check_state_based_actions();
+        assert!(state.game_over.is_some());
+        assert_eq!(seen(&state, 3), duel);
+        // A duel never changes.
+        let mut state = crabomination::game::multi_player_game(2);
+        state.players[1].life = 0;
+        state.check_state_based_actions();
+        assert_eq!(seen(&state, 0), Table::new(0, 2));
+    }
+
     #[test]
     fn a_spectator_sits_behind_the_first_seat() {
         let watching = crabomination::net::SPECTATOR_SEAT;
@@ -1353,10 +1496,10 @@ mod tests {
                 assert_eq!(seat_spot(seat, watching, n), seat_spot(seat, 0, n), "seat {seat} of {n}");
                 assert_eq!(pod_frame(seat, watching, n), pod_frame(seat, 0, n), "seat {seat} of {n}");
                 let spread = Spread::default();
-                assert_eq!(seat_board_outline(seat, watching, n, &spread), seat_board_outline(seat, 0, n, &spread));
+                assert_eq!(seat_board_outline(seat, Table::new(watching, n), &spread), seat_board_outline(seat, Table::new(0, n), &spread));
             }
         }
-        assert!(deck_position(0, watching, 2).z > 0.0 && deck_position(1, watching, 2).z < 0.0);
+        assert!(deck_position(0, Table::new(watching, 2)).z > 0.0 && deck_position(1, Table::new(watching, 2)).z < 0.0);
     }
 
     #[test]
@@ -1393,10 +1536,10 @@ mod tests {
         };
         let board = [island(1), island(2)];
         for n in [2, 4] {
-            let at = |id| back_row_card_transform(&board, 1, 0, n, CardId(id), false).unwrap();
+            let at = |id| back_row_card_transform(&board, 1, Table::new(0, n), CardId(id), false).unwrap();
             assert!(at(2).translation.z > at(1).translation.z && at(2).translation.y > at(1).translation.y, "{n}");
             // Right side up, like the viewer's own.
-            let own = bf_card_transform(0, 0, n, 0, 1, true, false);
+            let own = bf_card_transform(0, Table::new(0, n), 0, 1, true, false);
             assert!((at(1).rotation.dot(own.rotation).abs() - 1.0).abs() < 1e-5, "{n}");
         }
     }
@@ -1407,7 +1550,7 @@ mod tests {
     fn every_row_runs_left_to_right() {
         for n in [2, 3, 4, 6] {
             for seat in 0..n {
-                let x = |slot| bf_card_transform(seat, 0, n, slot, 2, true, false).translation.x;
+                let x = |slot| bf_card_transform(seat, Table::new(0, n), slot, 2, true, false).translation.x;
                 assert!(x(0) < x(1), "seat {seat} of {n}");
             }
         }
@@ -1424,11 +1567,11 @@ mod tests {
         let none = Spread::default();
         assert_eq!(seat_spot(0, 0, 2).z_sign, 1.0);
         assert_eq!(seat_spot(1, 0, 2).z_sign, -1.0);
-        assert_eq!(deck_position(0, 0, 2), Vec3::new(-DECK_X, 0.0, DECK_Z));
-        assert_eq!(deck_position(1, 0, 2), Vec3::new(DECK_X, 0.0, -DECK_Z));
-        assert_eq!(graveyard_position(0, 0, 2, &none), Vec3::new(-MID_PILE_X, 0.0, GRAVEYARD_Z));
-        assert_eq!(graveyard_position(1, 0, 2, &none), Vec3::new(MID_PILE_X, 0.0, -GRAVEYARD_Z));
-        assert_eq!(exile_position(2, &none), Vec3::new(MID_PILE_X, 0.0, EXILE_Z));
+        assert_eq!(deck_position(0, Table::new(0, 2)), Vec3::new(-DECK_X, 0.0, DECK_Z));
+        assert_eq!(deck_position(1, Table::new(0, 2)), Vec3::new(DECK_X, 0.0, -DECK_Z));
+        assert_eq!(graveyard_position(0, Table::new(0, 2), &none), Vec3::new(-MID_PILE_X, 0.0, GRAVEYARD_Z));
+        assert_eq!(graveyard_position(1, Table::new(0, 2), &none), Vec3::new(MID_PILE_X, 0.0, -GRAVEYARD_Z));
+        assert_eq!(exile_position(Table::new(0, 2), &none), Vec3::new(MID_PILE_X, 0.0, EXILE_Z));
         // Up to six groups nothing moves.
         assert_eq!(Spread::uniform(6), none);
         for groups in 7..=14 {
@@ -1436,21 +1579,21 @@ mod tests {
             for i in 0..groups {
                 battlefield.push(creature(i as u32, 0));
             }
-            let spread = Spread::of(&battlefield, 2);
+            let spread = Spread::of(&battlefield, Table::new(0, 2));
             let end = (0..groups)
-                .map(|s| bf_card_transform(0, 0, 2, s, groups, false, false).translation.x.abs())
+                .map(|s| bf_card_transform(0, Table::new(0, 2), s, groups, false, false).translation.x.abs())
                 .fold(0.0, f32::max);
             let viewer_piles = [
-                graveyard_position(0, 0, 2, &spread),
-                exile_position(2, &spread),
-                command_zone_card_transform(0, 0, 2, 0, 2, &spread).translation,
-                command_zone_card_transform(0, 0, 2, 1, 2, &spread).translation,
+                graveyard_position(0, Table::new(0, 2), &spread),
+                exile_position(Table::new(0, 2), &spread),
+                command_zone_card_transform(0, Table::new(0, 2), 0, 2, &spread).translation,
+                command_zone_card_transform(0, Table::new(0, 2), 1, 2, &spread).translation,
             ];
             for pile in viewer_piles {
                 assert!(pile.x.abs() - CARD_WIDTH * 0.5 >= end + CARD_WIDTH * 0.5 + 0.3 - 1e-4, "{groups} groups: {pile} on a row ending at {end}");
             }
-            assert_eq!(graveyard_position(1, 0, 2, &spread), graveyard_position(1, 0, 2, &none), "{groups}: the far seat's graveyard stayed");
-            assert_eq!(deck_position(0, 0, 2), Vec3::new(-DECK_X, 0.0, DECK_Z), "the decks never move");
+            assert_eq!(graveyard_position(1, Table::new(0, 2), &spread), graveyard_position(1, Table::new(0, 2), &none), "{groups}: the far seat's graveyard stayed");
+            assert_eq!(deck_position(0, Table::new(0, 2)), Vec3::new(-DECK_X, 0.0, DECK_Z), "the decks never move");
         }
     }
 
@@ -1487,10 +1630,10 @@ mod tests {
     #[test]
     fn a_crowded_duel_creature_row_grows_out_before_it_wraps() {
         let xs = |total: usize| -> Vec<f32> {
-            (0..total).map(|s| bf_card_transform(0, 0, 2, s, total, false, false).translation.x).collect()
+            (0..total).map(|s| bf_card_transform(0, Table::new(0, 2), s, total, false, false).translation.x).collect()
         };
         let zs = |total: usize| -> Vec<f32> {
-            (0..total).map(|s| bf_card_transform(0, 0, 2, s, total, false, false).translation.z).collect()
+            (0..total).map(|s| bf_card_transform(0, Table::new(0, 2), s, total, false, false).translation.z).collect()
         };
         // Six groups: the land row's width, unchanged.
         let six = xs(6);
@@ -1510,10 +1653,10 @@ mod tests {
         assert_eq!(rows.len(), 2, "eleven wrap");
         // The land row stretches only to hold a typical board's seven
         // groups in one line: its corners hold the piles.
-        let lands: Vec<f32> = (0..7).map(|s| bf_card_transform(0, 0, 2, s, 7, true, false).translation.x).collect();
+        let lands: Vec<f32> = (0..7).map(|s| bf_card_transform(0, Table::new(0, 2), s, 7, true, false).translation.x).collect();
         assert!(lands[6] <= max_outer_center(LAND_REACH_1V1) + 1e-4, "{lands:?}");
         let rows = |total: usize| {
-            let mut z: Vec<f32> = (0..total).map(|s| bf_card_transform(0, 0, 2, s, total, true, false).translation.z).collect();
+            let mut z: Vec<f32> = (0..total).map(|s| bf_card_transform(0, Table::new(0, 2), s, total, true, false).translation.z).collect();
             z.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
             z.len()
         };
@@ -1544,7 +1687,7 @@ mod tests {
             let mut places: Vec<_> = (0..n).map(|seat| clockwise_from(watching, seat, n)).collect();
             places.sort_unstable();
             assert_eq!(places, (0..n).collect::<Vec<_>>());
-            let _ = (seat_spot(watching, watching, n), player_hand_anchor(watching, watching, n), pod_frame(watching, watching, n));
+            let _ = (seat_spot(watching, watching, n), player_hand_anchor(watching, Table::new(watching, n)), pod_frame(watching, watching, n));
         }
     }
 
@@ -1573,17 +1716,17 @@ mod tests {
             for seat in 0..n {
                 let at = |viewer| {
                     (
-                        bf_card_transform(seat, viewer, n, 1, 3, false, false),
-                        deck_position(seat, viewer, n),
-                        graveyard_position(seat, viewer, n, &spread),
-                        command_zone_card_transform(seat, viewer, n, 0, 1, &spread),
-                        seat_region(seat, viewer, n),
+                        bf_card_transform(seat, Table::new(viewer, n), 1, 3, false, false),
+                        deck_position(seat, Table::new(viewer, n)),
+                        graveyard_position(seat, Table::new(viewer, n), &spread),
+                        command_zone_card_transform(seat, Table::new(viewer, n), 0, 1, &spread),
+                        seat_region(seat, Table::new(viewer, n)),
                     )
                 };
                 assert_eq!(at(watching), at(0), "{n} players, seat {seat}");
             }
         }
-        let hand = |seat| hand_card_transform(seat, watching, 2, 1, 5, 1.3);
+        let hand = |seat| hand_card_transform(seat, Table::new(watching, 2), 1, 5, 1.3);
         let (near, far) = (hand(0), hand(1));
         assert_eq!(near.scale, Vec3::ONE, "not fanned up to the camera");
         assert_eq!((near.translation.x, near.translation.z), (-far.translation.x, -far.translation.z));
@@ -1603,7 +1746,7 @@ mod tests {
         for n in [3usize, 4] {
             for s in 0..n {
                 let f = pod_frame(s, 0, n).unwrap();
-                for pile in [deck_position(s, 0, n), graveyard_position(s, 0, n, &Spread::default())] {
+                for pile in [deck_position(s, Table::new(0, n)), graveyard_position(s, Table::new(0, n), &Spread::default())] {
                     let x = f.local(pile).x.abs();
                     assert!(
                         x >= f.half + CARD_WIDTH * 0.5 - 0.01 && x <= f.half + CARD_WIDTH + 0.01,
@@ -1687,8 +1830,8 @@ mod tests {
     #[test]
     fn piles_stay_on_table_for_four_players() {
         for s in 0..4 {
-            let d = deck_position(s, 0, 4);
-            let g = graveyard_position(s, 0, 4, &Spread::default());
+            let d = deck_position(s, Table::new(0, 4));
+            let g = graveyard_position(s, Table::new(0, 4), &Spread::default());
             assert!(d.x.abs() <= MULTI_HALF_X + 0.01, "deck off table: {}", d.x);
             assert!(g.x.abs() <= MULTI_HALF_X + 0.01, "graveyard off table: {}", g.x);
         }
@@ -1699,7 +1842,7 @@ mod tests {
         // Each seat's tint region holds its board and piles, and no two
         // regions touch (a seam of plain table runs between them).
         for n in [2usize, 3, 4, 5, 6] {
-            let regions: Vec<Rect> = (0..n).map(|s| seat_region(s, 0, n)).collect();
+            let regions: Vec<Rect> = (0..n).map(|s| seat_region(s, Table::new(0, n))).collect();
             for (i, a) in regions.iter().enumerate() {
                 for (j, b) in regions.iter().enumerate().skip(i + 1) {
                     assert!(a.intersect(*b).is_empty(), "n={n}: regions {i} and {j} overlap");
@@ -1713,7 +1856,7 @@ mod tests {
                         "n={n}: seat {i}'s board isn't in its region",
                     );
                 }
-                for pile in [deck_position(i, 0, n), graveyard_position(i, 0, n, &Spread::default())] {
+                for pile in [deck_position(i, Table::new(0, n)), graveyard_position(i, Table::new(0, n), &Spread::default())] {
                     assert!(a.contains(xz(pile)), "n={n}: seat {i}'s pile {pile} is outside its region");
                 }
             }
@@ -1737,16 +1880,16 @@ mod tests {
             let boards: Vec<Rect> = (0..n).flat_map(|s| board_bands(s, 0, n, &spread)).collect();
             for s in 0..n {
                 // Both commanders of a pair.
-                let command = |slot| flat_footprint(&command_zone_card_transform(s, 0, n, slot, 2, &spread));
+                let command = |slot| flat_footprint(&command_zone_card_transform(s, Table::new(0, n), slot, 2, &spread));
                 let mut piles = vec![
-                    ("deck", rect(deck_position(s, 0, n), CARD_WIDTH, CARD_HEIGHT)),
-                    ("graveyard", rect(graveyard_position(s, 0, n, &spread), CARD_WIDTH, CARD_HEIGHT)),
+                    ("deck", rect(deck_position(s, Table::new(0, n)), CARD_WIDTH, CARD_HEIGHT)),
+                    ("graveyard", rect(graveyard_position(s, Table::new(0, n), &spread), CARD_WIDTH, CARD_HEIGHT)),
                     ("command", command(0)),
                     ("second command", command(1)),
                 ];
                 if s != 0 {
                     for slot in 0..7 {
-                        let h = hand_card_transform(s, 0, n, slot, 7, 1.0);
+                        let h = hand_card_transform(s, Table::new(0, n), slot, 7, 1.0);
                         if h.translation.y < 1.0 {
                             // A flat stack or spread; a raised fan is above
                             // the table, not on it. A card lying across the
@@ -1760,7 +1903,7 @@ mod tests {
                         }
                     }
                 }
-                piles.push(("exile", rect(exile_position(n, &spread), CARD_WIDTH, CARD_HEIGHT)));
+                piles.push(("exile", rect(exile_position(Table::new(0, n), &spread), CARD_WIDTH, CARD_HEIGHT)));
                 for (what, r) in &piles {
                     for (b, board) in boards.iter().enumerate() {
                         assert!(
@@ -1781,11 +1924,11 @@ mod tests {
         // 4 creature groups in 1v1: everyone on the historical creature line,
         // full spacing, no wrap.
         for slot in 0..4 {
-            let t = bf_card_transform(0, 0, 2, slot, 4, false, false);
+            let t = bf_card_transform(0, Table::new(0, 2), slot, 4, false, false);
             assert!((t.translation.z - BF_CREATURE_Z).abs() < 1e-4, "no wrap for small rows");
         }
-        let a = bf_card_transform(0, 0, 2, 0, 4, false, false).translation.x;
-        let b = bf_card_transform(0, 0, 2, 1, 4, false, false).translation.x;
+        let a = bf_card_transform(0, Table::new(0, 2), 0, 4, false, false).translation.x;
+        let b = bf_card_transform(0, Table::new(0, 2), 1, 4, false, false).translation.x;
         assert!((b - a - BF_CARD_SPACING).abs() < 1e-4, "full spacing for small rows");
     }
 
@@ -1798,7 +1941,7 @@ mod tests {
         let (seat, n, total) = (2, 4, 8); // far-right in a 4-player pod
         let f = pod_frame(seat, 0, n).unwrap();
         let local: Vec<Vec3> = (0..total)
-            .map(|s| f.local(bf_card_transform(seat, 0, n, s, total, false, false).translation))
+            .map(|s| f.local(bf_card_transform(seat, Table::new(0, n), s, total, false, false).translation))
             .collect();
         let mut rows: Vec<f32> = local.iter().map(|p| p.z).collect();
         rows.sort_by(f32::total_cmp);
@@ -1827,7 +1970,7 @@ mod tests {
             "precondition: eight back-row groups really do overlap in 1v1",
         );
         let ys: Vec<f32> =
-            (0..8).map(|s| bf_card_transform(0, 0, 2, s, 8, true, false).translation.y).collect();
+            (0..8).map(|s| bf_card_transform(0, Table::new(0, 2), s, 8, true, false).translation.y).collect();
         for pair in ys.windows(2) {
             assert!(pair[1] > pair[0], "slots must be strictly ordered in height: {ys:?}");
         }
@@ -1847,17 +1990,17 @@ mod tests {
     fn back_row_wraps_outward_instead_of_smearing() {
         // Small rows keep the historical single-line geometry.
         for slot in 0..6 {
-            let t = bf_card_transform(0, 0, 2, slot, 6, true, false);
+            let t = bf_card_transform(0, Table::new(0, 2), slot, 6, true, false);
             assert!((t.translation.z - BF_LAND_Z).abs() < 1e-4, "6 groups stay on one line");
         }
 
         // A count that used to smear now forms two rows with readable gaps.
         let total = 10;
         let xs: Vec<f32> = (0..total)
-            .map(|s| bf_card_transform(0, 0, 2, s, total, true, false).translation.x)
+            .map(|s| bf_card_transform(0, Table::new(0, 2), s, total, true, false).translation.x)
             .collect();
         let mut rows: Vec<f32> = (0..total)
-            .map(|s| bf_card_transform(0, 0, 2, s, total, true, false).translation.z)
+            .map(|s| bf_card_transform(0, Table::new(0, 2), s, total, true, false).translation.z)
             .collect();
         rows.sort_by(f32::total_cmp);
         rows.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
@@ -1893,7 +2036,7 @@ mod tests {
                         let f = pod_frame(seat, 0, n).unwrap();
                         let sign = if f.yaw.abs() > 1.0 { -1.0 } else { 1.0 };
                         for slot in 0..total {
-                            let z = bf_card_transform(seat, 0, n, slot, total, back_row, false).translation.z;
+                            let z = bf_card_transform(seat, Table::new(0, n), slot, total, back_row, false).translation.z;
                             assert!(
                                 sign * z - half_depth >= -1e-3,
                                 "n={n} seat {seat} slot {slot}/{total} crosses the centre line",
@@ -1907,7 +2050,7 @@ mod tests {
             for back_row in [false, true] {
                 for seat in 0..2 {
                     for slot in 0..total {
-                        let t = bf_card_transform(seat, 0, 2, slot, total, back_row, false);
+                        let t = bf_card_transform(seat, Table::new(0, 2), slot, total, back_row, false);
                         let sign = if seat == 0 { 1.0 } else { -1.0 };
                         let near_edge = sign * t.translation.z - half_depth;
                         assert!(
@@ -1941,8 +2084,8 @@ mod tests {
     fn a_big_hand_keeps_the_soft_cap_fan() {
         let ends = |total: usize| {
             let (left, right) = (
-                hand_card_transform(0, 0, 2, 0, total, 1.0),
-                hand_card_transform(0, 0, 2, total - 1, total, 1.0),
+                hand_card_transform(0, Table::new(0, 2), 0, total, 1.0),
+                hand_card_transform(0, Table::new(0, 2), total - 1, total, 1.0),
             );
             (right.translation.x - left.translation.x, left.translation.y, left.rotation.angle_between(Quat::from_rotation_x(HAND_TILT_X)))
         };
@@ -1954,7 +2097,7 @@ mod tests {
             assert!(t <= turn + 1e-3, "{total} cards: the end card turns {t}, past {turn}");
         }
         // Up to the soft cap nothing moved.
-        let t = hand_card_transform(0, 0, 2, 0, 5, 1.0);
+        let t = hand_card_transform(0, Table::new(0, 2), 0, 5, 1.0);
         assert!((t.translation.y - (HAND_Y - 2.0 * HAND_FAN_Y_DROP)).abs() < 1e-4);
     }
 
@@ -1971,12 +2114,12 @@ mod tests {
                 // The one beside the viewer leaves their hand free.
                 if spot.z_sign > 0.0 {
                     let zoom = crate::card::framing::hand_zoom_for(900.0);
-                    let yours = hand_card_transform(0, 0, n, 6, 7, zoom).translation.x + zoom * CARD_WIDTH / 2.0;
-                    let theirs = hand_card_transform(seat, 0, n, 0, 7, 1.0).translation.x - CARD_WIDTH / 2.0;
+                    let yours = hand_card_transform(0, Table::new(0, n), 6, 7, zoom).translation.x + zoom * CARD_WIDTH / 2.0;
+                    let theirs = hand_card_transform(seat, Table::new(0, n), 0, 7, 1.0).translation.x - CARD_WIDTH / 2.0;
                     assert!(yours <= theirs, "n={n} seat={seat}: a hand to {yours} under one from {theirs}");
                 }
                 for slot in 0..10 {
-                    let x = hand_card_transform(seat, 0, n, slot, 10, 1.0).translation.x;
+                    let x = hand_card_transform(seat, Table::new(0, n), slot, 10, 1.0).translation.x;
                     assert!(
                         (x - spot.board_center).abs() <= spot.board_half + CARD_WIDTH / 2.0 + 0.01,
                         "n={n} seat={seat} slot={slot}: hand card at x={x} leaves its column",
@@ -1989,7 +2132,7 @@ mod tests {
         let row_edge = DECK_X;
         let mut last: Option<f32> = None;
         for slot in 0..10 {
-            let t = hand_card_transform(1, 0, 2, slot, 10, 1.0).translation;
+            let t = hand_card_transform(1, Table::new(0, 2), slot, 10, 1.0).translation;
             assert!(t.x.abs() - CARD_WIDTH * 0.5 >= row_edge, "1v1 slot {slot} at x={} over a row", t.x);
             assert!(t.z < 0.0, "the opponent's hand stays on their half");
             if let Some(prev) = last {
@@ -2009,12 +2152,12 @@ mod tests {
         // piles, the exile pile and the face-down hands on the table.
         for n in [2usize, 3, 4, 5, 6] {
             let flat = |p: Vec3| flat_footprint(&Transform::from_translation(p));
-            let mut piles: Vec<(String, Rect)> = vec![("exile".into(), flat(exile_position(n, &Spread::default())))];
+            let mut piles: Vec<(String, Rect)> = vec![("exile".into(), flat(exile_position(Table::new(0, n), &Spread::default())))];
             for s in 0..n {
-                piles.push((format!("seat {s}'s deck"), flat(deck_position(s, 0, n))));
-                piles.push((format!("seat {s}'s graveyard"), flat(graveyard_position(s, 0, n, &Spread::default()))));
+                piles.push((format!("seat {s}'s deck"), flat(deck_position(s, Table::new(0, n)))));
+                piles.push((format!("seat {s}'s graveyard"), flat(graveyard_position(s, Table::new(0, n), &Spread::default()))));
                 for slot in (0..7).filter(|_| s != 0) {
-                    let h = hand_card_transform(s, 0, n, slot, 7, 1.0);
+                    let h = hand_card_transform(s, Table::new(0, n), slot, 7, 1.0);
                     if h.translation.y < 1.0 {
                         piles.push((format!("seat {s}'s hand"), flat_footprint(&h)));
                     }
@@ -2022,7 +2165,7 @@ mod tests {
             }
             for s in 0..n {
                 for slot in 0..2 {
-                    let cmd = flat_footprint(&command_zone_card_transform(s, 0, n, slot, 2, &Spread::default()));
+                    let cmd = flat_footprint(&command_zone_card_transform(s, Table::new(0, n), slot, 2, &Spread::default()));
                     for (what, pile) in &piles {
                         assert!(
                             cmd.intersect(*pile).is_empty(),
@@ -2044,7 +2187,7 @@ mod tests {
     fn a_commander_pair_shows_both_cards() {
         for n in [2usize, 3, 4, 5, 6] {
             for s in 0..n {
-                let [a, b] = [0, 1].map(|slot| command_zone_card_transform(s, 0, n, slot, 2, &Spread::default()));
+                let [a, b] = [0, 1].map(|slot| command_zone_card_transform(s, Table::new(0, n), slot, 2, &Spread::default()));
                 let apart = a.translation.xz().distance(b.translation.xz());
                 let least = if n <= 4 { COMMAND_STEP - 1e-4 } else { CARD_HEIGHT * 0.25 };
                 assert!(apart >= least, "n={n} seat={s}: only {apart:.2} of the second card shows");
@@ -2058,11 +2201,11 @@ mod tests {
     #[test]
     fn a_pair_labels_the_ends_that_show() {
         for n in [2usize, 4] {
-            let ends = [0, 1].map(|slot| command_zone_open_end(0, 0, n, slot, 2));
-            let [a, b] = [0, 1].map(|slot| command_zone_card_transform(0, 0, n, slot, 2, &Spread::default()));
+            let ends = [0, 1].map(|slot| command_zone_open_end(0, Table::new(0, n), slot, 2));
+            let [a, b] = [0, 1].map(|slot| command_zone_card_transform(0, Table::new(0, n), slot, 2, &Spread::default()));
             let (top, under) = if a.translation.y > b.translation.y { (0, 1) } else { (1, 0) };
             assert_eq!((ends[top], ends[under]), (-CARD_HEIGHT / 2.0, CARD_HEIGHT / 2.0), "n={n}");
-            assert_eq!(command_zone_open_end(0, 0, n, 0, 1), -CARD_HEIGHT / 2.0, "n={n}: a lone card's bottom");
+            assert_eq!(command_zone_open_end(0, Table::new(0, n), 0, 1), -CARD_HEIGHT / 2.0, "n={n}: a lone card's bottom");
         }
     }
 
@@ -2071,8 +2214,8 @@ mod tests {
     #[test]
     fn a_full_command_zone_shares_the_lane() {
         for n in [2usize, 4] {
-            let at: Vec<Vec3> = (0..4).map(|slot| command_zone_card_transform(0, 0, n, slot, 4, &Spread::default()).translation).collect();
-            let pair_span = at[0].xz().distance(command_zone_card_transform(0, 0, n, 1, 2, &Spread::default()).translation.xz());
+            let at: Vec<Vec3> = (0..4).map(|slot| command_zone_card_transform(0, Table::new(0, n), slot, 4, &Spread::default()).translation).collect();
+            let pair_span = at[0].xz().distance(command_zone_card_transform(0, Table::new(0, n), 1, 2, &Spread::default()).translation.xz());
             for w in at.windows(2) {
                 assert!(w[0].xz().distance(w[1].xz()) >= CARD_HEIGHT * 0.15, "n={n}: {at:?}");
             }

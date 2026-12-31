@@ -1,8 +1,10 @@
-//! The draft's last two screens: deckbuilding (main / sideboard, basics)
-//! and opponent select. Split out of `draft.rs` (2,500 lines), which keeps
-//! the session, the pack screen and the click handlers.
+//! The draft's last screen: deckbuilding (main / sideboard, basics). Split out
+//! of `draft.rs` (2,500 lines), which keeps the session, the pack screen and the
+//! click handlers.
 
 use super::*;
+use crate::look_back::LookBackButton;
+use crate::ui_kit::{Look as Style, button};
 
 // ── Deckbuilding screen ─────────────────────────────────────────────────────
 
@@ -51,6 +53,9 @@ pub(super) fn spawn_deckbuilding_screen(
                     Pickable::IGNORE,
                 ));
                 spawn_leave_button(h, ui_fonts, session);
+                if !session.looks.is_empty() {
+                    button(h, ui_fonts, "Look Back", Style::Quiet, LookBackButton);
+                }
                 // Same sort toolbar as the drafting screen — the main pile
                 // is hardest to scan exactly here, at 23+ cards.
                 h.spawn((
@@ -399,148 +404,6 @@ pub(super) fn spawn_basic_row(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFo
                     TextColor(theme::TEXT_PRIMARY),
                     Pickable::IGNORE,
                 ));
-            });
-        });
-}
-
-// ── Opponent select screen ──────────────────────────────────────────────────
-
-pub(super) fn spawn_opponent_select_screen(
-    commands: &mut Commands,
-    _asset_server: &AssetServer,
-    ui_fonts: &UiFonts,
-    session: &DraftSession,
-) {
-    let root = spawn_root(commands);
-    commands
-        .entity(root)
-        .with_children(|root| {
-            // Header.
-            root.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(6.0),
-                    ..default()
-                },
-                BackgroundColor(theme::PANEL_BG_RAISED),
-                Pickable::IGNORE,
-            ))
-            .with_children(|h| {
-                h.spawn((
-                    Text::new("Pick Your Opponent"),
-                    ui_fonts.title(24.0),
-                    TextColor(theme::ACCENT_GOLD),
-                    Pickable::IGNORE,
-                ));
-                h.spawn((
-                    Text::new("Each bot drafted its own deck. Click one to play against them."),
-                    ui_fonts.tf(14.0),
-                    TextColor(theme::text_body()),
-                    Pickable::IGNORE,
-                ));
-            });
-
-            // Grid of 7 opponent buttons (seats 1..8, skipping the user).
-            root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    flex_wrap: FlexWrap::Wrap,
-                    column_gap: Val::Px(16.0),
-                    row_gap: Val::Px(16.0),
-                    padding: UiRect::all(Val::Px(20.0)),
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|grid| {
-                for seat in 0..POD_SIZE {
-                    if seat == session.user_seat {
-                        continue;
-                    }
-                    let label = format!(
-                        "Bot {seat}\n{}\n{}",
-                        session.opponent_colors(seat),
-                        crate::ui_kit::count(session.pod.picks[seat].len(), "pick")
-                    );
-                    grid.spawn((
-                        Button,
-                        Node {
-                            width: Val::Px(180.0),
-                            height: Val::Px(120.0),
-                            padding: UiRect::all(Val::Px(12.0)),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        BackgroundColor(theme::FIELD_BG),
-                        theme::HoverTint::new(theme::FIELD_BG),
-                        OpponentChoiceButton { seat },
-                    ))
-                    .with_children(|tile| {
-                        tile.spawn((
-                            Text::new(label),
-                            ui_fonts.tf(16.0),
-                            TextColor(theme::TEXT_PRIMARY),
-                            Pickable::IGNORE,
-                        ));
-                    });
-                }
-            });
-
-            // Selected-opponent confirmation row + Play button.
-            if let Some(seat) = session.chosen_opponent {
-                root.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(10.0),
-                        padding: UiRect::all(Val::Px(20.0)),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|row| {
-                    row.spawn((
-                        Text::new(format!("Selected: Bot {seat} ({})", session.opponent_colors(seat))),
-                        ui_fonts.tf(18.0),
-                        TextColor(theme::ACCENT_GOLD),
-                        Pickable::IGNORE,
-                    ));
-                    row.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(28.0), Val::Px(12.0)),
-                            ..default()
-                        },
-                        BackgroundColor(theme::accent_green()),
-                        PlayMatchButton,
-                    ))
-                    .with_children(|b| {
-                        b.spawn((
-                            Text::new("Play Match →"),
-                            ui_fonts.tf(18.0),
-                            TextColor(theme::TEXT_PRIMARY),
-                            Pickable::IGNORE,
-                        ));
-                    });
-                });
-            }
-
-            root.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    padding: UiRect::all(Val::Px(12.0)),
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|row| {
-                spawn_leave_button(row, ui_fonts, session);
             });
         });
 }

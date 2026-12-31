@@ -22,6 +22,9 @@ use crate::theme::{self, UiFonts};
 use crate::ui_button::Interaction;
 use crate::ui_kit::{self, Look, Pick, button, column, count, note, panel, pick, row, text, with_node};
 
+/// Can keep files, and read others'.
+const NATIVE: bool = cfg!(not(target_arch = "wasm32"));
+
 pub const STORAGE_KEY: &str = "match_history";
 /// Games kept; older ones drop off.
 pub const KEEP: usize = 1000;
@@ -241,15 +244,20 @@ impl MatchHistory {
 /// The viewer's record of a game that is over for them: finished, or gone on
 /// without them (a pod's first player out). `None` while they are in it.
 pub fn record_of(cv: &crabomination::net::ClientView, format: &str, ended: u64) -> Option<MatchRecord> {
+    use crabomination::kingdoms::Role;
     let me = cv.players.iter().find(|p| p.seat == cv.your_seat)?;
     let won = match cv.game_over {
         Some(winner) => winner.map(|w| cv.same_team(w, cv.your_seat)),
+        // The side they are on may win yet.
+        None if matches!(me.role, Some(Role::Knight | Role::Bandit)) => return None,
         None if me.eliminated => Some(false),
         None => return None,
     };
     let opponents = cv.players.iter().filter(|p| !cv.same_team(p.seat, cv.your_seat)).map(|p| p.name.clone()).collect();
-    // CR 800.4 — a pod ranks every seat (`GameState::placement`).
-    let place = me.placement.filter(|_| cv.players.len() > 2).map(|at| (at as u8, cv.players.len() as u8));
+    // CR 800.4 — a pod ranks every seat (`GameState::placement`), but of two
+    // sides one has won.
+    let ranked = cv.players.len() > 2 && super::eliminated::has_places(cv);
+    let place = me.placement.filter(|_| ranked).map(|at| (at as u8, cv.players.len() as u8));
     let format = format.to_string();
     let deck = String::new();
     Some(MatchRecord {
@@ -338,6 +346,8 @@ pub enum HistoryPage {
     #[default]
     Matches,
     Decks,
+    /// The replay files in the Downloads folder.
+    Files,
 }
 
 /// Shows it.
@@ -414,6 +424,39 @@ fn ordinal(n: u8) -> String {
 #[derive(Component)]
 pub struct WatchButton(String);
 
+/// Write the replay of this game to a file for somebody else.
+#[derive(Component)]
+pub struct ShareButton {
+    game: String,
+    title: String,
+}
+
+/// Watch the replay in this file.
+#[derive(Component)]
+pub struct FileButton(std::path::PathBuf);
+
+pub fn share_game(
+    buttons: Query<(&Interaction, &ShareButton), Changed<Interaction>>,
+    files: Query<(&Interaction, &FileButton), Changed<Interaction>>,
+    shelf: Res<Shelf>,
+    state: Res<State<AppState>>,
+    mut opening: ResMut<Opening>,
+) {
+    if let Some((_, share)) = buttons.iter().find(|(i, _)| **i == Interaction::Pressed)
+        && let Some(source) = shelf.find(&share.game)
+    {
+        opening.share(source, &share.game, &share.title);
+    }
+    if let Some((_, file)) = files.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        opening.watch(crate::replay::Source::File(file.0.clone()), Back::History, state.get());
+    }
+}
+
+/// "Modern vs Bot 1, 9 turns", for the name of its file.
+fn file_title(m: &MatchRecord) -> String {
+    format!("{} vs {}, {}", m.format, opponents(m), count(m.turns as usize, "turn"))
+}
+
 pub fn watch_game(
     buttons: Query<(&Interaction, &WatchButton), Changed<Interaction>>,
     shelf: Res<Shelf>,
@@ -478,7 +521,9 @@ pub fn sync_history_panel(
                 }
             });
             p.spawn(row(6.0)).with_children(|r| {
-                for (label, to) in [("Matches", HistoryPage::Matches), ("Your Decks", HistoryPage::Decks)] {
+                let pages =
+                    [("Matches", HistoryPage::Matches), ("Your Decks", HistoryPage::Decks), ("Replay Files", HistoryPage::Files)];
+                for (label, to) in pages.into_iter().filter(|(_, to)| NATIVE || *to != HistoryPage::Files) {
                     pick(r, f, label, None, ToPage(to)).insert(Pick(*page == to));
                 }
             });
@@ -488,18 +533,22 @@ pub fn sync_history_panel(
             p.spawn((list, bevy::ui_widgets::ScrollArea)).with_children(|list| match *page {
                 HistoryPage::Matches => {
                     for played in history.matches().iter().rev().take(SHOWN) {
-                        match_row(list, f, played, &shelf, opening.busy());
+                        match_row(list, f, played, &shelf, &opening);
                     }
                 }
                 HistoryPage::Decks => decks(list, f, &history.by_deck()),
+                HistoryPage::Files => files(list, f, opening.busy()),
             });
+            if let Some(shared) = &opening.shared {
+                p.spawn(text(f, shared.clone(), 13.0, theme::TEXT_INFO));
+            }
             if let Some(failed) = opening.failed {
                 p.spawn(text(f, failed, 13.0, theme::text_danger()));
             }
             let close = button(p, f, "Close (Esc)", Look::Plain, HistoryCloseButton);
             with_node(close, |mut n| n.align_self = AlignSelf::Center);
         });
-        with_node(list, |mut n| n.width = Val::Px(620.0));
+        with_node(list, |mut n| n.width = Val::Px(690.0));
     });
 }
 
@@ -523,7 +572,7 @@ fn wide(width: f32) -> Node {
 }
 
 /// "Won  Modern · 9 turns  vs Bot 1  [Watch]", and under it the deck.
-fn match_row(parent: &mut ChildSpawnerCommands, f: &UiFonts, played: &Played, shelf: &Shelf, opening: bool) {
+fn match_row(parent: &mut ChildSpawnerCommands, f: &UiFonts, played: &Played, shelf: &Shelf, opening: &Opening) {
     let m = played.last();
     let colour = match played.won() {
         Ok(Some(true)) => theme::text_good(),
@@ -552,15 +601,49 @@ fn match_row(parent: &mut ChildSpawnerCommands, f: &UiFonts, played: &Played, sh
         }
         for (i, game) in played.0.iter().enumerate() {
             let Some(name) = game.replay.as_ref().filter(|name| shelf.find(name).is_some()) else { continue };
-            let label = match (opening, played.0.len()) {
+            let small = |mut n: Mut<Node>| n.padding = UiRect::axes(Val::Px(10.0), Val::Px(5.0));
+            #[cfg(not(target_arch = "wasm32"))]
+            if let ([against], 1, Some(crate::replay::Source::File(record))) = (&m.opponents[..], played.0.len(), shelf.find(name)) {
+                let look_over = crate::mistakes::LookOverButton { record, against: against.clone() };
+                let mut find = button(r, f, "Mistakes", Look::Plain, look_over);
+                find.insert(HoverTip::new("Find the choices that cost you most in it, and try them again"));
+                with_node(find, small);
+            }
+            if NATIVE && played.0.len() == 1 {
+                let label = if opening.is_sharing(name) { "Writing…" } else { "Share" };
+                let share = ShareButton { game: name.clone(), title: file_title(game) };
+                with_node(button(r, f, label, Look::Plain, share), small);
+            }
+            let label = match (opening.busy(), played.0.len()) {
                 (true, 1) => "Opening…".into(),
                 (false, 1) => "Watch".into(),
                 _ => format!("Game {}", i + 1),
             };
-            let watch = button(r, f, label, Look::Primary, WatchButton(name.clone()));
-            with_node(watch, |mut n| n.padding = UiRect::axes(Val::Px(10.0), Val::Px(5.0)));
+            with_node(button(r, f, label, Look::Primary, WatchButton(name.clone())), small);
         }
     });
+}
+
+/// The replays that others sent, and those written for them.
+fn files(list: &mut ChildSpawnerCommands, f: &UiFonts, opening: bool) {
+    let files = crate::replay::shared::there();
+    let folder = crate::replay::shared::folder_in_words();
+    let about = if files.is_empty() {
+        format!(
+            "No replay files in {folder}. One that somebody sends you is listed here once it is there, or drop it on \
+             this window. To make one, press Share beside a match."
+        )
+    } else {
+        format!("From {folder}. A replay from anywhere else opens when you drop it on this window.")
+    };
+    list.spawn((note(f, about), Node { flex_shrink: 0.0, ..default() }));
+    for (file, name) in files {
+        list.spawn((row_node(), BackgroundColor(theme::FIELD_BG))).with_children(|r| {
+            r.spawn(rest()).with_child((text(f, name, 13.0, theme::text_body()), TextLayout::no_wrap()));
+            let watch = button(r, f, if opening { "Opening…" } else { "Watch" }, Look::Primary, FileButton(file));
+            with_node(watch, |mut n| n.padding = UiRect::axes(Val::Px(10.0), Val::Px(5.0)));
+        });
+    }
 }
 
 /// How each deck has done, beside its odds.

@@ -38,7 +38,10 @@
 //! pick from the graveyard), and
 //! `--hover-card NAME` then hovers the modal's card of that name;
 //! `--partners` makes it a Commander game whose first seats each have two
-//! commanders.
+//! commanders; `--heads` makes four seats a Two-Headed Giant; `--show
+//! report|deals|offers|pointing` opens that over the board, `--history
+//! matches|decks|files` that page of History over the menu, and
+//! `--watch-bots` watches a game of bots, in the `--menu-format`.
 //!
 //!     cargo run --profile play -p crabomination_client -- \
 //!         --layout-fixture 4 --window 1920x1080 --screenshot /tmp/pod.png
@@ -91,8 +94,8 @@ pub struct HarnessArgs {
     pub keymap: bool,
     /// `--puzzle N`: start puzzle N (0-based, `server::blunder::items`).
     pub puzzle: Option<usize>,
-    /// `--lesson`: start the guided first game.
-    pub lesson: bool,
+    /// `--lesson [first|answers|combat|commander]`: start that lesson.
+    pub lesson: Option<crate::lesson::Kind>,
     /// `--draft`: go straight into a Cube draft's first pack.
     pub draft: bool,
     /// `--draft N`: with N cards picked already, as a bot would (45: all).
@@ -136,6 +139,10 @@ pub struct HarnessArgs {
     /// `--hover-tip TEXT`: the pointer rests on the HUD chip whose tip
     /// (`systems::hover_tip`) contains TEXT.
     pub hover_tip: Option<String>,
+    /// `--pad FILE`: a controller that does what is written into the file, a
+    /// line at a time ([`play_pad_file`]).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub pad: Option<std::path::PathBuf>,
     /// `--alt`: Alt is held, for the large peek and its notes.
     pub alt: bool,
     /// `--take-back play|undo`: the viewer plays a Forest from hand through
@@ -157,6 +164,14 @@ pub struct HarnessArgs {
     /// `--partners`: the fixture is a Commander game (a 1v1 one at two
     /// seats) whose first seats have two commanders each ([`fixture_state`]).
     pub partners: bool,
+    /// `--heads`: four seats play as two teams of two.
+    pub heads: bool,
+    /// `--show THING`: over the board ([`show_for_screenshot`]).
+    pub show: Option<String>,
+    /// `--history PAGE`: over the menu.
+    pub history: Option<String>,
+    /// `--watch-bots`: watch a game of bots.
+    pub watch_bots: bool,
     /// `--hand N`: the viewer holds N cards ([`fixture_state`]).
     pub hand: Option<usize>,
     /// `--decision KIND`: a decision of that kind is up for the viewer
@@ -227,7 +242,9 @@ impl HarnessArgs {
             menu: args.iter().any(|a| a == "--menu"),
             keymap: args.iter().any(|a| a == "--keymap"),
             puzzle: value("--puzzle").and_then(|v| v.parse().ok()),
-            lesson: args.iter().any(|a| a == "--lesson"),
+            lesson: args.iter().position(|a| a == "--lesson").map(|at| {
+                args.get(at + 1).and_then(|name| crate::lesson::Kind::by_name(name)).unwrap_or_default()
+            }),
             draft: args.iter().any(|a| a == "--draft"),
             draft_picks: value("--draft").and_then(|v| v.parse().ok()).unwrap_or(0),
             intro: args.iter().any(|a| a == "--intro"),
@@ -248,6 +265,7 @@ impl HarnessArgs {
             mana_gallery: args.iter().any(|a| a == "--mana-gallery"),
             hover_card: value("--hover-card"),
             hover_tip: value("--hover-tip"),
+            pad: value("--pad").map(std::path::PathBuf::from),
             alt: args.iter().any(|a| a == "--alt"),
             take_back: value("--take-back").and_then(|v| match v.as_str() {
                 "play" => Some(TakeBackScene::Play),
@@ -262,6 +280,10 @@ impl HarnessArgs {
             game_over: args.iter().any(|a| a == "--game-over"),
             impacts: value("--impacts").and_then(|v| v.parse().ok()),
             partners: args.iter().any(|a| a == "--partners"),
+            heads: args.iter().any(|a| a == "--heads"),
+            show: value("--show"),
+            history: value("--history"),
+            watch_bots: args.iter().any(|a| a == "--watch-bots"),
             hand: value("--hand").and_then(|v| v.parse().ok()),
             decision: value("--decision").and_then(|v| HarnessDecision::parse(&v)),
         }
@@ -280,6 +302,7 @@ impl HarnessArgs {
             || self.menu_format.is_some()
             || self.host_lobby
             || self.join.is_some()
+            || self.history.is_some()
     }
 }
 
@@ -342,7 +365,7 @@ pub fn fixture_state(seats: usize, partners: bool, viewer_hand: Option<usize>) -
             .iter()
             .map(|d| crabomination::pod::SeatDeck { commanders: d.commanders, main: d.main })
             .collect();
-        crabomination::demo::build_commander_pod_seeded(&stock, 7)
+        crabomination::demo::build_commander_pod_seeded(&stock, crabomination::format::CommanderKind::Commander, 7)
     };
     for seat in 0..g.players.len() {
         g.players[seat].name = if seat == 0 { "You".into() } else { format!("Bot {seat}") };
@@ -509,8 +532,8 @@ pub fn open_deck_picker_for_screenshot(
     }
     *done = true;
     if args.deck_picker {
-        fields.format = crate::menu::MatchFormat::Commander;
-        picker.open(crate::dealing::DeckKind::Pod);
+        fields.format = crate::menu::MatchFormat::COMMANDER;
+        picker.open(crate::dealing::DeckKind::Pod(Default::default()));
         return;
     }
     if let Some(format) = args.menu_format {
@@ -590,12 +613,12 @@ pub fn open_shortcut_help_for_screenshot(
 /// `--draft`: start a Cube draft from the menu.
 pub fn start_draft_for_screenshot(
     args: Res<HarnessArgs>,
-    mut format: ResMut<crate::menu::PendingDraftFormat>,
+    mut draft: ResMut<crate::menu::PendingDraft>,
     mut next_state: ResMut<NextState<crate::menu::AppState>>,
     mut done: Local<bool>,
 ) {
     if args.draft && !*done {
-        format.0 = crate::menu::MatchFormat::Cube;
+        *draft = default();
         next_state.set(crate::menu::AppState::Drafting);
         *done = true;
     }
@@ -620,11 +643,87 @@ pub fn go_online_for_screenshot(
         return;
     }
     if args.host_lobby {
-        online.host(&fields);
+        online.host(&fields, None);
     } else if let Some(typed) = &args.join {
         online.join(&fields, typed);
     }
     *done = true;
+}
+
+/// `--watch-bots` and `--history PAGE`, from the menu, once.
+pub fn watch_or_look_back_for_screenshot(
+    args: Res<HarnessArgs>,
+    fields: Res<crate::menu::MenuFields>,
+    mut pending: ResMut<crate::menu::PendingNetMode>,
+    mut next: ResMut<NextState<crate::menu::AppState>>,
+    mut open: ResMut<crate::systems::match_history::HistoryOpen>,
+    mut page: ResMut<crate::systems::match_history::HistoryPage>,
+    mut done: Local<bool>,
+) {
+    use crate::systems::match_history::HistoryPage;
+    if std::mem::replace(&mut *done, true) {
+        return;
+    }
+    if args.watch_bots {
+        pending.0 = Some((crate::menu::NetMode::SpectateBots, args.menu_format.unwrap_or(fields.format)));
+        next.set(crate::menu::AppState::InGame);
+    }
+    if let Some(shown) = &args.history {
+        open.0 = true;
+        *page = match shown.as_str() {
+            "decks" => HistoryPage::Decks,
+            "files" => HistoryPage::Files,
+            _ => HistoryPage::Matches,
+        };
+    }
+}
+
+/// `--show THING`: the report, the deals of a pod or an offer to answer, once;
+/// and what players point at, which only lasts a moment, over and over.
+pub fn show_for_screenshot(
+    args: Res<HarnessArgs>,
+    view: Res<crate::net_plugin::CurrentView>,
+    mut report: ResMut<crate::systems::report::ReportState>,
+    mut menu: ResMut<crate::systems::deals::DealMenu>,
+    mut link: ResMut<crate::net_plugin::ServerLink>,
+    mut pointed: ResMut<crate::systems::pointing::Pointed>,
+    time: Res<Time>,
+    mut last: Local<Option<f32>>,
+) {
+    use crabomination::net::{Deal, DealStands, DealView, Mark, Promise};
+    let (Some(cv), Some(show)) = (&view.0, &args.show) else { return };
+    let now = time.elapsed_secs();
+    let again = last.is_some_and(|then| show == "pointing" && now - then > 1.0);
+    if last.is_some() && !again {
+        return;
+    }
+    *last = Some(now);
+    let deal = |id, by, to, ask, give, stands| DealView { id, by, to, deal: Deal { ask, give }, stands };
+    match show.as_str() {
+        "report" => {
+            crate::systems::report::open(&mut report);
+            report.message = "Lightning Bolt did nothing to Serra Angel. It should deal 3 damage.".into();
+        }
+        "deals" => {
+            menu.open = true;
+            link.deals = vec![
+                deal(1, 1, 0, Promise::NoAttack, Promise::NoAttack, DealStands::Agreed),
+                deal(2, 0, 2, Promise::LeaveAlone, Promise::Attack(1), DealStands::Broken { by: 2 }),
+            ];
+        }
+        "offers" => {
+            link.deals = vec![
+                deal(1, 1, 0, Promise::NoAttack, Promise::NoAttack, DealStands::Offered),
+                deal(2, 0, 2, Promise::LeaveAlone, Promise::LeaveAlone, DealStands::Offered),
+            ];
+        }
+        "pointing" => {
+            let card = cv.battlefield.iter().find(|p| p.name == "Serra Angel" && p.controller != cv.your_seat);
+            pointed.0.extend(card.map(|p| (0, Mark::Card(p.id))));
+            pointed.0.push((1, Mark::Player(cv.players.len() - 1)));
+        }
+        other => eprintln!("--show {other}: nothing is called that"),
+    }
 }
 
 /// `--puzzle N`: start that puzzle from the menu.
@@ -852,6 +951,55 @@ pub fn spawn_mana_gallery(
         "Kitesail Freebooter — pay {2} for ward, or the spell is countered",
         &options,
     );
+}
+
+/// `--pad FILE`: play with a controller that isn't there. The file is read as
+/// it grows: `make 054c` plugs one in by that maker, `down South` and `up
+/// South` hold and let go of a button by its name in [`GamepadButton`], and
+/// `left 0.5 -1` and `right 0 0` put a stick somewhere (up is 1).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn play_pad_file(
+    args: Res<HarnessArgs>,
+    mut commands: Commands,
+    mut raw: MessageWriter<bevy::input::gamepad::RawGamepadEvent>,
+    mut plug: MessageWriter<bevy::input::gamepad::GamepadConnectionEvent>,
+    mut plugged: Local<Option<Entity>>,
+    mut read: Local<usize>,
+) {
+    use bevy::input::gamepad::*;
+    let Some(text) = args.pad.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) else { return };
+    let whole = &text[..text.rfind('\n').map_or(0, |end| end + 1)];
+    for line in whole.get(*read..).unwrap_or_default().lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let gamepad = *plugged.get_or_insert_with(|| commands.spawn_empty().id());
+        let button = |name: &str| {
+            use GamepadButton::*;
+            let all = [South, East, West, North, LeftTrigger, RightTrigger, LeftTrigger2, RightTrigger2, Select, Start];
+            let all = all.into_iter().chain([LeftThumb, RightThumb, DPadUp, DPadDown, DPadLeft, DPadRight]);
+            all.into_iter().find(|b| format!("{b:?}") == name)
+        };
+        match words[..] {
+            ["make", vendor] => {
+                let vendor_id = u16::from_str_radix(vendor, 16).ok();
+                let connection = GamepadConnection::Connected { name: "Harness".into(), vendor_id, product_id: None };
+                plug.write(GamepadConnectionEvent { gamepad, connection });
+            }
+            [way @ ("down" | "up"), name] if let Some(button) = button(name) => {
+                let value = if way == "down" { 1.0 } else { 0.0 };
+                raw.write(RawGamepadButtonChangedEvent { gamepad, button, value }.into());
+            }
+            [stick @ ("left" | "right"), x, y] => {
+                use GamepadAxis::*;
+                let axes = if stick == "left" { [LeftStickX, LeftStickY] } else { [RightStickX, RightStickY] };
+                for (axis, value) in axes.into_iter().zip([x, y]) {
+                    let value = value.parse().unwrap_or(0.0);
+                    raw.write(RawGamepadAxisChangedEvent { gamepad, axis, value }.into());
+                }
+            }
+            _ => eprintln!("--pad: {line:?} means nothing"),
+        }
+    }
+    *read = whole.len();
 }
 
 /// `--hover-tip TEXT`: put the window's cursor on the chip whose tip

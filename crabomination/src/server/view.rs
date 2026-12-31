@@ -111,6 +111,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
                         has_initiative: state.initiative == Some(i),
                         commander_damage_taken: commander_damage_taken(state, i),
                         team: state.team_of(i).0,
+                        role: state.role_known(i, viewer_seat),
                         emperor: p.is_emperor,
                         cannot_gain_life: state.player_cannot_gain_life_now(i),
                         has_hexproof: hexproof,
@@ -168,6 +169,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
             .map(|c| exile_entry(state, c, viewer, state.plotted_cards.contains(&c.id)))
             .collect(),
         game_over: state.game_over,
+        commander_damage_loses: state.commander_damage_loses(),
         damage_cant_be_prevented_this_turn: state.damage_cant_be_prevented_this_turn,
         spend_mana_as_any_color: state.spend_mana_as_any_color_active(),
         combat_damage_prevented_this_turn: state.prevent_combat_damage_this_turn,
@@ -703,6 +705,7 @@ struct SeatFacts {
     has_initiative: bool,
     commander_damage_taken: Vec<crate::net::CommanderDamageEntry>,
     team: usize,
+    role: Option<crate::kingdoms::Role>,
     emperor: bool,
     cannot_gain_life: bool,
     has_hexproof: bool,
@@ -739,6 +742,7 @@ fn project_player(
         has_initiative,
         commander_damage_taken,
         team,
+        role,
         emperor,
         cannot_gain_life,
         has_hexproof,
@@ -989,6 +993,7 @@ fn project_player(
                 crate::player::LossCause::CommanderDamage => "commander",
                 crate::player::LossCause::Conceded => "conceded",
                 crate::player::LossCause::Other => "lose effect",
+                crate::player::LossCause::Team => "team lost",
             }
             .to_string()
         }),
@@ -1079,6 +1084,7 @@ fn project_player(
         in_your_range: in_viewer_range,
         commander_damage_taken,
         team,
+        role,
         emperor,
         dungeon: state.players[player_seat].dungeon.as_ref().and_then(|(name, room)| {
             let def = crabomination_base::dungeons::dungeon_by_name(name)?;
@@ -1141,7 +1147,9 @@ pub(crate) fn hand_card_visible(
 /// `owner_seat`'s hand lies open to `viewer_seat`, cards still to be drawn
 /// included.
 fn whole_hand_shown(state: &GameState, owner_seat: usize, viewer_seat: usize) -> bool {
-    state.hand_revealed_by_effect(viewer_seat, owner_seat) || state.acting_seat_for(owner_seat) == viewer_seat
+    state.hand_revealed_by_effect(viewer_seat, owner_seat)
+        || state.acting_seat_for(owner_seat) == viewer_seat
+        || state.two_heads(owner_seat, viewer_seat)
 }
 
 fn project_hand_card(

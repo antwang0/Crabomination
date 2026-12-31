@@ -1,0 +1,128 @@
+# The game in the browser, as a website: this repository's GitHub Pages.
+#
+# To have it: Settings → Pages → Source: "GitHub Actions", once. After that
+# each release puts its version there (`downloads.yml` starts this when the
+# downloads are on the release). Started by hand, on the default branch, it
+# puts there what `ref` names, or that branch as it is. While Pages is off
+# there is nothing to do.
+#
+# A push that changes how the site is made builds and tries it too; what it
+# makes is under the run's Artifacts for two weeks.
+name: Website
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The tag or branch to put on the site
+        required: false
+  push:
+    branches: ["**"]
+    paths: ["web/**", ".github/workflows/pages.yml"]
+
+concurrency:
+  group: website-${{ github.event_name == 'push' && github.ref || 'site' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  wanted:
+    name: Is there a site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - id: look
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            by=$(scripts/ci_tested_elsewhere.sh pages.yml "Try it") || by=
+            [ -n "$by" ] || echo "build=yes" >> "$GITHUB_OUTPUT"
+            [ -z "$by" ] || echo "This commit's site is made by $by" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow ]; then
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::There is no website yet. To have one: Settings → Pages → Source: GitHub Actions, then run this again."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    name: Build it
+    needs: wanted
+    if: needs.wanted.outputs.build
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      # wasm-bindgen holds the whole program some forty times over.
+      - name: Memory for wasm-bindgen
+        run: |
+          sudo fallocate -l 12G /more-swap
+          sudo chmod 600 /more-swap
+          sudo mkswap /more-swap
+          sudo swapon /more-swap
+          free -h; df -h /
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld
+      - run: >
+          cargo install --locked wasm-bindgen-cli --version
+          $(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+      - run: web/build.sh --site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+          retention-days: 14
+
+  try:
+    name: Try it
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+      - run: mkdir site && tar xf artifact.tar -C site
+      - run: npm install --no-save playwright-core
+      - run: node web/try.mjs site pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: pictures/*
+          retention-days: 14
+
+  publish:
+    name: Publish it
+    needs: try
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - id: site
+        uses: actions/deploy-pages@v5

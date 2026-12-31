@@ -16672,6 +16672,9 @@ impl GameState {
         target: Option<Target>,
         additional_targets: Vec<Target>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        if self.signature_spell_waits(p, card_id) {
+            return Err(GameError::OathbreakerAway);
+        }
         // Locate + remove the commander from the caster's command zone.
         let mut card = Self::take_card(&mut self.players[p].command, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;

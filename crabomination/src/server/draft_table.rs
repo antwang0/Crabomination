@@ -11,13 +11,14 @@
 
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant, SystemTime};
+use web_time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
 use crate::card::CardDefinition;
 use crate::cube::{CardFactory, card_def};
 use crate::deck_helper::finish_deck;
+use crate::duel_draft::{DuelDraft, SavedDuel};
 use crate::draft::{DraftPod, DraftPool, PACK_SIZE, POD_SIZE, PickAction, SavedPod, bot_pick, is_free_land};
 use crate::fra_mode::SealedSet;
 use crate::net::{DraftView, LobbyFormat, TableSettings};
@@ -38,25 +39,27 @@ const LATE_MAIL: Duration = Duration::from_secs(2);
 const LAST_CALL: Duration = Duration::from_secs(60);
 
 /// What a table of `format` drafts from, if it can: its own `cube` rather than
-/// the game's.
-fn pool(format: LobbyFormat, cube: Option<&OwnCube>) -> Option<DraftPool> {
+/// the game's, or the packs of the `set` its settings name.
+fn pool(format: LobbyFormat, cube: Option<&OwnCube>, set: SealedSet) -> Option<DraftPool> {
     match format {
         LobbyFormat::Cube if cube.is_some() => Some(DraftPool::Own),
         LobbyFormat::Cube => Some(DraftPool::Cube),
         LobbyFormat::Sos => Some(DraftPool::Sos),
-        LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Sealed => None,
+        LobbyFormat::Sealed => Some(set.draft_pool()),
+        LobbyFormat::Constructed | LobbyFormat::Commander => None,
     }
 }
 
 /// Whether a table of `format` can draft.
 pub(super) fn drafts(format: LobbyFormat) -> bool {
-    pool(format, None).is_some()
+    pool(format, None, SealedSet::default()).is_some()
 }
 
 /// The cards in the packs of `pool` at a table with these `settings`.
 fn cards(pool: DraftPool, cube: Option<&OwnCube>, settings: TableSettings) -> Vec<CardFactory> {
     let mut cards = cube.map_or_else(|| pool.factories(), |cube| cube.cards.clone());
-    if settings.no_universes_beyond {
+    // The packs of a set are its own.
+    if settings.no_universes_beyond && !matches!(pool, DraftPool::Set(_)) {
         cards.retain(|f| !crate::is_universes_beyond(card_def(*f).name));
     }
     cards
@@ -73,6 +76,8 @@ pub(super) enum TableDraft {
 #[derive(Serialize, Deserialize)]
 pub(super) enum Saved {
     Picking { pod: SavedPod, taking: Vec<Option<usize>> },
+    /// A draft for two.
+    Duel(SavedDuel),
     /// Nobody has seen these packs, so others will do.
     Opening,
     Built(SavedDecks),
@@ -80,12 +85,16 @@ pub(super) enum Saved {
 
 impl TableDraft {
     /// To write down, for a server that picks the table up again
-    /// ([`Self::restore`]). `None` if what was written before is to stay.
-    pub(super) fn save(&self, now: Instant) -> Option<Saved> {
+    /// ([`Self::restore`]), `kept` if the table is one for another day. `None` if what was
+    /// written before is to stay.
+    pub(super) fn save(&self, now: Instant, kept: bool) -> Option<Saved> {
         Some(match self {
-            Self::Picking(draft) => Saved::Picking { pod: draft.pod.save(), taking: draft.taking.clone() },
+            Self::Picking(draft) => match &draft.cards {
+                Cards::Pod(pod) => Saved::Picking { pod: pod.save(), taking: draft.taking.clone() },
+                Cards::Duel(duel) => Saved::Duel(duel.save()),
+            },
             Self::Opening(_) => Saved::Opening,
-            Self::Built(built) => Saved::Built(built.save(now)?),
+            Self::Built(built) => Saved::Built(built.save(now, kept)?),
         })
     }
 
@@ -102,9 +111,13 @@ impl TableDraft {
     ) -> Option<Self> {
         Some(match saved {
             Saved::Picking { pod, taking } => {
-                let pool = pool(format, cube)?;
+                let pool = pool(format, cube, settings.set)?;
                 let pod = DraftPod::restore(pool, cards(pool, cube, settings), pod).filter(|_| taking.len() == seats)?;
-                Self::Picking(Picking::of(pod, taking.clone(), now))
+                Self::Picking(Picking::of(Cards::Pod(pod), taking.clone(), now))
+            }
+            Saved::Duel(duel) => {
+                let duel = DuelDraft::restore(duel).filter(|_| seats == 2)?;
+                Self::Picking(Picking::of(Cards::Duel(duel), vec![None; 2], now))
             }
             Saved::Opening => Self::Opening(Opening::new(settings.set, seats)),
             Saved::Built(built) => Self::Built(Built::restore(built, now).filter(|b| b.decks.len() == seats)?),
@@ -118,6 +131,23 @@ impl TableDraft {
             Self::Picking(draft) => draft.since = now,
             Self::Opening(_) => {}
             Self::Built(built) => built.wait_for_player(now),
+        }
+    }
+
+    /// Nobody's time runs from `now` on: not that for the decks, and the lobby sees to
+    /// that for a pick.
+    pub(super) fn pause(&mut self, now: Instant) {
+        if let Self::Built(built) = self {
+            built.pause(now);
+        }
+    }
+
+    /// It does again.
+    pub(super) fn go_on(&mut self, now: Instant) {
+        match self {
+            Self::Picking(draft) => draft.since = now,
+            Self::Opening(_) => {}
+            Self::Built(built) => built.go_on(now),
         }
     }
 }
@@ -168,12 +198,21 @@ impl Opening {
     }
 }
 
-/// The packs are going round.
+/// What the players pick from.
+enum Cards {
+    /// The packs that go round.
+    Pod(DraftPod),
+    /// What the two of them take turns at.
+    Duel(DuelDraft),
+}
+
+/// The packs are going round, or two take turns.
 pub(super) struct Picking {
-    pod: DraftPod,
-    /// Which card of its pack each of the table's seats takes.
+    cards: Cards,
+    /// Which card of its pack each of the table's seats takes, or what the one
+    /// whose turn it is does.
     taking: Vec<Option<usize>>,
-    /// When it got that pack.
+    /// When it got that pack, or the turn.
     since: Instant,
     /// After the last pick.
     decks: Option<Making>,
@@ -189,13 +228,22 @@ impl Picking {
         seats: usize,
         now: Instant,
     ) -> Option<Self> {
-        let pool = pool(format, cube)?;
-        Some(Self::of(DraftPod::with_pool(pool, cards(pool, cube, settings)), vec![None; seats], now))
+        let pool = pool(format, cube, settings.set)?;
+        let from = cards(pool, cube, settings);
+        let cards = match settings.style.is_duel() && seats == 2 {
+            true => Cards::Duel(DuelDraft::new(settings.style, pool, &from, &mut rand::rng())),
+            false => Cards::Pod(DraftPod::with_pool(pool, from)),
+        };
+        Some(Self::of(cards, vec![None; seats], now))
     }
 
-    fn of(pod: DraftPod, taking: Vec<Option<usize>>, now: Instant) -> Self {
-        let mut draft = Self { pod, taking, since: now, decks: None };
-        if draft.pod.round_over() {
+    fn of(cards: Cards, taking: Vec<Option<usize>>, now: Instant) -> Self {
+        let mut draft = Self { cards, taking, since: now, decks: None };
+        let over = match &draft.cards {
+            Cards::Pod(pod) => pod.round_over(),
+            Cards::Duel(duel) => duel.turn().is_none(),
+        };
+        if over {
             draft.build();
         }
         draft
@@ -204,7 +252,10 @@ impl Picking {
     /// There are no more cards to take: on to the decks.
     fn build(&mut self) {
         let picks = |seat| {
-            let picks = self.pod.picks[self.place(seat)].clone();
+            let picks = match &self.cards {
+                Cards::Pod(pod) => pod.picks[self.place(seat)].clone(),
+                Cards::Duel(duel) => duel.picks[seat].clone(),
+            };
             move || suggested(&picks)
         };
         self.decks = Some(Making::of((0..self.taking.len()).map(picks)));
@@ -218,12 +269,19 @@ impl Picking {
 
     /// Which pick of the draft it is, from 1.
     fn pick(&self) -> u32 {
-        (self.pod.pack_round - 1) * PACK_SIZE as u32 + self.pod.pick_in_round
+        match &self.cards {
+            Cards::Pod(pod) => (pod.pack_round - 1) * PACK_SIZE as u32 + pod.pick_in_round,
+            Cards::Duel(duel) => duel.step(),
+        }
     }
 
     /// `seat` takes the `card`th of its pack for `pick`. Not if that is over.
     pub(super) fn take(&mut self, seat: usize, pick: u32, card: usize) -> bool {
-        let there = pick == self.pick() && card < self.pod.pack(self.place(seat)).len();
+        let there = pick == self.pick()
+            && match &self.cards {
+                Cards::Pod(pod) => card < pod.pack(self.place(seat)).len(),
+                Cards::Duel(duel) => duel.turn() == Some(seat) && duel.can(card),
+            };
         if there {
             self.taking[seat] = Some(card);
         }
@@ -232,7 +290,11 @@ impl Picking {
 
     /// Whether `seat` has yet to say what it takes.
     pub(super) fn open(&self, seat: usize) -> bool {
-        self.taking[seat].is_none() && !self.pod.pack(self.place(seat)).is_empty()
+        self.taking[seat].is_none()
+            && match &self.cards {
+                Cards::Pod(pod) => !pod.pack(self.place(seat)).is_empty(),
+                Cards::Duel(duel) => duel.turn() == Some(seat),
+            }
     }
 
     /// When a seat has had its pack for `limit`.
@@ -255,18 +317,33 @@ impl Picking {
     /// packs move on at `now`, until there are none left.
     pub(super) fn pass(&mut self, now: Instant) {
         let taking: Vec<_> = self.taking.iter_mut().map(Option::take).collect();
-        let takes = taking.into_iter().enumerate().filter_map(|(seat, card)| {
-            let place = self.place(seat);
+        let places: Vec<usize> = (0..taking.len()).map(|seat| self.place(seat)).collect();
+        self.since = now;
+        let pod = match &mut self.cards {
+            Cards::Pod(pod) => pod,
+            Cards::Duel(duel) => {
+                if let Some(seat) = duel.turn() {
+                    let choice = taking[seat].filter(|choice| duel.can(*choice)).unwrap_or_else(|| duel.bot_choice());
+                    duel.act(choice);
+                }
+                if duel.turn().is_none() {
+                    self.build();
+                }
+                return;
+            }
+        };
+        let takes = taking.into_iter().zip(places).filter_map(|(card, place)| {
             // Not `None`, which the pod would have a bot use its cards'
             // abilities for.
-            let card = card.or_else(|| bot_pick(self.pod.pack(place), &self.pod.picks[place]))?;
+            let card = card.or_else(|| bot_pick(pod.pack(place), &pod.picks[place]))?;
             Some((place, PickAction::Take(card)))
         });
         let takes: Vec<_> = takes.collect();
-        self.since = now;
-        if !self.pod.advance_all(takes) {
+        let goes_on = pod.advance_all(takes);
+        let last = pod.pack(0).len() == 1;
+        if !goes_on {
             self.build();
-        } else if self.pod.pack(0).len() == 1 {
+        } else if last {
             // The last card of a pack is nobody's choice.
             self.pass(now);
         }
@@ -274,13 +351,17 @@ impl Picking {
 
     /// The draft as `seat` sees it. `waiting`: the seats it is waiting for.
     pub(super) fn view(&self, seat: usize, waiting: Vec<usize>, due: Option<Instant>, now: Instant) -> DraftView {
-        let place = self.place(seat);
         let names = |cards: &[CardFactory]| cards.iter().map(|f| card_def(*f).name.to_string()).collect();
+        let (pack, picks, duel) = match &self.cards {
+            Cards::Pod(pod) => (names(pod.pack(self.place(seat))), names(&pod.picks[self.place(seat)]), None),
+            Cards::Duel(duel) => (Vec::new(), names(&duel.picks[seat]), Some(duel.view(seat))),
+        };
         DraftView {
             pick: self.pick(),
-            pack: names(self.pod.pack(place)),
+            pack,
             taking: self.taking[seat],
-            picks: names(&self.pod.picks[place]),
+            picks,
+            duel,
             waiting,
             seconds: due.map(|due| due.saturating_duration_since(now).as_secs_f32().ceil() as u32),
         }
@@ -310,6 +391,8 @@ pub(super) struct Built {
     since: Option<Instant>,
     /// When time is up for that, if there is a limit.
     due: Option<Instant>,
+    /// It isn't running: what there is left of it.
+    paused: Option<Duration>,
     /// It is, and the decks are being finished.
     finishing: Option<Making>,
     over: bool,
@@ -325,6 +408,9 @@ pub(super) struct SavedDecks {
     played: bool,
     /// When time is up, in seconds since 1970.
     due: Option<u64>,
+    /// Or the seconds that are left: while it isn't running, and at a table for another day.
+    #[serde(default)]
+    left: Option<u64>,
 }
 
 fn unix_now() -> f64 {
@@ -349,7 +435,7 @@ impl Built {
     fn new(decks: Vec<Deck>, bots: Vec<Deck>) -> Self {
         let seats = decks.len();
         let (ready, begun) = (vec![false; seats], vec![None; seats]);
-        Self { decks, ready, bots, begun, since: None, due: None, finishing: None, over: false }
+        Self { decks, ready, bots, begun, since: None, due: None, paused: None, finishing: None, over: false }
     }
 
     /// The players begin on their decks at `now`, with this much time, if there
@@ -362,6 +448,7 @@ impl Built {
     /// There is another limit from `now` on, or none any more.
     pub(super) fn limit(&mut self, limit: Option<Duration>, now: Instant) {
         if let Some(since) = self.since.filter(|_| !self.time_is_up()) {
+            self.paused = None;
             self.due = limit.map(|limit| (since + limit).max(now + LAST_CALL));
         }
     }
@@ -371,10 +458,25 @@ impl Built {
         self.due = self.due.map(|due| due.max(now + LAST_CALL));
     }
 
+    /// The time doesn't run from `now` on. However little was left, it is a [`LAST_CALL`]
+    /// once it does again.
+    pub(super) fn pause(&mut self, now: Instant) {
+        if let Some(due) = self.due.take_if(|_| self.finishing.is_none() && !self.over) {
+            self.paused = Some(due.saturating_duration_since(now).max(LAST_CALL));
+        }
+    }
+
+    /// It does again.
+    pub(super) fn go_on(&mut self, now: Instant) {
+        if let Some(left) = self.paused.take() {
+            self.due = Some(now + left);
+        }
+    }
+
     /// Whole seconds left for the decks, if there is a limit; 0 once they are
     /// being finished.
     pub(super) fn seconds(&self, now: Instant) -> Option<u32> {
-        let left = self.due?.saturating_duration_since(now);
+        let left = self.paused.or_else(|| Some(self.due?.saturating_duration_since(now)))?;
         Some(if self.time_is_up() { 0 } else { left.as_secs_f32().ceil() as u32 })
     }
 
@@ -411,16 +513,23 @@ impl Built {
 
     /// To write down. Not while decks are being finished: what they are made of
     /// is what was written before.
-    fn save(&self, now: Instant) -> Option<SavedDecks> {
+    ///
+    /// The time runs on while the server is down, unless the table is one to come back to
+    /// another day (`kept`). That one has the whole minutes that are left, or it would be
+    /// written every second.
+    fn save(&self, now: Instant, kept: bool) -> Option<SavedDecks> {
         let lists = |decks: &[Deck]| decks.iter().map(Deck::list).collect();
-        let due = self.due.map(|due| unix_now() + due.saturating_duration_since(now).as_secs_f64());
+        let left = |due: Instant| due.saturating_duration_since(now).as_secs_f64();
+        let due = self.due.filter(|_| !kept).map(|due| unix_now() + left(due));
+        let minutes = self.due.filter(|_| kept).map(|due| (left(due) / 60.0).ceil() as u64 * 60);
         (!self.time_is_up()).then(|| SavedDecks {
             decks: lists(&self.decks),
             bots: lists(&self.bots),
             begun: (0..self.begun.len()).map(|seat| self.begun(seat)).collect(),
             played: self.since.is_none(),
-            // Rounded down: a server soon back would have more time left than the limit.
+            // Down, or there would be a second more than the limit.
             due: due.map(|due| due as u64),
+            left: self.paused.map(|left| left.as_secs_f64().ceil() as u64).or(minutes),
         })
     }
 
@@ -435,6 +544,7 @@ impl Built {
         let left = |due: u64| Duration::from_secs_f64((due as f64 - unix_now()).max(0.0));
         built.since = (!saved.played).then_some(now);
         built.due = saved.due.map(|due| now + left(due));
+        built.paused = saved.left.map(|left| Duration::from_secs(left).max(LAST_CALL));
         Some(built)
     }
 
@@ -472,7 +582,7 @@ impl Built {
     pub(super) fn into_next_game(mut self) -> Self {
         self.ready.fill(false);
         self.begun.fill(None);
-        (self.since, self.due, self.finishing, self.over) = (None, None, None, false);
+        (self.since, self.due, self.paused, self.finishing, self.over) = (None, None, None, None, false);
         for (deck, bots) in self.decks.iter_mut().zip(&self.bots).filter(|(deck, _)| deck.main.is_empty()) {
             *deck = bots.clone();
         }
@@ -545,9 +655,50 @@ fn finished(begun: &Deck) -> Deck {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::duel_draft::DraftStyle;
 
     fn names(cards: &[std::sync::Arc<crate::card::CardDefinition>]) -> Vec<&'static str> {
         cards.iter().map(|card| card.name).collect()
+    }
+
+    fn pod(draft: &Picking) -> &DraftPod {
+        let Cards::Pod(pod) = &draft.cards else { panic!("it's a draft for two") };
+        pod
+    }
+
+    /// Two players take turns at a Winston or a grid draft of a set's packs, and
+    /// only one is waited for. It is written down and goes on the same.
+    #[test]
+    fn a_draft_for_two_goes_in_turns() {
+        for style in [DraftStyle::Winston, DraftStyle::Grid] {
+            let set = SealedSet::Printed(crate::boosters::SetCode::new("zen").unwrap());
+            let settings = TableSettings { draft: true, style, set, ..Default::default() };
+            let now = Instant::now();
+            let mut draft = Picking::new(LobbyFormat::Sealed, None, settings, 2, now).unwrap();
+            let duel = |draft: &Picking, seat| draft.view(seat, Vec::new(), None, now).duel.unwrap();
+            for n in 1..=12 {
+                let me = [0, 1].into_iter().find(|seat| duel(&draft, *seat).yours).unwrap();
+                assert!(draft.open(me) && !draft.open(1 - me), "{style:?}");
+                draft.take(1 - me, n, 0);
+                assert!(!draft.open(1 - me) && draft.open(me), "it isn't their turn");
+                draft.take(me, n, 0);
+                draft.pass(now);
+                assert_eq!(draft.pick(), n + 1);
+            }
+            let text = serde_json::to_string(&TableDraft::Picking(draft).save(now, false).unwrap()).unwrap();
+            let saved = serde_json::from_str(&text).unwrap();
+            let Some(TableDraft::Picking(mut back)) = TableDraft::restore(&saved, LobbyFormat::Sealed, None, settings, 2, now)
+            else {
+                panic!("it is lost")
+            };
+            assert_eq!(back.pick(), 13);
+            while !back.over() {
+                back.pass(now);
+            }
+            while back.built().is_none_or(|built| built.decks.iter().any(|deck| deck.main.len() < 40)) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
     }
 
     /// Two players see their own packs, which are the ones the other had four
@@ -597,7 +748,7 @@ mod tests {
         };
         for (seat, (deck, took)) in built.decks.iter().zip(&mut took).enumerate() {
             assert!(deck.main.len() >= 40);
-            let last = &draft.pod.picks[draft.place(seat)][44];
+            let last = &pod(&draft).picks[draft.place(seat)][44];
             took.push(card_def(*last).name.to_string());
             let mut has = names(&deck.main);
             has.extend(names(&deck.side));
@@ -618,7 +769,7 @@ mod tests {
         let limit = Duration::from_secs(60);
         let view = draft.view(2, vec![0, 2], Some(draft.due(limit)), start + Duration::from_millis(500));
         assert_eq!((view.seconds, view.waiting), (Some(60), vec![0, 2]));
-        let bots = bot_pick(draft.pod.pack(5), &[]).unwrap();
+        let bots = bot_pick(pod(&draft).pack(5), &[]).unwrap();
         draft.pass(start + limit);
         assert!(!draft.over() && draft.built().is_none());
         let after = draft.view(2, vec![], Some(draft.due(limit)), start + limit);
@@ -627,7 +778,7 @@ mod tests {
 
     /// `draft` as the server's next run has it.
     fn again(draft: &TableDraft, format: LobbyFormat, seats: usize) -> Option<TableDraft> {
-        let saved = serde_json::to_string(&draft.save(Instant::now())?).unwrap();
+        let saved = serde_json::to_string(&draft.save(Instant::now(), false)?).unwrap();
         let saved = serde_json::from_str(&saved).unwrap();
         TableDraft::restore(&saved, format, None, TableSettings::default(), seats, Instant::now())
     }
@@ -666,7 +817,7 @@ mod tests {
         pod.packs.iter_mut().for_each(Vec::clear);
         pod.picks = vec![pod.pool[..45].to_vec(); POD_SIZE];
         let TableDraft::Picking(mut last) =
-            again(&TableDraft::Picking(Picking::of(pod, vec![None; 2], Instant::now())), LobbyFormat::Cube, 2).unwrap()
+            again(&TableDraft::Picking(Picking::of(Cards::Pod(pod), vec![None; 2], Instant::now())), LobbyFormat::Cube, 2).unwrap()
         else {
             panic!("there are no decks yet")
         };
@@ -775,18 +926,18 @@ mod tests {
         assert_eq!(built.begun(3), None, "it is as the table has it");
 
         // The server goes down for a moment, and the next one has it all.
-        let saved = serde_json::to_string(&built.save(start + 4 * minute).unwrap()).unwrap();
+        let saved = serde_json::to_string(&built.save(start + 4 * minute, false).unwrap()).unwrap();
         let back = Built::restore(&serde_json::from_str(&saved).unwrap(), start).unwrap();
         let lists = |built: &Built| [&built.decks, &built.bots].map(|decks| decks.iter().map(Deck::list).collect::<Vec<_>>());
         assert_eq!(lists(&back), lists(&built));
         assert!((0..4).all(|seat| back.begun(seat) == built.begun(seat)) && back.begun(2).is_some());
-        assert!(back.seconds(start).is_some_and(|left| (350..=361).contains(&left)));
+        assert!(back.seconds(start).is_some_and(|left| (350..=360).contains(&left)));
         let unknown = saved.replacen("Swamp", "Card Of Another Version", 1);
         assert!(Built::restore(&serde_json::from_str(&unknown).unwrap(), start).is_none());
 
         assert_eq!(built.keep_time(start + 10 * minute + LATE_MAIL), Limit::Up);
         assert_eq!((built.time_is_up(), built.seconds(start)), (true, Some(0)));
-        assert!(built.save(start).is_none());
+        assert!(built.save(start, false).is_none());
         // Too late.
         built.begin(2, "").unwrap();
         built.limit(None, start);
@@ -810,6 +961,42 @@ mod tests {
         }
         let built = built.into_next_game();
         assert!(!built.time_is_up() && built.seconds(start).is_none() && built.begun.iter().all(Option::is_none));
+    }
+
+    /// While the table waits for its players the time for the decks stands still, also
+    /// written down.
+    #[test]
+    fn a_limit_can_be_paused() {
+        let start = Instant::now();
+        let minute = Duration::from_secs(60);
+        let mut built = Built::new(vec![Deck::default(); 2], Vec::new());
+        built.start_clock(Some(10 * minute), start);
+        built.pause(start + 4 * minute);
+        built.pause(start + 5 * minute);
+        assert_eq!((built.seconds(start + 90 * minute), built.keep_time(start + 90 * minute)), (Some(360), Limit::Open));
+        let again = |saved: SavedDecks| {
+            Built::restore(&serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap(), start).unwrap()
+        };
+        let mut back = again(built.save(start + 50 * minute, true).unwrap());
+        back.wait_for_player(start);
+        assert_eq!(back.seconds(start + 90 * minute), Some(360));
+        back.go_on(start + 90 * minute);
+        assert_eq!(back.seconds(start + 91 * minute), Some(300));
+        // The server goes down with it running: that is no reason to lose any of it at a
+        // table for another day, however long it is down.
+        let second = Duration::from_secs(1);
+        let kept = |at: Instant| back.save(at, true).unwrap();
+        assert_eq!((kept(start + 91 * minute + second).due, kept(start + 91 * minute + second).left), (None, Some(300)));
+        assert_eq!(kept(start + 91 * minute + 59 * second).left, Some(300), "not another text every second");
+        assert_eq!(again(kept(start + 99 * minute)).seconds(start), Some(60), "there is always a minute");
+        assert!(back.save(start + 91 * minute, false).unwrap().due.is_some());
+        // The host has set another limit meanwhile, or none.
+        built.limit(Some(7 * minute), start + 5 * minute);
+        built.pause(start + 5 * minute);
+        assert_eq!(built.seconds(start + 50 * minute), Some(120));
+        built.limit(None, start);
+        built.go_on(start);
+        assert_eq!(built.seconds(start), None);
     }
 
     /// Someone who comes back to nobody, or finds a shorter limit, has time to

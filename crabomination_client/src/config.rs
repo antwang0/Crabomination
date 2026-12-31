@@ -179,6 +179,9 @@ pub struct GameplayConfig {
     pub deck_path: String,
     /// Play best of three against a bot, not single games. Default: false.
     pub best_of_three: bool,
+    /// The set last drafted or opened packs of, by its code (`crate::sets`).
+    /// Empty = default.
+    pub set: String,
     /// Animation playback speed multiplier (the in-game `[` / `]` keys and
     /// slider persist here). Default: 1.0.
     pub animation_speed: f32,
@@ -200,9 +203,6 @@ pub struct GameplayConfig {
     /// that carry game state (a card to its zone) and damage numerals stay.
     /// Default: false.
     pub reduced_motion: bool,
-    /// In a pod the camera leans toward the board of the player whose turn it
-    /// is (`systems::camera_zoom`). Default: false.
-    pub follow_turn: bool,
     /// Accessibility: the color blind friendly set of colors, and dashed
     /// frames where color alone told two apart (`crate::colors`). Default:
     /// false.
@@ -221,6 +221,11 @@ pub struct GameplayConfig {
     /// Say what the others did when your turn starts (`systems::recap`).
     /// Default: true.
     pub turn_recap: bool,
+    /// With three players or more, the view leans to the board of whoever's
+    /// turn it is (`systems::camera_zoom`). Default: true.
+    pub follow_turn: bool,
+    /// The bots may offer you deals (`systems::deals`). Default: true.
+    pub bot_deals: bool,
     /// Whole cards on the table, not their art under a large name
     /// (`card::table_face`). Default: false.
     pub whole_cards: bool,
@@ -244,6 +249,7 @@ impl Default for GameplayConfig {
             join_addr: String::new(),
             deck_path: String::new(),
             best_of_three: false,
+            set: String::new(),
             host_online: false,
             animation_speed: 1.0,
             stops_my: Default::default(),
@@ -251,13 +257,14 @@ impl Default for GameplayConfig {
             takebacks: Default::default(),
             bot_strength: Default::default(),
             reduced_motion: false,
-            follow_turn: false,
             color_blind: false,
             high_contrast: false,
             sound_volume: 0.6,
             win_meter: true,
             full_art: true,
             turn_recap: true,
+            follow_turn: true,
+            bot_deals: true,
             whole_cards: false,
             seen_intro: false,
             lesson_declined: false,

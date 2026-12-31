@@ -60,6 +60,8 @@ pub mod choose;
 #[cfg(target_arch = "wasm32")]
 #[path = "choose_browser.rs"]
 pub mod choose;
+pub mod links;
+pub mod rulings;
 #[cfg(not(target_arch = "wasm32"))]
 mod embedded_assets;
 #[cfg(not(target_arch = "wasm32"))]
@@ -1068,7 +1070,7 @@ impl BulkIndex {
         // Art-series cards and tokens reuse real cards' names (an art card
         // "Brightglass Gearhulk // Brightglass Gearhulk", a "Soldier" token);
         // indexed, one would stand in for the card. Tokens are fetched by
-        // search instead (`download_token_image`).
+        // search instead (`find_token`).
         if matches!(card.layout.as_str(), "art_series" | "token" | "double_faced_token" | "emblem") {
             return Ok(());
         }
@@ -1100,10 +1102,6 @@ fn looked_up(spec: &CardImage) -> bool {
 /// they show (saved beside it, [`token_face_path`]).
 #[cfg(not(target_arch = "wasm32"))]
 fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Vec<u8>, Option<TokenArtFace>), LookupError> {
-    let name = match spec {
-        CardImage::Token { name } => return download_token_image(name).map(|(bytes, face)| (bytes, Some(face))),
-        CardImage::Front(name) | CardImage::MdfcBack { front: name, .. } => scryfall_lookup_name(name),
-    };
     if let Some(url) = full_art::url(spec) {
         match scryfall_get_bytes(&url) {
             Ok(bytes) => return Ok((as_jpeg(bytes).map_err(LookupError::Other)?, None)),
@@ -1112,6 +1110,27 @@ fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Ve
             Err(e) => return Err(e),
         }
     }
+    let (url, face) = look_up(spec, bulk)?;
+    Ok((as_jpeg(scryfall_get_bytes(&url)?).map_err(LookupError::Other)?, face))
+}
+
+/// Where the image is, without fetching it.
+#[cfg(not(target_arch = "wasm32"))]
+fn find_picture(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(String, Option<TokenArtFace>), LookupError> {
+    match full_art::url(spec) {
+        Some(url) => Ok((url, None)),
+        None => look_up(spec, bulk),
+    }
+}
+
+/// [`find_picture`] for one that has no full art printing, or whose isn't
+/// there.
+#[cfg(not(target_arch = "wasm32"))]
+fn look_up(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(String, Option<TokenArtFace>), LookupError> {
+    let name = match spec {
+        CardImage::Token { name } => return find_token(name).map(|(url, face)| (url, Some(face))),
+        CardImage::Front(name) | CardImage::MdfcBack { front: name, .. } => scryfall_lookup_name(name),
+    };
     let mut images = match bulk.and_then(|b| b.images(spec)).filter(|images| images.url(spec).is_some()) {
         Some(images) => images.clone(),
         None => match try_lookup("exact", name) {
@@ -1128,8 +1147,7 @@ fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Ve
             Err(e) => return Err(e),
         };
     }
-    let url = images.url(spec).ok_or(LookupError::Unavailable)?;
-    Ok((as_jpeg(scryfall_get_bytes(url)?).map_err(LookupError::Other)?, None))
+    images.url(spec).map(|url| (url.to_string(), None)).ok_or(LookupError::Unavailable)
 }
 
 /// A page of what a search finds: 175 at most.
@@ -1170,7 +1188,7 @@ fn own_printing(printings: Vec<Printing>, name: &str) -> Option<Printing> {
 
 /// Tokens (Clue / Treasure / Bird / etc.) aren't card names on
 /// Scryfall -- they're identified by `is:token` plus the token's name.
-/// Two-step fetch:
+/// How one is found:
 ///
 /// 1. `cards/search?q=is:token !"<name>"` returns the token printings
 ///    *named exactly* `<name>`; we pick the first result that isn't Universes
@@ -1179,19 +1197,16 @@ fn own_printing(printings: Vec<Printing>, name: &str) -> Option<Printing> {
 ///    *named* one: "Soldier" fetched Ajani's Pridemate (a 2/2 Cat Soldier),
 ///    which then stood in for every 1/1 Soldier token. See
 ///    [`purge_type_matched_token_art`].
-/// 2. Pull `image_uris.large` (or `normal`, then `png`, as fallbacks) and
-///    download the actual image bytes.
+/// 2. Its image is `image_uris.large` (or `normal`, then `png`, as fallbacks).
 #[cfg(not(target_arch = "wasm32"))]
-fn download_token_image(token_name: &str) -> Result<(Vec<u8>, TokenArtFace), LookupError> {
+fn find_token(token_name: &str) -> Result<(String, TokenArtFace), LookupError> {
     let token = token_printing(printings(&format!("is:token !\"{token_name}\""), 1)?.data, token_name).ok_or(LookupError::Unavailable)?;
     let face = TokenArtFace {
         colors: token.colors.concat(),
         power: token.power.clone(),
         toughness: token.toughness.clone(),
     };
-    let images = token.images();
-    let url = images.whole.ok_or(LookupError::Unavailable)?;
-    Ok((as_jpeg(scryfall_get_bytes(&url)?).map_err(LookupError::Other)?, face))
+    Ok((token.images().whole.ok_or(LookupError::Unavailable)?, face))
 }
 
 /// Which printing of the token `name` to show: the first single-faced one
@@ -1281,7 +1296,7 @@ pub fn purge_token_art_without_face(asset_dir: &Path, token_names: &[&str]) {
 }
 
 /// Delete token art fetched by the old type-matched search (see
-/// [`download_token_image`]) once, so the prefetch fetches it again by exact
+/// [`find_token`]) once, so the prefetch fetches it again by exact
 /// name. A marker file records that it ran. Art the user placed by hand
 /// under the same names goes too — it is re-fetched, not lost for good.
 #[cfg(not(target_arch = "wasm32"))]

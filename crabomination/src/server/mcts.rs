@@ -54,7 +54,7 @@ use rand::rng;
 pub mod timing {
     use std::sync::OnceLock;
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-    use std::time::Instant;
+    use web_time::Instant;
 
     /// Cloning the root state, once per iteration.
     pub static CLONE_NS: AtomicU64 = AtomicU64::new(0);
@@ -794,18 +794,18 @@ pub struct MctsConfig {
 thread_local! {
     /// The running search's deadline on this thread (the caller's, and each
     /// root-parallel worker's copy): see [`MctsConfig::deadline_ms`].
-    static DEADLINE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    static DEADLINE: std::cell::Cell<Option<web_time::Instant>> = const { std::cell::Cell::new(None) };
 }
 
 fn past_deadline() -> bool {
-    DEADLINE.with(|d| d.get().is_some_and(|t| std::time::Instant::now() >= t))
+    DEADLINE.with(|d| d.get().is_some_and(|t| web_time::Instant::now() >= t))
 }
 
 /// Sets this thread's deadline for a scope and restores the old one.
-struct DeadlineGuard(Option<std::time::Instant>);
+struct DeadlineGuard(Option<web_time::Instant>);
 
 impl DeadlineGuard {
-    fn install(at: Option<std::time::Instant>) -> DeadlineGuard {
+    fn install(at: Option<web_time::Instant>) -> DeadlineGuard {
         DeadlineGuard(DEADLINE.with(|d| d.replace(at)))
     }
 }
@@ -917,6 +917,15 @@ impl Default for MctsConfig {
 }
 
 impl MctsConfig {
+    /// The search at a table of more than two: the rule-based bot of such a
+    /// table ([`EvalWeights::commander`]) with each cast played out, and a
+    /// position worth its seat's share of the table. ML_NOTES "x79c" has what
+    /// it is worth over that bot without it.
+    pub fn for_pod(iterations: u32) -> Self {
+        let weights = EvalWeights { pod_share_leaf: 30, ..EvalWeights::commander() };
+        Self { iterations, horizon_turns: 3, weights, ..Self::default() }
+    }
+
     /// The combat-window fix as the client and the lobby play it
     /// (`mcts-net67-menu-mc-df-anm10`, adopted 2026-11-10): the declaration
     /// fix plus the material-leaf heuristic's declaration as an anchor the
@@ -2375,6 +2384,25 @@ impl MctsBot {
         )
     }
 
+    /// `seat`'s chances after `action`, by playing on once for each of `deals`: each
+    /// of them another deal of what the seat doesn't see, and the same one for every
+    /// action that is asked about. `None`: it can't be done.
+    pub fn chance_after(&self, state: &GameState, seat: usize, action: &GameAction, deals: std::ops::Range<u64>) -> Option<f64> {
+        let (mut sum, mut played) = (0.0, 0u32);
+        for deal in deals {
+            let _pinned = PinnedStreams::install(deal);
+            let mut g = state.clone();
+            self.determinise(&mut g, seat, &mut StdRng::seed_from_u64(deal));
+            g.rng.reseed(deal);
+            if g.perform_action(action.clone()).is_err() {
+                return None;
+            }
+            sum += self.rollout(g, seat);
+            played += 1;
+        }
+        (played > 0).then(|| sum / f64::from(played))
+    }
+
     /// Play `g` forward to the horizon and score it.
     fn rollout(&self, g: GameState, seat: usize) -> f64 {
         self.rollout_holding(g, seat, None)
@@ -2731,7 +2759,7 @@ impl MctsBot {
         }
         let _deadline = DeadlineGuard::install(
             (self.cfg.deadline_ms > 0)
-                .then(|| std::time::Instant::now() + std::time::Duration::from_millis(self.cfg.deadline_ms as u64)),
+                .then(|| web_time::Instant::now() + std::time::Duration::from_millis(self.cfg.deadline_ms as u64)),
         );
         let n = candidates.len();
         let unit = self.cfg.weights.unit.max(1) as f64;
@@ -3153,7 +3181,7 @@ impl MctsBot {
         // `+dlN` menu pilot ran uncapped).
         let _deadline = DeadlineGuard::install(
             (self.cfg.deadline_ms > 0)
-                .then(|| std::time::Instant::now() + std::time::Duration::from_millis(self.cfg.deadline_ms as u64)),
+                .then(|| web_time::Instant::now() + std::time::Duration::from_millis(self.cfg.deadline_ms as u64)),
         );
         // The window from the state, before the list is built: every
         // decision in a window this pilot does not search (the client's
@@ -4164,7 +4192,7 @@ impl Bot for MctsBot {
             return self.next_action_untimed(state, seat);
         }
         let before = timing::DECISIONS.load(std::sync::atomic::Ordering::Relaxed);
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let a = self.next_action_untimed(state, seat);
         // A call that ran a search bumped the decision counter (any thread's
         // search can too, so under a multi-game ladder this over-counts;
@@ -4753,7 +4781,7 @@ mod tests {
                 ..MctsConfig::default()
             });
             let (mut visits, mut total) = (vec![1u32, 1], vec![0.5f64, 0.5]);
-            let _past = DeadlineGuard::install(Some(std::time::Instant::now()));
+            let _past = DeadlineGuard::install(Some(web_time::Instant::now()));
             if threads > 1 {
                 bot.parallel_spend(&g, 0, &candidates, &priors, &mut visits, &mut total, 2, 10_000);
             }

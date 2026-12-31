@@ -9,15 +9,17 @@ use bevy::ui::UiTransform;
 
 use super::*;
 use crate::dealing::{DeckChoice, DeckKind, own_deck};
+use crate::handover::Then;
 use crate::theme::{self, UiFonts};
-use crate::updates::NewVersion;
+use crate::players::Players;
+use crate::updates::{NewVersion, Step};
 use crabomination::stock_decks::STOCK_DECKS;
 use crate::ui_kit::{
     self as ui, FieldEntered, Look, Pick, TextField, TypingSet, body, button, column, note, row, set_text,
     show, text, with_node,
 };
 
-/// Can run matches here, read files, and listen for players.
+/// Can read files, and listen for players. A browser can do neither.
 const NATIVE: bool = cfg!(not(target_arch = "wasm32"));
 
 pub struct MenuPlugin;
@@ -27,7 +29,7 @@ impl Plugin for MenuPlugin {
         let in_menu = || in_state(AppState::Menu);
         app.init_state::<AppState>()
             .init_resource::<PendingNetMode>()
-            .init_resource::<PendingDraftFormat>()
+            .init_resource::<PendingDraft>()
             .init_resource::<PendingLobbyServer>()
             .init_resource::<MenuFields>()
             .init_resource::<MenuPage>()
@@ -41,7 +43,9 @@ impl Plugin for MenuPlugin {
             .init_resource::<LanGames>()
             .init_resource::<NewVersion>()
             .init_resource::<crate::unfinished::Unfinished>()
-            .add_systems(Startup, crate::updates::look)
+            .init_resource::<Players>()
+            .init_resource::<crate::asides::Asides>()
+            .add_systems(Startup, (crate::updates::look, crate::players::load, crate::asides::load))
             .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search, crate::unfinished::look))
             .add_systems(
                 OnExit(AppState::Menu),
@@ -74,10 +78,15 @@ impl Plugin for MenuPlugin {
                     show_page,
                     keep_fields.after(TypingSet),
                     menu_actions.after(keep_fields),
-                    join_lan_game,
+                    (join_lan_game, find_player),
                     (pick_options, offer_options).chain(),
                     refresh_hosting,
                     refresh_lan_games,
+                    list_players,
+                    crate::asides::show_more,
+                    crate::asides::list_asides,
+                    crate::asides::forget_aside,
+                    continue_aside,
                     refresh_status,
                     refresh_download_progress,
                     offer_update,
@@ -118,16 +127,11 @@ impl Plugin for MenuPlugin {
 // ── What is on it ────────────────────────────────────────────────────────────
 
 /// The page showing. Coming back from a game or a server finds it as it was.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum MenuPage {
+    #[default]
     Play,
     Online,
-}
-
-impl Default for MenuPage {
-    fn default() -> Self {
-        if NATIVE { MenuPage::Play } else { MenuPage::Online }
-    }
 }
 
 /// What a page has on it.
@@ -153,8 +157,15 @@ enum MenuAction {
     Rejoin,
     /// Open the page of a newer version ([`NewVersion`]).
     GetUpdate,
+    /// The page to download it by hand.
+    UpdatePage,
     /// Stop offering that one.
     SkipUpdate,
+    /// Start the new version, which is there now.
+    Restart,
+    /// Report the last crash, or don't.
+    ReportCrash,
+    ForgetCrash,
     /// Stop offering to rejoin.
     ForgetMatch,
     AuditCards,
@@ -185,6 +196,10 @@ struct ShownFor(fn(MatchFormat) -> bool);
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 enum Setting {
     Pool(CardPool),
+    /// Which Commander.
+    Kind(CommanderKind),
+    /// How a deck is drafted.
+    Style(DraftStyle),
     Players(usize),
     BestOfThree(bool),
     /// How strong the bots play.
@@ -232,15 +247,28 @@ struct LanGamesPanel;
 /// Joins the game on the server at `.0`.
 #[derive(Component)]
 struct LanJoinButton(String);
+/// The people you have played with ([`Players`]).
+#[derive(Component)]
+struct PlayersPanel;
+/// Host a game for this player.
+#[derive(Component)]
+struct InviteButton(String);
+/// See what there is on this server.
+#[derive(Component)]
+struct LookInButton(String);
 #[derive(Component)]
 struct RejoinBanner;
 
 /// The offer of a guided game.
 #[derive(Component)]
 struct LearnBanner;
-/// A newer version is out ([`NewVersion`]). Always there, empty until then.
+/// The offer to report a crash.
 #[derive(Component)]
-struct UpdateBanner;
+struct CrashBanner;
+/// A newer version is out ([`NewVersion`]). Always there, empty until then;
+/// what it says.
+#[derive(Component, Default)]
+struct UpdateBanner(String);
 /// Feedback on the last action: [`MenuStatus`].
 #[derive(Component)]
 struct StatusText;
@@ -286,14 +314,20 @@ fn spawn_menu(
             })
             .with_children(|p| {
                 header(p, f);
-                p.spawn((Node { display: Display::None, ..banner() }, BackgroundColor(theme::BUTTON_INFO_BG), UpdateBanner));
+                p.spawn((Node { display: Display::None, ..banner() }, BackgroundColor(theme::BUTTON_INFO_BG), UpdateBanner::default()));
+                if crate::install::last_crash().is_some() {
+                    crash_banner(p, f);
+                }
                 if let Some(seat) = SavedSeat::load() {
                     rejoin_banner(p, f, &seat);
                 }
                 let offer = (crate::unfinished::UnfinishedBanner, crate::unfinished::banner_color());
                 p.spawn((Node { display: Display::None, ..banner() }, offer));
+                let runs = Node { display: Display::None, ..banner() };
+                let runs = Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Stretch, row_gap: Val::Px(8.0), ..runs };
+                p.spawn((runs, crate::runs::RunsBanner, crate::unfinished::banner_color()));
                 let gameplay = &store.0.gameplay;
-                if NATIVE && !gameplay.seen_intro && !gameplay.lesson_declined {
+                if !gameplay.seen_intro && !gameplay.lesson_declined {
                     learn_banner(p, f);
                 }
                 p.spawn(Node { align_items: AlignItems::Stretch, column_gap: Val::Px(20.0), ..default() })
@@ -308,9 +342,7 @@ fn spawn_menu(
                             ..default()
                         })
                         .with_children(|pages| {
-                            if NATIVE {
-                                play_page(pages, f, &fields);
-                            }
+                            play_page(pages, f, &fields);
                             online_page(pages, f, &fields);
                         });
                         card_fan(main, &assets);
@@ -328,32 +360,25 @@ fn spawn_menu(
 fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(row(14.0)).with_children(|h| {
         h.spawn(ui::heading(f, "Crabomination", 30.0));
-        if NATIVE {
-            h.spawn(row(4.0)).with_children(|tabs| {
-                for (page, label) in [(MenuPage::Play, "Play"), (MenuPage::Online, "Online")] {
-                    tabs.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-                            border: UiRect::bottom(Val::Px(2.0)),
-                            ..default()
-                        },
-                        BorderColor::all(Color::NONE),
-                        PageTab(page),
-                        children![text(f, label, 18.0, theme::text_secondary())],
-                    ));
-                }
-            });
-        }
+        h.spawn(row(4.0)).with_children(|tabs| {
+            for (page, label) in [(MenuPage::Play, "Play"), (MenuPage::Online, "Online")] {
+                tabs.spawn((
+                    Button,
+                    Node {
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+                        border: UiRect::bottom(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::NONE),
+                    PageTab(page),
+                    children![text(f, label, 18.0, theme::text_secondary())],
+                ));
+            }
+        });
         h.spawn(Node { flex_grow: 1.0, ..default() });
         h.spawn(row(2.0)).with_children(|r| {
-            if NATIVE {
-                button(r, f, "Learn to Play", Look::Quiet, MenuAction::Learn);
-                button(r, f, "Puzzles", Look::Quiet, crate::systems::puzzles::OpenPuzzlesButton);
-            } else {
-                // The Play page has them, and a browser doesn't have that.
-                button(r, f, "Decks", Look::Quiet, crate::saved_decks::SavedDecksButton);
-            }
+            button(r, f, "Learn to Play", Look::Quiet, crate::lesson::list::ListButton::Open);
+            button(r, f, "Puzzles", Look::Quiet, crate::systems::puzzles::OpenPuzzlesButton);
             button(r, f, "Your Look", Look::Quiet, crate::looks::page::YourLookButton);
             button(r, f, "History", Look::Quiet, crate::systems::match_history::OpenHistoryButton);
             button(r, f, "Settings", Look::Quiet, crate::systems::settings_menu::OpenSettingsButton);
@@ -396,20 +421,64 @@ fn offer_update(
     fonts: Res<UiFonts>,
     found: Res<NewVersion>,
     store: Res<crate::config::ConfigStore>,
-    mut banners: Query<(Entity, &mut Node, Option<&Children>), With<UpdateBanner>>,
+    mut banners: Query<(Entity, &mut Node, &mut UpdateBanner)>,
 ) {
     let offer = found.to_offer(&store.0.gameplay.skipped_version);
-    for (banner, mut node, children) in &mut banners {
+    for (banner, mut node, mut shown) in &mut banners {
         show(&mut node, offer.is_some());
-        let (Some(version), None) = (offer, children) else { continue };
+        let Some(version) = offer else { continue };
+        let (line, buttons) = update_line(version, &found.step(), found.is_needed());
+        if shown.0 == line {
+            continue;
+        }
+        shown.0.clone_from(&line);
         let f = &*fonts;
-        commands.entity(banner).with_children(|b| {
-            let what = format!("Version {version} is out. You have {}.", crate::install::VERSION);
-            b.spawn((body(f, what), Node { flex_grow: 1.0, ..default() }));
-            button(b, f, "Get It", Look::Primary, MenuAction::GetUpdate);
-            button(b, f, "Not Now", Look::Quiet, MenuAction::SkipUpdate);
+        commands.entity(banner).despawn_related::<Children>().with_children(|b| {
+            b.spawn((body(f, line), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }));
+            for (label, look, action) in buttons {
+                button(b, f, *label, *look, *action);
+            }
         });
     }
+}
+
+type BannerButton = (&'static str, Look, MenuAction);
+
+/// What the banner says of the new `version`, and the buttons for it.
+fn update_line(version: &str, step: &Step, needed: bool) -> (String, &'static [BannerButton]) {
+    const NOT_NOW: BannerButton = ("Not Now", Look::Quiet, MenuAction::SkipUpdate);
+    let have = crate::install::VERSION;
+    match step {
+        Step::Offered => {
+            let why = if needed { " The server needs it." } else { "" };
+            let update = &[("Update", Look::Primary, MenuAction::GetUpdate), NOT_NOW];
+            (format!("Version {version} is out. You have {have}.{why}"), update)
+        }
+        Step::Loading(part) => (format!("Downloading version {version}… {part}%"), &[]),
+        Step::Trying => (format!("Checking that version {version} runs here…"), &[]),
+        Step::Ready => {
+            (format!("Version {version} is ready. It starts the next time you open the game."), &[("Restart Now", Look::Primary, MenuAction::Restart)])
+        }
+        Step::Failed(why) => (
+            format!("Version {version} couldn't be put in place: {why}."),
+            &[
+                ("Try Again", Look::Plain, MenuAction::GetUpdate),
+                ("Download It Yourself", Look::Primary, MenuAction::UpdatePage),
+                NOT_NOW,
+            ],
+        ),
+    }
+}
+
+/// The game closed by itself last time.
+fn crash_banner(p: &mut ChildSpawnerCommands, f: &UiFonts) {
+    p.spawn((banner(), BackgroundColor(theme::BUTTON_INFO_BG), CrashBanner)).with_children(|b| {
+        let what = "The game closed by itself last time. A report on GitHub helps to fix that: it opens in your browser, \
+                    filled in, and you can read it before you submit it.";
+        b.spawn((body(f, what), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }));
+        button(b, f, "Report It", Look::Primary, MenuAction::ReportCrash);
+        button(b, f, "Not Now", Look::Quiet, MenuAction::ForgetCrash);
+    });
 }
 
 /// Offered to someone who hasn't played a game here.
@@ -431,6 +500,9 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 for format in MatchFormat::ALL {
                     ui::pick(list, f, format.kind(), Some(format.tagline()), FormatPick { format });
                 }
+                list.spawn(Node { height: Val::Px(10.0), ..default() });
+                button(list, f, "Adventure", Look::Primary, crate::adventure::AdventureButton);
+                button(list, f, "Daily Draft", Look::Plain, crate::daily::DailyButton);
             });
             p.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(12.0) }).with_children(|d| {
                 d.spawn((ui::heading(f, "", 22.0), FormatText::Title));
@@ -457,7 +529,8 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
 /// What there is to settle about a game here. The decks picked aren't played by
 /// someone who brings their own, but the rest holds for them too.
 fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
-    let mut line = |label: &str, shown: fn(&MenuFields) -> bool, fill: &mut dyn FnMut(&mut ChildSpawnerCommands)| {
+    type Fill<'a> = &'a mut dyn FnMut(&mut ChildSpawnerCommands);
+    let line = |d: &mut ChildSpawnerCommands, label: &str, shown: fn(&MenuFields) -> bool, fill: Fill| {
         d.spawn((row(8.0), SettingsRow(shown))).with_children(|r| {
             let label = (body(f, label), Node { width: Val::Px(70.0), flex_shrink: 0.0, ..default() });
             r.spawn(label);
@@ -465,8 +538,8 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
             r.spawn(wraps).with_children(|r| fill(r));
         });
     };
-    let mut settings = |label: &str, shown: fn(&MenuFields) -> bool, options: &[(&str, Setting)]| {
-        line(label, shown, &mut |r| {
+    let settings = |d: &mut ChildSpawnerCommands, label: &str, shown: fn(&MenuFields) -> bool, options: &[(&str, Setting)]| {
+        line(d, label, shown, &mut |r| {
             for (label, setting) in options {
                 with_node(ui::pick(r, f, label, None, *setting), |mut n| {
                     n.padding = UiRect::axes(Val::Px(10.0), Val::Px(5.0));
@@ -475,28 +548,32 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
         });
     };
     let pools = CardPool::ALL.map(|pool| (pool.label(), Setting::Pool(pool)));
-    settings("Cards", |fields| fields.format.is_constructed(), &pools);
-    let sizes = [("2", 2), ("3", 3), ("4", 4), ("6", 6)].map(|(label, n)| (label, Setting::Players(n)));
-    settings("Players", |fields| fields.format == MatchFormat::Commander, &sizes);
+    settings(d, "Cards", |fields| fields.format.is_constructed(), &pools);
+    let kinds = CommanderKind::ALL.map(|kind| (kind.label(), Setting::Kind(kind)));
+    settings(d, "Kind", |fields| fields.format.is_commander(), &kinds);
+    line(d, "Set", |fields| fields.format == MatchFormat::Sealed, &mut |r| crate::sets::set_button(r, f));
+    let sizes = [("2", 2), ("3", 3), ("4", 4), ("5", 5), ("6", 6)].map(|(label, n)| (label, Setting::Players(n)));
+    settings(d, "Players", |_| true, &sizes);
     let games = [("One Game", Setting::BestOfThree(false)), ("Best of Three", Setting::BestOfThree(true))];
-    settings("Match", |fields| fields.format != MatchFormat::Commander, &games);
+    settings(d, "Match", |fields| !fields.format.is_commander() && fields.seats_in(fields.format) == 2, &games);
     let bots = BotStrength::ALL.map(|strength| (strength.label(), Setting::Bots(strength)));
-    settings("Bots", |_| true, &bots);
+    settings(d, "Bots", |_| true, &bots);
     let variants = Variant::ALL.map(|variant| (variant.label(), Setting::Variant(variant)));
-    settings("Variant", |_| true, &variants);
+    settings(d, "Variant", |_| true, &variants);
     let leads = [("You", Setting::Lead(Lead::You)), ("A Bot", Setting::Lead(Lead::Bot)), ("Anyone", Setting::Lead(Lead::Anyone))];
+    let has_lead = |fields: &MenuFields| matches!(fields.variant_in(fields.format), Variant::Archenemy | Variant::Emperor);
+    settings(d, "Leader", has_lead, &leads);
     // A challenge deck plays itself, so there is nobody to pick for it.
-    fn challenge(fields: &MenuFields) -> bool {
-        fields.variant_in(fields.format).challenge().is_some()
-    }
-    let has_lead = |fields: &MenuFields| fields.variant_in(fields.format).side(0, 0).is_some() && !challenge(fields);
-    settings("Leader", has_lead, &leads);
+    let challenge = |fields: &MenuFields| fields.variant_in(fields.format).challenge().is_some();
     let levels = Difficulty::ALL.map(|level| (level.label(), Setting::Difficulty(level)));
-    settings("Difficulty", challenge, &levels);
-    line("Decks", |fields| DeckKind::of(fields.format).is_some(), &mut |r| {
+    settings(d, "Difficulty", challenge, &levels);
+    line(d, "House", |_| true, &mut |r| crate::house::house_button(r, f));
+    let styles = DraftStyle::ALL.map(|style| (style.label(), Setting::Style(style)));
+    settings(d, "Draft", |fields| fields.format.has_draft(), &styles);
+    line(d, "Decks", |fields| DeckKind::of(fields.format).is_some(), &mut |r| {
         ui::button_with(r, f, "", Look::Plain, DecksButton, DecksLabel);
     });
-    line("Cube", |fields| fields.format == MatchFormat::Cube, &mut |r| {
+    line(d, "Cube", |fields| fields.format == MatchFormat::Cube, &mut |r| {
         ui::button_with(r, f, "", Look::Plain, crate::cubes::CubesButton, crate::cubes::ChosenCube);
     });
     d.spawn((note(f, ""), SettingsNote, Node::default()));
@@ -512,12 +589,12 @@ fn own_decks(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
         button(r, f, "Build a Deck", Look::Plain, crate::deck_builder::NewDeck::Empty);
         button(r, f, "Paste a Decklist", Look::Plain, crate::deck_import::PasteDeckButton);
     });
-    d.spawn(row(8.0)).with_children(|r| {
-        menu_field(r, f, fields, MenuField::DeckPath);
-        button(r, f, "Open File", Look::Plain, crate::deck_import::ImportDeckButton);
-    });
     if NATIVE {
-        d.spawn(ui::note(f, "Or drop a decklist file on this window."));
+        d.spawn(row(8.0)).with_children(|r| {
+            menu_field(r, f, fields, MenuField::DeckPath);
+            button(r, f, "Open File", Look::Plain, crate::deck_import::ImportDeckButton);
+        });
+        d.spawn(ui::note(f, "You can also paste the link to a deck on Archidekt, or drop a decklist file on this window."));
     }
 }
 
@@ -537,17 +614,25 @@ fn online_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 n.flex_basis = Val::Px(0.0);
             };
             let join = ui::panel(p, f, "Join a game", |j| {
+                j.spawn((column(6.0), crate::asides::AsidesPanel::default()));
                 // Browsers can't search the network.
                 if NATIVE {
                     j.spawn((column(6.0), LanGamesPanel));
                 }
+                j.spawn((column(6.0), PlayersPanel));
                 j.spawn(Node { flex_grow: 1.0, ..default() });
                 j.spawn(body(f, "Have an invite?"));
                 j.spawn(row(8.0)).with_children(|r| {
                     menu_field(r, f, fields, MenuField::JoinAddr);
                     button(r, f, "Join Game", Look::Primary, MenuAction::Join);
                 });
-                j.spawn(note(f, "A server's address works too, and shows the games on it."));
+                // What a page on a secure site can connect to.
+                j.spawn(note(f, if cfg!(feature = "site") {
+                    "From this page that takes a server whose address begins with wss://. To join a friend's game or host \
+                     one, download the game: github.com/antwang0/crabomination/releases"
+                } else {
+                    "A server's address works too, and shows the games on it."
+                }));
             });
             with_node(join, half);
             if NATIVE {
@@ -639,9 +724,9 @@ pub(super) fn accepts_in_address(ch: char) -> bool {
 fn footer(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { min_height: Val::Px(32.0), ..row(6.0) }).with_children(|r| {
         r.spawn((note(f, ""), Node { flex_grow: 1.0, flex_shrink: 1.0, ..default() }, DownloadText));
-        if crate::install::DOWNLOADED {
+        if crate::install::DOWNLOADED || !NATIVE {
             r.spawn(note(f, format!("Version {}", crate::install::VERSION)));
-        } else if NATIVE {
+        } else {
             r.spawn(note(f, "Developer tools:"));
             button(r, f, "Audit Cards", Look::Faint, MenuAction::AuditCards);
             button(r, f, "Load Latest Debug State", Look::Faint, MenuAction::LoadDebugState);
@@ -727,12 +812,12 @@ fn deal_cards(
     assets: Res<AssetServer>,
     time: Res<Time<Real>>,
     mut cards: Query<(Ref<FanCard>, &mut ImageNode)>,
-    mut dealt: Local<Option<(MatchFormat, usize, [Decks; 2], Option<DeckName>)>>,
+    mut dealt: Local<Option<(MatchFormat, usize, [Decks; 2], Option<DeckName>, SetCode)>>,
     mut waiting: Local<[Option<String>; 3]>,
     mut look_again: Local<f32>,
 ) {
     let decks = [fields.pod_decks.clone(), fields.duel_decks.clone()];
-    let now = (fields.format, fields.seats_in(fields.format), decks, fields.cube.clone());
+    let now = (fields.format, fields.seats_in(fields.format), decks, fields.cube.clone(), fields.set);
     if dealt.as_ref() != Some(&now) || cards.iter().any(|(c, _)| c.is_added()) {
         *waiting = fan_cards(&fields);
         *dealt = Some(now);
@@ -782,12 +867,14 @@ fn fan_cards(fields: &MenuFields) -> [Option<String>; 3] {
             None => named(["Crabomination", "Ragavan, Nimble Pilferer", "Swords to Plowshares"]),
         },
         MatchFormat::Sos => named(["Quandrix, the Proof", "Witherbloom, the Balancer", "Lorehold, the Historian"]),
-        MatchFormat::Sealed => {
-            named(["Prismari, the Inspiration", "Silverquill, the Disputant", "Quandrix, the Proof"])
-        }
-        MatchFormat::Commander => {
+        // The rarest there are in its packs.
+        MatchFormat::Sealed => match crabomination::boosters::of(fields.set) {
+            Some(set) => of_a_deck(&set.mythic.iter().chain(&set.rare).copied().collect::<Vec<_>>()),
+            None => [None, None, None],
+        },
+        MatchFormat::Commander(kind) => {
             let shown = fields.seats_in(fields.format).min(3);
-            let mut commanders = fields.pod_decks.0[..shown].iter().map(DeckChoice::commander);
+            let mut commanders = fields.pod_decks.0[..shown].iter().map(|deck| deck.at(DeckKind::Pod(kind)).commander(kind));
             std::array::from_fn(|_| commanders.next().flatten())
         }
     }
@@ -809,11 +896,11 @@ fn of_a_deck(main: &[crabomination::cube::CardFactory]) -> [Option<String>; 3] {
 
 impl DeckChoice {
     /// The (first) commander it is led by; `None` if that isn't settled yet.
-    fn commander(&self) -> Option<String> {
+    fn commander(&self, kind: CommanderKind) -> Option<String> {
         let first = match self {
             DeckChoice::Random => return None,
             DeckChoice::Stock(i) => crabomination::pod::target_decks().get(*i)?.commanders.first().copied()?,
-            DeckChoice::Saved(name) => crate::saved_decks::find(name)?.commander_seat()?.0.first().copied()?,
+            DeckChoice::Saved(name) => crate::saved_decks::find(name)?.commander_seat(kind)?.0.first().copied()?,
         };
         Some(first().name.to_string())
     }
@@ -901,6 +988,7 @@ fn pick_format(
     if let Some((_, pick)) = picks.iter().find(|(i, p)| **i == Interaction::Pressed && !fields.format.is_like(p.format)) {
         fields.format = match pick.format {
             MatchFormat::Constructed(_) => MatchFormat::Constructed(fields.pool),
+            MatchFormat::Commander(_) => MatchFormat::Commander(fields.kind),
             format => format,
         };
         // Such as why a decklist isn't legal in the last one.
@@ -919,6 +1007,8 @@ impl Setting {
     fn is_set(self, fields: &MenuFields) -> bool {
         match self {
             Setting::Pool(pool) => fields.format == MatchFormat::Constructed(pool),
+            Setting::Kind(kind) => fields.format == MatchFormat::Commander(kind),
+            Setting::Style(style) => fields.style == style,
             Setting::Players(n) => fields.seats_in(fields.format) == n,
             Setting::BestOfThree(on) => fields.best_of_three == on,
             Setting::Bots(strength) => fields.bots == strength,
@@ -932,7 +1022,10 @@ impl Setting {
     fn set(self, fields: &mut MenuFields) {
         match self {
             Setting::Pool(pool) => (fields.pool, fields.format) = (pool, MatchFormat::Constructed(pool)),
-            Setting::Players(n) => fields.pod_size = n,
+            Setting::Kind(kind) => (fields.kind, fields.format) = (kind, MatchFormat::Commander(kind)),
+            Setting::Style(style) => fields.style = style,
+            Setting::Players(n) if fields.format.is_commander() => fields.pod_size = n,
+            Setting::Players(n) => fields.table_size = n,
             Setting::BestOfThree(on) => fields.best_of_three = on,
             Setting::Bots(strength) => fields.bots = strength,
             Setting::Online(on) => fields.host_online = on,
@@ -945,8 +1038,8 @@ impl Setting {
     /// Whether the picked format and variant leave it to choose.
     fn is_offered(self, fields: &MenuFields) -> bool {
         match self {
-            Setting::Players(n) => fields.variant.seats().contains(&n),
-            Setting::Variant(variant) => fields.format == MatchFormat::Commander || variant.for_two(),
+            Setting::Players(n) => fields.sizes_in(fields.format).contains(&n),
+            Setting::Variant(variant) => fields.format.is_commander() || variant.for_limited(),
             _ => true,
         }
     }
@@ -990,7 +1083,9 @@ fn offer_options(
         show(&mut node, settings.0(&fields));
     }
     let variant = Some(fields.variant_in(fields.format)).filter(|variant| *variant != Variant::None);
-    let lines = [fields.bots.note(fields.seats_in(fields.format)), variant.map_or("", Variant::about)];
+    let drafts = fields.format.has_draft() && fields.style != DraftStyle::Booster;
+    let style = if drafts { fields.style.about() } else { "" };
+    let lines = [fields.bots.note(fields.seats_in(fields.format)), variant.map_or("", Variant::about), style];
     let about: Vec<&str> = lines.into_iter().filter(|line| !line.is_empty()).collect();
     for (mut text, mut node) in &mut notes {
         show(&mut node, !about.is_empty());
@@ -1026,15 +1121,25 @@ fn describe_format(
 /// What playing `format` on a server means.
 fn online_note(format: MatchFormat) -> &'static str {
     match format {
-        MatchFormat::Commander => "For 2 to 6 players. Bots can fill the empty seats, and you can bring your own deck.",
+        MatchFormat::Commander(_) => {
+            "For 2 to 6 players. Bots can fill the empty seats, and you can bring your own deck. You choose at the table \
+             which kind of Commander it is."
+        }
         MatchFormat::Constructed(_) => {
-            "For 2 players. You can bring your own deck, or be dealt one. You choose at the table what cards are allowed."
+            "For 2 to 6 players, or a tournament of up to 8. Bring your own deck, or be dealt one. You choose at the table \
+             what cards are allowed."
         }
-        MatchFormat::Sealed => "For 2 to 4 players. Everyone opens six packs and builds a deck from them, bots too.",
+        MatchFormat::Sealed => {
+            "For 2 to 6 players, up to 8 in a tournament. Everyone opens six packs of a set and builds a deck from them, or \
+             you draft it. Bots too."
+        }
         MatchFormat::Cube => {
-            "For 2 players, each dealt a deck. Or 2 to 4 of you draft your own. The cube can be one of yours."
+            "For 2 to 6 players, each dealt a deck. Or draft your own: up to 8 of you in a tournament. The cube can be one \
+             of yours."
         }
-        MatchFormat::Sos => "For 2 players, each dealt a deck. Or 2 to 4 of you draft your own.",
+        MatchFormat::Sos => {
+            "For 2 to 6 players, each dealt a deck. Or draft your own: up to 8 of you in a tournament."
+        }
     }
 }
 
@@ -1109,6 +1214,43 @@ fn refresh_lan_games(
     *shown = found;
 }
 
+/// As many of the people you have played with as there is room for.
+const PLAYERS_SHOWN: usize = 3;
+
+fn list_players(
+    mut commands: Commands,
+    fonts: Res<UiFonts>,
+    players: Res<Players>,
+    panel_q: Query<(Entity, Ref<PlayersPanel>)>,
+) {
+    let Ok((panel, marker)) = panel_q.single() else { return };
+    if !players.is_changed() && !marker.is_added() {
+        return;
+    }
+    let f = &*fonts;
+    let now = crate::systems::match_history::now_secs();
+    commands.entity(panel).despawn_related::<Children>().with_children(|p| {
+        if players.all().is_empty() {
+            return;
+        }
+        p.spawn(note(f, "Played with lately"));
+        for player in players.all().iter().take(PLAYERS_SHOWN) {
+            p.spawn(row(8.0)).with_children(|r| {
+                r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(0.0) }).with_children(|c| {
+                    c.spawn(text(f, player.name.clone(), 15.0, theme::TEXT_PRIMARY));
+                    c.spawn(note(f, player.about(now)));
+                });
+                if !player.server.is_empty() {
+                    button(r, f, "Look In", Look::Plain, LookInButton(player.server.clone()));
+                }
+                if NATIVE {
+                    button(r, f, "Invite", Look::Plain, InviteButton(player.name.clone()));
+                }
+            });
+        }
+    });
+}
+
 fn refresh_status(status: Res<MenuStatus>, mut q: Query<&mut Text, With<StatusText>>) {
     for mut text in &mut q {
         set_text(&mut text, &status.0);
@@ -1153,8 +1295,8 @@ pub(crate) struct GoOnline<'w> {
 
 impl GoOnline<'_> {
     /// Host on the port in `fields`, or carry on hosting, and make a game of
-    /// the menu's format there.
-    pub(crate) fn host(&mut self, fields: &MenuFields) {
+    /// the menu's format there, for `whom` if they were picked.
+    pub(crate) fn host(&mut self, fields: &MenuFields, whom: Option<String>) {
         let name = sanitize_name(&fields.player_name);
         let port = if fields.host_port.is_empty() { DEFAULT_HOST_PORT } else { &fields.host_port };
         let hosted = match port.parse::<u16>() {
@@ -1162,6 +1304,9 @@ impl GoOnline<'_> {
             _ => Err(format!("{port} isn't a port. Use a number from 1 to 65535.")),
         };
         self.go(fields, hosted.map(|addr| (addr, Arrival::Create(fields.format))));
+        if let Some(connect) = &mut self.lobby_server.0 {
+            connect.whom = whom;
+        }
     }
 
     /// Join by what the player typed: an invite or a server's address.
@@ -1174,7 +1319,7 @@ impl GoOnline<'_> {
         match to {
             Ok((addr, then)) => {
                 self.status.0.clear();
-                self.lobby_server.0 = Some(LobbyConnect { addr, name: sanitize_name(&fields.player_name), then });
+                self.lobby_server.0 = Some(LobbyConnect { addr, name: sanitize_name(&fields.player_name), then, whom: None });
                 self.next_state.set(AppState::Lobby);
             }
             Err(why) => self.status.0 = why,
@@ -1212,17 +1357,17 @@ fn menu_actions(
     mut commands: Commands,
     mut online: GoOnline,
     mut pending: ResMut<PendingNetMode>,
-    mut pending_draft: ResMut<PendingDraftFormat>,
+    mut pending_draft: ResMut<PendingDraft>,
     fields: Res<MenuFields>,
     buttons: Query<(&Interaction, &MenuAction), Changed<Interaction>>,
     mut entered: MessageReader<FieldEntered>,
     typed_in: Query<&MenuField>,
     banners: Query<Entity, With<RejoinBanner>>,
     offers: Query<Entity, With<LearnBanner>>,
+    crashes: Query<Entity, With<CrashBanner>>,
     mut store: ResMut<crate::config::ConfigStore>,
     found: Res<NewVersion>,
-    mut exit: MessageWriter<AppExit>,
-    mut warned: Local<bool>,
+    mut bye: crate::handover::Bye,
 ) {
     let pressed = buttons.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, action)| *action);
     let entered = entered
@@ -1234,7 +1379,7 @@ fn menu_actions(
     let play = match action {
         MenuAction::Play => NetMode::LocalBot,
         MenuAction::WatchBots => NetMode::SpectateBots,
-        MenuAction::Learn => NetMode::Lesson,
+        MenuAction::Learn => NetMode::Lesson(crate::lesson::Kind::First),
         MenuAction::NotNow => {
             crate::config::update_store(&mut store, |config| config.gameplay.lesson_declined = true);
             for offer in &offers {
@@ -1242,7 +1387,25 @@ fn menu_actions(
             }
             return;
         }
-        MenuAction::GetUpdate => {
+        MenuAction::GetUpdate => return found.get(),
+        MenuAction::ReportCrash | MenuAction::ForgetCrash => {
+            if action == MenuAction::ReportCrash
+                && let Some(crash) = crate::install::last_crash()
+            {
+                let opened = crate::install::open_page(&crate::systems::report::of_crash(&crash));
+                online.status.0 = if opened {
+                    "The report is open in your browser. Look it over, and submit it there.".into()
+                } else {
+                    "Couldn't open your browser. What happened is in crash-seen.txt, where the game keeps its card pictures.".into()
+                };
+            }
+            crate::install::forget_crash();
+            for banner in &crashes {
+                commands.entity(banner).despawn();
+            }
+            return;
+        }
+        MenuAction::UpdatePage => {
             let page = crate::updates::page();
             online.status.0 = if crate::install::open_page(&page) {
                 "The download page is open in your browser. Close the game before you replace it.".into()
@@ -1254,12 +1417,12 @@ fn menu_actions(
         MenuAction::SkipUpdate => {
             let skipped = found.to_offer("").unwrap_or_default().to_string();
             crate::config::update_store(&mut store, |config| config.gameplay.skipped_version = skipped);
+            found.skip();
             return;
         }
+        MenuAction::Restart => return bye.say(&online.hosting, Then::Restart),
         MenuAction::Draft => {
-            // The draft reads its format on entry, and the match after it
-            // takes the decks it leaves behind.
-            pending_draft.0 = format;
+            pending_draft.0 = Plan { format, set: fields.set, style: fields.style, cube: fields.own_cube(), daily: None };
             pending.0 = Some((NetMode::LocalBot, format));
             online.next_state.set(AppState::Drafting);
             return;
@@ -1294,18 +1457,10 @@ fn menu_actions(
             return;
         }
         MenuAction::AuditCards => return online.next_state.set(AppState::Audit),
-        MenuAction::Host => return online.host(&fields),
-        MenuAction::StopHosting => return online.hosting.stop(),
+        MenuAction::Host => return online.host(&fields, None),
+        MenuAction::StopHosting => return bye.say(&online.hosting, Then::StopHosting),
         MenuAction::Join => return online.join(&fields, &fields.join_addr),
-        MenuAction::Quit => {
-            if online.hosting.playing() > 0 && !std::mem::replace(&mut *warned, true) {
-                online.status.0 =
-                    "People are still playing on your server, and quitting stops it. Press Quit again to quit.".into();
-            } else {
-                exit.write(AppExit::Success);
-            }
-            return;
-        }
+        MenuAction::Quit => return bye.say(&online.hosting, Then::Quit),
     };
     pending.0 = Some((play, format));
     online.next_state.set(AppState::InGame);
@@ -1318,6 +1473,32 @@ fn join_lan_game(
 ) {
     if let Some((_, game)) = games.iter().find(|(i, _)| **i == Interaction::Pressed) {
         online.go(&fields, Ok((game.0.clone(), Arrival::OnlyGame)));
+    }
+}
+
+/// "Continue" on a game that was put aside. If it is kept here, host again.
+fn continue_aside(
+    mut online: GoOnline,
+    fields: Res<MenuFields>,
+    asides: Res<crate::asides::Asides>,
+    buttons: Query<(&Interaction, &crate::asides::ContinueButton), Changed<Interaction>>,
+) {
+    if let Some(game) = crate::asides::continued(&asides, &buttons) {
+        online.hosting.host_for(&game.addr, &sanitize_name(&fields.player_name), fields.host_online);
+        online.go(&fields, Ok((game.addr.clone(), Arrival::TakeUp(game.token.clone()))));
+    }
+}
+
+fn find_player(
+    mut online: GoOnline,
+    fields: Res<MenuFields>,
+    invites: Query<(&Interaction, &InviteButton), Changed<Interaction>>,
+    looks: Query<(&Interaction, &LookInButton), Changed<Interaction>>,
+) {
+    if let Some((_, whom)) = invites.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        online.host(&fields, Some(whom.0.clone()));
+    } else if let Some((_, server)) = looks.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        online.go(&fields, Ok((server.0.clone(), Arrival::Browse)));
     }
 }
 
@@ -1346,9 +1527,9 @@ fn apply_cli_boot_hint(
     pending.0 = Some(if let Some(format) = boot_format.0.take() {
         (NetMode::LocalBot, format)
     } else if let Some(seats) = harness.fixture_seats.take() {
-        (NetMode::LayoutFixture { seats }, if seats > 2 { MatchFormat::Commander } else { MatchFormat::default() })
-    } else if std::mem::take(&mut harness.lesson) {
-        (NetMode::Lesson, MatchFormat::default())
+        (NetMode::LayoutFixture { seats }, if seats > 2 { MatchFormat::COMMANDER } else { MatchFormat::default() })
+    } else if let Some(kind) = harness.lesson.take() {
+        (NetMode::Lesson(kind), MatchFormat::default())
     } else if let Some(path) = hint.0.take() {
         (NetMode::LoadDebugState { path }, fields.format)
     } else {
@@ -1394,7 +1575,7 @@ mod tests {
                 assert!(crabomination::catalog::lookup_by_name(name).is_some(), "{name}");
             }
             // The other bots' decks are dealt when the game starts.
-            let face_up = if format == MatchFormat::Commander { 2 } else { 3 };
+            let face_up = if format.is_commander() { 2 } else { 3 };
             assert_eq!(cards.iter().flatten().count(), face_up, "{format:?}");
         }
     }
@@ -1413,7 +1594,10 @@ mod tests {
     #[test]
     fn a_server_plays_the_format_that_is_picked() {
         for format in MatchFormat::ALL {
-            assert_eq!(MatchFormat::at_table(format.to_lobby_format(), CardPool::Modern), format);
+            assert_eq!(MatchFormat::at_table(format.to_lobby_format(), TableSettings::default()), format);
         }
+        let brawl = MatchFormat::Commander(CommanderKind::Brawl);
+        let settings = TableSettings { kind: CommanderKind::Brawl, ..default() };
+        assert_eq!(MatchFormat::at_table(brawl.to_lobby_format(), settings), brawl);
     }
 }

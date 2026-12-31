@@ -17,21 +17,27 @@ mod deck;
 mod net;
 mod query;
 mod screen;
+pub(crate) use screen::SIDE_W;
+#[cfg(not(target_arch = "wasm32"))]
+mod trial;
 
-use bevy::clipboard::{Clipboard, ClipboardRead};
+use bevy::clipboard::Clipboard;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use crabomination::bracket::Verdict;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
-use crabomination::format::CardPool;
+use crabomination::format::{CardPool, CommanderKind};
 use crabomination::printings::Rarity;
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
 
+use crate::adventure::Adventure;
 use crate::deck_import::import_deck;
+use crate::deck_link::{Got, Incoming};
 use crate::menu::{AppState, ImportedDeck, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
 use crate::net_plugin::{LobbyState, NetOutbox, ServerLink};
+use crate::runs::{Run, Runs};
 use crate::saved_decks::SavedDeck;
 use crate::series::{Series, game_line};
 use crate::systems::lobby_ui::sentence;
@@ -46,7 +52,16 @@ impl Plugin for DeckBuilderPlugin {
     fn build(&self, app: &mut App) {
         use crate::systems::ui::{hover_card_preview, peek_popup};
         #[cfg(not(target_arch = "wasm32"))]
-        app.add_plugins(crate::deck_drop::DeckDropPlugin);
+        app.add_plugins(crate::deck_drop::DeckDropPlugin)
+            .init_resource::<trial::Trial>()
+            .add_systems(OnExit(AppState::DeckBuilder), trial::end)
+            .add_systems(
+                Update,
+                (trial::follow, trial::draw)
+                    .chain()
+                    .after(screen::draw_over)
+                    .run_if(in_state(AppState::DeckBuilder)),
+            );
         app.init_resource::<ToBuild>()
             .init_resource::<Bench>()
             .init_resource::<Unfinished>()
@@ -59,9 +74,9 @@ impl Plugin for DeckBuilderPlugin {
             .add_systems(
                 Update,
                 (
-                    keys.before(TypingSet),
+                    keys.before(TypingSet).run_if(crate::sets::not_picking).run_if(crate::look_back::not_looking_back),
                     (
-                        (typed, load, press, screen::enter_set, act, hear_server, paste, judge, net::think, share, search)
+                        (typed, load, press, screen::enter_set, act, hear_server, paste, judge, net::think, (share, keep_run), search)
                             .chain(),
                         (
                             screen::fill_fields,
@@ -96,6 +111,10 @@ pub(crate) enum ToBuild {
     List { name: Option<String>, text: String },
     /// A new one, from a pool of cards still to be opened.
     Pool,
+    /// The one of the pool that is gone on with (`crate::runs`).
+    Run,
+    /// The one of the adventure, from its collection.
+    Adventure,
     /// The player's in the match being played, between two games of it: at
     /// their table online, or against a bot ([`Series`]). Or what they drafted
     /// at the table, before a game with it.
@@ -171,6 +190,9 @@ struct Bench {
     /// It is between two games of a match, or a draft and one: the deck and
     /// its sideboard are all the cards there are.
     between: Option<Between>,
+    /// The pool is this one, whose matches are played with the deck
+    /// (`crate::runs`), or the adventure's. It is kept there as it is built.
+    run: Option<Kept>,
     /// Keep to the pool of cards the deck is built from, if it has one: they
     /// go from its sideboard to it and back.
     pool: bool,
@@ -195,9 +217,19 @@ struct Bench {
     judged: Option<(Deck, MatchFormat, bool)>,
     /// The deck as our table last had it from us, done or not.
     shared: Deck,
+    /// The games played of those the deck is tested in, while it is.
+    #[cfg(not(target_arch = "wasm32"))]
+    testing: Option<(u32, u32)>,
     /// How the last thing done went.
     said: String,
     over: Option<Over>,
+}
+
+/// Whose pool of cards it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kept {
+    Run(u64),
+    Adventure,
 }
 
 #[derive(Default)]
@@ -261,6 +293,9 @@ enum Over {
     /// What makes the deck's bracket, and how likely it is to win a game with
     /// so many stock decks at the table, once it can be played.
     Strength { bracket: Verdict, wins: Option<f32> },
+    /// How the deck does when bots play it ([`trial`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    Trial,
 }
 
 const HAND: usize = 7;
@@ -324,7 +359,7 @@ impl Bench {
     /// Where the deck's cards come from.
     fn supply(&self, format: MatchFormat) -> Supply {
         let limited = crate::deck_import::rules(format) == crabomination::format::Format::Draft;
-        match self.between.is_some() || self.pool && self.deck.has_pool(format) {
+        match self.between.is_some() || self.run.is_some() || self.pool && self.deck.has_pool(format) {
             false => Supply::Any,
             true if limited => Supply::Pool,
             true => Supply::Sideboard,
@@ -387,17 +422,19 @@ impl Bench {
         Ok(())
     }
 
-    /// Six packs of `set`, to build a deck from.
-    fn open_pool(&mut self, set: SealedSet) {
+    /// Six packs of `set`, to build a deck from. What was here is another deck.
+    fn open_pool(&mut self, set: SealedSet) -> Result<Run, String> {
         use crabomination::selfplay::{SEALED_PACKS, sealed_pool_of};
-        let pool = Deck::from_pool(&sealed_pool_of(set, rand::random(), SEALED_PACKS));
-        self.said = format!("You opened {}.", count(pool.side_size(), "card"));
-        self.change(|deck| *deck = pool);
-        // Another deck than the one that was here.
-        (self.name, self.saved, self.clean) =
-            (crate::saved_decks::new_name(&format!("{} Sealed", crate::menu::packs_of(set))), None, Default::default());
-        (self.pool, self.side, self.over) = (true, false, None);
+        if self.unsaved() {
+            self.save()?;
+        }
+        self.deck = Deck::from_pool(&sealed_pool_of(set, rand::random(), SEALED_PACKS));
+        self.name = crate::saved_decks::new_name(&format!("{} Sealed", set.title()));
+        (self.saved, self.clean, self.past, self.future) = Default::default();
+        self.side = false;
         self.filter = Filter { order: Order::Net, ..default() };
+        self.said = format!("You opened {}.", count(self.deck.side_size(), "card"));
+        Ok(Run::sealed(set, self.name.clone(), self.deck.list()))
     }
 
     fn pages(&self) -> usize {
@@ -453,12 +490,20 @@ enum Act {
     Help,
     /// Tell what makes the bracket, and the chance to win.
     Strength,
+    /// Have bots play it, show how that goes, and stop them ([`trial`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    Test,
+    #[cfg(not(target_arch = "wasm32"))]
+    ShowTest,
+    #[cfg(not(target_arch = "wasm32"))]
+    StopTest,
     /// Choose a pool to open, and open it.
     ChoosePool,
-    OpenPool(SealedSet),
+    /// Of the set that is picked ([`MenuFields::set`]).
+    OpenPool,
     /// Choose the cards that Constructed is played with.
     ChooseCards,
-    PlayWith(CardPool),
+    PlayWith(MatchFormat),
     Undo,
     Redo,
     Copy,
@@ -489,10 +534,18 @@ fn enter(
     mut fields: ResMut<MenuFields>,
     series: Option<Res<Series>>,
     lobby: Res<LobbyState>,
+    runs: Res<Runs>,
 ) {
     #[cfg(not(target_arch = "wasm32"))]
     cards::start();
     *bench = Bench { opening: Some(std::mem::take(&mut to_build)), legal: true, pool: true, ..default() };
+    if let (Some(ToBuild::Run), Some(run)) = (&bench.opening, runs.opened()) {
+        fields.format = run.format();
+        bench.run = Some(Kept::Run(run.id));
+    }
+    if matches!(bench.opening, Some(ToBuild::Adventure)) {
+        (fields.format, bench.run) = (crate::adventure::FORMAT, Some(Kept::Adventure));
+    }
     if matches!(bench.opening, Some(ToBuild::Sideboard)) {
         // The screen has other buttons then, before there are any cards.
         let (format, between) = match (&lobby.joined, series) {
@@ -551,6 +604,11 @@ pub(crate) fn cards_ready() -> bool {
     cards::ready().is_some()
 }
 
+/// Read them here and now, which takes a moment: a browser has no threads for it.
+pub(crate) fn read_cards() {
+    cards::read_now();
+}
+
 /// The pool we opened at our table, while the table has no deck of it from us.
 pub(crate) fn unbuilt_pool(info: &LobbyInfo) -> Option<&str> {
     match &info.draft {
@@ -578,6 +636,7 @@ fn load(
     mut fields: ResMut<MenuFields>,
     series: Option<Res<Series>>,
     lobby: Res<LobbyState>,
+    (runs, adventure): (Res<Runs>, Res<Adventure>),
     mut waited: Local<u32>,
 ) {
     if bench.opening.is_none() {
@@ -623,6 +682,30 @@ fn load(
         bench.opening = None;
         return;
     }
+    if matches!(bench.opening, Some(ToBuild::Run)) {
+        if let Some(run) = runs.opened() {
+            (bench.name, bench.deck) = (run.name.clone(), Deck::read(&run.deck));
+            // It is with the saved ones since it was first played.
+            let saved = crate::saved_decks::find(&run.name).map(|deck| (deck.name, Deck::read(&deck.text)));
+            if let Some((name, deck)) = saved.filter(|(_, deck)| deck.pool(false) == bench.deck.pool(false)) {
+                (bench.saved, bench.clean) = (Some(name.clone()), (name, deck));
+            }
+        }
+        if bench.deck.size() == 0 {
+            bench.filter.order = Order::Net;
+        }
+        bench.said = "Here is your pool as you left it.".into();
+        bench.opening = None;
+        return;
+    }
+    if matches!(bench.opening, Some(ToBuild::Adventure)) {
+        if let Some(journey) = &adventure.journey {
+            (bench.name, bench.deck) = (journey.name.clone(), Deck::read(&journey.deck));
+        }
+        bench.said = "The cards you have are beside the deck, and basic lands are free.".into();
+        bench.opening = None;
+        return;
+    }
     let (name, saved, list) = match bench.opening.take() {
         Some(ToBuild::Saved(deck)) => (deck.name.clone(), Some(deck.name), deck.text),
         Some(ToBuild::List { name, text }) => (name.unwrap_or_default(), None, text),
@@ -630,13 +713,13 @@ fn load(
             bench.over = Some(Over::Pool);
             Default::default()
         }
-        Some(ToBuild::New | ToBuild::Sideboard) | None => Default::default(),
+        Some(ToBuild::New | ToBuild::Sideboard | ToBuild::Run | ToBuild::Adventure) | None => Default::default(),
     };
     let deck = Deck::read(&list);
     // What isn't saved is there to lose from the start.
     bench.clean = if saved.is_some() { (name.clone(), deck.clone()) } else { Default::default() };
     fields.format = format_for(&deck, &fields);
-    if fields.format == MatchFormat::Commander && deck.is_empty() {
+    if fields.format.is_commander() && deck.is_empty() {
         bench.seek = Seek::Commander;
     }
     (bench.name, bench.saved, bench.deck) = (name, saved, deck);
@@ -645,13 +728,13 @@ fn load(
 /// The format to build `deck` for: the menu's, unless it plainly is another's.
 fn format_for(deck: &Deck, menu: &MenuFields) -> MatchFormat {
     if !deck.pile(Part::Commander).is_empty() {
-        return MatchFormat::Commander;
+        // Of the kind it is a deck for, if that can be told.
+        let mut kinds = std::iter::once(menu.kind).chain(CommanderKind::ALL).map(MatchFormat::Commander);
+        return kinds.find(|format| deck.ruling(*format).is_ready()).unwrap_or(MatchFormat::Commander(menu.kind));
     }
     let constructed = MatchFormat::Constructed(menu.pool);
     match menu.format {
-        // A browser plays Sealed only at a table, which has the pool for it.
-        MatchFormat::Sealed if cfg!(target_arch = "wasm32") => constructed,
-        MatchFormat::Commander => {
+        MatchFormat::Commander(_) => {
             let pools = std::iter::once(constructed).chain(CardPool::ALL.map(MatchFormat::Constructed));
             pools.into_iter().find(|format| deck.ruling(*format).is_ready()).unwrap_or(menu.format)
         }
@@ -800,17 +883,32 @@ struct Leaving<'w, 's> {
     series: Option<ResMut<'w, Series>>,
     lobby: Res<'w, LobbyState>,
     outbox: Option<Res<'w, NetOutbox>>,
+    runs: ResMut<'w, Runs>,
+    #[cfg(not(target_arch = "wasm32"))]
+    trial: ResMut<'w, trial::Trial>,
 }
 
 impl Leaving<'_, '_> {
     /// Back where the player came from.
     fn home(&mut self) {
-        self.next.set(if self.lobby.joined.is_some() { AppState::Lobby } else { AppState::Menu });
+        self.next.set(match self.runs.opened() {
+            _ if self.lobby.joined.is_some() => AppState::Lobby,
+            Some(run) if run.is_on() => AppState::Run,
+            _ => AppState::Menu,
+        });
+    }
+
+    /// The same, from the pool that is `kept`.
+    fn back(&mut self, kept: Option<Kept>) {
+        match kept {
+            Some(Kept::Adventure) => self.next.set(AppState::Adventure),
+            _ => self.home(),
+        }
     }
 }
 
 #[derive(Component)]
-struct Pasted(ClipboardRead);
+struct Pasted(Incoming);
 
 fn act(
     mut todo: MessageReader<Do>,
@@ -835,14 +933,16 @@ fn act(
     }
     let Some(cards) = cards::ready().filter(|_| bench.opening.is_none()) else {
         if acts.contains(&Act::Leave) {
-            leaving.home();
+            leaving.back(bench.run);
         }
         return;
     };
     for act in acts {
         bench.said.clear();
-        if let Act::PlayWith(pool) = act {
-            (menu.pool, menu.format) = (pool, MatchFormat::Constructed(pool));
+        if let Act::PlayWith(format) = act {
+            menu.format = format;
+            menu.pool = format.pool().unwrap_or(menu.pool);
+            menu.kind = format.commander().unwrap_or(menu.kind);
         }
         do_one(act, &mut bench, cards, &menu, &mut clipboard, &mut leaving);
     }
@@ -880,11 +980,23 @@ fn do_one(
             _ => {}
         }
     }
+    if let Some(kept) = bench.run {
+        match act {
+            Act::Play => return play_run(kept, bench, menu, leaving),
+            // It is kept as it is ([`keep_run`]).
+            Act::Leave | Act::LeaveAnyway => return leaving.back(bench.run),
+            Act::Paste | Act::ChoosePool | Act::OpenPool => {
+                return bench.said = "Only the cards you have can go in this deck.".into();
+            }
+            _ => {}
+        }
+    }
     match act {
         Act::Add(name) => {
             let Some(card) = cards.get(name) else { return };
             if bench.seek != Seek::Cards {
-                bench.change(|deck| deck.lead_with(card, cards));
+                let kind = menu.format.commander().unwrap_or_default();
+                bench.change(|deck| deck.lead_with(card, cards, kind));
                 bench.seek = Seek::Cards;
                 // It was a commander's name that was searched for.
                 bench.filter.text.clear();
@@ -956,8 +1068,28 @@ fn do_one(
         Act::SuggestLands => bench.change(|deck| deck.suggest_lands(cards, menu.format)),
         Act::Help => bench.help = !bench.thinking,
         Act::Strength => bench.over = bench.strength(cards),
+        #[cfg(not(target_arch = "wasm32"))]
+        Act::ShowTest if bench.testing.is_some() => bench.over = Some(Over::Trial),
+        #[cfg(not(target_arch = "wasm32"))]
+        Act::Test | Act::ShowTest => {
+            let list = bench.deck.list();
+            // Another time around only when it is asked for: the window tells of the last.
+            let shown = act == Act::ShowTest && leaving.trial.is_of(&list, menu.format);
+            match if shown { Ok(()) } else { leaving.trial.run(list, &bench.name, menu) } {
+                Ok(()) => bench.over = Some(Over::Trial),
+                Err(why) => (bench.said, bench.over) = (format!("Bots can't play it yet: {why}."), None),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        Act::StopTest => leaving.trial.stop(),
         Act::ChoosePool => bench.over = Some(Over::Pool),
-        Act::OpenPool(set) => bench.open_pool(set),
+        Act::OpenPool => {
+            bench.over = None;
+            match bench.open_pool(crate::sets::sealed(menu.set)) {
+                Ok(run) => bench.run = Some(Kept::Run(leaving.runs.begin(run))),
+                Err(why) => bench.said = why,
+            }
+        }
         Act::ChooseCards => bench.over = Some(Over::Cards),
         // `act` has seen to it.
         Act::PlayWith(_) => bench.over = None,
@@ -982,7 +1114,7 @@ fn do_one(
                 "Can't copy it.".into()
             };
         }
-        Act::Paste => _ = leaving.commands.spawn(Pasted(clipboard.fetch_text())),
+        Act::Paste => _ = leaving.commands.spawn(Pasted(Incoming::Clipboard(clipboard.fetch_text()))),
         Act::Hand if bench.deck.pile(Part::Main).is_empty() => {
             bench.said = "There is nothing to draw yet.".into();
         }
@@ -1018,6 +1150,46 @@ fn do_one(
         },
         Act::Leave | Act::LeaveAnyway => leaving.home(),
         Act::CloseOver => bench.over = None,
+    }
+}
+
+/// On to the pool's opponents, with the deck as it is now.
+fn play_run(kept: Kept, bench: &mut Bench, menu: &MenuFields, leaving: &mut Leaving) {
+    if let Err(why) = import_deck(&bench.deck.list(), menu.format) {
+        bench.said = format!("It can't be played yet: {}.", why.summary.trim_end_matches('.'));
+        return;
+    }
+    let Kept::Run(id) = kept else { return leaving.back(Some(kept)) };
+    // The pool is done with after its last match, and the deck may not be.
+    if let (true, Err(why)) = (bench.unsaved(), bench.save()) {
+        bench.said = why;
+        return;
+    }
+    leaving.runs.change(id, |run| run.play_sealed(bench.name.clone(), bench.deck.list()));
+    leaving.next.set(AppState::Run);
+}
+
+/// Keep the pool with the deck that is built of it so far.
+fn keep_run(bench: Res<Bench>, mut runs: ResMut<Runs>, mut adventure: ResMut<Adventure>) {
+    let Some(kept) = bench.run.filter(|_| bench.is_changed() && bench.opening.is_none()) else { return };
+    let list = bench.deck.list();
+    let name = Some(bench.name.trim()).filter(|name| !name.is_empty());
+    let id = match (kept, &adventure.journey) {
+        (Kept::Run(id), _) => id,
+        (Kept::Adventure, Some(journey)) => {
+            if journey.deck != list || name.is_some_and(|name| journey.name != name) {
+                let name = name.unwrap_or(&journey.name).to_string();
+                adventure.change(|journey| (journey.name, journey.deck) = (name, list));
+            }
+            return;
+        }
+        (Kept::Adventure, None) => return,
+    };
+    if let Some(run) = runs.get(id)
+        && (run.deck != list || name.is_some_and(|name| run.name != name))
+    {
+        let name = name.unwrap_or(&run.name).to_string();
+        runs.change(id, |run| (run.name, run.deck) = (name, list));
     }
 }
 
@@ -1062,9 +1234,24 @@ fn paste(
     mut fields: ResMut<MenuFields>,
 ) {
     for (entity, mut read) in &mut pasting {
-        let Some(read) = read.0.poll_result() else { continue };
+        let list = match read.0.poll() {
+            None => continue,
+            Some(Got::Soon(what)) => {
+                bench.said = what;
+                continue;
+            }
+            Some(Got::List(list)) => Ok(list),
+            Some(Got::Not(why)) => Err(why),
+        };
         commands.entity(entity).despawn();
-        let deck = Deck::read(&read.unwrap_or_default());
+        let list = match list {
+            Ok(list) => list,
+            Err(why) => {
+                bench.said = why;
+                continue;
+            }
+        };
+        let deck = Deck::read(&list);
         if deck.is_empty() {
             bench.said = "The clipboard has no decklist.".into();
             continue;
@@ -1080,7 +1267,9 @@ fn paste(
         commands.entity(entity).despawn();
         match read {
             Err(why) => bench.said.clone_from(why),
-            Ok(_) if bench.between.is_some() => bench.said = "Only the cards you have here can go in this deck.".into(),
+            Ok(_) if bench.between.is_some() || bench.run.is_some() => {
+                bench.said = "Only the cards you have here can go in this deck.".into();
+            }
             Ok(list) => {
                 replace_deck(&mut bench, &mut fields, Deck::read(&list.text), "Opened");
                 if bench.name.is_empty() {
@@ -1110,7 +1299,7 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
     }
     let Some(cards) = cards::ready().filter(|_| bench.opening.is_none()) else { return };
     let format = fields.format;
-    let pod = format == MatchFormat::Commander;
+    let pod = format.is_commander();
     if bench.seek != Seek::Cards && !pod {
         bench.seek = Seek::Cards;
     } else if pod
@@ -1134,12 +1323,13 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
         return;
     }
     let rules = crate::deck_import::rules(format);
+    let kind = format.commander().unwrap_or_default();
     let leader = asked.leader.and_then(|name| cards.get(name));
     let mut found = cards.find(&asked.filter, |card| {
         let fits = match asked.seek {
             Seek::Cards => asked.identity.is_none_or(|identity| card.identity.is_subset_of(identity)),
-            Seek::Commander => card.leads,
-            Seek::Partner => leader.is_some_and(|leader| cards::may_partner(leader, card)),
+            Seek::Commander => card.leads_in(kind),
+            Seek::Partner => leader.is_some_and(|leader| cards::may_partner(leader, card, kind)),
         };
         let there = asked.pool.as_ref().is_none_or(|pool| pool.binary_search(&card.name).is_ok());
         fits && there && (!asked.legal || rules.legality(card.name).is_allowed())
@@ -1170,7 +1360,8 @@ fn judge(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
         return;
     }
     bench.ruling = bench.deck.ruling(format);
-    let commander = format == MatchFormat::Commander && !bench.deck.is_empty();
+    // Commander itself has them, its kin don't.
+    let commander = format == MatchFormat::COMMANDER && !bench.deck.is_empty();
     bench.bracket = commander.then(|| crabomination::bracket::check(bench.deck.names()));
     bench.advisor = net::Advisor::of(&bench.deck, format, pooled, bench.ruling.is_ready(), cards);
     if bench.net().is_none() && bench.filter.order == Order::Net {
@@ -1200,7 +1391,10 @@ mod tests {
                 .insert_resource(deck)
                 .init_resource::<Bench>()
                 .init_resource::<Unfinished>()
+                .init_resource::<Runs>()
+                .init_resource::<Adventure>()
                 .init_resource::<net::Thoughts>()
+                .init_resource::<trial::Trial>()
                 .init_resource::<FieldFocus>()
                 .init_resource::<MenuStatus>()
                 .init_resource::<PendingNetMode>()
@@ -1211,7 +1405,9 @@ mod tests {
                 .add_message::<Do>()
                 .add_message::<FieldEntered>()
                 .add_systems(Startup, enter)
-                .add_systems(Update, (typed, load, act, hear_server, paste, judge, net::think, share, search, screen::fill_fields).chain());
+                .add_systems(Update, (typed, load, act, hear_server, paste, judge, net::think, share, keep_run, search, screen::fill_fields).chain());
+            // Each thread has its own place to save things here.
+            app.edit_schedule(Update, |s| _ = s.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new()));
             app.world_mut().resource_mut::<MenuFields>().format = format;
             let field = || TextField { text: String::new(), hint: "", max: 60, accepts: |_| true };
             app.world_mut().spawn((field(), Field::Name));
@@ -1276,7 +1472,7 @@ mod tests {
     #[test]
     fn a_commander_deck_from_nothing_to_saved() {
         let _shelf = TestShelf::take();
-        let mut b = Builder::open(MatchFormat::Commander, ToBuild::New);
+        let mut b = Builder::open(MatchFormat::COMMANDER, ToBuild::New);
         assert_eq!(b.bench().seek, Seek::Commander);
         assert!(b.bench().found.iter().all(|c| c.leads));
         b.search("krenko mob");
@@ -1315,6 +1511,52 @@ mod tests {
         assert_eq!(saved.text, "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Lightning Bolt\n");
     }
 
+    /// Bots test the deck while it is being worked on, and their report is about it as
+    /// it was.
+    #[test]
+    fn bots_test_the_deck() {
+        let _shelf = TestShelf::take();
+        let list = "Deck\n4 Lightning Bolt\n4 Goblin Guide\n4 Monastery Swiftspear\n4 Lava Spike\n20 Mountain\n";
+        let list = ToBuild::List { name: None, text: list.into() };
+        let mut b = Builder::open(MatchFormat::Constructed(CardPool::Any), list);
+        b.act(Act::ShowTest);
+        assert_eq!(b.bench().over, None);
+        assert!(b.bench().said.starts_with("Bots can't play it yet: "), "{}", b.bench().said);
+        for _ in 0..24 {
+            b.act(Act::More(Part::Main, "Mountain"));
+        }
+        b.act(Act::ShowTest);
+        assert_eq!(b.bench().over, Some(Over::Trial), "{}", b.bench().said);
+        fn trial(b: &Builder) -> &trial::Trial {
+            b.app.world().resource()
+        }
+        let of = trial(&b).progress().unwrap().1;
+        let began = Instant::now();
+        while trial(&b).report().unwrap().games() == 0 {
+            assert!(began.elapsed().as_secs() < 300);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        b.act(Act::Test);
+        assert_eq!(trial(&b).progress().unwrap().1, of, "it is at it already");
+        b.act(Act::StopTest);
+        b.act(Act::CloseOver);
+        while trial(&b).progress().is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let report = trial(&b).report().unwrap();
+        assert!(report.games() < of && report.even() == 0.5);
+        assert_eq!(report.matchups().iter().map(|(_, won)| won.of).sum::<u32>(), report.wins().of);
+
+        // To look at again, and not to be played again for that.
+        b.act(Act::ShowTest);
+        assert_eq!((trial(&b).progress(), b.bench().over.clone()), (None, Some(Over::Trial)));
+        // Another deck gets a report of its own.
+        b.act(Act::More(Part::Main, "Mountain"));
+        b.act(Act::Test);
+        assert!(trial(&b).progress().is_some_and(|(played, _)| played == 0));
+        b.act(Act::StopTest);
+    }
+
     /// A Commander deck has its bracket all along, and once it can be played a
     /// chance to win too.
     #[test]
@@ -1322,7 +1564,7 @@ mod tests {
         let _shelf = TestShelf::take();
         let list = "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Gamble\n1 Mana Vault\n1 Ruination\n96 Mountain\n";
         saved_decks::save_as("Krenko", list, None).unwrap();
-        let mut b = Builder::open(MatchFormat::Commander, ToBuild::Saved(saved_decks::find("Krenko").unwrap()));
+        let mut b = Builder::open(MatchFormat::COMMANDER, ToBuild::Saved(saved_decks::find("Krenko").unwrap()));
         assert_eq!(b.bench().bracket.as_ref().unwrap().bracket, 5);
         b.act(Act::TakeBack("Ruination"));
         b.act(Act::Strength);
@@ -1441,7 +1683,7 @@ mod tests {
         let list = ToBuild::List { name: None, text: "30 Mountain\n1 Krenko, Mob Boss\n".into() };
         let mut b = Builder::open(MatchFormat::default(), list);
         assert_eq!(b.bench().seek, Seek::Cards);
-        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::Commander;
+        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::COMMANDER;
         b.app.update();
         assert_eq!((b.bench().seek, b.bench().found[0].name), (Seek::Commander, "Krenko, Mob Boss"));
         b.act(Act::Add("Krenko, Mob Boss"));
@@ -1456,7 +1698,8 @@ mod tests {
         let _shelf = TestShelf::take();
         let mut b = Builder::open(MatchFormat::Sealed, ToBuild::Pool);
         assert_eq!(b.bench().over, Some(Over::Pool));
-        b.act(Act::OpenPool(SealedSet::Fra));
+        b.app.world_mut().resource_mut::<MenuFields>().set = SealedSet::Fra.code();
+        b.act(Act::OpenPool);
         assert_eq!((b.bench().over.clone(), b.bench().name.as_str()), (None, "Reality Fracture Sealed"));
         let pool = b.bench().deck.clone();
         assert_eq!((pool.size(), pool.side_size()), (0, 84));
@@ -1496,9 +1739,26 @@ mod tests {
         if b.bench().deck != deck {
             assert!(b.bench().said.contains(" is in for "), "{}", b.bench().said);
         }
-        // Opened again, it is still a pool.
-        b.act(Act::Save);
+        // It is there to go on with.
+        b.act(Act::Leave);
+        assert!(b.goes_to(AppState::Menu), "without a question");
         let deck = b.bench().deck.clone();
+        let runs = b.app.world_mut().remove_resource::<Runs>().unwrap();
+        assert!(runs.opened().is_some_and(|run| !run.is_on() && run.name == "Reality Fracture Sealed"));
+        let mut b = Builder::open(MatchFormat::COMMANDER, ToBuild::Run);
+        b.app.insert_resource(runs);
+        b.app.world_mut().insert_resource(ToBuild::Run);
+        b.app.world_mut().run_system_cached(enter).unwrap();
+        b.app.update();
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Sealed);
+        assert!(b.bench().deck.is_as(&deck), "{:?}", b.bench().deck);
+        b.act(Act::Paste);
+        assert_eq!(b.bench().said, "Only the cards you have can go in this deck.");
+        // Play saves it with the others, and is on to the opponents.
+        b.act(Act::Play);
+        assert!(b.goes_to(AppState::Run), "{}", b.bench().said);
+        assert!(b.app.world().resource::<Runs>().opened().unwrap().is_on());
+        // Opened from there, it is still a pool.
         let saved = ToBuild::Saved(saved_decks::find("Reality Fracture Sealed").unwrap());
         let again = Builder::open(MatchFormat::Sealed, saved);
         assert!(again.bench().deck.is_as(&deck) && again.bench().pooled(MatchFormat::Sealed));

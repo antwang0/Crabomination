@@ -2,7 +2,8 @@
 //!
 //! The menu's decklist buttons: "Open File" reads the file named in the field
 //! beside it; "Paste a Decklist" reads the clipboard, so a list copied off Moxfield,
-//! Archidekt or an Arena export needs no file. Either way the deck has to be
+//! Archidekt or an Arena export needs no file. A link to a deck does in either place,
+//! if it is one the game can open ([`crate::deck_link`]). Either way the deck has to be
 //! all catalog cards and legal for the menu's format ([`import_deck`]). When
 //! it isn't, the status line says so in brief and the import report lists
 //! every problem — each unknown card with the names it probably meant — with
@@ -16,6 +17,7 @@ use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
 use crate::deck_builder::ToBuild;
+use crate::deck_link::{Got, Incoming, is_link};
 use crate::menu::{
     AppState, ImportedDeck, MatchFormat, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode,
 };
@@ -62,10 +64,10 @@ pub(crate) fn import_deck(text: &str, format: MatchFormat) -> Result<ImportedDec
     if parsed.main.is_empty() && parsed.commanders.is_empty() {
         return Err(ImportProblems::one_line("No cards found — is that a decklist?"));
     }
-    if format == MatchFormat::Commander {
-        // CR 903 — the commander section, pair, identity and 100-card
+    if let MatchFormat::Commander(kind) = format {
+        // CR 903 — the commander section, pair, identity, size and
         // singleton rules, all checked by the engine.
-        return match parsed.commander_list() {
+        return match parsed.command_list(kind) {
             Ok(list) => Ok(ImportedDeck { main: list.main, commanders: list.commanders, ..default() }),
             Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
         };
@@ -82,7 +84,7 @@ pub(crate) fn rules(format: MatchFormat) -> crabomination::format::Format {
     use crabomination::format::Format;
     match format {
         MatchFormat::Constructed(pool) => pool.format(),
-        MatchFormat::Commander => Format::Commander,
+        MatchFormat::Commander(kind) => kind.format(),
         // Cube / SoS pools and sealed lists play limited-style 40-card rules.
         MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => Format::Draft,
     }
@@ -218,29 +220,42 @@ pub(crate) fn handle_import_buttons(
     fields: Res<MenuFields>,
     import_q: Query<&Interaction, (Changed<Interaction>, With<ImportDeckButton>)>,
     paste_q: Query<&Interaction, (Changed<Interaction>, With<PasteDeckButton>)>,
+    mut incoming: Local<Option<Incoming>>,
 ) {
     let mut file = None;
-    let text = if import_q.iter().any(|i| *i == Interaction::Pressed) {
+    if import_q.iter().any(|i| *i == Interaction::Pressed) {
         let path = fields.deck_path.trim();
-        file = Some(std::path::PathBuf::from(path));
-        match read_deck_file(path) {
-            Ok(text) => text,
-            Err(why) => {
-                status.0 = why;
-                return;
+        let text = if is_link(path) {
+            path.to_string()
+        } else {
+            file = Some(std::path::PathBuf::from(path));
+            match read_deck_file(path) {
+                Ok(text) => text,
+                Err(why) => {
+                    status.0 = why;
+                    return;
+                }
             }
-        }
+        };
+        *incoming = Some(Incoming::Text(text));
     } else if paste_q.iter().any(|i| *i == Interaction::Pressed) {
-        // Desktop reads resolve at once; this group is native-only.
-        match clipboard.fetch_text().poll_result() {
-            Some(Ok(text)) if !text.trim().is_empty() => text,
-            _ => {
-                status.0 = "The clipboard has no text — copy a decklist first.".into();
-                return;
-            }
+        *incoming = Some(Incoming::Clipboard(clipboard.fetch_text()));
+    }
+    let text = match incoming.as_mut().and_then(Incoming::poll) {
+        None => return,
+        Some(Got::Soon(what)) => {
+            status.0 = what;
+            return;
         }
-    } else {
-        return;
+        Some(Got::Not(why)) => {
+            *incoming = None;
+            status.0 = why;
+            return;
+        }
+        Some(Got::List(text)) => {
+            *incoming = None;
+            text
+        }
     };
     match import_deck(&text, fields.format) {
         Ok(mut deck) => {
@@ -350,7 +365,7 @@ fn spawn_report(commands: &mut Commands, ui_fonts: &UiFonts, problems: &ImportPr
                 })
                 .with_children(|row| {
                     row.spawn((
-                        Text::new("Esc closes"),
+                        crate::keybinds::esc_text("Esc closes"),
                         tf(12.0),
                         TextColor(theme::text_muted()),
                     ));
@@ -492,7 +507,7 @@ mod tests {
         assert_eq!(problems.heading, "It isn't a legal Modern deck:");
         assert!(!problems.lines.is_empty());
 
-        let Err(problems) = import_deck("Commander\n1 Lightning Bolt\n", MatchFormat::Commander) else {
+        let Err(problems) = import_deck("Commander\n1 Lightning Bolt\n", MatchFormat::COMMANDER) else {
             panic!("imported")
         };
         assert_eq!(problems.heading, "It isn't a legal Commander deck:");

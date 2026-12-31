@@ -2526,6 +2526,7 @@ dependencies = [
  "socket2",
  "thiserror 2.0.21",
  "tungstenite",
+ "web-time",
  "zstd",
 ]
 
@@ -2749,6 +2750,13 @@ dependencies = [
  "crabomination_catalog",
  "rand 0.10.5",
  "serde_json",
+]
+
+[[package]]
+name = "crabomination_unpack"
+version = "0.1.0"
+dependencies = [
+ "ruzstd 0.8.3",
 ]
 
 [[package]]

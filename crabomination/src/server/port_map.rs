@@ -7,17 +7,29 @@
 //! and open the port. Many routers have it switched off, and an address the
 //! provider shares among customers can't be reached whatever the router does;
 //! [`open`] says which it was.
+//!
+//! IPv6 is another way in, and then the only one. There every machine has a
+//! public address of its own, which no provider shares out, and the router only
+//! keeps strangers off it. It is asked to let them in to these ports, by the
+//! same protocol's newer service; one that doesn't know it may let them in
+//! anyway, or never, and nobody in here can tell. A friend needs IPv6 too.
 
 use std::io::{self, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6, TcpStream, UdpSocket};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Where devices listen for the question.
 const SEARCH: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(239, 255, 255, 250), 1900);
+/// The same over IPv6: this link, and this site.
+const SEARCH_6: [Ipv6Addr; 2] = [Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xc), Ipv6Addr::new(0xff05, 0, 0, 0, 0, 0, 0, 0xc)];
 /// What a router is asked for by, and a stricter one's newer name.
 const ROUTERS: [&str; 2] =
     ["urn:schemas-upnp-org:device:InternetGatewayDevice:1", "urn:schemas-upnp-org:device:InternetGatewayDevice:2"];
+/// What opens a port of its own to the internet, by any of its names, and what
+/// lets the internet in to an address behind it.
+const PORTS: &[&str] = &["WANIPConnection", "WANPPPConnection"];
+const FIREWALL: &[&str] = &["WANIPv6FirewallControl"];
 /// How long routers have to answer it.
 const SEARCH_TIME: Duration = Duration::from_secs(3);
 /// For each step of a conversation with one.
@@ -66,8 +78,18 @@ impl From<io::Error> for Refusal {
 pub enum State {
     Asking,
     /// Where players on the internet connect.
-    Open(SocketAddrV4),
-    Refused(Refusal),
+    Open(SocketAddr),
+    /// Why they can't. With an address, nobody knows: a friend who has IPv6
+    /// too may get in there, unless something on the way stops them.
+    Refused(Refusal, Option<SocketAddrV6>),
+}
+
+/// Where the asking happens.
+struct Network {
+    search: SocketAddr,
+    search_6: Vec<SocketAddr>,
+    /// This machine's public address, if players can come in by it.
+    here_6: Option<Ipv6Addr>,
 }
 
 /// Ports the router keeps open for this machine. Dropping it closes them.
@@ -84,12 +106,89 @@ impl Opened {
 }
 
 /// Ask for `count` ports in a row to go to those from `port` of this machine,
-/// on a thread that keeps them open afterwards.
-pub fn open(port: u16, count: u16) -> io::Result<Opened> {
-    open_at(SEARCH.into(), port, count)
+/// on a thread that keeps them open afterwards. `ipv6`: this machine listens
+/// there too.
+pub fn open(port: u16, count: u16, ipv6: bool) -> io::Result<Opened> {
+    // Which of a machine's networks a multicast goes out on is its number's
+    // say. One that isn't there is an error at once.
+    let on_every = |ip: Ipv6Addr| (0..64).map(move |network| SocketAddrV6::new(ip, SEARCH.port(), 0, network).into());
+    let network = Network {
+        search: SEARCH.into(),
+        search_6: SEARCH_6.into_iter().flat_map(on_every).collect(),
+        here_6: ipv6.then(public_ipv6).flatten(),
+    };
+    open_at(network, port, count)
 }
 
-fn open_at(search: SocketAddr, port: u16, count: u16) -> io::Result<Opened> {
+/// The address of this machine that the internet's IPv6 sees, if it has any.
+/// Nothing is sent.
+fn public_ipv6() -> Option<Ipv6Addr> {
+    let socket = UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((Ipv6Addr::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888), 53)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V6(ip) if is_public_6(ip) => Some(ip),
+        _ => None,
+    }
+}
+
+/// What lets players in.
+enum Way {
+    /// Ports of the router's own, from this one on.
+    Ports { router: Router, first: u16 },
+    /// Its word that they may come to `at`, by the numbers it gave.
+    Firewall { router: Router, at: SocketAddrV6, holes: Vec<String> },
+    /// Nothing is in it.
+    Free,
+}
+
+impl Way {
+    fn find(network: &Network, port: u16, count: u16) -> Result<(SocketAddr, Way), State> {
+        let why = match find(network.search, network.here_6, PORTS).and_then(|router| Ok((router.open(port, count)?, router))) {
+            Ok((public, router)) => return Ok((public.into(), Way::Ports { router, first: public.port() })),
+            Err(why) => why,
+        };
+        let Some(here) = network.here_6 else { return Err(State::Refused(why, None)) };
+        // Most take the question only from the address that it is about, so by
+        // IPv6; a few know the service and are found the old way.
+        for search in [&network.search_6[..], &[network.search]] {
+            let Ok(router) = find_any(search, network.here_6, FIREWALL) else { continue };
+            match router.let_in(here, port, count) {
+                Ok((at, holes)) => {
+                    let way = if holes.is_empty() { Way::Free } else { Way::Firewall { router, at, holes } };
+                    return Ok((at.into(), way));
+                }
+                Err(e) => eprintln!("router: IPv6 stays shut: {e}"),
+            }
+        }
+        Err(State::Refused(why, Some(SocketAddrV6::new(here, port, 0, 0))))
+    }
+
+    /// Ask again before it runs out, and say where players come now if that
+    /// has changed: an IPv6 address may last a day. A router that forgets,
+    /// after losing its power for example, is told again.
+    fn keep(&mut self, port: u16, count: u16) -> Result<Option<SocketAddr>, Refusal> {
+        match self {
+            Way::Ports { router, first } => router.map_all(*first, port, count)?,
+            Way::Firewall { router, at, holes } => {
+                let here = public_ipv6().unwrap_or(*at.ip());
+                (*at, *holes) = router.let_in(here, port, count)?;
+                return Ok(Some((*at).into()));
+            }
+            Way::Free => {}
+        }
+        Ok(None)
+    }
+
+    fn close(self, count: u16) {
+        match self {
+            Way::Ports { router, first } => router.close(first, count),
+            Way::Firewall { router, holes, .. } => router.shut(&holes),
+            Way::Free => {}
+        }
+    }
+}
+
+fn open_at(network: Network, port: u16, count: u16) -> io::Result<Opened> {
     let state = Arc::new(Mutex::new(State::Asking));
     let (stay, left) = mpsc::channel::<()>();
     let shown = Arc::clone(&state);
@@ -99,21 +198,22 @@ fn open_at(search: SocketAddr, port: u16, count: u16) -> io::Result<Opened> {
                 *state = now;
             }
         };
-        let (router, first) = match find(search).and_then(|router| Ok((router.open(port, count)?, router))) {
-            Ok((public, router)) => {
+        let mut way = match Way::find(&network, port, count) {
+            Ok((public, way)) => {
                 say(State::Open(public));
-                (router, public.port())
+                way
             }
-            Err(why) => return say(State::Refused(why)),
+            Err(refused) => return say(refused),
         };
         while left.recv_timeout(LEASE / 2) == Err(mpsc::RecvTimeoutError::Timeout) {
-            // One that forgets, after losing its power for example, is told
-            // again; one that refuses now may take it the next time.
-            if let Err(why) = router.map_all(first, port, count) {
-                eprintln!("router: the port isn't open any more: {why}");
+            // One that refuses now may take it the next time.
+            match way.keep(port, count) {
+                Ok(Some(public)) => say(State::Open(public)),
+                Ok(None) => {}
+                Err(why) => eprintln!("router: the port isn't open any more: {why}"),
             }
         }
-        router.close(first, count);
+        way.close(count);
     })?;
     Ok(Opened { state, _stay: stay })
 }
@@ -126,16 +226,28 @@ struct Router {
     service: String,
 }
 
-/// The first router that answers and has a connection to open a port on.
-fn find(search: SocketAddr) -> Result<Router, Refusal> {
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
-    for kind in ROUTERS {
-        let ask = format!(
-            "M-SEARCH * HTTP/1.1\r\nHOST: {}\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: {kind}\r\n\r\n",
-            SEARCH
-        );
-        // Without a network there is nobody to ask.
-        socket.send_to(ask.as_bytes(), search).map_err(|_| Refusal::NoRouter)?;
+/// The first router asked at `search` that answers and has one of `services`.
+/// `here`: as in [`Network`].
+fn find(search: SocketAddr, here: Option<Ipv6Addr>, services: &[&str]) -> Result<Router, Refusal> {
+    find_any(&[search], here, services)
+}
+
+fn find_any(search: &[SocketAddr], here: Option<Ipv6Addr>, services: &[&str]) -> Result<Router, Refusal> {
+    let Some(first) = search.first() else { return Err(Refusal::NoRouter) };
+    let any: IpAddr = if first.is_ipv6() { Ipv6Addr::UNSPECIFIED.into() } else { Ipv4Addr::UNSPECIFIED.into() };
+    let socket = UdpSocket::bind((any, 0))?;
+    let mut sent = false;
+    for (at, kind) in search.iter().flat_map(|at| ROUTERS.map(|kind| (at, kind))) {
+        let host = match at {
+            SocketAddr::V4(_) => SEARCH.to_string(),
+            SocketAddr::V6(at) => format!("[{}]:{}", at.ip(), SEARCH.port()),
+        };
+        let ask = format!("M-SEARCH * HTTP/1.1\r\nHOST: {host}\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: {kind}\r\n\r\n");
+        sent |= socket.send_to(ask.as_bytes(), at).is_ok();
+    }
+    // Without a network there is nobody to ask.
+    if !sent {
+        return Err(Refusal::NoRouter);
     }
     let until = Instant::now() + SEARCH_TIME;
     let mut asked = Vec::new();
@@ -149,12 +261,23 @@ fn find(search: SocketAddr) -> Result<Router, Refusal> {
         socket.set_read_timeout(Some(left))?;
         let Ok((n, from)) = socket.recv_from(&mut reply) else { return Err(why) };
         let text = String::from_utf8_lossy(&reply[..n]);
-        let Some(url) = header(&text, "location").and_then(Url::read) else { continue };
-        // Its own word for where it is, and nobody else's.
-        if url.addr.ip() != from.ip() || asked.contains(&url) {
+        let Some(mut url) = header(&text, "location").and_then(Url::read) else { continue };
+        // Its own word for where it is, and nobody else's. By IPv6 it has
+        // several: that on this link, and those of the network this machine
+        // has its own from.
+        let its_own = match (url.addr.ip(), from.ip()) {
+            (IpAddr::V6(ip), IpAddr::V6(_)) if here.is_some_and(|here| ip.segments()[..4] == here.segments()[..4]) => true,
+            (ip, from) => ip == from,
+        };
+        if !its_own || asked.contains(&url) {
             continue;
         }
-        match describe(&url) {
+        if let (SocketAddr::V6(url), SocketAddr::V6(from)) = (&mut url.addr, from)
+            && url.ip() == from.ip()
+        {
+            url.set_scope_id(from.scope_id());
+        }
+        match describe(&url, services) {
             Ok(router) => return Ok(router),
             Err(e) => why = e,
         }
@@ -173,21 +296,22 @@ impl Url {
     fn read(url: &str) -> Option<Url> {
         let rest = url.trim().strip_prefix("http://")?;
         let (host, path) = rest.split_once('/').map_or((rest, "/".to_string()), |(host, path)| (host, format!("/{path}")));
-        let addr = host.parse().or_else(|_| host.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, 80))).ok()?;
+        let addr = host.parse().or_else(|_| host.trim_matches(['[', ']']).parse::<IpAddr>().map(|ip| SocketAddr::new(ip, 80)));
+        let addr = addr.ok()?;
         // It goes into a request as it is.
         (!path.contains(|c: char| c.is_whitespace() || c.is_control())).then_some(Url { addr, path })
     }
 }
 
-/// Read the description at `url` for the way to its internet connection.
-fn describe(url: &Url) -> Result<Router, Refusal> {
+/// Read the description at `url` for the way to one of `services`.
+fn describe(url: &Url, services: &[&str]) -> Result<Router, Refusal> {
     let (_, page) = request(url, "GET", "", "")?;
     for service in page.split("<service>").skip(1) {
         let service = service.split("</service>").next().unwrap_or_default();
         let (Some(kind), Some(control)) = (tag(service, "serviceType"), tag(service, "controlURL")) else { continue };
         // It goes into a header and into XML as it is.
         let named = kind.chars().all(|c| c.is_ascii_alphanumeric() || ":-_.".contains(c));
-        if !named || !["WANIPConnection", "WANPPPConnection"].iter().any(|one| kind.contains(one)) {
+        if !named || !services.iter().any(|one| kind.contains(one)) {
             continue;
         }
         let path = match Url::read(control) {
@@ -265,6 +389,55 @@ impl Router {
         }
     }
 
+    /// Let the internet in to `count` ports from `port` of this machine, whose
+    /// public address is `here`, and say where that is and the numbers this goes
+    /// by: none, if nobody is kept out. Asked again, it lasts longer.
+    fn let_in(&self, here: Ipv6Addr, port: u16, count: u16) -> Result<(SocketAddrV6, Vec<String>), Refusal> {
+        let said = |reply: &str, name: &str| tag(reply, name).map(|v| matches!(v.trim(), "1" | "true" | "yes"));
+        let reply = self.command("GetFirewallStatus", &[]).map_err(|(_, why)| Refusal::Router(why))?;
+        // A machine has several addresses: the one the router knows it by.
+        let here = match TcpStream::connect_timeout(&self.addr, TIMEOUT)?.local_addr()?.ip() {
+            IpAddr::V6(ip) if is_public_6(ip) => ip,
+            _ => here,
+        };
+        let at = SocketAddrV6::new(here, port, 0, 0);
+        if said(&reply, "FirewallEnabled") == Some(false) {
+            return Ok((at, vec![]));
+        }
+        if said(&reply, "InboundPinholeAllowed") == Some(false) {
+            return Err(Refusal::Router("it lets nobody in by IPv6".into()));
+        }
+        let mut holes = Vec::new();
+        for port in port..port + count {
+            let asked = self.command("AddPinhole", &[
+                ("RemoteHost", ""),
+                ("RemotePort", "0"),
+                ("InternalClient", &here.to_string()),
+                ("InternalPort", &port.to_string()),
+                ("Protocol", "6"),
+                ("LeaseTime", &LEASE.as_secs().to_string()),
+            ]);
+            match asked {
+                Ok(reply) => {
+                    // It goes into XML as it is.
+                    let number = tag(&reply, "UniqueID").unwrap_or_default().trim();
+                    holes.push(number.chars().filter(char::is_ascii_alphanumeric).collect());
+                }
+                Err((_, why)) => {
+                    self.shut(&holes);
+                    return Err(Refusal::Router(why));
+                }
+            }
+        }
+        Ok((at, holes))
+    }
+
+    fn shut(&self, holes: &[String]) {
+        for hole in holes {
+            let _ = self.command("DeletePinhole", &[("UniqueID", hole)]);
+        }
+    }
+
     /// The answer to a command, or UPnP's number for what is wrong and its
     /// words for it.
     fn command(&self, name: &str, with: &[(&str, &str)]) -> Result<String, (u32, String)> {
@@ -293,10 +466,14 @@ fn request(url: &Url, method: &str, headers: &str, body: &str) -> io::Result<(u3
     let mut stream = TcpStream::connect_timeout(&url.addr, TIMEOUT)?;
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
+    // Without the number of the network it is on, which only counts in here.
+    let host = match url.addr {
+        SocketAddr::V6(at) => format!("[{}]:{}", at.ip(), at.port()),
+        at => at.to_string(),
+    };
     let text = format!(
-        "{method} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nContent-Length: {}\r\n{headers}\r\n{body}",
+        "{method} {} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Length: {}\r\n{headers}\r\n{body}",
         url.path,
-        url.addr,
         body.len(),
     );
     stream.write_all(text.as_bytes())?;
@@ -363,6 +540,13 @@ fn is_public(ip: Ipv4Addr) -> bool {
     !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast() || shared)
 }
 
+/// The same for IPv6: not this link's own addresses, nor a home network's, nor
+/// those that only wrap an IPv4 one.
+fn is_public_6(ip: Ipv6Addr) -> bool {
+    let [a, b, ..] = ip.segments();
+    a & 0xE000 == 0x2000 && a != 0x2002 && !(a == 0x2001 && b < 0x200)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -403,13 +587,15 @@ mod tests {
                     let service = |kind: &str, url: &str| {
                         format!("<service><serviceType>urn:x:service:{kind}:1</serviceType><controlURL>{url}</controlURL></service>")
                     };
-                    (200, service("Layer3Forwarding", "/no") + &service("WANIPConnection", "/control"))
+                    let firewall = service("WANIPv6FirewallControl", "/control");
+                    (200, service("Layer3Forwarding", "/no") + &service("WANIPConnection", "/control") + &firewall)
                 } else {
                     assert!(text.starts_with("POST /control "), "{text}");
                     let name = header(&text, "soapaction").unwrap().split('#').nth(1).unwrap().trim_matches('"').to_string();
-                    let port = tag(&text, "NewExternalPort").unwrap_or_default().to_string();
-                    let to = tag(&text, "NewInternalPort").unwrap_or_default();
-                    let lease = tag(&text, "NewLeaseDuration").unwrap_or_default();
+                    let any = |names: [&str; 3]| names.into_iter().find_map(|name| tag(&text, name)).unwrap_or_default();
+                    let port = any(["NewExternalPort", "InternalClient", "UniqueID"]);
+                    let to = any(["NewInternalPort", "InternalPort", "-"]);
+                    let lease = any(["NewLeaseDuration", "LeaseTime", "-"]);
                     asked.send(format!("{name} {port} {to} {lease}").trim_end().to_string()).unwrap();
                     answer(&name, &text)
                 };
@@ -418,6 +604,11 @@ mod tests {
             }
         });
         (search, list)
+    }
+
+    /// A network with that router, on a machine without IPv6.
+    fn only(search: SocketAddr) -> Network {
+        Network { search, search_6: vec![], here_6: None }
     }
 
     fn settled(opened: &Opened) -> State {
@@ -441,7 +632,7 @@ mod tests {
     #[test]
     fn a_router_opens_the_ports_and_closes_them_again() {
         let (at, asked) = router(|name, _| if name == "GetExternalIPAddress" { address("8.8.4.4") } else { (200, String::new()) });
-        let opened = open_at(at, 7777, 2).unwrap();
+        let opened = open_at(only(at), 7777, 2).unwrap();
         assert_eq!(settled(&opened), State::Open("8.8.4.4:7777".parse().unwrap()));
         drop(opened);
         let all: Vec<_> = (0..5).map(|_| asked.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
@@ -464,14 +655,14 @@ mod tests {
             "AddPortMapping" if tag(text, "NewLeaseDuration") != Some("0") => error(725, "OnlyPermanentLeasesSupported"),
             _ => (200, String::new()),
         });
-        let opened = open_at(at, 7777, 2).unwrap();
+        let opened = open_at(only(at), 7777, 2).unwrap();
         assert_eq!(settled(&opened), State::Open("8.8.4.4:27777".parse().unwrap()));
     }
 
     #[test]
     fn it_says_why_not() {
-        let refused = |answer: fn(&str, &str) -> (u32, String)| match settled(&open_at(router(answer).0, 7777, 1).unwrap()) {
-            State::Refused(why) => why,
+        let refused = |answer: fn(&str, &str) -> (u32, String)| match settled(&open_at(only(router(answer).0), 7777, 1).unwrap()) {
+            State::Refused(why, None) => why,
             other => panic!("{other:?}"),
         };
         assert_eq!(refused(|_, _| address("100.72.1.1")), Refusal::Shared(Ipv4Addr::new(100, 72, 1, 1)));
@@ -479,8 +670,53 @@ mod tests {
         assert_eq!(refused(no), Refusal::Router("Action not authorized".into()));
         // Nobody there.
         let quiet = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let opened = open_at(quiet.local_addr().unwrap(), 7777, 1).unwrap();
-        assert_eq!(settled(&opened), State::Refused(Refusal::NoRouter));
+        let opened = open_at(only(quiet.local_addr().unwrap()), 7777, 1).unwrap();
+        assert_eq!(settled(&opened), State::Refused(Refusal::NoRouter, None));
+    }
+
+    /// Behind a provider's router the port is no use, and by IPv6 this machine
+    /// can be reached if its own router lets strangers in to it.
+    #[test]
+    fn ipv6_is_a_way_in_where_the_port_is_none() {
+        let here: Ipv6Addr = "2a00:1450:4001::1".parse().unwrap();
+        let network = |search| Network { search, search_6: vec![], here_6: Some(here) };
+        let shared = |name: &str, _: &str| match name {
+            "GetExternalIPAddress" => address("100.72.1.1"),
+            "GetFirewallStatus" => {
+                (200, "<FirewallEnabled>1</FirewallEnabled><InboundPinholeAllowed>1</InboundPinholeAllowed>".into())
+            }
+            "AddPinhole" => (200, "<UniqueID>42</UniqueID>".into()),
+            _ => (200, String::new()),
+        };
+        let (at, asked) = router(shared);
+        let opened = open_at(network(at), 7777, 2).unwrap();
+        assert_eq!(settled(&opened), State::Open("[2a00:1450:4001::1]:7777".parse().unwrap()));
+        drop(opened);
+        let all: Vec<_> = (0..6).map(|_| asked.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
+        assert_eq!(all, [
+            "GetExternalIPAddress",
+            "GetFirewallStatus",
+            "AddPinhole 2a00:1450:4001::1 7777 7200",
+            "AddPinhole 2a00:1450:4001::1 7778 7200",
+            "DeletePinhole 42",
+            "DeletePinhole 42",
+        ]);
+
+        // A router that keeps nobody out needs no asking. One that lets nobody
+        // in leaves only the address, for a friend to try.
+        let state = |answer| settled(&open_at(network(router(answer).0), 7777, 2).unwrap());
+        let free = |name: &str, text: &str| match name {
+            "GetFirewallStatus" => (200, "<FirewallEnabled>0</FirewallEnabled>".into()),
+            "AddPinhole" => panic!("{text}"),
+            _ => address("10.0.0.2"),
+        };
+        assert_eq!(state(free), State::Open("[2a00:1450:4001::1]:7777".parse().unwrap()));
+        let no: fn(&str, &str) -> (u32, String) = |name, _| match name {
+            "GetExternalIPAddress" => address("10.0.0.2"),
+            _ => error(606, "Action not authorized"),
+        };
+        let maybe = Some("[2a00:1450:4001::1]:7777".parse().unwrap());
+        assert_eq!(settled(&open_at(network(router(no).0), 7777, 2).unwrap()), State::Refused(Refusal::Shared(Ipv4Addr::new(10, 0, 0, 2)), maybe));
     }
 
     #[test]
@@ -493,5 +729,10 @@ mod tests {
         for (ip, public) in [("8.8.8.8", true), ("192.168.0.1", false), ("100.64.0.1", false), ("100.128.0.1", true), ("10.0.0.1", false), ("192.0.0.2", false)] {
             assert_eq!(is_public(ip.parse().unwrap()), public, "{ip}");
         }
+        for (ip, public) in [("2a00:1450::1", true), ("fe80::1", false), ("fd00::1", false), ("::1", false), ("2002:808:808::1", false), ("2001:0:1::1", false), ("::ffff:8.8.8.8", false)] {
+            assert_eq!(is_public_6(ip.parse().unwrap()), public, "{ip}");
+        }
+        assert_eq!(Url::read("http://[2a00::1]:5000/x").unwrap().addr, "[2a00::1]:5000".parse().unwrap());
+        assert_eq!(Url::read("http://[2a00::1]/x").unwrap().addr, "[2a00::1]:80".parse().unwrap());
     }
 }

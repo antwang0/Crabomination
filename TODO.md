@@ -922,15 +922,17 @@ game playable in a browser without installation.
 
 Phases A–N shipped (FEATURE_ROADMAP's "Commander status" is the map). Open:
 - **CR 805 residue** (the option itself shipped, `game/shared_turn.rs`): an effect controlling a player controls their
-  team (805.8); the client reads `active_player == your_seat` (focus, input, auto-advance, phase), so a human teammate
-  would see the shared turn as an opponent's. No lobby offers 2HG; `CRAB_POD_VARIANT=2hg|archenemy` plays it.
+  team (805.8). The lobby and the menu offer 2HG since 2026-12-28 (`ClientView::has_turn`);
+  `CRAB_POD_VARIANT=2hg|archenemy` plays it in the tools.
 
 ### Draft / Sealed / Brawl
-- Draft: 8-player pods, against bots and online with 2 to 4 players
-  (`draft.rs`, `server/draft_table.rs`).
+- Draft: 8-player pods, against bots and online with 2 to 6 players
+  (`draft.rs`, `server/draft_table.rs`), with the packs of any real set
+  (`boosters.rs`); Winston and Grid for two (`duel_draft.rs`).
 - Sealed: six packs per player and a deck built from them, the same two ways
   (`--decks sealed` in the tools). Best of three since 2026-12-23.
-- Brawl is gated beside Commander by `apply_format`.
+- Brawl, Oathbreaker and Pauper Commander are gated beside Commander by
+  `apply_format` (`CommanderKind`), online and against bots.
 
 ---
 

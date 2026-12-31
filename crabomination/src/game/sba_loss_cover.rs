@@ -51,6 +51,7 @@ impl GameState {
     /// CR 104.1 / 104.2b — an effect says `winner` wins: the game ends there,
     /// a seat that "can't lose" included (Lich's Mastery's ruling). Only "your
     /// opponents can't win the game" stops it (Platinum Angel, CR 104.3d).
+    /// A teammate wins with them (CR 810.8a).
     pub(crate) fn award_win(&mut self, winner: usize, events: &mut Vec<GameEvent>) {
         if self.player_cant_win_game(winner) {
             return;

@@ -46,8 +46,6 @@ pub enum SettingRow {
     SortHand,
     Takebacks,
     ReducedMotion,
-    /// The camera leans toward the active player's board (pods).
-    FollowTurn,
     /// The color blind friendly set of colors (`crate::colors`).
     ColorBlind,
     HighContrast,
@@ -57,6 +55,11 @@ pub enum SettingRow {
     WinMeter,
     /// What the others did, as your turn starts (`systems::recap`).
     TurnRecap,
+    /// The view leans to whoever's turn it is, in a pod
+    /// (`systems::camera_zoom::lean_to_the_turn`).
+    FollowTurn,
+    /// The bots offer deals (`systems::deals`).
+    BotDeals,
     /// A downloaded game asks for the latest version when it starts
     /// (`crate::updates`).
     Updates,
@@ -79,12 +82,12 @@ impl SettingRow {
     const COLUMNS: [&[(&str, &[SettingRow])]; 2] = [
         &[
             ("Screen", &[Self::WindowMode, Self::Resolution, Self::Maximize, Self::Quality, Self::UiSize]),
-            ("Sound and motion", &[Self::Sound, Self::AnimSpeed, Self::ReducedMotion, Self::FollowTurn]),
+            ("Sound and motion", &[Self::Sound, Self::AnimSpeed, Self::ReducedMotion]),
         ],
         &[
             ("Cards", &[Self::FullArt, Self::WholeCards, Self::SortHand]),
             ("Colors", &[Self::ColorBlind, Self::HighContrast]),
-            ("Play", &[Self::Takebacks, Self::TurnRecap, Self::WinMeter, Self::Keys]),
+            ("Play", &[Self::Takebacks, Self::TurnRecap, Self::FollowTurn, Self::BotDeals, Self::WinMeter, Self::Keys]),
             ("Downloads", &[Self::Updates]),
         ],
     ];
@@ -110,12 +113,13 @@ impl SettingRow {
             Self::SortHand => "Sort hand",
             Self::Takebacks => "Take-backs",
             Self::ReducedMotion => "Reduced motion",
-            Self::FollowTurn => "Follow the turn (pods)",
             Self::ColorBlind => "Color blind friendly",
             Self::HighContrast => "High contrast",
             Self::Sound => "Sound",
             Self::WinMeter => "Win-chance meter (duels)",
             Self::TurnRecap => "Recap when your turn starts",
+            Self::FollowTurn => "View follows the turn",
+            Self::BotDeals => "Deals from bots",
             Self::Updates => "Look for new versions",
             Self::Keys => "Keyboard shortcuts",
         }
@@ -129,8 +133,9 @@ impl SettingRow {
             Self::Takebacks => "Undo your last action, in games against bots.",
             Self::WinMeter => "Shows how likely you are to win, as the computer sees it.",
             Self::TurnRecap => "What the others did since your last turn. Its key shows it at any time.",
+            Self::FollowTurn => "With three players or more, the view moves closer to the board of whoever's turn it is, and back when it is up to you.",
+            Self::BotDeals => "With three players or more, a bot in trouble asks for peace, or for help against whoever is far ahead. You can always offer them deals yourself.",
             Self::ReducedMotion => "Fewer shakes, flashes and moving cards.",
-            Self::FollowTurn => "In games of three or more, the camera leans toward whoever's turn it is.",
             _ => return None,
         })
     }
@@ -290,7 +295,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
         ))
         .with_children(|b| {
             b.spawn((
-                Text::new("Done (Esc)"),
+                crate::keybinds::esc_text("Done (Esc)"),
                 tf(14.0),
                 TextColor(theme::TEXT_PRIMARY),
                 Pickable::IGNORE,
@@ -326,7 +331,6 @@ pub fn update_setting_values(
             SettingRow::SortHand => on_off(play.sort_hand).into(),
             SettingRow::Takebacks => play.takebacks.label().to_string(),
             SettingRow::ReducedMotion => on_off(play.reduced_motion).into(),
-            SettingRow::FollowTurn => on_off(play.follow_turn).into(),
             SettingRow::ColorBlind => on_off(play.color_blind).into(),
             SettingRow::HighContrast => on_off(play.high_contrast).into(),
             SettingRow::Sound => match play.sound_volume {
@@ -335,6 +339,8 @@ pub fn update_setting_values(
             },
             SettingRow::WinMeter => on_off(play.win_meter).into(),
             SettingRow::TurnRecap => on_off(play.turn_recap).into(),
+            SettingRow::FollowTurn => on_off(play.follow_turn).into(),
+            SettingRow::BotDeals => on_off(play.bot_deals).into(),
             SettingRow::Updates => on_off(play.look_for_updates).into(),
             SettingRow::Keys => "Change…".into(),
         };
@@ -467,11 +473,6 @@ pub fn handle_setting_rows(
                 store.0.gameplay.reduced_motion = gameplay.reduced_motion;
                 dirty = true;
             }
-            SettingRow::FollowTurn => {
-                gameplay.follow_turn = !gameplay.follow_turn;
-                store.0.gameplay.follow_turn = gameplay.follow_turn;
-                dirty = true;
-            }
             SettingRow::ColorBlind => {
                 gameplay.color_blind = !gameplay.color_blind;
                 store.0.gameplay.color_blind = gameplay.color_blind;
@@ -498,6 +499,15 @@ pub fn handle_setting_rows(
             SettingRow::TurnRecap => {
                 gameplay.turn_recap = !gameplay.turn_recap;
                 store.0.gameplay.turn_recap = gameplay.turn_recap;
+                dirty = true;
+            }
+            SettingRow::BotDeals => {
+                gameplay.bot_deals = !gameplay.bot_deals;
+                store.0.gameplay.bot_deals = gameplay.bot_deals;
+            }
+            SettingRow::FollowTurn => {
+                gameplay.follow_turn = !gameplay.follow_turn;
+                store.0.gameplay.follow_turn = gameplay.follow_turn;
                 dirty = true;
             }
             SettingRow::Updates => {

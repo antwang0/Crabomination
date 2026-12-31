@@ -17,6 +17,7 @@ use bevy::prelude::*;
 use crabomination::cube::CardFactory;
 use crabomination::draft::DraftNotes;
 use crabomination::game::{GameEvent, GameState};
+use crabomination::house::HouseRules;
 use crabomination::net::{BotKind, TableSettings, wire_events};
 use crabomination::server::game_record::{self, Journal, Restored, SeatRecord, TableRecord};
 use crabomination::server::{ENGINE_STACK_BYTES, MatchOutcome};
@@ -27,7 +28,7 @@ use crate::dealing::{Decks, Lead};
 use crate::deck_builder::ToBuild;
 use crate::game::{CardNames, GameLog};
 use crate::menu::{
-    AppState, BotStrength, DraftedDecks, ImportedDeck, MatchFormat, MatchStart, MenuFields, MenuStatus, NetMode,
+    AppState, BotStrength, DraftedDecks, DraftedSeat, ImportedDeck, MatchFormat, MatchStart, MenuFields, MenuStatus, NetMode,
     PendingNetMode,
 };
 use crate::series::{SavedMatch, Series};
@@ -63,6 +64,19 @@ struct Note {
     brought: Option<List>,
     /// Those of a draft: the player's, the other one's.
     drafted: Option<(List, List, [DraftNotes; 2])>,
+    /// Those of a draft at a table with more seats.
+    #[serde(default)]
+    more_drafted: Vec<(List, DraftNotes)>,
+    /// The run they are of, and which opponent's (`crate::runs`).
+    #[serde(default)]
+    run: Option<(u64, Option<usize>)>,
+    /// Who of the adventure it is against (`crate::adventure`).
+    #[serde(default)]
+    foe: Option<String>,
+    #[serde(default)]
+    table_size: usize,
+    #[serde(default)]
+    house: HouseRules,
     /// The match it is a game of.
     series: Option<SavedMatch>,
 }
@@ -88,7 +102,12 @@ fn cards(names: &[String]) -> Option<Vec<CardFactory>> {
 impl Note {
     fn of(world: &World, format: MatchFormat) -> Note {
         let fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
-        let (brought, drafted) = world.get_resource::<MatchStart>().map(MatchStart::decks).unwrap_or_default();
+        let start = world.get_resource::<MatchStart>();
+        let (brought, drafted) = start.map(MatchStart::decks).unwrap_or_default();
+        let theirs = drafted.iter().flat_map(|decks| &decks.others);
+        let mut theirs = theirs.map(|o| (List { name: o.label.clone(), main: names(&o.deck), ..default() }, o.notes.clone()));
+        let first = theirs.next().unwrap_or_default();
+        let more_drafted = theirs.collect();
         Note {
             format: format.key(),
             best_of_three: fields.best_of_three,
@@ -108,10 +127,19 @@ impl Note {
                 side: names(&deck.side),
             }),
             drafted: drafted.map(|decks| {
-                let own = List { main: names(&decks.player_deck), side: names(&decks.player_side), ..default() };
-                let other = List { name: decks.opponent_label, main: names(&decks.opponent_deck), ..default() };
-                (own, other, decks.notes)
+                let own = List {
+                    name: decks.name,
+                    main: names(&decks.player_deck),
+                    side: names(&decks.player_side),
+                    ..default()
+                };
+                (own, first.0, [decks.notes, first.1])
             }),
+            more_drafted,
+            table_size: fields.table_size,
+            house: fields.house,
+            run: start.and_then(MatchStart::run),
+            foe: start.and_then(MatchStart::foe).map(Into::into),
             series: world.get_resource::<Series>().map(Series::save),
         }
     }
@@ -131,7 +159,12 @@ impl Note {
         fields.variant = self.variant;
         fields.lead = self.lead;
         fields.difficulty = self.difficulty;
+        if let MatchFormat::Commander(kind) = fields.format {
+            fields.kind = kind;
+        }
         fields.pod_size = self.pod_size;
+        fields.table_size = self.table_size;
+        fields.house = self.house;
         fields.pod_decks = self.pod_decks.clone();
         fields.duel_decks = self.duel_decks.clone();
         fields.cube = self.cube.as_deref().map(Into::into);
@@ -147,13 +180,19 @@ impl Note {
                 side: cards(&deck.side)?,
             })
         });
-        let drafted = self.drafted.as_ref().and_then(|(own, other, notes)| {
+        let seat = |list: &List, notes: &DraftNotes| {
+            Some(DraftedSeat { label: list.name.clone(), deck: cards(&list.main)?, notes: notes.clone() })
+        };
+        let drafted = self.drafted.as_ref().and_then(|(own, other, [notes, theirs])| {
+            let more = self.more_drafted.iter().map(|(list, notes)| seat(list, notes));
             Some(DraftedDecks {
+                name: if own.name.is_empty() { self.deck.name.clone() } else { own.name.clone() },
                 player_deck: cards(&own.main)?,
                 player_side: cards(&own.side)?,
-                opponent_deck: cards(&other.main)?,
-                opponent_label: other.name.clone(),
                 notes: notes.clone(),
+                others: std::iter::once(seat(other, theirs)).chain(more).collect::<Option<_>>()?,
+                run: self.run,
+                foe: self.foe.as_deref().and_then(crate::adventure::foe_of).map(|foe| foe.id),
             })
         });
         MatchStart::new(NetMode::LocalBot, self.format(), brought, drafted)
@@ -207,6 +246,7 @@ impl Entry {
     }
 
     /// The game's thread is done with it: it is over, or the player left.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn close(&self, outcome: &MatchOutcome) {
         let Some(winner) = outcome.winner else {
             // Out of a game that would go on without them, or out before they
@@ -308,6 +348,8 @@ struct Offer {
     line: String,
     /// It is between two games, and there are cards to trade.
     next_game: Option<bool>,
+    /// The run it is of.
+    run: Option<u64>,
 }
 
 enum News {
@@ -350,6 +392,11 @@ impl Story {
 }
 
 impl Unfinished {
+    /// The run (`runs::Run::id`) that the game it offers is of.
+    pub(crate) fn run(&self) -> Option<u64> {
+        self.offer.as_ref()?.run
+    }
+
     /// Do `work`, which reads what may be megabytes and plays a game again,
     /// on a thread with the engine's stack.
     fn ask(&mut self, work: impl FnOnce() -> News + Send + 'static) {
@@ -379,17 +426,29 @@ fn offer(entry: &Entry) -> Option<Offer> {
         MatchFormat::Constructed(crabomination::format::CardPool::Any) => "Constructed",
         format => format.label(),
     };
-    let with = if note.deck.name.is_empty() { String::new() } else { format!(" with {}", note.deck.name) };
+    let run = note.run.map(|(id, _)| id);
+    let with = match &note.drafted {
+        // One of the opponents of a draft or a pool, whose deck is known.
+        Some((_, theirs, _)) if (run.is_some() || note.foe.is_some()) && note.more_drafted.is_empty() => format!(" against {}", theirs.name),
+        _ if note.deck.name.is_empty() => String::new(),
+        _ => format!(" with {}", note.deck.name),
+    };
     if let Some(series) = &note.series
         && let Some(coming) = series.coming()
     {
         let line = format!("Your best of three in {format}{with} isn't over. {coming}.");
-        return Some(Offer { entry: entry.clone(), line, next_game: Some(series.has_sideboard()) });
+        return Some(Offer { entry: entry.clone(), line, next_game: Some(series.has_sideboard()), run });
     }
     let game = game_record::glance(&entry.journal()).filter(|game| game.played)?;
     let nth = note.series.as_ref().map(|series| format!(", game {} of a best of three,", series.game()));
-    let line = format!("You left a {format} game{with}{} on turn {}.", nth.unwrap_or_default(), game.turn);
-    Some(Offer { entry: entry.clone(), line, next_game: None })
+    let what = match (note.foe.is_some(), run) {
+        (true, _) => "your adventure".into(),
+        // The deck's name says which draft or pool it is of.
+        (_, Some(_)) if !with.is_empty() => "a game".into(),
+        _ => format!("a {format} game"),
+    };
+    let line = format!("You left {what}{with}{} on turn {}.", nth.unwrap_or_default(), game.turn);
+    Some(Offer { entry: entry.clone(), line, next_game: None, run })
 }
 
 /// Read the game back. What is wrong with it is for the player to read.
@@ -707,7 +766,7 @@ mod tests {
         world.insert_resource(PlayedDeck { name: "First".into(), odds: None });
         let head = r#"{"start":{"version":1,"players":["Ann","Bot"],"human_seats":[0],"rng":1,"state":{}}}"#;
         let begun = |deck: &str, played: bool| {
-            let mut note = Note::of(&world, MatchFormat::Commander);
+            let mut note = Note::of(&world, MatchFormat::COMMANDER);
             note.deck.name = deck.into();
             let entry = begin(&dir, &note).unwrap();
             let line = if played { r#"{"action":{"seat":0,"rng":1,"action":"PassPriority","outcome":"accepted"}}"# } else { "" };

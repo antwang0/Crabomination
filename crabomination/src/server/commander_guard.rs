@@ -84,7 +84,7 @@ fn threatens(state: &GameState, seat: usize, c: &CardInstance) -> bool {
         hit = hit.saturating_mul(2);
     }
     let dealt = state.commander_damage.get(&(seat, cmd)).copied().unwrap_or(0);
-    hit > 0 && dealt.saturating_add(hit) >= 21
+    hit > 0 && dealt.saturating_add(hit) >= state.commander_damage_loses()
 }
 
 /// An attack trigger on `c`'s side hands `c` double strike (Reyav's is

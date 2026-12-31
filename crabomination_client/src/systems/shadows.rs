@@ -19,8 +19,7 @@
 //! and those biases lifted the shadow test above a resting card (a card lies
 //! a few hundredths above the felt). With nothing flat left in the map the
 //! biases can be small and a resting card's shadow meets its edge.
-//! Highlight rings, counter chips and the eliminated seat's shroud cast
-//! nothing a player needs (a ring's halo round a card's shadow, a chip's on
+//! Highlight rings and counter chips cast nothing a player needs (a ring's halo round a card's shadow, a chip's on
 //! the unlit face it sits on) and are dropped too, as are all but every
 //! fourth card of a library pile — the rest only thicken a silhouette the
 //! fourth already draws. The stack lane's cards hang in front of the table,
@@ -29,6 +28,7 @@
 
 use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, NotShadowCaster};
 use bevy::prelude::*;
+use crate::card::Table;
 
 use crate::card::{CardHighlightAssets, DeckPile, StackCard};
 use crate::net_plugin::CurrentView;
@@ -100,12 +100,12 @@ pub fn fit_shadow_cascades(
     mut lights: Query<&mut CascadeShadowConfig, With<KeyLight>>,
 ) {
     let Ok(camera) = camera.single() else { return };
-    let (viewer, seats, spread) = view
+    let (table, spread) = view
         .0
         .as_ref()
-        .map(|cv| (cv.your_seat, cv.players.len(), crate::card::Spread::of(&cv.battlefield, cv.players.len())))
-        .unwrap_or((0, 2, Default::default()));
-    let area = crate::systems::table_cloth::play_area(viewer, seats, &spread);
+        .map(|cv| (Table::of(cv), crate::card::Spread::of(&cv.battlefield, Table::of(cv))))
+        .unwrap_or((Table::new(0, 2), Default::default()));
+    let area = crate::systems::table_cloth::play_area(table, &spread);
     let (near, far) = table_depth_span(camera, area);
     let want = fitted_cascades(near, far);
     for mut config in &mut lights {
@@ -129,7 +129,6 @@ fn quiet_flat_casters(
         Entity,
         Or<(
             Added<crate::systems::table_tint::SeatTint>,
-            Added<crate::systems::eliminated::EliminatedShroud>,
             Added<crate::systems::counter_coins::CounterCoin>,
         )>,
     >,
@@ -185,7 +184,7 @@ mod tests {
     fn the_fitted_cascades_cover_the_whole_table() {
         let pose = crate::card::framing::home_pose(2, Vec2::new(1920.0, 1080.0), 1.0, &Default::default());
         let camera = GlobalTransform::from(pose);
-        let area = crate::systems::table_cloth::play_area(0, 2, &Default::default());
+        let area = crate::systems::table_cloth::play_area(Table::new(0, 2), &Default::default());
         let (near, far) = table_depth_span(&camera, area);
         assert!(near > 1.0 && far > near, "span {near}..{far}");
         let config = fitted_cascades(near, far);
@@ -199,7 +198,7 @@ mod tests {
     fn a_pod_table_is_covered_too() {
         let pose = crate::card::framing::home_pose(4, Vec2::new(1920.0, 1080.0), 1.0, &Default::default());
         let camera = GlobalTransform::from(pose);
-        let area = crate::systems::table_cloth::play_area(0, 4, &Default::default());
+        let area = crate::systems::table_cloth::play_area(Table::new(0, 4), &Default::default());
         let (near, far) = table_depth_span(&camera, area);
         let config = fitted_cascades(near, far);
         assert!(*config.bounds.last().unwrap() >= far);

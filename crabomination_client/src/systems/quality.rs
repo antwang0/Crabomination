@@ -1,6 +1,6 @@
 //! The menu of a game (Esc, or "Menu" beside the turn line): every setting
 //! (`settings_menu::spawn_setting_rows`), and what is seldom done with the
-//! game itself: Export State, Surrender, Leave Game. Hidden by default;
+//! game itself: Report a Problem, Surrender, Leave Game. Hidden by default;
 //! [`close_settings_on_esc`] / [`open_settings_on_esc`] sit at opposite ends
 //! of the `systems::esc` precedence order. The in-turn Pass/End/Next/Auto-pass
 //! buttons live in `game_ui`'s action column.
@@ -88,10 +88,10 @@ pub fn setup_quality_panel(
             crate::systems::settings_menu::spawn_setting_rows(p, &ui_fonts, true);
 
             // ── Match ─────────────────────────────────────────────────
-            // Export State (also X) and Surrender (two-click confirm). Their
+            // Report a Problem (also X) and Surrender (two-click confirm). Their
             // handlers are `game_ui::buttons`' — they find the buttons by
             // component, wherever the buttons sit — and close this menu
-            // when they act, since the export prompt and the game-over
+            // when they act, since the report and the game-over
             // screen draw beneath it.
             p.spawn((
                 Text::new("Match"),
@@ -113,11 +113,11 @@ pub fn setup_quality_panel(
                     },
                     BackgroundColor(theme::BUTTON_NEUTRAL_BG),
                     HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                    crate::systems::game_ui::ExportStateButton,
+                    crate::systems::game_ui::ReportButton,
                 ))
                 .with_children(|b| {
                     b.spawn((
-                        crate::keybinds::key_text(crate::keybinds::Action::ExportState, "Export State ({})"),
+                        crate::keybinds::key_text(crate::keybinds::Action::ExportState, "Report a Problem ({})"),
                         tf(12.0),
                         TextColor(theme::TEXT_PRIMARY),
                         Pickable::IGNORE,
@@ -144,6 +144,21 @@ pub fn setup_quality_panel(
                         crate::systems::game_ui::SurrenderButtonLabel,
                     ));
                 });
+                // Online, where the server can keep the game.
+                row.spawn((
+                    Button,
+                    Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                        display: Display::None,
+                        ..default()
+                    },
+                    BackgroundColor(theme::BUTTON_NEUTRAL_BG),
+                    HoverTint::new(theme::BUTTON_NEUTRAL_BG),
+                    HoverTip::new("Go on with this game another day, if everyone at the table agrees. You find it under Online."),
+                    crate::asides::PutAsideButton,
+                    children![(Text::new("Put Aside"), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
+                ));
                 // While something was answered with "Always".
                 row.spawn((
                     Button,
@@ -204,7 +219,7 @@ pub fn setup_quality_panel(
                 ))
                 .with_children(|b| {
                     b.spawn((
-                        Text::new("Close (Esc)"),
+                        crate::keybinds::esc_text("Close (Esc)"),
                         tf(13.0),
                         TextColor(theme::TEXT_PRIMARY),
                         Pickable::IGNORE,
@@ -307,13 +322,21 @@ pub fn handle_leave_game_button(
     mut settings: ResMut<SettingsOpen>,
     mut pending: ResMut<crate::menu::PendingNetMode>,
     mut next_state: ResMut<NextState<crate::menu::AppState>>,
+    resume: Res<crate::net_plugin::ResumeInfo>,
+    fields: Res<crate::menu::MenuFields>,
+    mut lobby_server: ResMut<crate::menu::PendingLobbyServer>,
 ) {
     if !leave_q.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
     settings.0 = false;
     pending.0 = None;
-    next_state.set(crate::menu::AppState::Menu);
+    // Whoever watches a match of their own tournament goes back to that.
+    let table = resume.hall.as_ref().and_then(|_| crate::systems::game_over::back_to_table(&resume, &fields));
+    next_state.set(if table.is_some() { crate::menu::AppState::Lobby } else { crate::menu::AppState::Menu });
+    if table.is_some() {
+        lobby_server.0 = table;
+    }
 }
 
 /// The Esc menu's "Ask me again".

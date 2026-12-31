@@ -465,7 +465,7 @@ pub fn spawn_decision_ui(
             // Whether you're on the play decides how greedy a keep is —
             // it belongs on the mulligan screen, which is where the
             // decision is actually made.
-            let on_the_play = cv.starting_player == cv.your_seat;
+            let on_the_play = crate::systems::game_ui::table_awareness::on_the_play(cv, cv.your_seat);
             let starter = cv
                 .players
                 .iter()
@@ -487,6 +487,7 @@ pub fn spawn_decision_ui(
                     (first_turn_line(on_the_play, *first_draw_skipped, &starter), if on_the_play { theme::ACCENT_GOLD } else { theme::ACCENT_BLUE }),
                     (hand_line(lands, hand.len(), *owed), theme::text_secondary()),
                 ],
+                cv.players.iter().find(|p| p.seat == cv.your_seat).and_then(|p| p.role),
             );
         }
         DecisionWire::ChooseColor { legal, .. } => {
@@ -1061,6 +1062,7 @@ fn spawn_mulligan_modal(
     mulligans_taken: usize,
     serum_powders: &[CardId],
     notes: [(String, Color); 2],
+    role: Option<crabomination::kingdoms::Role>,
 ) {
     let root = commands.spawn((
         Node {
@@ -1103,6 +1105,10 @@ fn spawn_mulligan_modal(
     commands.entity(panel).with_children(|p| {
         p.spawn((Text::default(), ui_fonts.tf(14.0), TextColor(theme::text_secondary()), crate::series::MatchLine));
         p.spawn((Text::new(title), ui_fonts.tf(18.0), TextColor(theme::TEXT_PRIMARY)));
+        if let Some(role) = role {
+            let line = role.told();
+            p.spawn((Text::new(line), ui_fonts.tf(15.0), TextColor(theme::TEXT_INFO)));
+        }
         for (note, color) in notes {
             p.spawn((Text::new(note), ui_fonts.tf(14.0), TextColor(color)));
         }
@@ -1770,6 +1776,13 @@ fn view_card_name(
                 _ => None,
             })
         })
+        // A commander on its way to the command zone lies in the graveyard, or wherever
+        // it went.
+        .or_else(|| {
+            let in_graveyard = cv.players.iter().flat_map(|p| &p.graveyard).map(|c| (c.id, &c.name));
+            let in_exile = cv.exile.iter().map(|c| (c.id, &c.name));
+            in_graveyard.chain(in_exile).find(|(at, _)| *at == id).map(|(_, name)| name.clone())
+        })
         .unwrap_or_else(|| fallback.to_string())
 }
 
@@ -1869,7 +1882,7 @@ fn spawn_cancel_button(panel: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) {
         ))
         .with_children(|b| {
             b.spawn((
-                Text::new("Cancel (Esc)"),
+                crate::keybinds::esc_text("Cancel (Esc)"),
                 ui_fonts.tf(16.0),
                 TextColor(theme::text_secondary()),
                 bevy::picking::Pickable::IGNORE,

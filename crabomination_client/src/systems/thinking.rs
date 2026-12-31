@@ -46,6 +46,7 @@ pub fn sync_thinking_chip(
     time: Res<Time>,
     view: Res<CurrentView>,
     link: Res<ServerLink>,
+    showing: Res<crate::systems::watching::Showing>,
     ui_fonts: Res<UiFonts>,
     mut since: Local<f32>,
     chip: Query<Entity, With<ThinkingChip>>,
@@ -56,7 +57,8 @@ pub fn sync_thinking_chip(
     if view.is_changed() {
         *since = now;
     }
-    let waiting = view.0.as_ref().filter(|cv| !cv.read_only).and_then(|cv| {
+    // Someone watching who is behind waits for the picture, not for a player.
+    let waiting = view.0.as_ref().filter(|cv| !cv.read_only && !showing.is_behind()).and_then(|cv| {
         // With nobody in the seat, nobody is thinking (`stand_in` says so).
         let empty = |seat: &usize| matches!(link.away.is_away(*seat), Some(Absence::Gone { .. }));
         let seat = waiting_on(cv).filter(|seat| !empty(seat))?;

@@ -25,12 +25,20 @@ pub fn tips(binds: &Keybinds) -> Vec<(String, String)> {
     vec![
         (
             "Play a card".into(),
-            "Click it, or drag it onto the table. Right-click for its other ways to cast — the hint on the card says what."
-                .into(),
+            match binds.pad() {
+                Some(pad) => format!(
+                    "Go to it with the D-pad, or point with the left stick, and press {}. {} has its other ways to cast.",
+                    pad.name(GamepadButton::South),
+                    pad.name(GamepadButton::RightTrigger2)
+                ),
+                None => "Click it, or drag it onto the table. Right-click for its other ways to cast — the hint on the \
+                         card says what."
+                    .into(),
+            },
         ),
         (
             "Read a card".into(),
-            "Hover it; hold Alt for a big view. Your playable cards glow green.".into(),
+            format!("Hover it; hold {} for a big view. Your playable cards glow green.", binds.large_view()),
         ),
         (
             "Pass".into(),
@@ -45,11 +53,11 @@ pub fn tips(binds: &Keybinds) -> Vec<(String, String)> {
         ),
         (
             "Stuck?".into(),
-            format!("{} asks what the bot would do for you. {} takes back your last action.", k(Action::Hint), k(Action::TakeBack)),
+            format!("Hint{} asks what the bot would do for you. Undo{} takes back your last action.", binds.tag(Action::Hint), binds.tag(Action::TakeBack)),
         ),
         (
             "Everything else".into(),
-            format!("{} lists every shortcut. Esc opens the menu, with Settings.", k(Action::ToggleHelp)),
+            format!("{} lists every shortcut. {} opens the menu, with Settings.", k(Action::ToggleHelp), binds.esc()),
         ),
     ]
 }
@@ -97,8 +105,9 @@ pub fn show_intro_once(
             BackgroundColor(theme::OVERLAY_BG_HEAVY),
             IntroPanel,
             crate::systems::game_ui::InGameRoot,
-            // Over the mulligan, which is up at the same time.
-            GlobalZIndex(theme::layer::MODAL + 1),
+            // Over what is up at the same time: the mulligan, and a puzzle's
+            // line, which lay on "Got it" and took the click.
+            GlobalZIndex(theme::layer::BANNER + 1),
         ))
         .with_children(|root| {
             root.spawn((

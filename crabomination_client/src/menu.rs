@@ -13,29 +13,34 @@ pub use screen::MenuPlugin;
 pub(crate) use screen::*;
 
 use std::borrow::Cow;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
 use crate::dealing::{Decks, Lead, name_seats};
+use crate::local_match::{self, Bots, LocalMatch};
 use crate::saved_decks::DeckName;
 use crate::series::Series;
+use crabomination::boosters::SetCode;
 use crabomination::cube::build_cube_state;
+use crabomination::draft::DraftNotes;
+use crabomination::duel_draft::DraftStyle;
+use crabomination::house::HouseRules;
+use crate::systems::draft::Plan;
 use crabomination::sos_mode::build_sos_state;
 use crabomination::demo::{build_commander_state, build_demo_state};
-use crabomination::format::CardPool;
+use crabomination::format::{CardPool, CommanderKind};
 use crabomination::game::GameState;
 // Aliased: `bevy::prelude::Color` is the other `Color` in this file.
 use crabomination::mana::{Color as MtgColor, ColorSet};
 use crabomination::sos_mode::College;
 use crabomination::invite::{self, JoinTarget};
-use crabomination::net::LobbyFormat;
+use crabomination::net::{LobbyFormat, TableSettings};
 use crabomination::variant::{Difficulty, Variant};
 use crabomination::server::game_record::Journal;
 use crabomination::server::{
-    Bot, ClientChannel, HeuristicBot, MatchOptions, Resumed, SeatOccupant, run_match_full, run_match_with, seat_pair,
-    SnapshotSink, SnapshotSinkState,
+    ClientChannel, HeuristicBot, Resumed, SeatOccupant, run_match_full, seat_pair, SnapshotSink, SnapshotSinkState,
 };
 
 use crate::net_plugin::{NetInbox, NetOutbox};
@@ -51,13 +56,22 @@ pub enum AppState {
     /// `AuditTarget` and transitions into `InGame` with an
     /// audit-tailored state (see `crate::audit::build_audit_state`).
     Audit,
-    /// 8-seat booster draft against 7 bots. Owned by
-    /// `crate::systems::draft::DraftPlugin`; cards are drawn from
-    /// either the cube pool or the Secrets of Strixhaven pool
-    /// depending on `PendingDraftFormat`. On completion the resulting
-    /// `DraftedDecks` resource is consumed by `start_net_session` so
-    /// the post-draft match plays out via the normal InGame path.
+    /// A draft against bots, or at a table online. Owned by
+    /// `crate::systems::draft::DraftPlugin`; `PendingDraft` says of what, and
+    /// how. On completion it goes on in `Run`.
     Drafting,
+    /// The seven opponents of a draft or a Sealed pool against bots, to be played one
+    /// after another (`crate::runs`).
+    Run,
+    /// The adventure's road (`crate::adventure`).
+    Adventure,
+    /// Setting up a board (`crate::boards`).
+    Board,
+    /// What the player did wrong, to be tried again (`crate::mistakes`).
+    #[cfg(not(target_arch = "wasm32"))]
+    Mistakes,
+    /// The Daily Draft, and how friends did with the same packs (`crate::daily`).
+    Daily,
     /// Building a deck from every card there is (`crate::deck_builder`).
     /// `ToBuild` says which.
     DeckBuilder,
@@ -81,6 +95,8 @@ pub struct LobbyConnect {
     pub addr: String,
     pub name: String,
     pub then: Arrival,
+    /// Whom to send the invite to the game, which is copied for that.
+    pub whom: Option<String>,
 }
 
 /// What to do on a server once connected to it.
@@ -98,36 +114,53 @@ pub enum Arrival {
     Create(MatchFormat),
     /// Go back to the table of the match that gave out this token.
     PlayAgain(String),
+    /// Go on with the game that was put aside, in the seat with this token
+    /// (`crate::asides`).
+    TakeUp(String),
 }
 
-/// Set by the menu when the player picks "Draft"; read by the draft
-/// plugin to choose which card pool the booster packs sample from.
-/// Defaults to `Cube` so older save/restore paths still work.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PendingDraftFormat(pub MatchFormat);
+/// Set by the menu when the player begins a draft against bots, for the draft's
+/// screens to read.
+#[derive(Resource, Clone)]
+pub struct PendingDraft(pub Plan);
 
-impl Default for PendingDraftFormat {
+impl Default for PendingDraft {
     fn default() -> Self {
-        Self(MatchFormat::Cube)
+        Self(Plan::of(MatchFormat::Cube))
     }
 }
 
-/// Decks produced by `AppState::Drafting`'s opponent-select step. When
+/// The decks of a match of a draft or a Sealed pool against bots (`crate::runs`). When
 /// present at the `OnEnter(AppState::InGame)` boundary,
-/// `start_net_session_from_menu` builds a 2-player match from these
-/// decks via `crabomination::draft::build_draft_match_state` instead
-/// of rolling a fresh random match. The resource is taken (drained) on
+/// `start_net_session_from_menu` builds a match from these decks
+/// (`dealing::deal_drafted`) instead of rolling a fresh random one. The resource is taken (drained) on
 /// consumption, so the next match from the menu is the format's own; a
 /// rematch puts it back ([`MatchStart`]).
 #[derive(Resource, Clone, Debug)]
 pub struct DraftedDecks {
+    /// What the player's is called.
+    pub name: String,
     pub player_deck: Vec<crabomination::cube::CardFactory>,
     /// The cards the player drafted and left out of it.
     pub player_side: Vec<crabomination::cube::CardFactory>,
-    pub opponent_deck: Vec<crabomination::cube::CardFactory>,
-    pub opponent_label: String,
-    /// CR 905.2b — the two seats' draft notes, carried into the match.
-    pub notes: [crabomination::draft::DraftNotes; 2],
+    /// CR 905.2b — what the player's cards noted in the draft, carried into the
+    /// match.
+    pub notes: DraftNotes,
+    /// Whom they play: one, or several at once, each for themselves.
+    pub others: Vec<DraftedSeat>,
+    /// Which one (`runs::Run::id`), and which of its opponents this is; `None`
+    /// for several of them.
+    pub run: Option<(u64, Option<usize>)>,
+    /// Who of the adventure it is (`crabomination::adventure::Foe::id`).
+    pub foe: Option<&'static str>,
+}
+
+/// A bot's deck of a draft or a Sealed pool.
+#[derive(Clone, Debug)]
+pub struct DraftedSeat {
+    pub label: String,
+    pub deck: Vec<crabomination::cube::CardFactory>,
+    pub notes: DraftNotes,
 }
 
 /// Filled in by the menu when the user picks an option; drained by
@@ -168,13 +201,18 @@ pub enum NetMode {
     Continue,
     /// No match: a finished game shown again (`crate::replay`).
     Replay,
+    /// A board that somebody set up (`crate::boards`).
+    Board(std::sync::Arc<crabomination::board::Board>),
+    /// A choice of the player's own game to try again: its file (`crate::mistakes`).
+    #[cfg(not(target_arch = "wasm32"))]
+    Mistake(String),
     /// A replay's game played on from a moment of it (`replay::PlayOn`).
     PlayOn,
     /// Menu → Puzzles: a local match from benchmark item `index`'s position
     /// (`server::blunder::items`), judged by `systems::puzzles`.
     Puzzle { index: usize },
-    /// Menu → Learn to Play: the guided first game (`crate::lesson`).
-    Lesson,
+    /// Menu → Learn to Play: a game with a coach (`crate::lesson`).
+    Lesson(crate::lesson::Kind),
     /// Re-claim a seat in a still-running match after a crash/restart,
     /// using the resume token persisted under
     /// `net_plugin::RESUME_STORAGE_KEY`. No session is spawned here —
@@ -198,9 +236,9 @@ pub enum MatchFormat {
     /// so a deck that tests well here is being tested against the same
     /// field the tool reports on.
     Sealed,
-    /// Commander pod: 100-card singleton, 40 life, commanders seated in
-    /// the command zone before the opening-hand draw.
-    Commander,
+    /// Decks that commanders lead, seated in the command zone before the
+    /// opening-hand draw: Commander itself, or one of its kin.
+    Commander(CommanderKind),
 }
 
 impl Default for MatchFormat {
@@ -210,6 +248,28 @@ impl Default for MatchFormat {
 }
 
 impl MatchFormat {
+    pub(crate) const COMMANDER: MatchFormat = MatchFormat::Commander(CommanderKind::Commander);
+
+    /// Which of the games with commanders it is, if it is one.
+    pub(crate) fn commander(self) -> Option<CommanderKind> {
+        match self {
+            MatchFormat::Commander(kind) => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// The cards of Constructed.
+    pub(crate) fn pool(self) -> Option<CardPool> {
+        match self {
+            MatchFormat::Constructed(pool) => Some(pool),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_commander(self) -> bool {
+        self.commander().is_some()
+    }
+
     /// Sealed and Cube: the 40-card formats the FRA fixes bundle was
     /// measured in under the client's pilot (see [`local_bot`]).
     pub(crate) fn is_limited(self) -> bool {
@@ -220,7 +280,7 @@ impl MatchFormat {
         matches!(self, MatchFormat::Constructed(_))
     }
 
-    /// The same but for the pool of cards.
+    /// The same but for the pool of cards, or the kind of Commander.
     pub(crate) fn is_like(self, other: MatchFormat) -> bool {
         std::mem::discriminant(&self) == std::mem::discriminant(&other)
     }
@@ -232,7 +292,7 @@ impl MatchFormat {
             MatchFormat::Cube => build_cube_state(),
             MatchFormat::Sos => build_sos_state(),
             MatchFormat::Sealed => build_sealed_state(),
-            MatchFormat::Commander => build_commander_state(),
+            MatchFormat::Commander(_) => build_commander_state(),
         }
     }
 
@@ -244,7 +304,10 @@ impl MatchFormat {
             "cube" => Some(MatchFormat::Cube),
             "sos" => Some(MatchFormat::Sos),
             "sealed" => Some(MatchFormat::Sealed),
-            "commander" | "edh" => Some(MatchFormat::Commander),
+            "commander" | "edh" => Some(MatchFormat::COMMANDER),
+            "brawl" => Some(MatchFormat::Commander(CommanderKind::Brawl)),
+            "oathbreaker" => Some(MatchFormat::Commander(CommanderKind::Oathbreaker)),
+            PAUPER_COMMANDER | "pdh" => Some(MatchFormat::Commander(CommanderKind::Pauper)),
             pool => CardPool::named(pool).map(MatchFormat::Constructed),
         }
     }
@@ -253,6 +316,9 @@ impl MatchFormat {
     pub(crate) fn key(self) -> String {
         match self {
             MatchFormat::Constructed(pool) => format!("{pool:?}"),
+            // There is a pool of that name.
+            MatchFormat::Commander(CommanderKind::Pauper) => PAUPER_COMMANDER.into(),
+            MatchFormat::Commander(kind) => format!("{kind:?}"),
             format => format!("{format:?}"),
         }
     }
@@ -263,17 +329,18 @@ impl MatchFormat {
             MatchFormat::Cube => "Cube",
             MatchFormat::Sos => "SoS",
             MatchFormat::Sealed => "Sealed",
-            MatchFormat::Commander => "Commander",
+            MatchFormat::Commander(kind) => kind.label(),
         }
     }
 
-    /// In the order the menu lists them, Constructed once for all its pools.
+    /// In the order the menu lists them, Constructed once for all its pools and
+    /// Commander once for all its kinds.
     pub(crate) const ALL: [MatchFormat; 5] = [
         MatchFormat::Constructed(CardPool::Modern),
-        MatchFormat::Commander,
+        MatchFormat::COMMANDER,
+        MatchFormat::Sealed,
         MatchFormat::Cube,
         MatchFormat::Sos,
-        MatchFormat::Sealed,
     ];
 
     /// The name in full.
@@ -286,17 +353,22 @@ impl MatchFormat {
 
     /// The name in a list of [`Self::ALL`].
     pub(crate) fn kind(self) -> &'static str {
-        if self.is_constructed() { "Constructed" } else { self.title() }
+        match self {
+            MatchFormat::Constructed(_) => "Constructed",
+            MatchFormat::Commander(_) => "Commander",
+            MatchFormat::Sealed => "Draft & Sealed",
+            _ => self.title(),
+        }
     }
 
     /// What tells it from the others, in a few words.
     fn tagline(self) -> &'static str {
         match self {
             MatchFormat::Constructed(_) => "Standard, Modern, Pauper…",
-            MatchFormat::Commander => "2 to 6 players, 40 life",
+            MatchFormat::Commander(_) => "And Brawl, Oathbreaker, Pauper",
             MatchFormat::Cube => "Powerful cards, or a draft",
             MatchFormat::Sos => "College decks, or a draft",
-            MatchFormat::Sealed => "Forty from six packs",
+            MatchFormat::Sealed => "Open packs of any real set",
         }
     }
 
@@ -308,24 +380,23 @@ impl MatchFormat {
                 pool.about()
             )
             .into(),
-            MatchFormat::Commander => {
-                "Each player leads a 100-card deck with a commander of their own. Pick a deck for every seat, \
-                 or leave it to chance."
-                    .into()
+            MatchFormat::Commander(kind) => {
+                format!("{} Pick a deck for every seat, or leave it to chance.", kind.about()).into()
             }
             MatchFormat::Cube => {
                 "Both of you get a random two-color deck from a cube: the built-in one of powerful cards, or \
-                 your own. You can also draft yours first, against seven bots."
+                 your own. Or draft yours with seven bots, and then play them one after another."
                     .into()
             }
             MatchFormat::Sos => {
-                "Both of you get a random deck from one of Strixhaven's five colleges. You can also draft yours \
-                 first, against seven bots."
+                "Both of you get a random deck from one of Strixhaven's five colleges. Or draft yours with seven \
+                 bots, and then play them one after another."
                     .into()
             }
             MatchFormat::Sealed => {
-                "Open a pool of six packs and build 40 cards from it. Play plays the deck in decks/sealed.txt, \
-                 or one made for you if it isn't there. The bot builds one from its own packs."
+                "Pick a set, and draft its packs with seven bots or open six of them for yourself. Build 40 cards from \
+                 what you get, then play the others one after another. Play is for a single game at once, with decks \
+                 that are made for you."
                     .into()
             }
         }
@@ -333,7 +404,7 @@ impl MatchFormat {
 
     /// Draft a deck for it first, instead of being dealt one.
     fn has_draft(self) -> bool {
-        matches!(self, MatchFormat::Cube | MatchFormat::Sos)
+        matches!(self, MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed)
     }
 
     /// The gamemode to ask a server for.
@@ -343,36 +414,30 @@ impl MatchFormat {
             MatchFormat::Cube => LobbyFormat::Cube,
             MatchFormat::Sos => LobbyFormat::Sos,
             MatchFormat::Sealed => LobbyFormat::Sealed,
-            MatchFormat::Commander => LobbyFormat::Commander,
+            MatchFormat::Commander(_) => LobbyFormat::Commander,
         }
     }
 
-    /// What a table in a lobby plays, with cards from `pool`.
-    pub(crate) fn at_table(format: LobbyFormat, pool: CardPool) -> MatchFormat {
+    /// What a table in a lobby plays, by its settings.
+    pub(crate) fn at_table(format: LobbyFormat, settings: TableSettings) -> MatchFormat {
         match format {
-            LobbyFormat::Constructed => MatchFormat::Constructed(pool),
+            LobbyFormat::Constructed => MatchFormat::Constructed(settings.cards),
             LobbyFormat::Cube => MatchFormat::Cube,
             LobbyFormat::Sos => MatchFormat::Sos,
             LobbyFormat::Sealed => MatchFormat::Sealed,
-            LobbyFormat::Commander => MatchFormat::Commander,
+            LobbyFormat::Commander => MatchFormat::Commander(settings.kind),
         }
     }
 }
 
 impl From<&crabomination::net::LobbyInfo> for MatchFormat {
     fn from(info: &crabomination::net::LobbyInfo) -> Self {
-        MatchFormat::at_table(info.format, info.settings.cards)
+        MatchFormat::at_table(info.format, info.settings)
     }
 }
 
-/// What to call the packs of a set.
-pub(crate) fn packs_of(set: crabomination::fra_mode::SealedSet) -> &'static str {
-    use crabomination::fra_mode::SealedSet;
-    match set {
-        SealedSet::Sos => "Strixhaven",
-        SealedSet::Fra => "Reality Fracture",
-    }
-}
+/// What Pauper Commander is written down as.
+const PAUPER_COMMANDER: &str = "paupercommander";
 
 /// Where the Sealed mode reads your deck from: `$CRAB_SEALED_DECK` if
 /// set, otherwise `<repo>/decks/sealed.txt`.
@@ -684,9 +749,18 @@ pub(crate) struct MenuFields {
     pub(crate) bots: BotStrength,
     /// The pool of cards for Constructed, while another format is picked.
     pub(crate) pool: CardPool,
-    /// Commander only: seats in the local pod, human included, where the
-    /// variant doesn't settle it ([`Self::seats_in`]).
+    /// Which Commander is played, while another format is picked.
+    pub(crate) kind: CommanderKind,
+    /// The seats of a game here, the player's included, where the variant
+    /// doesn't settle it ([`Self::seats_in`]): in Commander, and in the others.
     pub(crate) pod_size: usize,
+    pub(crate) table_size: usize,
+    /// The set whose packs are drafted, or opened for Sealed.
+    pub(crate) set: SetCode,
+    /// How a deck is drafted.
+    pub(crate) style: DraftStyle,
+    /// The player's own rules, for every game here.
+    pub(crate) house: HouseRules,
     /// What the deck picker has chosen for the seats of a Commander game, and
     /// for those of a duel with decks of sixty.
     pub(crate) pod_decks: Decks,
@@ -734,7 +808,12 @@ impl Default for MenuFields {
             best_of_three: saved.best_of_three,
             bots: saved.bot_strength,
             pool: CardPool::default(),
+            kind: CommanderKind::default(),
             pod_size: 4,
+            table_size: 2,
+            set: crate::sets::last_picked(&saved.set),
+            style: DraftStyle::default(),
+            house: HouseRules::default(),
             pod_decks: Decks::for_a_pod(),
             duel_decks: Decks::default(),
             variant: Variant::None,
@@ -776,9 +855,13 @@ fn default_join_addr() -> String {
 /// The browser can only open a WebSocket, so it offers the server's WS port
 /// (`CRAB_WS_BIND`'s default, 7778) on the host that served the page — the
 /// usual deployment puts the bundle and the server on one machine. The TCP
-/// port the native default names can never connect from here.
+/// port the native default names can never connect from here. A public website
+/// has no server beside it.
 #[cfg(target_arch = "wasm32")]
 fn default_join_addr() -> String {
+    if cfg!(feature = "site") {
+        return String::new();
+    }
     let host = web_sys::window()
         .and_then(|w| w.location().hostname().ok())
         .filter(|h| !h.is_empty())
@@ -844,13 +927,14 @@ pub fn start_net_session_from_menu(world: &mut World) {
         .get_resource_mut::<PendingNetMode>()
         .and_then(|mut r| r.0.take())
         .unwrap_or((NetMode::LocalBot, MatchFormat::default()));
-    // A lobby's match is of the lobby's format; nothing in the menu chose it,
-    // and it was filed as Modern.
-    let format = world
-        .get_resource::<crate::net_plugin::LobbyState>()
-        .filter(|_| already_connected)
-        .and_then(|lobby| Some((&lobby.joined.as_ref()?.0).into()))
-        .unwrap_or(format);
+    // A server's match is of the format that says, or its lobby's; nothing in
+    // the menu chose it, and it was filed as Modern.
+    let said = |world: &World| {
+        let link = world.get_resource::<crate::net_plugin::ServerLink>().and_then(|link| link.format);
+        let lobby = || Some((&world.get_resource::<crate::net_plugin::LobbyState>()?.joined.as_ref()?.0).into());
+        link.or_else(lobby).filter(|_| already_connected)
+    };
+    let format = said(world).unwrap_or(format);
 
     // Stash the chosen format + mode kind so the game-over modal can
     // (a) launch an equivalent rematch without revisiting the menu,
@@ -877,6 +961,8 @@ pub fn start_net_session_from_menu(world: &mut World) {
         };
         world.insert_resource(start);
     }
+    crate::runs::sit_down(world);
+    crate::adventure::sit_down(world);
     let kind = match &mode {
         NetMode::SpectateBots => crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot,
         _ => crate::systems::game_over::ActiveMatchKind::HumanVsBot,
@@ -927,15 +1013,38 @@ pub fn start_net_session_from_menu(world: &mut World) {
             // "P1", which the HUD and log printed as the seats' names.
             name_seats(&mut state, Some(&menu_player_name(world)), "Bot");
             world.insert_resource(crate::systems::puzzles::PuzzleRun { active: Some(run) });
-            let bots = state.clone();
             // Its answers don't count, so they come at once: no search.
-            let bot = || resumed_bot(&bots, BotStrength::Medium);
-            spawn_against(world, state, 0, bot);
+            let bots = Bots::resumed(&state, BotStrength::Medium);
+            play(world, LocalMatch { state, seat: Some(0), bots });
         }
-        NetMode::Lesson => {
-            let state = crate::lesson::table::deal(&menu_player_name(world));
-            world.insert_resource(crate::lesson::Lesson::begin());
-            spawn_against(world, state, 0, || Box::new(crate::lesson::table::PracticeBot::at_a_pace()));
+        NetMode::Board(board) => {
+            let Ok(mut state) = board.deal() else { return crate::net_plugin::leave_match(world, "That board can't be played.".into()) };
+            name_seats(&mut state, Some(&menu_player_name(world)), "Bot");
+            let active = crate::systems::puzzles::ActivePuzzle::of_board(&board, &state);
+            world.insert_resource(crate::systems::puzzles::PuzzleRun { active });
+            let bots = Bots::resumed(&state, bot_strength(world));
+            play(world, LocalMatch { state, seat: Some(0), bots });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        NetMode::Mistake(file) => {
+            let Some(trial) = crate::mistakes::begin(&file) else {
+                return crate::net_plugin::leave_match(world, "That board can't be read by this version of the game.".into());
+            };
+            let (state, seat) = ((*trial.mistake.state).clone(), trial.mistake.seat);
+            let active = Some(crate::systems::puzzles::ActivePuzzle::of_mistake(trial));
+            world.insert_resource(crate::systems::puzzles::PuzzleRun { active });
+            let bots = Bots::resumed(&state, BotStrength::Medium);
+            play(world, LocalMatch { state, seat: Some(seat), bots });
+            if let Some(outbox) = world.get_resource::<NetOutbox>() {
+                outbox.listen();
+            }
+            // To pass here may have been the mistake: that is for the player to do.
+            world.insert_resource(crate::systems::takeback::RewindHold::until_they_act());
+        }
+        NetMode::Lesson(kind) => {
+            let state = crate::lesson::table::deal(kind, &menu_player_name(world));
+            world.insert_resource(crate::lesson::Lesson::begin(kind));
+            play(world, LocalMatch { state, seat: Some(0), bots: Bots::Practice(kind) });
         }
         NetMode::LoadDebugState { path } => match spawn_loaded_debug_state(world, &path) {
             Ok(()) => eprintln!("net: loaded debug state from {}", path.display()),
@@ -981,7 +1090,7 @@ pub(crate) fn menu_player_name(world: &World) -> String {
 
 fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
     let player = menu_player_name(world);
-    let fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
+    let mut fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
     // A deck the player brings comes before one they drafted, and that before
     // a card on test, which comes before the decks they picked. Taken, so that
     // the next game from the menu is what the menu says.
@@ -997,8 +1106,17 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         // It is the player's to play first.
         return spawn_bot_match(world, format, state, None, None);
     }
+    if drafted.as_ref().is_some_and(|decks| decks.others.len() > 1) && fields.variant.side(0, 0).is_some() {
+        // Each of them is for themselves.
+        fields.variant = Variant::None;
+    }
+    let foe = drafted.as_ref().and_then(|decks| crate::adventure::foe_of(decks.foe?));
+    if foe.is_some() {
+        // One game, by the rules.
+        (fields.variant, fields.house, fields.best_of_three) = (Variant::None, default(), false);
+    }
     let mut dealt = match (imported, drafted) {
-        (None, Some(decks)) => crate::dealing::deal_drafted(decks, format, &player),
+        (None, Some(decks)) => crate::dealing::deal_drafted(decks, &player),
         (imported, _) => crate::dealing::deal(&fields, format, imported, Some(&player)),
     };
     dealt.state.roll_for_first_turn();
@@ -1007,6 +1125,9 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         world.insert_resource(Series::new(format, &dealt.state, &dealt.sides));
     }
     fields.set_up(format, &mut dealt.state);
+    if let Some(foe) = foe {
+        crate::adventure::seat(foe, &mut dealt.state);
+    }
     dealt.seat_sideboards(format);
     spawn_kept_match(world, format, dealt.state);
 }
@@ -1027,24 +1148,34 @@ fn spawn_bot_match(
     kept: Option<(crate::unfinished::Entry, Journal)>,
     resumed: Option<Resumed>,
 ) {
-    let (server_seat, ClientChannel { tx, rx }) = seat_pair();
-    let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
-    let sink_for_match = Arc::clone(&sink);
     honest_for(format, &state);
-    crate::scryfall::want_match_art(&state);
-    let strength = world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
-    let occupants = local_occupants(server_seat, &state, format.is_limited(), strength);
-    let (entry, journal) = kept.unzip();
-    spawn_match_thread(move || {
-        let options = MatchOptions { snapshot_sink: Some(sink_for_match), journal, resumed, ..default() };
-        let outcome = run_match_with(state, occupants, vec![], options);
-        if let Some(entry) = entry {
-            entry.close(&outcome);
-        }
-    });
-    world.insert_resource(NetOutbox::new(tx));
-    world.insert_resource(NetInbox(Mutex::new(rx)));
-    world.insert_resource(LatestSnapshot(sink));
+    let strength = bot_strength(world);
+    let bots = Bots::local(&state, format.is_limited(), strength);
+    #[cfg(not(target_arch = "wasm32"))]
+    local_match::start(world, LocalMatch { state, seat: Some(0), bots }, local_match::Kept { journal: kept, resumed });
+    // A browser keeps nothing to go on with.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (kept, resumed);
+        local_match::start(world, LocalMatch { state, seat: Some(0), bots });
+    }
+}
+
+/// How well the menu has the bots play, or who it is plays.
+fn bot_strength(world: &World) -> BotStrength {
+    let foe = world.get_resource::<MatchStart>().and_then(MatchStart::foe);
+    if let Some(foe) = foe.and_then(crate::adventure::foe_of) {
+        return crate::adventure::strength(foe);
+    }
+    world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots)
+}
+
+/// Start `game`, which is not one to go on with another day.
+fn play(world: &mut World, game: LocalMatch) {
+    #[cfg(not(target_arch = "wasm32"))]
+    local_match::start(world, game, local_match::Kept::default());
+    #[cfg(target_arch = "wasm32")]
+    local_match::start(world, game);
 }
 
 /// Start the thread that drives a local match (or waits for a LAN peer and
@@ -1062,21 +1193,6 @@ pub(crate) fn spawn_match_thread(body: impl FnOnce() + Send + 'static) {
     {
         eprintln!("could not start the match thread: {e}");
     }
-}
-
-/// The human's seat 0 plus one local bot for every other seat of the state.
-/// `limited`: the menu's Sealed or Cube format (see [`local_bot`]).
-pub(crate) fn local_occupants(
-    human: crabomination::server::SeatChannel,
-    state: &GameState,
-    limited: bool,
-    strength: BotStrength,
-) -> Vec<SeatOccupant> {
-    let n_seats = state.players.len();
-    let fra = crabomination::fra_mode::is_fra_game(state);
-    std::iter::once(SeatOccupant::Human(human))
-        .chain((1..n_seats).map(|_| SeatOccupant::Bot(local_bot(n_seats, fra, limited, strength))))
-        .collect()
 }
 
 /// What the match on the table was started as, so a rematch can start it
@@ -1107,10 +1223,25 @@ impl MatchStart {
         (self.imported.clone(), self.drafted.clone())
     }
 
+    /// The run it is a match of, and which opponent's ([`DraftedDecks::run`]).
+    pub(crate) fn run(&self) -> Option<(u64, Option<usize>)> {
+        self.drafted.as_ref()?.run
+    }
+
+    /// Who of the adventure it is against ([`DraftedDecks::foe`]).
+    pub(crate) fn foe(&self) -> Option<&'static str> {
+        self.drafted.as_ref()?.foe
+    }
+
     /// Whether the match is a real game, for the player's record: not a
     /// puzzle, a saved board being looked at or a card on test.
     pub fn is_a_game(&self) -> bool {
         matches!(self.mode, NetMode::LocalBot | NetMode::SpectateBots | NetMode::Rejoin { .. })
+    }
+
+    /// Whether it is played from a board of the player's (`crate::boards`).
+    pub(crate) fn is_a_board(&self) -> bool {
+        matches!(self.mode, NetMode::Board(_))
     }
 
     /// Queue this start again and re-enter the match: leaving the old one
@@ -1151,28 +1282,15 @@ impl LatestSnapshot {
 /// up a spectator channel that mirrors seat 0's projection. Any actions
 /// the local UI submits are silently dropped server-side.
 fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
-    let (server_seat, ClientChannel { tx, rx }) = seat_pair();
-    let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
-    let sink_for_match = Arc::clone(&sink);
     let fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
     let mut dealt = crate::dealing::deal(&fields, format, None, None);
     dealt.state.roll_for_first_turn();
     fields.set_up(format, &mut dealt.state);
     dealt.seat_sideboards(format);
     let state = dealt.state;
-    crate::scryfall::want_match_art(&state);
-    let pace = crate::systems::watching::WatchPace::default();
     honest_for(format, &state);
-    let fra = crabomination::fra_mode::is_fra_game(&state);
-    let seats = state.players.len();
-    let occupants = pace.bots(seats, || local_bot(seats, fra, format.is_limited(), fields.bots));
-    world.insert_resource(pace);
-    spawn_match_thread(move || {
-        run_match_full(state, occupants, vec![server_seat], Some(sink_for_match));
-    });
-    world.insert_resource(NetOutbox::new(tx));
-    world.insert_resource(NetInbox(Mutex::new(rx)));
-    world.insert_resource(LatestSnapshot(sink));
+    let bots = Bots::local(&state, format.is_limited(), fields.bots);
+    play(world, LocalMatch { state, seat: None, bots });
 }
 
 /// The layout harness's fixture board, with its `--viewer-out` /
@@ -1198,6 +1316,10 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
         for (seat, player) in state.players.iter_mut().enumerate() {
             player.look = crate::layout_harness::sample_look(seat);
         }
+    }
+    if args.heads {
+        Variant::TwoHeadedGiant.set_up(&mut state, 1, Difficulty::Normal);
+        (state.active_player_idx, state.priority.player_with_priority) = (0, 0);
     }
     if args.viewer_out {
         crate::layout_harness::knock_out_viewer(&mut state);
@@ -1243,35 +1365,13 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
 /// bot of the menu's strength in every other seat (a restored pod keeps all
 /// its seats).
 fn spawn_restored_state(world: &mut World, state: GameState, viewer_seat: usize) {
-    let strength = world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
-    let seats = state.clone();
-    spawn_against(world, state, viewer_seat, move || resumed_bot(&seats, strength));
-}
-
-/// [`spawn_restored_state`], against bots of the caller's making.
-fn spawn_against(world: &mut World, state: GameState, viewer_seat: usize, bot: impl Fn() -> Box<dyn Bot>) {
-    crate::scryfall::want_match_art(&state);
-    let (server_seat, ClientChannel { tx, rx }) = seat_pair();
-    let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
-    let sink_for_match = Arc::clone(&sink);
-    let mut human = Some(server_seat);
-    let occupants: Vec<SeatOccupant> = (0..state.players.len())
-        .map(|seat| match human.take_if(|_| seat == viewer_seat) {
-            Some(h) => SeatOccupant::Human(h),
-            None => SeatOccupant::Bot(bot()),
-        })
-        .collect();
-    spawn_match_thread(move || {
-        run_match_full(state, occupants, vec![], Some(sink_for_match));
-    });
-    world.insert_resource(NetOutbox::new(tx));
-    world.insert_resource(NetInbox(Mutex::new(rx)));
-    world.insert_resource(LatestSnapshot(sink));
+    let bots = Bots::resumed(&state, bot_strength(world));
+    play(world, LocalMatch { state, seat: Some(viewer_seat), bots });
 }
 
 /// Load a previously exported debug state file. If the export carries a
 /// full `GameSnapshot` (the new format), the snapshot is restored into a
-/// real `GameState` and run as an in-process match against [`resumed_bot`]s
+/// real `GameState` and run as an in-process match against bots
 /// — meaning the user can keep playing from the saved board, which is
 /// the whole point of this debug workflow.
 ///

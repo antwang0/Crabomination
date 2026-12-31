@@ -443,6 +443,15 @@ fn parse_profile(name: &str) -> Option<Pilot> {
     // `<profile>+cfix`: any profile with `EvalWeights::color_fixing` on.
     // `<profile>+tread`: `EvalWeights::trick_read` on; `<profile>+det<N>`:
     // N redeals averaged per combat sim.
+    // `mcts-pod-N` (`-par4`: on four workers): `MctsConfig::for_pod`, the
+    // client's Commander bot at Hard (x79c), against `fra-fixes`, which is
+    // that bot without the search.
+    if let Some(rest) = name.strip_prefix("mcts-pod-")
+        && let (n, search_threads) = rest.strip_suffix("-par4").map_or((rest, 1), |n| (n, 4))
+        && let Ok(iterations) = n.parse()
+    {
+        return Some(Pilot::Mcts(MctsConfig { search_threads, ..MctsConfig::for_pod(iterations) }));
+    }
     if let Some(base) = name.strip_suffix("+tread") {
         return Some(match parse_profile(base)? {
             Pilot::Scored(w) => Pilot::Scored(EvalWeights { trick_read: true, ..w }),
@@ -3040,6 +3049,7 @@ fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
             Line::Seat { seat, flags } => {
                 println!("{k:5}  -- seat {seat} is {} now", if flags.manual_mana { "its player's" } else { "a bot's" });
             }
+            Line::Sits { seat, name, .. } => println!("{k:5}  -- {name} takes seat {seat}"),
             Line::Clocks { .. } => {}
             Line::Turn(p) => println!(
                 "{k:5}  == turn {}, seat {} active; life {:?}, hands {:?}, libraries {:?}",

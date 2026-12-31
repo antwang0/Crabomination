@@ -59,8 +59,8 @@ impl DecisionShadowLog {
             return Self { active: false };
         }
         static SEQ: AtomicU64 = AtomicU64::new(0);
-        let ts = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let ts = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);

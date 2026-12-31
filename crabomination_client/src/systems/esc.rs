@@ -74,6 +74,8 @@ pub enum EscSurface {
     UndoHistory,
     /// The reactions.
     Reactions,
+    /// The deals to offer.
+    Deals,
     /// Any cast-flow picker: alt-cast, helper tap, spree, split, pay-times,
     /// ability menu, hand menu, or a held manual-mana payment.
     Picker,
@@ -137,6 +139,7 @@ pub struct EscSurfaceStates<'w, 's> {
     exile: Res<'w, crate::game::ExileBrowserState>,
     undo_history: Res<'w, crate::systems::takeback::UndoHistoryOpen>,
     reactions: Res<'w, crate::systems::reactions::ReactionMenu>,
+    deals: Res<'w, crate::systems::deals::DealMenu>,
     alt_cast: Res<'w, crate::game::AltCastState>,
     helper_tap: Res<'w, crate::game::HelperTapState>,
     spree_cast: Res<'w, crate::game::SpreeCastState>,
@@ -157,7 +160,7 @@ pub struct EscSurfaceStates<'w, 's> {
 impl EscSurfaceStates<'_, '_> {
     /// The topmost open surface, walking [`EscSurface`] in declaration
     /// order.
-    fn topmost(&self) -> Option<EscSurface> {
+    pub(crate) fn topmost(&self) -> Option<EscSurface> {
         use EscSurface as S;
 
         // A targeting session driven by a pending decision cannot be
@@ -189,6 +192,7 @@ impl EscSurfaceStates<'_, '_> {
             (S::ExileBrowser, self.exile.open),
             (S::UndoHistory, self.undo_history.0),
             (S::Reactions, self.reactions.open),
+            (S::Deals, self.deals.open),
             (S::Picker, any_picker),
             (S::ModePick, self.modal_cast.card_id.is_some()),
             (S::DecisionPrompt, cancellable_decision),
@@ -210,7 +214,7 @@ impl EscSurfaceStates<'_, '_> {
 /// system looks.
 ///
 /// A press made while a text surface owns the keyboard is **not**
-/// latched — chat, the debug console and the export prompt each handle
+/// latched — chat, the debug console and a report each handle
 /// `Escape` through `MessageReader<KeyboardInput>` to cancel their own
 /// input, and that press is theirs alone. Folding the check in here is
 /// what stops Esc-to-cancel-chat from also closing an open browser, and
@@ -229,8 +233,33 @@ pub fn compute_esc_focus(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// Every surface there is, closed.
+    pub(crate) fn add_surfaces(app: &mut App) {
+        app.init_resource::<crate::systems::quality::SettingsOpen>()
+            .init_resource::<crate::game::GraveyardBrowserState>()
+            .init_resource::<crate::game::ExileBrowserState>()
+            .init_resource::<crate::systems::takeback::UndoHistoryOpen>()
+            .init_resource::<crate::systems::reactions::ReactionMenu>()
+            .init_resource::<crate::systems::deals::DealMenu>()
+            .init_resource::<crate::game::AltCastState>()
+            .init_resource::<crate::game::HelperTapState>()
+            .init_resource::<crate::game::SpreeCastState>()
+            .init_resource::<crate::game::SplitCastState>()
+            .init_resource::<crate::game::PayTimesState>()
+            .init_resource::<crate::game::AbilityMenuState>()
+            .init_resource::<crate::systems::game_ui::HandMenuState>()
+            .init_resource::<crate::net_plugin::PendingManaCast>()
+            .init_resource::<crate::game::PendingModalCast>()
+            .init_resource::<crate::net_plugin::CurrentView>()
+            .init_resource::<crate::game::TargetingState>()
+            .init_resource::<crate::game::BlockingState>()
+            .init_resource::<crate::game::AttackingState>()
+            .init_resource::<crate::systems::kb_cursor::KeyboardCursor>()
+            .init_resource::<crate::systems::camera_zoom::CameraFocusSeat>();
+    }
 
     fn focus(owner: Option<EscSurface>) -> EscFocus {
         EscFocus { pressed: true, owner }
@@ -276,6 +305,7 @@ mod tests {
             S::ExileBrowser,
             S::UndoHistory,
             S::Reactions,
+            S::Deals,
             S::Picker,
             S::ModePick,
             S::DecisionPrompt,
@@ -289,6 +319,6 @@ mod tests {
         // contract every consumer relies on.
         assert_eq!(declared.first(), Some(&S::PauseMenu), "the pause surface closes first");
         assert_eq!(declared.last(), Some(&S::CameraFocus), "view state yields to everything");
-        assert_eq!(declared.len(), 14, "a new surface needs a precedence position and a test row");
+        assert_eq!(declared.len(), 15, "a new surface needs a precedence position and a test row");
     }
 }

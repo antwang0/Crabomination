@@ -289,15 +289,14 @@ pub fn trigger_phase_banner(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Percent(20.0),
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
+                width: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
             Pickable::IGNORE,
             InGameRoot,
             PhaseBanner { remaining: PHASE_BANNER_SECS, total: PHASE_BANNER_SECS },
+            crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Step, rest: 150.0 },
         ))
         .with_children(|p| {
             p.spawn((

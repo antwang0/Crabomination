@@ -10,6 +10,10 @@ use crate::systems::hover_tip::HoverTip;
 #[derive(Component)]
 pub struct TurnInfoText;
 
+/// The turn line's panel, top left.
+#[derive(Component)]
+pub struct TurnPanel;
+
 /// Flex-row container that holds the viewer's stat chips (name, life,
 /// hand, deck, graveyard). `update_player_stats_chips` rebuilds its
 /// children whenever the view changes — one tinted chip per stat,
@@ -113,6 +117,8 @@ pub const COLUMN_WIDTH: f32 = 240.0;
 /// prompt of four lines, a panel with two rows of chips, the buttons, and
 /// Chat and React online. With a stack over them it takes the log's place.
 pub const COLUMN_ROOM: f32 = 380.0;
+/// The least width of the other players' rows, UI px.
+const ROWS_LEAST: f32 = 300.0;
 /// The game log's least and greatest height, UI px.
 pub const LOG_HEIGHT: (f32, f32) = (80.0, 420.0);
 
@@ -178,9 +184,9 @@ pub struct AutoPassButtonLabel;
 #[derive(Component)]
 pub struct NextTurnButton;
 
-/// "Export State" — in the Esc menu (the X hotkey does the same).
+/// "Report a Problem", in the Esc menu (the X key does the same).
 #[derive(Component)]
-pub struct ExportStateButton;
+pub struct ReportButton;
 
 /// "Surrender" button in the Esc menu — concedes the match (CR 104.3a).
 /// Guarded by a two-click confirm (see [`SurrenderConfirm`]) so a stray
@@ -267,7 +273,7 @@ pub struct ButtonState {
     pub attack: bool,
     pub end_turn: bool,
     pub next_turn: bool,
-    pub export: bool,
+    pub report: bool,
     /// The press that began equipping (`handle_game_input`) is on End Turn's
     /// key too, and mustn't also end the turn.
     pub equip_took_key: bool,
@@ -327,6 +333,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 ..default()
             },
             BackgroundColor(theme::hud_bg()),
+            TurnPanel,
             InGameRoot,
         ))
         .with_children(|p| {
@@ -463,7 +470,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
     // Bottom right, by the hand: what the game asks of you, your own panel,
     // and the turn buttons. It stands on the window's lower edge, so that the
     // buttons stay where they are whatever comes and goes over them. Only
-    // the in-turn actions are here: Export State, Surrender and Leave are in
+    // the in-turn actions are here: Report a Problem, Surrender and Leave are in
     // the Esc menu (`quality::setup_quality_panel`).
     commands
         .spawn((
@@ -656,7 +663,9 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                         crate::systems::takeback::UndoButton,
                     ))
                     .with_children(|p| {
-                        p.spawn((caption(format!("Undo ({})", key(A::TakeBack)), 12.0), crate::systems::takeback::UndoButtonLabel));
+                        let undo = format!("Undo{}", binds.tag(A::TakeBack));
+                        let names_key = crate::keybinds::names_key(A::TakeBack, "Undo ({})");
+                        p.spawn((caption(undo, 12.0), names_key, crate::systems::takeback::UndoButtonLabel));
                         p.spawn((caption(String::new(), 12.0), crate::systems::takeback::UndoButtonCaption));
                     });
                 });
@@ -685,16 +694,45 @@ pub fn update_turn_text(
     t.0 = if cv.game_over.is_some() && !cv.read_only {
         String::new()
     } else {
-        let whose = if cv.has_turn(cv.your_seat) {
-            "Your turn".to_string()
-        } else {
-            format!("{}'s turn", player_name(cv, cv.active_player))
+        let team: Vec<String> = cv.players.iter().filter(|p| cv.has_turn(p.seat)).map(|p| player_name(cv, p.seat)).collect();
+        let whose = match (cv.has_turn(cv.your_seat), cv.shared_team_turns && team.len() > 1) {
+            (true, true) => "Your team's turn".to_string(),
+            (true, false) => "Your turn".to_string(),
+            (false, true) => format!("{}'s turn", team.join(" and ")),
+            (false, false) => format!("{}'s turn", player_name(cv, cv.active_player)),
         };
         // CR 500.7: a combat or an end step again, so that the turn's going
         // round once more reads.
         let again = if cv.extra_phase { " (extra)" } else { "" };
         format!("Turn {} · {}{again} · {whose}", cv.turn, step_name(cv.step))
     };
+}
+
+/// Keep the players' rows clear of the turn line: what doesn't fit beside it
+/// goes on a second line of the same row.
+pub fn fit_opponent_panel(
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Res<UiScale>,
+    turn: Query<&bevy::ui::ComputedNode, With<TurnPanel>>,
+    mut rows: ResMut<RowsWidth>,
+) {
+    let (Ok(window), Ok(turn)) = (windows.single(), turn.single()) else { return };
+    // The two are 10 px from their sides of the window and 8 from each other;
+    // the rows' panel has 8 of its own on either side of them.
+    let beside = window.width() / ui_scale.0 - turn.size().x * turn.inverse_scale_factor() - 28.0;
+    rows.set_if_neq(RowsWidth((beside.max(ROWS_LEAST) - 16.0).round()));
+}
+
+/// How wide a row of the players' panel may be, UI px. It goes on each row
+/// rather than on the panel, whose height is that of its rows before they wrap
+/// if only the panel is held to a width.
+#[derive(Resource, Clone, Copy, PartialEq)]
+pub struct RowsWidth(pub f32);
+
+impl Default for RowsWidth {
+    fn default() -> Self {
+        RowsWidth(ROWS_LEAST - 16.0)
+    }
 }
 
 /// End the game log where the control column begins, and leave it out while

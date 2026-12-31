@@ -2807,6 +2807,16 @@ pub struct ColdState {
     /// The seat a challenge deck plays itself from (`challenge.rs`).
     #[serde(default)]
     pub(crate) challenge: Option<challenge::Challenge>,
+    /// The house rules, set before the game begins.
+    #[serde(default)]
+    pub house: crate::house::HouseRules,
+    /// Which game with commanders it is, where it is one.
+    #[serde(default)]
+    pub commander_kind: crate::format::CommanderKind,
+    /// The roles of a game of Kingdoms. Cold: written before the game, and by
+    /// combat damage to the King.
+    #[serde(default)]
+    pub kingdom: Option<crate::kingdoms::Kingdom>,
 }
 
 impl crate::cow::CowRelease for ColdState {}
@@ -7124,7 +7134,11 @@ impl GameState {
             p.life_at_turn_start = life;
         }
         self.skip_first_draw = self.players.len() <= 2;
-        self.priority_to_actor = matches!(format, crate::format::Format::Commander | crate::format::Format::Brawl);
+        let kind = crate::format::CommanderKind::of(format);
+        self.priority_to_actor = kind.is_some();
+        if let Some(kind) = kind.filter(|kind| *kind != self.commander_kind) {
+            self.commander_kind = kind;
+        }
 
         // Two-Headed Giant — Phase F. Pair consecutive seats into teams (0+1, 2+3,
         // …; CR 810.1) and seed each team's shared life. Callers can re-pair with
@@ -7257,6 +7271,7 @@ impl GameState {
             + (10 - untapped.min(10)) as i64
             - shielded
             - cant_lose
+            + self.leaning(seat, q)
     }
 
     /// CR 800.4j — the seat that actually receives priority when `seat` would:
@@ -7641,9 +7656,11 @@ impl GameState {
     }
 
     /// CR 809.5b, 810.8a-b — a team loses when its emperor loses, and a team that
-    /// shares its life total when either member does. Returns the seats they take along.
+    /// shares its life total or its turns (Two-Headed Giant) when any member does,
+    /// conceding included. Returns the seats newly knocked out with their teammate.
     pub(crate) fn apply_team_losses(&mut self) -> Vec<usize> {
-        let pooled = self.teams.iter().any(|t| t.shared_life.is_some());
+        let heads = self.teams_are_giants();
+        let pooled = heads || self.teams.iter().any(|t| t.shared_life.is_some());
         if !pooled && !self.players.iter().any(|p| p.is_emperor) {
             return Vec::new();
         }
@@ -7651,14 +7668,15 @@ impl GameState {
             .teams
             .iter()
             .filter(|t| {
-                t.members.iter().any(|&s| (t.shared_life.is_some() || self.players[s].is_emperor) && self.players[s].eliminated)
+                let pooled = heads || t.shared_life.is_some();
+                t.members.iter().any(|&s| (pooled || self.players[s].is_emperor) && self.players[s].eliminated)
             })
             .flat_map(|t| t.members.clone())
             .filter(|&s| !self.players[s].eliminated)
             .collect();
         for &seat in &doomed {
             self.players[seat].eliminated = true;
-            self.players[seat].loss_cause.get_or_insert(crate::player::LossCause::Other);
+            self.players[seat].loss_cause.get_or_insert(crate::player::LossCause::Team);
         }
         doomed
     }
@@ -7852,7 +7870,14 @@ impl GameState {
             && self
                 .commander_damage
                 .iter()
-                .any(|((victim, _), &d)| d >= 21 && self.players.get(*victim).is_some_and(|p| p.is_alive())))
+                .any(|((victim, _), &d)| {
+                    d >= self.commander_damage_loses() && self.players.get(*victim).is_some_and(|p| p.is_alive())
+                }))
+    }
+
+    /// The combat damage from one commander that loses the game (CR 903.10a).
+    pub fn commander_damage_loses(&self) -> u32 {
+        self.commander_kind.commander_damage().unwrap_or(u32::MAX)
     }
 
     /// CR 704.5c / 810.8d — the poison total that loses the game: ten for a
@@ -8293,7 +8318,8 @@ impl GameState {
         source_card_id: crate::card::CardId,
         amount: u32,
     ) {
-        if amount == 0 {
+        let counts = !self.house.no_commander_damage && self.commander_kind.commander_damage().is_some();
+        if amount == 0 || !counts {
             return;
         }
         let triples = self
@@ -13341,12 +13367,15 @@ impl GameState {
     /// Grace this turn, a Platinum-Angel static they control, or an
     /// opponent's Abyssal-Persecutor static ("your opponents can't lose").
     /// Concession (CR 104.3a) bypasses this.
+    /// CR 810.8a — what keeps one head of a Two-Headed Giant in keeps both in.
     pub fn player_cant_lose_game(&self, seat: usize) -> bool {
         // CR 810.8a — nor can their team.
-        self.cant_lose_game_alone(seat) || self.pool_mates(seat).any(|q| self.cant_lose_game_alone(q))
+        self.seat_cant_lose_game(seat)
+            || self.pool_mates(seat).any(|q| self.seat_cant_lose_game(q))
+            || self.teams_are_giants() && self.teammates(seat).into_iter().any(|mate| self.seat_cant_lose_game(mate))
     }
 
-    fn cant_lose_game_alone(&self, seat: usize) -> bool {
+    fn seat_cant_lose_game(&self, seat: usize) -> bool {
         if self.players[seat].cant_lose_this_turn || self.cold.planar.cant_lose.contains(&seat) {
             return true;
         }
@@ -13734,7 +13763,8 @@ impl GameState {
         }
         self.battlefield.iter().any(|src| {
             let bars = |e: &S| match e {
-                S::ControllerCantWinGame => src.controller == seat,
+                // CR 810.8a — nor can the other head.
+                S::ControllerCantWinGame => src.controller == seat || self.two_heads(src.controller, seat),
                 S::ControllerCantLoseGame => self.reaches_foe(src.controller, seat),
                 _ => false,
             };
@@ -23380,11 +23410,19 @@ impl GameState {
         self.players[seat].eliminated = true;
         self.players[seat].loss_cause.get_or_insert(crate::player::LossCause::Conceded);
         let mut events = vec![GameEvent::PlayerConceded { player: seat }];
+        // CR 809.5b / 810.8a — those who lose with them leave at once too.
+        let mut out = vec![seat];
+        out.extend(self.apply_team_losses());
         // CR 800.4a — the conceding player's objects leave with them. SBAs
         // skip already-eliminated seats, so this won't fire for them there.
-        let leaving = self.offered_cards_of(seat);
-        self.stamp_departures(&[seat]);
-        self.objects_leave_with_player(seat, &mut events);
+        let leaving: Vec<_> = out.iter().flat_map(|&p| self.offered_cards_of(p)).collect();
+        self.stamp_departures(&out);
+        for p in out {
+            self.objects_leave_with_player(p, &mut events);
+            if p != seat {
+                events.push(GameEvent::PlayerLost { player: p, cause: crate::player::LossCause::Team });
+            }
+        }
         // CR 104.2a — the last opponent leaving wins the game for the player
         // still in it *immediately*: a life total at 0 awaiting the next
         // state-based check (mid-resolution) must not turn it into a draw.
@@ -31799,7 +31837,10 @@ impl GameState {
     /// CR 103.5 / 103.5c — cards put on the bottom after `mulligans_taken`
     /// mulligans: in a multiplayer game the first one is free.
     pub fn mulligan_cards_owed(&self, mulligans_taken: usize) -> usize {
-        if self.players.len() > 2 { mulligans_taken.saturating_sub(1) } else { mulligans_taken }
+        // CR 103.5c — Brawl's is free in a duel too.
+        let brawl = self.commander_kind == crate::format::CommanderKind::Brawl;
+        let free = self.players.len() > 2 || self.house.free_mulligan || brawl;
+        if free { mulligans_taken.saturating_sub(1) } else { mulligans_taken }
     }
 
     fn set_mulligan_decision(&mut self, player: usize, mulligans_taken: usize, next_player: Option<usize>) {

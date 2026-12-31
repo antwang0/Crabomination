@@ -200,12 +200,24 @@ pub fn log_lines(
                 let starter = player_name(cv, cv.starting_player);
                 let text = if cv.starting_player == cv.your_seat {
                     "You are on the play.".to_string()
+                } else if super::table_awareness::on_the_play(cv, cv.your_seat) {
+                    "Your team is on the play.".to_string()
                 } else if cv.your_seat == crabomination::net::SPECTATOR_SEAT {
                     format!("{starter} is on the play.")
                 } else {
                     format!("{starter} is on the play — you are on the draw.")
                 };
-                lines.push(LogLine::Event { text, color: theme::text_body(), card: None, about: LogTopic::Other });
+                let mut say = |text| {
+                    lines.push(LogLine::Event { text, color: theme::text_body(), card: None, about: LogTopic::Other });
+                };
+                say(text);
+                for player in &cv.players {
+                    match player.role {
+                        Some(role) if player.seat == cv.your_seat => say(role.told()),
+                        Some(role) => say(format!("{} is the {}.", player_name(cv, player.seat), role.label())),
+                        None => {}
+                    }
+                }
             }
             continue;
         }
@@ -219,7 +231,14 @@ pub fn log_lines(
             // No name: a card in a hidden zone, with nothing to preview.
             .and_then(|id| Some((id, names.by_id.get(&id)?)))
             .map(|(id, n)| crate::systems::ui_card_hover::UiCardHover::card(n, Some(id)));
-        let text = format!("{}{}", event_glyph(ev), body);
+        let mut text = format!("{}{}", event_glyph(ev), body);
+        // Then the others get to know who they were.
+        if let E::PlayerLost { player, .. } | E::PlayerConceded { player, .. } = ev
+            && let Some(cv) = view
+            && let Some(role) = cv.players.iter().find(|p| p.seat == *player).and_then(|p| p.role)
+        {
+            text += &format!(" ({})", role.label());
+        }
         lines.push(LogLine::Event { text, color: event_color(ev), card, about: event_topic(ev) });
     }
     lines

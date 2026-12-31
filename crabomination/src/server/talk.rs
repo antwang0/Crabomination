@@ -10,7 +10,9 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, mpsc};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use crate::net::{ClientMsg, ServerMsg};
 
@@ -45,6 +47,14 @@ impl Pace {
     }
 }
 
+/// Someone who watches a match.
+pub(super) struct Watching {
+    pub(super) id: u64,
+    /// Empty for one in this process, who watches a game of bots.
+    pub(super) name: String,
+    pub(super) pace: Pace,
+}
+
 /// Talk after the match.
 pub struct After {
     /// [`TALK_FOR`], but for tests.
@@ -59,6 +69,8 @@ pub(super) struct Room {
     pub(super) names: Vec<String>,
     /// `None` for a bot.
     pub(super) seat_tx: Vec<Option<mpsc::Sender<ServerMsg>>>,
+    /// Who watches, in `spectator_tx`'s order.
+    pub(super) watchers: Vec<Watching>,
     pub(super) spectator_tx: Vec<mpsc::Sender<ServerMsg>>,
     pub(super) inbox: mpsc::Receiver<Inbox>,
     /// The generation of each seat's connection, one more with each reattach.
@@ -74,6 +86,7 @@ impl Room {
         Self {
             names,
             seat_tx: Vec::with_capacity(n),
+            watchers: Vec::new(),
             spectator_tx: Vec::new(),
             inbox,
             seat_epoch: vec![0; n],
@@ -106,7 +119,8 @@ impl Room {
             match self.inbox.recv_timeout(left) {
                 Ok(Inbox::FromSeat(seat, ClientMsg::Chat { text }, _)) => {
                     if let (Some(name), Some(pace)) = (self.names.get(seat), self.pace.get_mut(seat)) {
-                        say(seat, name, &text, pace, &self.seat_tx, &[]);
+                        let back = self.seat_tx[seat].as_ref();
+                        say(seat, name, &text, pace, back, &self.seat_tx, &[]);
                     }
                 }
                 Ok(Inbox::Disconnected(seat, epoch)) if self.seat_epoch.get(seat) == Some(&epoch) => {
@@ -123,18 +137,21 @@ impl Room {
     }
 }
 
-/// `seat` says `text`: everyone gets it, cleaned up.
+/// `seat` says `text`, or someone who watches
+/// ([`SPECTATOR_SEAT`](crate::net::SPECTATOR_SEAT)): everyone gets it, cleaned
+/// up. `back` leads to whoever it is.
 pub(super) fn say(
     seat: usize,
     name: &str,
     text: &str,
     pace: &mut Pace,
+    back: Option<&mpsc::Sender<ServerMsg>>,
     seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
     spectator_tx: &[mpsc::Sender<ServerMsg>],
 ) {
     let Some(text) = sanitize_chat(text) else { return };
     if !pace.allows(Instant::now()) {
-        if let Some(Some(tx)) = seat_tx.get(seat) {
+        if let Some(tx) = back {
             let _ = tx.send(ServerMsg::Notice { text: TOO_FAST.into() });
         }
         return;

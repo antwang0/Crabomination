@@ -1,12 +1,12 @@
 # The game as people download it, for Windows, Mac and Linux, and the server
 # for Linux. Each is tried on a machine that didn't build it.
 #
-# To release a version: set it in `crabomination_client/Cargo.toml` and
-# `crabomination_server/Cargo.toml`, and publish a release with the new tag
-# `v<version>` on the repository's Releases page. It is held back as a
-# pre-release until its downloads are built and tried; then they are put on it,
-# and everyone who has an older version is told. Pushing the tag instead leaves
-# a draft with the downloads, to publish on that page.
+# To release a version: set it in the `Cargo.toml` of `crabomination`,
+# `crabomination_client` and `crabomination_server`, and publish a release with
+# the new tag `v<version>` on the repository's Releases page. It is held back as
+# a pre-release until its downloads are built and tried; then they are put on
+# it, and everyone who has an older version is told. Pushing the tag instead
+# leaves a draft with the downloads, to publish on that page.
 #
 # A push that changes how downloads are made builds them too, to see whether
 # that works; what it makes is under the run's Artifacts for two weeks.
@@ -68,9 +68,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: |
-          for crate in client server; do
-            grep -qx "version = \"${GITHUB_REF_NAME#v}\"" "crabomination_$crate/Cargo.toml" ||
-              { echo "::error::crabomination_$crate/Cargo.toml has another version than $GITHUB_REF_NAME"; exit 1; }
+          for crate in crabomination crabomination_client crabomination_server; do
+            grep -qx "version = \"${GITHUB_REF_NAME#v}\"" "$crate/Cargo.toml" ||
+              { echo "::error::$crate/Cargo.toml has another version than $GITHUB_REF_NAME"; exit 1; }
           done
 
   linux:
@@ -266,6 +266,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -276,3 +277,9 @@ jobs:
       - run: packaging/release.sh fill downloads/*
         env:
           GH_TOKEN: ${{ github.token }}
+      # The website plays the newest version too. From the default branch, the
+      # only one that may publish it.
+      - run: gh workflow run pages.yml --ref "$BRANCH" -f ref="$GITHUB_REF_NAME" || echo "::warning::The website wasn't updated"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}

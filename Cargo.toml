@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crabomination_base", "crabomination_art", "crabomination_catalog", "crabomination_catalog/parts/core", "crabomination_catalog/parts/sets1", "crabomination_catalog/parts/sets2", "crabomination_catalog/parts/sets3", "crabomination_catalog/parts/decks1", "crabomination_catalog/parts/decks2", "crabomination_catalog/parts/decks3", "crabomination_catalog/parts/decks4", "crabomination_catalog/parts/decks5", "crabomination_catalog/parts/decks6", "crabomination_catalog/parts/decks7", "crabomination_catalog/parts/decks8", "crabomination_catalog/parts/stx", "crabomination_decks", "crabomination", "crabomination_client", "crabomination_server", "crabomination_tests", "crabomination_nn", "crabomination_ml"]
+members = ["crabomination_base", "crabomination_art", "crabomination_catalog", "crabomination_catalog/parts/core", "crabomination_catalog/parts/sets1", "crabomination_catalog/parts/sets2", "crabomination_catalog/parts/sets3", "crabomination_catalog/parts/decks1", "crabomination_catalog/parts/decks2", "crabomination_catalog/parts/decks3", "crabomination_catalog/parts/decks4", "crabomination_catalog/parts/decks5", "crabomination_catalog/parts/decks6", "crabomination_catalog/parts/decks7", "crabomination_catalog/parts/decks8", "crabomination_catalog/parts/stx", "crabomination_decks", "crabomination", "crabomination_client", "crabomination_server", "crabomination_tests", "crabomination_nn", "crabomination_ml", "web/unpack"]
 # `vendor/` holds patched third-party crates (see `[patch.crates-io]` at the
 # end), never workspace members.
 exclude = ["vendor"]
@@ -262,15 +262,19 @@ debug-assertions = false
 opt-level = 3
 debug-assertions = false
 
-# Optimize for size in the wasm-release profile to reduce load times and bandwidth usage on web.
+# `web/build.sh`: small, as it is downloaded, and built in 16 GB of memory.
+# LTO takes more than that, and so does the engine in one unit. Everything else
+# in one each: in 16, each had its own copy of `Effect`'s clone and the like, a
+# quarter of the cards' code (2026-12-30). The functions' names were another
+# quarter of the whole.
 [profile.wasm-release]
-# Default to release profile values.
 inherits = "release"
-# Optimize with size in mind (also try "z", sometimes it is better).
-# Slightly slows compile times, great improvements to file size and runtime performance.
 opt-level = "s"
-# Strip all debugging information from the binary to slightly reduce file size.
-strip = "debuginfo"
+lto = "off"
+codegen-units = 1
+strip = "symbols"
+[profile.wasm-release.package.crabomination]
+codegen-units = 16
 
 # `web/build.sh --debug`: `dev` at opt-level 1. At opt-level 0 the wasm
 # backend gives every virtual register its own local, and serde's derived

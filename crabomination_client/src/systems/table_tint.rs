@@ -9,6 +9,7 @@
 //! boards apart, not whose each one is.
 
 use bevy::prelude::*;
+use crate::card::Table;
 
 use crate::colors::{ColorMode, Tone};
 use crate::net_plugin::CurrentView;
@@ -55,10 +56,10 @@ fn toward_seat(seat: usize, strength: f32) -> Color {
     Color::srgb(mix(base.red, seat.red), mix(base.green, seat.green), mix(base.blue, seat.blue))
 }
 
-/// Keep one tint quad per seat, rebuilt when the seat count or the viewer's
-/// seat changes (the regions are viewer-relative), or a duel's crowded
-/// creature row moves the graveyard slot (`layout::Spread`); none without a
-/// view.
+/// Keep one tint quad per board on the table, rebuilt when those change (a
+/// player who is out leaves theirs to the others, `layout::Table`), or a
+/// duel's crowded creature row moves the graveyard slot (`layout::Spread`);
+/// none without a view.
 pub fn sync_seat_tints(
     mut commands: Commands,
     view: Res<CurrentView>,
@@ -66,11 +67,11 @@ pub fn sync_seat_tints(
     mut materials: ResMut<Assets<StandardMaterial>>,
     cloth: Res<crate::systems::table_cloth::ClothTexture>,
     existing: Query<Entity, With<SeatTint>>,
-    mut built_for: Local<Option<(usize, usize, crate::card::Spread, ColorMode)>>,
+    mut built_for: Local<Option<(Table, crate::card::Spread, ColorMode)>>,
 ) {
     let key = view.0.as_ref().map(|cv| {
-        let n = cv.players.len();
-        (n, cv.your_seat, crate::card::Spread::of(&cv.battlefield, n), ColorMode::now())
+        let table = Table::of(cv);
+        (table, crate::card::Spread::of(&cv.battlefield, table), ColorMode::now())
     });
     // Leaving a match cleared them, whoever sits down to the next one.
     if *built_for == key && (key.is_none() || !existing.is_empty()) {
@@ -80,12 +81,12 @@ pub fn sync_seat_tints(
         commands.entity(e).despawn();
     }
     *built_for = key;
-    let Some((n, viewer, spread, _)) = key else { return };
+    let Some((table, spread, _)) = key else { return };
     // Felt, under a pool of light fitted to this table's boards
     // (`table_cloth`).
-    let area = crate::systems::table_cloth::play_area(viewer, n, &spread);
-    for seat in 0..n {
-        let r = crate::card::layout::seat_region(seat, viewer, n);
+    let area = crate::systems::table_cloth::play_area(table, &spread);
+    for seat in table.seated() {
+        let r = crate::card::layout::seat_region(seat, table);
         let c = r.center();
         commands.spawn((
             Mesh3d(meshes.add(crate::systems::table_cloth::table_mesh(r, area))),
@@ -109,7 +110,7 @@ pub fn sync_seat_tints(
             cull_mode: None,
             ..default()
         });
-        let (min, max) = crate::card::layout::seat_board_outline(seat, viewer, n, &spread);
+        let (min, max) = crate::card::layout::seat_board_outline(seat, table, &spread);
         let board = Rect::new(min.x, min.z, max.x, max.z);
         let outline = crate::card::create_border_mesh(board.width(), board.height(), ZONE_CORNER, ZONE_LINE, 8);
         commands.spawn((
@@ -130,8 +131,8 @@ pub fn sync_seat_tints(
         ));
         let rotation = crate::card::pile_rotation();
         for at in [
-            crate::card::deck_position(seat, viewer, n),
-            crate::card::graveyard_position(seat, viewer, n, &spread),
+            crate::card::deck_position(seat, table),
+            crate::card::graveyard_position(seat, table, &spread),
         ] {
             commands.spawn((
                 Mesh3d(slot.clone()),
@@ -170,9 +171,9 @@ pub fn sync_seat_name_plates(
     ticker: Res<crate::systems::game_ui::life_ticker::LifeTicker>,
     mut plates: Query<(Entity, &SeatNamePlate, &mut Node, &mut Text)>,
 ) {
-    let pod = view.0.as_ref().filter(|cv| cv.players.len() > 2);
+    let pod = view.0.as_ref().map(|cv| (cv, Table::of(cv))).filter(|(_, table)| table.boards() > 2);
     let camera = camera_q.single().ok();
-    let (Some(cv), Some((camera, cam_xform))) = (pod, camera) else {
+    let (Some((cv, table)), Some((camera, cam_xform))) = (pod, camera) else {
         for (e, ..) in &plates {
             commands.entity(e).despawn();
         }
@@ -181,13 +182,13 @@ pub fn sync_seat_name_plates(
     let n = cv.players.len();
     // Centre of the top of the seat's deck pile, in UI px.
     let pile_top = |p: &crabomination::net::PlayerView| {
-        let base = crate::card::layout::deck_position(p.seat, cv.your_seat, n);
+        let base = crate::card::layout::deck_position(p.seat, table);
         let top = base + Vec3::Y * crate::card::pile_height(p.library.size);
         crate::theme::project_to_ui(camera, cam_xform, &ui_scale, top)
     };
     let mut placed = vec![false; n];
     for (e, plate, mut node, mut text) in &mut plates {
-        let Some(p) = cv.players.iter().find(|p| p.seat == plate.0) else {
+        let Some(p) = cv.players.iter().find(|p| p.seat == plate.0 && table.has(p.seat)) else {
             commands.entity(e).despawn();
             continue;
         };
@@ -206,7 +207,7 @@ pub fn sync_seat_name_plates(
         }
     }
     for p in &cv.players {
-        if placed.get(p.seat).copied().unwrap_or(true) {
+        if placed.get(p.seat).copied().unwrap_or(true) || !table.has(p.seat) {
             continue;
         }
         // Parked off screen until the next frame places it.
@@ -261,21 +262,20 @@ mod tests {
     /// cleared the mats, and they had been drawn for those seats already.
     #[test]
     fn the_next_match_gets_its_mats() {
-        use crate::systems::{eliminated, game_over, game_ui::InGameRoot, table_cloth::ClothTexture};
-        let mut view = crabomination::server::view::project(&crabomination::demo::build_demo_state_seeded(7), 0);
-        view.players[1].eliminated = true;
+        use crate::systems::{game_over, game_ui::InGameRoot, table_cloth::ClothTexture};
+        let view = crabomination::server::view::project(&crabomination::demo::build_demo_state_seeded(7), 0);
         let mut app = App::new();
         app.insert_resource(CurrentView(Some(view.clone())))
             .init_resource::<Assets<Mesh>>()
             .init_resource::<Assets<StandardMaterial>>()
             .insert_resource(ClothTexture(Handle::default()))
-            .add_systems(Update, (sync_seat_tints, eliminated::sync_eliminated_shrouds));
+            .add_systems(Update, sync_seat_tints);
         app.update();
         let mut on_table = app.world_mut().query_filtered::<(), With<InGameRoot>>();
         let drawn = on_table.iter(app.world()).count();
-        assert!(drawn > 2 * 4, "two mats, and the cover on the one who is out: {drawn}");
+        assert!(drawn >= 2 * 4, "two mats: {drawn}");
 
-        // Both are drawn only during a match: nothing looks while it is over.
+        // Drawn only during a match: nothing looks while it is over.
         app.world_mut().resource_mut::<CurrentView>().0 = None;
         app.world_mut().run_system_cached(game_over::cleanup_in_game_entities).unwrap();
         assert_eq!(app.world_mut().query::<&Mesh3d>().iter(app.world()).count(), 0, "something was left lying there");

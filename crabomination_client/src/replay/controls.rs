@@ -144,6 +144,8 @@ fn fill_panel(
             // the pointer.
             let tip = HoverTip::new("Play the rest yourself, against bots");
             button_with(p, f, "Play From Here", Look::Primary, (Leave::PlayOn, PlayOnButton, tip), ());
+            let tip = HoverTip::new("Change the board as you like, and play it or send it as a puzzle");
+            button_with(p, f, "Make a Puzzle", Look::Plain, (Leave::SetUp, PlayOnButton, tip), ());
             p.spawn((note(f, ""), Says::End, Node { max_width: Val::Px(STRIP.x), display: Display::None, ..default() }));
         });
     }
@@ -503,7 +505,7 @@ mod tests {
             let world = app.world_mut();
             let texts: Vec<String> = world.query::<&Text>().iter(world).map(|t| t.0.clone()).collect();
             let listed = world.query::<&UiCardHover>().iter(world).count();
-            let can_play_on = world.query_filtered::<&Node, With<PlayOnButton>>().single(world).unwrap().display;
+            let can_play_on = world.query_filtered::<&Node, With<PlayOnButton>>().iter(world).next().unwrap().display;
             (texts, (listed, theirs), can_play_on)
         };
         let (texts, (listed, theirs), can_play_on) = at(1, false);

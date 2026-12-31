@@ -50,6 +50,9 @@ debug/*
 # (they're not auto-fetched and the UI needs them at startup).
 crabomination_client/assets/cards/
 
+# Official rulings, kept beside the card pictures.
+crabomination_client/assets/rulings/
+
 # Per-user Claude Code harness settings (allow-lists, hooks, etc.).
 # Each contributor maintains their own.
 .claude/settings.local.json

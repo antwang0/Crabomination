@@ -17,7 +17,7 @@ pub fn update_hint(
     use crate::keybinds::Action as A;
     let pass = binds.label(A::Pass);
     let attack = binds.label(A::Attack);
-    let (flip, alt, menu) = (binds.label(A::Flip), binds.label(A::AltCost), binds.label(A::AbilityMenu));
+    let (choose, steps, esc) = (binds.choose(), binds.steps(), binds.esc());
     let Some(cv) = &view.0 else { return };
     // Nor is there anything for someone watching to do.
     if cv.game_over.is_some() || crate::systems::watching::is_watching(cv) {
@@ -46,15 +46,15 @@ pub fn update_hint(
             } else {
                 legal_targets.description.clone()
             };
-            let skip = if legal_targets.declinable { " Esc skips it." } else { "" };
+            let skip = if legal_targets.declinable { format!(" {esc} skips it.") } else { String::new() };
             (
-                format!("⚡ {src}: {body}. Click / Enter on a highlighted target.{player_tip}{skip}"),
+                format!("⚡ {src}: {body}. {choose} on a highlighted target.{player_tip}{skip}"),
                 theme::ACCENT_BLUE,
                 15.0_f32,
             )
         } else if legal_targets.description.is_empty() {
             (
-                format!("Click / Enter on a target.{player_tip}{none} Tab / ← →: select. Esc cancels."),
+                format!("{choose} on a target.{player_tip}{none} {steps}: select. {esc} cancels."),
                 theme::ACCENT_GOLD,
                 13.0_f32,
             )
@@ -63,7 +63,7 @@ pub fn update_hint(
             // player which half of a multi-target spell they are aiming.
             (
                 format!(
-                    "🎯 {}: {}. Click / Enter on a target.{}{none} Tab / ← →: select. Esc cancels.",
+                    "🎯 {}: {}. {choose} on a target.{}{none} {steps}: select. {esc} cancels.",
                     legal_targets.source_name, legal_targets.description, player_tip,
                 ),
                 theme::ACCENT_GOLD,
@@ -136,11 +136,11 @@ pub fn update_hint(
         && !blocking.declared;
     if viewer_is_defending {
         let msg = if blocking.selected_blocker.is_some() {
-            "Click / Enter on an attacker to assign the block. Esc cancels.".to_string()
+            format!("{choose} on an attacker to assign the block. {esc} cancels.")
         } else if !blocking.assignments.is_empty() {
             format!("{pass}: block like this. Click a blocker to move it, right-click to take the blocks back.")
         } else {
-            format!("Click / Enter on a creature to block with it. Tab / ← →: select. {pass} skip.")
+            format!("{choose} on a creature to block with it. {steps}: select. {pass} skip.")
         };
         apply_hint(&mut t, msg, theme::ACCENT_GOLD, 13.0);
         return;
@@ -185,7 +185,13 @@ pub fn update_hint(
             if cv.turn as usize > 2 * cv.players.len() {
                 return apply_hint(&mut t, String::new(), theme::ACCENT_GOLD, 13.0);
             }
-            format!("Click / Enter to play. Tab / ← →: select. {flip} flip · {alt} alt · {menu} ability. {pass} pass.")
+            let menu = binds.label(A::AbilityMenu);
+            let ways = match binds.pad() {
+                // A right click has them all.
+                Some(make) => format!("{} other uses", make.name(GamepadButton::RightTrigger2)),
+                None => format!("{} flip · {} alt", binds.label(A::Flip), binds.label(A::AltCost)),
+            };
+            format!("{choose} to play. {steps}: select. {ways} · {menu} ability. {pass} pass.")
         }
         // Declared once a combat (CR 508.1): what is left is the window after.
         (true, true, TurnStep::DeclareAttackers) if !super::table_awareness::planning_attack(cv) => {

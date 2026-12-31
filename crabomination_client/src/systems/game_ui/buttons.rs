@@ -7,7 +7,7 @@
 //!   consume the results without holding a fan of button queries that
 //!   would push it over Bevy's system-param limit.
 //! * Per-button sync — visibility / label / colour / pulse for the
-//!   attack-all, pass-priority, audit, and export buttons. These are
+//!   attack-all, pass-priority, audit, and report buttons. These are
 //!   small and frame-local; grouping them keeps the chrome-driver
 //!   surface in one place.
 
@@ -20,7 +20,7 @@ use crate::theme::{self, HoverTint};
 
 use super::{
     AttackAllButton, AttackButtonLabel, AuditMarkVerifiedButton, AuditSkipButton,
-    AutoPassButton, AutoPassButtonLabel, ButtonState, EndTurnButton, ExportStateButton,
+    AutoPassButton, AutoPassButtonLabel, ButtonState, EndTurnButton, ReportButton,
     FastForward, NextTurnButton, PassButtonLabel, PassButtonUrgent,
     PassPriorityButton, PlayerHudPanel, SurrenderButton, SurrenderButtonLabel, SurrenderConfirm, TurnButtonLabel,
 };
@@ -39,13 +39,13 @@ pub fn poll_action_buttons(
     attack_btn: Query<&Interaction, (Changed<Interaction>, With<AttackAllButton>)>,
     end_turn_btn: Query<&Interaction, (Changed<Interaction>, With<EndTurnButton>)>,
     next_turn_btn: Query<&Interaction, (Changed<Interaction>, With<NextTurnButton>)>,
-    export_btn: Query<&Interaction, (Changed<Interaction>, With<ExportStateButton>)>,
+    report_btn: Query<&Interaction, (Changed<Interaction>, With<ReportButton>)>,
 ) {
     state.pass = pass_btn.iter().any(|i| *i == Interaction::Pressed);
     state.attack = attack_btn.iter().any(|i| *i == Interaction::Pressed);
     state.end_turn = end_turn_btn.iter().any(|i| *i == Interaction::Pressed);
     state.next_turn = next_turn_btn.iter().any(|i| *i == Interaction::Pressed);
-    state.export = export_btn.iter().any(|i| *i == Interaction::Pressed);
+    state.report = report_btn.iter().any(|i| *i == Interaction::Pressed);
     // Player-chip slot is reset every frame and set only when a panel
     // actually fired a Pressed transition this frame.
     state.player_chip = None;
@@ -123,6 +123,18 @@ pub fn update_attack_button_label(
 
 // ── Pass-priority button ─────────────────────────────────────────────────────
 
+/// What the pass button does now, as it says itself. `blocks` are the blocks picked and
+/// not yet declared, if they are to be.
+pub fn pass_does(cv: &crabomination::net::ClientView, blocks: Option<&[(crabomination::card::CardId, crabomination::card::CardId)]>) -> &'static str {
+    match blocks.filter(|_| cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat)) {
+        Some([]) => "No blocks",
+        Some(_) => "Block",
+        None if !cv.stack.is_empty() => "Resolve",
+        None if super::table_awareness::planning_attack(cv) => "No attack",
+        None => "Pass",
+    }
+}
+
 /// Update the Pass Priority button's background color and label to reflect
 /// whether the viewer has priority and what the stack looks like.
 pub fn update_pass_button(
@@ -158,21 +170,14 @@ pub fn update_pass_button(
     // hover affordance manually instead of attaching a static `HoverTint`
     // at spawn time (which would fight the swaps).
     let key = binds.label(crate::keybinds::Action::Pass);
-    let (new_bg, new_label, urgent): (Color, String, bool) =
-        if your_priority && cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat) && !blocking.declared {
-            let action = if blocking.assignments.is_empty() { "No blocks" } else { "Block" };
-            (theme::BUTTON_PRIMARY_BG, format!("{action} ({key})"), false)
-        } else if your_priority && top_is_opp_spell {
-            (theme::BUTTON_URGENT_BG, format!("Resolve ({key})"), true)
-        } else if your_priority && !cv.stack.is_empty() {
-            (theme::BUTTON_PRIMARY_BG, format!("Resolve ({key})"), false)
-        } else if your_priority && super::table_awareness::planning_attack(cv) {
-            (theme::BUTTON_INFO_BG, format!("No attack ({key})"), false)
-        } else if your_priority {
-            (theme::BUTTON_INFO_BG, format!("Pass ({key})"), false)
-        } else {
-            (theme::BUTTON_DISABLED_BG, "Waiting…".into(), false)
-        };
+    let does = pass_does(cv, (!blocking.declared).then_some(&blocking.assignments));
+    let (new_bg, urgent) = match does {
+        _ if !your_priority => (theme::BUTTON_DISABLED_BG, false),
+        "Resolve" if top_is_opp_spell => (theme::BUTTON_URGENT_BG, true),
+        "Resolve" | "Block" | "No blocks" => (theme::BUTTON_PRIMARY_BG, false),
+        _ => (theme::BUTTON_INFO_BG, false),
+    };
+    let new_label = if your_priority { format!("{does} ({key})") } else { "Waiting…".into() };
     *bg = BackgroundColor(new_bg);
     label.0 = new_label;
     let mut entity = commands.entity(btn_entity);
@@ -283,7 +288,7 @@ pub fn update_turn_buttons(
             TurnButtonLabel::EndTurn => ("End Turn", "Ending", Action::EndTurn, ff.end_turn.is_some() && ff.end_turn == turn),
             TurnButtonLabel::NextTurn => ("Next Turn", "Skipping", Action::NextTurn, ff.next_turn.is_some()),
         };
-        let want = format!("{} ({})", if on { format!("{lit}…") } else { name.to_string() }, binds.label(action));
+        let want = format!("{}{}", if on { format!("{lit}…") } else { name.to_string() }, binds.tag(action));
         if text.0 != want {
             text.0 = want;
         }
@@ -319,8 +324,8 @@ pub fn handle_auto_pass_toggle(
     if key || pressed {
         ff.manual_priority = !ff.manual_priority;
     }
-    let key = binds.label(crate::keybinds::Action::HoldPriority);
-    let want = if ff.manual_priority { format!("Auto-pass: Off ({key})") } else { format!("Auto-pass: On ({key})") };
+    let key = binds.tag(crate::keybinds::Action::HoldPriority);
+    let want = format!("Auto-pass: {}{key}", if ff.manual_priority { "Off" } else { "On" });
     if let Ok(mut t) = label_q.single_mut()
         && t.0 != want
     {
@@ -328,22 +333,18 @@ pub fn handle_auto_pass_toggle(
     }
 }
 
-// ── Export hotkey ────────────────────────────────────────────────────────────
+// ── Report a problem ─────────────────────────────────────────────────────────
 
-/// Pressing `X` while in-game (and outside an active debug-console card
-/// input) opens the export prompt. Also fires on the export button via
-/// `ButtonState::export`.
+/// `X`, or the button in the Esc menu, opens `systems::report`.
 ///
-/// Without this hoist, pressing `X` inside `handle_game_input` is
-/// gated by a stack of early-returns (no view, no outbox, decision
-/// pending, etc.) — exactly the conditions where the user is most
-/// likely to want to file a bug report.
-pub fn handle_export_keypress(
+/// Not in `handle_game_input`: that stops early without a view, an outbox, or
+/// with a decision pending, which is when something is likely to be wrong.
+pub fn handle_report_key(
     keyboard: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
     btns: Res<ButtonState>,
-    mut state: ResMut<crate::systems::export_prompt::ExportPromptState>,
-    // NOT `TextInputGuard` — it reads `ExportPromptState`, and a system
+    mut state: ResMut<crate::systems::report::ReportState>,
+    // NOT `TextInputGuard` — it reads `ReportState`, and a system
     // cannot hold `ResMut<T>` and `Res<T>` at once (Bevy B0002, a startup
     // panic that still compiles). `state.active` is the same check the
     // guard's third field would have made.
@@ -356,10 +357,10 @@ pub fn handle_export_keypress(
     if state.active || debug_console.card_input_focused || chat.open || auto_rematch.focused || fields.has_keys() {
         return;
     }
-    if binds.just_pressed(&keyboard, crate::keybinds::Action::ExportState) || btns.export {
+    if binds.just_pressed(&keyboard, crate::keybinds::Action::ExportState) || btns.report {
         // The button is in the Esc menu, which draws over the prompt.
         settings.0 = false;
-        crate::systems::export_prompt::open_export_prompt(&mut state);
+        crate::systems::report::open(&mut state);
     }
 }
 
@@ -382,8 +383,8 @@ pub fn update_roll_button(
         crate::ui_kit::show(&mut node, cost.is_some());
     }
     let Some(cost) = cost else { return };
-    let key = binds.label(crate::keybinds::Action::PlanarDie);
-    let label = if cost == 0 { format!("Roll Planar Die ({key})") } else { format!("Roll Planar Die ({key}) {{{cost}}}") };
+    let key = binds.tag(crate::keybinds::Action::PlanarDie);
+    let label = if cost == 0 { format!("Roll Planar Die{key}") } else { format!("Roll Planar Die{key} {{{cost}}}") };
     for mut text in &mut labels {
         if text.text() != label {
             text.set(&label);

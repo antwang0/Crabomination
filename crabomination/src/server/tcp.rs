@@ -15,7 +15,7 @@ use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use socket2::{SockRef, TcpKeepalive};
@@ -563,7 +563,7 @@ pub(super) fn receive_client_msg(
     unreadable: &mut u32,
 ) -> bool {
     match msg {
-        Ok(ClientMsg::Hello { version, compression }) => {
+        Ok(ClientMsg::Hello { version, compression, .. }) => {
             let (welcome, compatible) = wire::welcome(version, compression);
             link.set_protocol(version.protocol);
             outbox.push(welcome);
@@ -1068,7 +1068,7 @@ mod tests {
         write_frame(&mut near, &ClientMsg::ListLobbies).unwrap();
         assert!(matches!(recv_within(&seat.rx, Duration::from_secs(2)), Some(ClientMsg::ListLobbies)));
         std::thread::sleep(Duration::from_millis(500));
-        seat.tx.send(ServerMsg::Table { settings: Default::default(), play_again: false, series: None }).unwrap();
+        seat.tx.send(ServerMsg::Table { settings: Default::default(), play_again: false, series: None, code: None, format: None }).unwrap();
         seat.tx.send(ServerMsg::Links { rtt_ms: vec![None] }).unwrap();
         seat.tx.send(ServerMsg::YourSeat(1)).unwrap();
         let got: ServerMsg = read_frame(&mut near).expect("still connected, still plain");
@@ -1089,7 +1089,7 @@ mod tests {
             let (far, mut near) = stream_pair();
             let seat = tcp_seat(far).expect("wrap seat");
             let version = Version { protocol, ..Version::OURS };
-            write_frame(&mut near, &ClientMsg::Hello { version, compression: false }).unwrap();
+            write_frame(&mut near, &ClientMsg::Hello { version, compression: false, build: String::new() }).unwrap();
             let welcome: ServerMsg = read_frame(&mut near).unwrap();
             assert!(matches!(welcome, ServerMsg::Welcome { .. }));
             seat.tx.send(ServerMsg::LobbyList { lobbies: lobbies.clone() }).unwrap();
@@ -1139,7 +1139,7 @@ mod tests {
         let (far, mut near) = stream_pair();
         let seat = tcp_seat(far).expect("wrap seat");
         let version = crate::net::Version { protocol: 1000, oldest: 999 };
-        write_frame(&mut near, &ClientMsg::Hello { version, compression: true }).unwrap();
+        write_frame(&mut near, &ClientMsg::Hello { version, compression: true, build: String::new() }).unwrap();
         // More on its way when the server closes: a reset would lose the
         // answer.
         write_frame(&mut near, &ClientMsg::ListLobbies).unwrap();

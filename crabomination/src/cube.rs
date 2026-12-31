@@ -306,13 +306,18 @@ const CARDS_PER_COLOR: usize = 17;
 /// `wants_ui` so all decisions surface as `pending_decision` for UI/bot
 /// handling.
 pub fn build_cube_state() -> GameState {
-    build_cube_state_with(&mut rand::rng(), None)
+    build_cube_state_for(2)
 }
 
-/// [`build_cube_state`] from what is left of the cube without the cards whose
+/// [`build_cube_state`] for so many seats.
+pub fn build_cube_state_for(seats: usize) -> GameState {
+    build_cube_state_with(seats, &mut rand::rng(), None)
+}
+
+/// [`build_cube_state_for`] from what is left of the cube without the cards whose
 /// names are `banned`.
-pub fn build_cube_state_without(banned: fn(&str) -> bool) -> GameState {
-    build_cube_state_with(&mut rand::rng(), Some(banned))
+pub fn build_cube_state_without(seats: usize, banned: fn(&str) -> bool) -> GameState {
+    build_cube_state_with(seats, &mut rand::rng(), Some(banned))
 }
 
 /// [`build_cube_state`] from a fixed seed: same decks, same shuffle, and
@@ -320,43 +325,44 @@ pub fn build_cube_state_without(banned: fn(&str) -> bool) -> GameState {
 /// this so a hang is reproducible; only a real server match wants entropy.
 pub fn build_cube_state_seeded(seed: u64) -> GameState {
     use rand::SeedableRng;
-    let state = build_cube_state_with(&mut rand::rngs::StdRng::seed_from_u64(seed), None);
+    let state = build_cube_state_with(2, &mut rand::rngs::StdRng::seed_from_u64(seed), None);
     state.rng.reseed(seed);
     state
 }
 
-fn build_cube_state_with<R: Rng>(rng: &mut R, banned: Option<fn(&str) -> bool>) -> GameState {
-    let mut state = GameState::new(vec![Player::new(0, "P0"), Player::new(1, "P1")]);
-
-    let p0_colors = random_color_pair(rng);
-    let p1_colors = random_color_pair(rng);
-
-    state.players[0].name = format!("P0 ({})", color_pair_name(p0_colors));
-    state.players[1].name = format!("P1 ({})", color_pair_name(p1_colors));
-
-    let p0_deck = cube_deck_without(p0_colors, rng, banned);
-    let p1_deck = cube_deck_without(p1_colors, rng, banned);
-
-    for &f in &p0_deck {
-        state.add_card_to_library(0, card_arc(f));
-    }
-    state.players[0].library.shuffle(&mut *rng);
-    for &f in &p1_deck {
-        state.add_card_to_library(1, card_arc(f));
-    }
-    state.players[1].library.shuffle(&mut *rng);
+fn build_cube_state_with<R: Rng>(seats: usize, rng: &mut R, banned: Option<fn(&str) -> bool>) -> GameState {
+    let colors: Vec<_> = (0..seats).map(|_| random_color_pair(rng)).collect();
+    let decks: Vec<_> = colors.iter().map(|pair| cube_deck_without(*pair, rng, banned)).collect();
+    let names = colors.iter().map(|pair| color_pair_name(*pair));
+    let mut state = seat_random_decks(names, &decks, rng);
 
     // Every seat carries the standard Lessons sideboard so Learn abilities
     // (Eyetwitch, Field Trip, Igneous Inspiration, …) can fetch a Lesson
     // rather than falling back to the Draw 1 approximation.
-    for p in 0..2 {
+    for p in 0..seats {
         for &f in &lessons_sideboard() {
             state.add_card_to_sideboard(p, f());
         }
     }
+    state
+}
 
-    state.players[0].wants_ui = true;
-    state.players[1].wants_ui = true;
+/// A game with a seat for each of `decks`, whose players go by what the decks
+/// are.
+pub(crate) fn seat_random_decks<R: Rng>(
+    names: impl Iterator<Item = impl std::fmt::Display>,
+    decks: &[Vec<CardFactory>],
+    rng: &mut R,
+) -> GameState {
+    let player = |(seat, name)| Player::new(seat, format!("P{seat} ({name})"));
+    let mut state = GameState::new(names.enumerate().map(player).collect());
+    for (seat, deck) in decks.iter().enumerate() {
+        for &f in deck {
+            state.add_card_to_library(seat, card_arc(f));
+        }
+        state.players[seat].library.shuffle(&mut *rng);
+        state.players[seat].wants_ui = true;
+    }
     state
 }
 

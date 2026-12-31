@@ -1,6 +1,10 @@
 #![allow(clippy::doc_lazy_continuation)]
 #![allow(clippy::large_enum_variant)]
 
+/// The version of the game, as its downloads and the menu name it: the same in
+/// the client and the server.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 // The data model (card / mana / effect / static_str_serde / TurnStep / token
 // factories) lives in `crabomination_base` and the catalog in
 // `crabomination_catalog`, so card edits don't recompile the engine; both are
@@ -19,6 +23,9 @@ pub mod catalog {
 
 mod card_registry;
 pub mod audit;
+pub mod adventure;
+pub mod board;
+pub mod boosters;
 pub mod bracket;
 pub mod card_ratings;
 pub mod color_identity;
@@ -27,9 +34,11 @@ pub mod color_identity;
 pub use crabomination_base::copyvec;
 pub use crabomination_base::oftenempty;
 pub use crabomination_base::universes_beyond::is_universes_beyond;
+pub mod command_decks;
 pub mod cow;
 pub mod crossplay;
 pub mod cube;
+pub mod daily;
 pub mod decklist;
 pub mod deck_helper;
 pub mod deck_value;
@@ -37,16 +46,20 @@ pub mod deck_odds;
 pub mod deck_upgrade;
 pub mod deck_policy;
 pub mod deck_race;
+pub mod deck_test;
 pub mod decision;
 pub mod demo;
 pub mod draft;
+pub mod duel_draft;
 pub mod dump_cards;
 pub mod recommend;
 pub mod format;
 pub mod fra_mode;
 pub mod fxhash;
 pub mod game;
+pub mod house;
 pub mod invite;
+pub mod kingdoms;
 pub mod look;
 pub mod net;
 pub mod player;
@@ -66,11 +79,16 @@ pub mod table_selfplay;
 pub mod team;
 pub mod zone;
 
-// `CardInstance` (in `crabomination_base`) round-trips through serde by card
-// *name* and rebuilds the definition via a resolver hook. Install that resolver
-// before `main` so every binary and test binary linking this crate can
-// deserialize saved game state without an explicit init call.
-#[ctor::ctor(unsafe)]
-fn register_card_resolver() {
+/// `CardInstance` (in `crabomination_base`) round-trips through serde by card
+/// *name* and rebuilds the definition via a resolver hook, which this installs.
+/// It happens before `main`, so every binary and test binary linking this crate
+/// can read a saved game without calling it. Only in a browser nothing happens
+/// before `main`: call it first thing there.
+pub fn set_up() {
     crabomination_base::set_card_resolver(card_registry::lookup_by_name);
+}
+
+#[ctor::ctor(unsafe)]
+fn before_main() {
+    set_up();
 }

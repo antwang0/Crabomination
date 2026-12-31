@@ -208,7 +208,7 @@ pub fn sync_keymap_panel(
                 }
                 });
                 outer.spawn((
-                    Text::new("Click a shortcut, then press its new key (Esc cancels)"),
+                    crate::keybinds::esc_text("Click a shortcut, then press its new key (Esc cancels)"),
                     tf(12.0),
                     TextColor(theme::text_muted()),
                     Node { align_self: AlignSelf::Center, margin: UiRect::top(Val::Px(8.0)), ..default() },
@@ -239,7 +239,7 @@ pub fn sync_keymap_panel(
                             b.insert(KeymapResetButton);
                         }
                         b.with_children(|t| {
-                            t.spawn((Text::new(label), tf(14.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+                            t.spawn((crate::keybinds::esc_text(label), tf(14.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
                         });
                     }
                 });

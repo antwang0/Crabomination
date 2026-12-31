@@ -181,6 +181,12 @@ fn who(view: &CurrentView, seat: usize) -> String {
 pub struct RewindHold(Option<u64>);
 
 impl RewindHold {
+    /// In a match that begins with a choice.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn until_they_act() -> Self {
+        RewindHold(Some(0))
+    }
+
     pub fn holds(&self, deliberate: u64) -> bool {
         self.0 == Some(deliberate)
     }
@@ -368,7 +374,7 @@ pub fn sync_undo_history(
                         ));
                     });
             }
-            panel.spawn((Text::new("Esc to close"), fonts.tf(12.0), TextColor(theme::text_muted())));
+            panel.spawn((crate::keybinds::esc_text("Esc to close"), fonts.tf(12.0), TextColor(theme::text_muted())));
         });
 }
 
@@ -469,6 +475,7 @@ pub fn sync_asked_banner(
                 ..default()
             },
             AskedBanner,
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Question, rest: 86.0 },
             crate::systems::game_ui::InGameRoot,
             Pickable::IGNORE,
             GlobalZIndex(theme::layer::BANNER_URGENT),

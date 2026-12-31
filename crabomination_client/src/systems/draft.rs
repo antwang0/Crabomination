@@ -1,6 +1,6 @@
 //! 8-player booster-draft client flow against 7 bots.
 //!
-//! Bevy systems wired up at `AppState::Drafting`. Three sequential
+//! Bevy systems wired up at `AppState::Drafting`. Two sequential
 //! sub-phases live behind a single `DraftSession` resource:
 //!
 //! 1. **Drafting** — the current pack as large as it fits, and beside it what
@@ -14,11 +14,8 @@
 //!    between main and sideboard. The "Confirm Deck" button activates
 //!    once the main deck has at least 40 cards (drafted + basics).
 //!
-//! 3. **Opponent select** — the 7 bots' decks are shown by color
-//!    identity ("P3 (UR)", "P4 (BG)", …). Clicking one writes the
-//!    chosen player + opponent decks into the `DraftedDecks` resource
-//!    and transitions to `AppState::InGame`. `start_net_session_from_menu`
-//!    reads `DraftedDecks` instead of rerolling a fresh state.
+//! Then the 7 bots' decks are there to be played, one after another
+//! (`crate::runs`), which also keeps the draft as it goes ([`SavedDraft`]).
 //!
 //! That flow is client-side — no server / wire protocol. The
 //! draft picks happen in-process and the resulting decks are fed
@@ -28,9 +25,14 @@
 //! server has the packs: a click says what we take, and it says what is left
 //! and whom we wait for. `lobby_ui` comes here for it and goes on from it, to
 //! the deck builder.
+//!
+//! A draft for two (Winston, Grid) has a screen of its own in place of the first
+//! ([`duel`]), against a bot or at a table.
 
+mod duel;
 mod pack;
 mod screens;
+pub(crate) use pack::{SIDE_W as PICKS_W, card_width, pick_ranks};
 use pack::*;
 use screens::*;
 
@@ -40,9 +42,11 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
+use crabomination::boosters::SetCode;
 use crabomination::cube::CardFactory;
+use crabomination::duel_draft::{DraftStyle, SavedDuel};
 use crabomination::draft::{
-    DraftPod, DraftPool, PACKS_PER_SEAT, PACK_SIZE, POD_SIZE, PickAction, basic_land_factory,
+    DraftPod, DraftPool, PACKS_PER_SEAT, PACK_SIZE, POD_SIZE, PickAction, SavedPod, basic_land_factory,
     suggest_basic_split,
 };
 use crabomination::net::{ClientMsg, DraftView};
@@ -53,8 +57,12 @@ use crabomination::selfplay::draft_deck_build;
 // distinct everywhere in this file.
 use crabomination::mana::Color as ManaColor;
 
-use crate::menu::{AppState, DraftedDecks, MatchFormat, PendingDraftFormat};
+use serde::{Deserialize, Serialize};
+
+use crate::look_back::{LastDraft, Look};
+use crate::menu::{AppState, MatchFormat, PendingDraft};
 use crate::net_plugin::{LobbyState, NetOutbox};
+use crate::runs::{Opponent, Run, Runs, Source};
 use crate::scryfall;
 use crate::systems::ui::{hover_card_preview, peek_popup};
 use crate::systems::ui_card_hover::UiCardHover;
@@ -74,7 +82,6 @@ const DECKBUILD_CARD_H: f32 = DECKBUILD_CARD_W * (88.0 / 63.0);
 pub enum DraftPhase {
     Drafting,
     Deckbuilding,
-    OpponentSelect,
 }
 
 /// How the pack tiles are visually sorted. `PackOrder` preserves the
@@ -141,10 +148,8 @@ pub enum PickMode {
 pub struct DraftSession {
     /// Rules-side draft: packs, bot picks, and the CR 905.2 note table.
     pub pod: DraftPod,
-    /// Which format the draft is for. Determines both the pool the
-    /// packs sample from (see `DraftSession::new`) and the label shown
-    /// in the draft header.
-    pub format: MatchFormat,
+    /// What is drafted, and how.
+    pub plan: Plan,
     pub phase: DraftPhase,
 
     // Drafting state
@@ -164,16 +169,10 @@ pub struct DraftSession {
     /// A +/- button has set the basics: no suggestion replaces them.
     basics_by_hand: bool,
 
-    // Opponent select
-    /// Every bot seat's built deck and its colours, indexed by seat (the
-    /// user's own is empty). Built once, on the way to the opponent picker:
-    /// the picker guessed the colours from the picks, and the match then
-    /// named others.
-    opponents: Vec<(Vec<CardFactory>, [ManaColor; 2])>,
-    pub chosen_opponent: Option<usize>,
-
-    /// "Leave draft" was clicked once: the next click leaves.
+    /// "Leave draft" was clicked once, at a table: the next click leaves.
     leaving: bool,
+    /// The bots are already being played (`crate::runs`), and only the deck is changed.
+    is_on: bool,
 
     /// Outcome line of the last "Save Deck" click ("Saved to …" / error),
     /// shown under the deckbuilding buttons. `None` until a save is tried.
@@ -198,6 +197,55 @@ pub struct DraftSession {
 
     /// Set in a draft online.
     table: Option<AtTable>,
+    /// Set in a draft for two: `pod` then has nothing but the picks.
+    duel: Option<duel::Duel>,
+    /// Every pick there was, to look back at.
+    pub(crate) looks: Vec<Look>,
+}
+
+/// What is drafted, and how.
+#[derive(Clone)]
+pub struct Plan {
+    pub format: MatchFormat,
+    /// Whose packs, in Sealed.
+    pub set: SetCode,
+    pub style: DraftStyle,
+    /// Cube only: the player's own.
+    pub cube: Option<OwnCube>,
+    /// The draft of that day (`crabomination::daily`).
+    pub daily: Option<u32>,
+}
+
+impl Plan {
+    pub fn of(format: MatchFormat) -> Self {
+        let set = crabomination::fra_mode::SealedSet::default().code();
+        Plan { format, set, style: DraftStyle::Booster, cube: None, daily: None }
+    }
+
+    /// Where the cards are from. Formats of decks that are built draft a cube, so
+    /// that there is always something to draft.
+    fn pool(&self) -> DraftPool {
+        match self.format {
+            _ if self.daily.is_some() => DraftPool::Set(self.set),
+            MatchFormat::Sealed => crate::sets::sealed(self.set).draft_pool(),
+            MatchFormat::Sos => DraftPool::Sos,
+            _ if self.cube.is_some() => DraftPool::Own,
+            MatchFormat::Cube | MatchFormat::Constructed(_) | MatchFormat::Commander(_) => DraftPool::Cube,
+        }
+    }
+
+    /// "Innistrad Winston draft".
+    pub fn title(&self) -> String {
+        let of = match self.format {
+            MatchFormat::Sealed => crate::sets::sealed(self.set).title(),
+            other => other.label().into(),
+        };
+        match (self.daily, self.style) {
+            (Some(day), _) => format!("{of} draft of {}", crabomination::daily::date(day)),
+            (None, DraftStyle::Booster) => format!("{of} draft"),
+            (None, style) => format!("{of} {} draft", style.label()),
+        }
+    }
 }
 
 /// The draft goes on at a table online: `DraftSession::pod` is what we see of
@@ -211,33 +259,45 @@ struct AtTable {
 }
 
 impl DraftSession {
-    /// Build a fresh 8-seat draft pod for `format`. Currently only Cube
-    /// and Sos are draftable — other formats fall back to the Cube pool
-    /// since they don't have a curated draft set yet.
-    pub fn new(format: MatchFormat) -> Self {
-        Self::with(DraftPod::new(pool_for_format(format)), format)
-    }
-
-    /// As [`Self::new`], but a Cube draft is of `cube`, if there is one.
-    fn of(format: MatchFormat, cube: Option<OwnCube>) -> Self {
-        match cube.filter(|_| format == MatchFormat::Cube) {
-            Some(cube) => Self::with(DraftPod::with_pool(DraftPool::Own, cube.cards), format),
-            None => Self::new(format),
+    /// The first packs, or whatever a draft for two begins with.
+    pub fn new(plan: Plan) -> Self {
+        let kind = plan.pool();
+        let pool = match &plan.cube {
+            Some(cube) if kind == DraftPool::Own => cube.cards.clone(),
+            _ => kind.factories(),
+        };
+        if plan.style.is_duel() {
+            let duel = duel::Duel::new(plan.style, kind, &pool);
+            return Self { duel: Some(duel), ..Self::with(DraftPod::empty(kind, pool), plan) };
         }
+        let pod = match plan.daily {
+            Some(day) => crabomination::daily::pod(day),
+            None => DraftPod::with_pool(kind, pool),
+        };
+        Self::with(pod, plan)
     }
 
     /// The draft at our table online.
-    fn at_table(format: MatchFormat, view: &DraftView) -> Self {
+    fn at_table(plan: Plan, view: &DraftView) -> Self {
         let table = AtTable { pick: view.pick, taking: view.taking };
-        Self { table: Some(table), ..Self::with(DraftPod::seen(pool_for_format(format), view), format) }
+        let duel = view.duel.clone().map(duel::Duel::seen);
+        Self { table: Some(table), duel, ..Self::with(DraftPod::seen(plan.pool(), view), plan) }
     }
 
     /// Show it as it is now.
     fn see(&mut self, view: &DraftView) {
         let Some(table) = &mut self.table else { return };
         if view.pick != table.pick {
-            // The packs have moved on.
-            self.pod = DraftPod::seen(pool_for_format(self.format), view);
+            // The packs have moved on, and our pick is the newest.
+            let now = DraftPod::seen(self.plan.pool(), view);
+            let (pack, newest) = (self.pod.pack(0), now.picks[0].last());
+            if let Some(took) = newest.and_then(|card| pack.iter().position(|one| crabomination::cube::card_def(*one).name == crabomination::cube::card_def(*card).name))
+                && now.picks[0].len() == self.pod.picks[0].len() + 1
+            {
+                self.looks.push(Look::of(self.pod.pack_round, pack, vec![took]));
+            }
+            self.pod = now;
+            self.duel = view.duel.clone().map(duel::Duel::seen);
         }
         if view.pick != table.pick || view.taking == self.pending_pick {
             self.pending_pick = None;
@@ -245,10 +305,10 @@ impl DraftSession {
         *table = AtTable { pick: view.pick, taking: view.taking };
     }
 
-    fn with(pod: DraftPod, format: MatchFormat) -> Self {
+    fn with(pod: DraftPod, plan: Plan) -> Self {
         Self {
             pod,
-            format,
+            plan,
             phase: DraftPhase::Drafting,
             user_seat: 0,
             pack_sort: PackSort::default(),
@@ -258,9 +318,8 @@ impl DraftSession {
             basics: Default::default(),
             player_colors: [ManaColor::White, ManaColor::Blue],
             basics_by_hand: false,
-            chosen_opponent: None,
-            opponents: Vec::new(),
             leaving: false,
+            is_on: false,
             save_status: None,
             pending_pick: None,
             pick_mode: PickMode::default(),
@@ -268,6 +327,8 @@ impl DraftSession {
             boosters_offered: 0,
             draft_status: None,
             table: None,
+            duel: None,
+            looks: Vec::new(),
         }
     }
 
@@ -343,6 +404,15 @@ impl DraftSession {
     /// Run one pod pick and fold in the results the UI cares about.
     pub fn advance(&mut self, action: PickAction) {
         let before = self.pod.picks[self.user_seat].len();
+        let pack = self.user_pack();
+        let took = match action {
+            PickAction::Take(i) | PickAction::Remove(i) | PickAction::TakeRevealed(i) => vec![i],
+            PickAction::Librarian(first, second) => vec![first, second],
+            PickAction::TakePack => (0..pack.len()).collect(),
+        };
+        if !pack.is_empty() {
+            self.looks.push(Look::of(self.pod.pack_round, pack, took));
+        }
         let still_drafting = self.pod.advance(self.user_seat, action);
         self.librarian_first = None;
         self.pick_mode = PickMode::Pick;
@@ -419,21 +489,61 @@ impl DraftSession {
         format!("Pick {pick}/{}", PACK_SIZE.max(left))
     }
 
-    /// Lock the deck in: build the bots' decks and offer them as opponents.
-    fn confirm_deck(&mut self) {
-        self.opponents = (0..POD_SIZE)
-            .map(|seat| match seat == self.user_seat {
-                true => (Vec::new(), [ManaColor::White; 2]),
-                false => self.build_opponent_deck(seat),
-            })
-            .collect();
-        self.leaving = false;
-        self.phase = DraftPhase::OpponentSelect;
+    /// The bots with the decks they have drafted, to play against.
+    fn opponents(&self) -> Vec<Opponent> {
+        let many = if self.duel.is_some() { 2 } else { POD_SIZE };
+        let bots = (0..many).filter(|seat| *seat != self.user_seat);
+        bots.map(|seat| Opponent::drafted(&self.build_opponent_deck(seat), self.pod.notes[seat].clone())).collect()
     }
 
-    /// "WU": the colours of the deck bot `seat` will play.
-    pub fn opponent_colors(&self, seat: usize) -> String {
-        self.opponents.get(seat).map_or(String::new(), |(_, c)| c.map(color_short).concat())
+    /// Whether there is anything to come back to yet.
+    fn has_begun(&self) -> bool {
+        self.duel.as_ref().is_some_and(|duel| duel.has_begun()) || !self.user_picks().is_empty() || self.pod.removed.iter().any(|cards| !cards.is_empty())
+    }
+
+    /// To go on with another day ([`Self::back`]).
+    pub(crate) fn save(&self) -> SavedDraft {
+        let deck = SavedDeck {
+            main: names(&self.main),
+            side: names(&self.sideboard),
+            basics: ManaColor::ALL.map(|c| self.basics.get(&c).copied().unwrap_or(0)),
+            colors: self.player_colors,
+            by_hand: self.basics_by_hand,
+        };
+        SavedDraft {
+            pod: self.pod.save(),
+            cube: (self.pod.pool_kind == DraftPool::Own).then(|| names(&self.pod.pool)),
+            boosters_offered: self.boosters_offered,
+            deck: (self.phase == DraftPhase::Deckbuilding).then_some(deck),
+            set: Some(self.plan.set),
+            daily: self.plan.daily,
+            duel: self.duel.as_ref().and_then(|duel| duel.save()),
+            looks: self.looks.clone(),
+        }
+    }
+
+    /// The draft as it was `saved`. `None` if this version of the game doesn't have all
+    /// of its cards.
+    pub(crate) fn back(format: MatchFormat, saved: &SavedDraft) -> Option<Self> {
+        let duel = match &saved.duel {
+            Some(duel) => Some(duel::Duel::back(duel)?),
+            None => None,
+        };
+        let plan = saved.plan(format);
+        let (kind, pool) = match &saved.cube {
+            Some(cube) => (DraftPool::Own, cards(cube)?),
+            None => (plan.pool(), plan.pool().factories()),
+        };
+        let mut session = Self::with(DraftPod::restore(kind, pool, &saved.pod)?, plan);
+        session.boosters_offered = saved.boosters_offered;
+        (session.duel, session.looks) = (duel, saved.looks.clone());
+        if let Some(deck) = &saved.deck {
+            session.phase = DraftPhase::Deckbuilding;
+            (session.main, session.sideboard) = (cards(&deck.main)?, cards(&deck.side)?);
+            session.basics = ManaColor::ALL.into_iter().zip(deck.basics).filter(|(_, n)| *n > 0).collect();
+            (session.player_colors, session.basics_by_hand) = (deck.colors, deck.by_hand);
+        }
+        Some(session)
     }
 
     /// Adjust basic-land count for one color. `delta` may be negative
@@ -470,27 +580,75 @@ impl DraftSession {
         self.main.len() as u32 + self.basics.values().copied().sum::<u32>()
     }
 
-    /// Build the final shuffled deck list (main spells + basics) for
-    /// the player. Applied at "Play Match" time.
-    pub fn build_player_deck(&self) -> Vec<CardFactory> {
-        let mut deck: Vec<CardFactory> = self.main.clone();
-        for (&color, &count) in &self.basics {
-            let basic = basic_land_factory(color);
-            for _ in 0..count {
-                deck.push(basic);
-            }
-        }
-        deck
-    }
-
     /// Build a deck for an opponent bot seat. Same auto-suggestion
     /// pipeline used for the player's initial main split, but applied
     /// to the bot's own picks.
-    pub fn build_opponent_deck(&self, seat: usize) -> (Vec<CardFactory>, [ManaColor; 2]) {
+    fn build_opponent_deck(&self, seat: usize) -> Vec<CardFactory> {
         let picks = &self.pod.picks[seat];
-        let built = draft_deck_build(picks, pile_seed(picks));
-        (built.deck(), built.colors)
+        draft_deck_build(picks, pile_seed(picks)).deck()
     }
+}
+
+/// A draft against bots as it is written down (`crate::runs`), and the deck that is
+/// being built of it.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub(crate) struct SavedDraft {
+    pod: SavedPod,
+    /// The cards of the player's own cube, if it is one of that.
+    cube: Option<Vec<String>>,
+    boosters_offered: u32,
+    /// Once there is nothing more to pick.
+    deck: Option<SavedDeck>,
+    #[serde(default)]
+    set: Option<SetCode>,
+    #[serde(default)]
+    pub(crate) daily: Option<u32>,
+    #[serde(default)]
+    duel: Option<SavedDuel>,
+    #[serde(default)]
+    pub(crate) looks: Vec<Look>,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+struct SavedDeck {
+    main: Vec<String>,
+    side: Vec<String>,
+    /// By color.
+    basics: [u32; 5],
+    colors: [ManaColor; 2],
+    by_hand: bool,
+}
+
+impl SavedDraft {
+    /// What it is of. A cube of the player's own it has the cards of, not the name.
+    pub(crate) fn plan(&self, format: MatchFormat) -> Plan {
+        let plan = Plan::of(format);
+        let style = self.duel.as_ref().map(SavedDuel::style).unwrap_or_default();
+        Plan { set: self.set.unwrap_or(plan.set), daily: self.daily, style, ..plan }
+    }
+
+    /// How far it is: "pack 2, pick 5".
+    pub(crate) fn stands(&self) -> String {
+        match &self.deck {
+            Some(_) => "there is a deck to build of it".into(),
+            None if self.duel.is_some() => {
+                format!("{} so far", crate::ui_kit::count(self.pod.picked(0), "card"))
+            }
+            None => {
+                let (pack, pick) = self.pod.round_and_pick();
+                format!("pack {pack}, pick {pick}")
+            }
+        }
+    }
+}
+
+pub(crate) fn names(cards: &[CardFactory]) -> Vec<String> {
+    cards.iter().map(|card| crabomination::cube::card_def(*card).name.to_string()).collect()
+}
+
+/// `None` if this version of the game doesn't have them all.
+pub(crate) fn cards(names: &[String]) -> Option<Vec<CardFactory>> {
+    names.iter().map(|name| crabomination::catalog::factory_by_name(name)).collect()
 }
 
 /// A pile's builder seed: the same picks always get the same suggestion.
@@ -545,11 +703,6 @@ struct BasicAdjustButton {
     delta: i32,
 }
 
-#[derive(Component, Clone, Copy)]
-struct OpponentChoiceButton {
-    seat: usize,
-}
-
 #[derive(Component)]
 struct ConfirmDeckButton;
 
@@ -557,9 +710,6 @@ struct ConfirmDeckButton;
 /// sideboard as decklist text the menu's "Open File" can re-import.
 #[derive(Component)]
 struct SaveDeckButton;
-
-#[derive(Component)]
-struct PlayMatchButton;
 
 #[derive(Component)]
 struct DraftBackToMenuButton;
@@ -578,17 +728,23 @@ impl Plugin for DraftPlugin {
                 Update,
                 (
                     (follow_table, refresh_phase_ui, show_line).chain(),
-                    handle_pack_clicks,
-                    handle_sort_clicks,
-                    handle_pick_help_clicks,
-                    handle_draft_matters_clicks,
-                    handle_deckbuild_clicks,
-                    handle_basic_buttons,
-                    handle_confirm_deck,
-                    handle_save_deck,
-                    handle_opponent_clicks,
-                    handle_play_match,
-                    handle_back_to_menu,
+                    (
+                        (
+                            handle_pack_clicks,
+                            handle_sort_clicks,
+                            handle_pick_help_clicks,
+                            handle_draft_matters_clicks,
+                            handle_deckbuild_clicks,
+                            handle_basic_buttons,
+                            handle_save_deck,
+                            handle_back_to_menu,
+                            duel::press,
+                            duel::play_bot,
+                        ),
+                        keep_draft,
+                        handle_confirm_deck,
+                    )
+                        .chain(),
                     (hover_card_preview, peek_popup),
                 )
                     .run_if(in_state(AppState::Drafting)),
@@ -598,29 +754,42 @@ impl Plugin for DraftPlugin {
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
 
-/// Map `MatchFormat` → engine `DraftPool`. Modern / Commander have no
-/// curated draft pool; they fall back to Cube so the menu's "Draft"
-/// button always produces something playable.
-fn pool_for_format(format: MatchFormat) -> DraftPool {
-    match format {
-        // Sealed drafts from the SOS pool — it's the set the sealed
-        // mode's opponents are generated from.
-        MatchFormat::Sos | MatchFormat::Sealed => DraftPool::Sos,
-        MatchFormat::Cube | MatchFormat::Constructed(_) | MatchFormat::Commander => DraftPool::Cube,
-    }
-}
-
-/// Sit down at the table's draft, or open the packs of one against bots.
+/// Sit down at the table's draft, go on with one against bots, or open the packs of a
+/// new one.
 pub(super) fn begin(
     mut commands: Commands,
-    pending: Res<PendingDraftFormat>,
-    fields: Res<crate::menu::MenuFields>,
+    pending: Res<PendingDraft>,
     lobby: Res<LobbyState>,
+    runs: Res<Runs>,
 ) {
+    let kept = || match runs.opened() {
+        Some(run @ Run { from: Source::Draft(draft), .. }) => {
+            Some(DraftSession { is_on: run.is_on(), ..DraftSession::back(run.format(), draft)? })
+        }
+        _ => None,
+    };
     commands.insert_resource(match (&lobby.joined, &lobby.draft) {
-        (Some((info, _)), Some((view, _))) => DraftSession::at_table(info.into(), view),
-        _ => DraftSession::of(pending.0, fields.own_cube()),
+        (Some((info, _)), Some((view, _))) => {
+            let settings = &info.settings;
+            let plan = Plan { set: settings.set.code(), style: settings.style, ..Plan::of(info.into()) };
+            DraftSession::at_table(plan, view)
+        }
+        _ => kept().unwrap_or_else(|| DraftSession::new(pending.0.clone())),
     });
+}
+
+/// Keep a draft against bots as it is now. Not one that was only looked at.
+fn keep_draft(session: Option<Res<DraftSession>>, mut runs: ResMut<Runs>) {
+    let Some(session) = session.filter(|s| s.is_changed() && s.table.is_none() && s.has_begun()) else { return };
+    let now = session.save();
+    match runs.opened() {
+        Some(Run { from: Source::Draft(was), .. }) if **was == now => {}
+        Some(Run { id, from: Source::Draft(_), .. }) => {
+            let id = *id;
+            runs.change(id, |run| run.from = Source::Draft(Box::new(now)));
+        }
+        _ => _ = runs.begin(Run::drafted(&session.plan, now)),
+    }
 }
 
 /// Whether the draft on the screen is one at a table online.
@@ -631,7 +800,20 @@ pub(crate) fn draft_is_online(session: Option<Res<DraftSession>>) -> bool {
 fn exit_drafting(
     mut commands: Commands,
     root: Query<Entity, With<DraftRoot>>,
+    session: Option<ResMut<DraftSession>>,
+    lobby: Option<Res<LobbyState>>,
+    mut last: ResMut<LastDraft>,
 ) {
+    if let Some(mut session) = session {
+        // Of the last pack at a table there was one card left, and no other after it.
+        if session.table.is_some() && let [only] = session.pod.pack(0) {
+            let look = Look::of(session.pod.pack_round, &[*only], vec![0]);
+            session.looks.push(look);
+        }
+        let table = lobby.as_ref().and_then(|lobby| lobby.joined.as_ref()).filter(|_| session.table.is_some());
+        let code = table.map(|(info, _)| info.code.clone()).unwrap_or_default();
+        *last = LastDraft { code, looks: std::mem::take(&mut session.looks) };
+    }
     commands.remove_resource::<DraftSession>();
     for e in &root {
         commands.entity(e).despawn();
@@ -723,6 +905,10 @@ fn refresh_phase_ui(
         commands.entity(e).despawn();
     }
     match session.phase {
+        DraftPhase::Drafting if session.duel.is_some() => {
+            let at = scrolled.iter().next().map(|at| at.0).unwrap_or_default();
+            duel::spawn_screen(&mut commands, &asset_server, &ui_fonts, &session, window_size, at)
+        }
         DraftPhase::Drafting => {
             // The list of picks stays where it was scrolled to.
             let at = scrolled.iter().next().map(|at| at.0).unwrap_or_default();
@@ -730,9 +916,6 @@ fn refresh_phase_ui(
         }
         DraftPhase::Deckbuilding => {
             spawn_deckbuilding_screen(&mut commands, &asset_server, &ui_fonts, &session)
-        }
-        DraftPhase::OpponentSelect => {
-            spawn_opponent_select_screen(&mut commands, &asset_server, &ui_fonts, &session)
         }
     }
 }
@@ -898,7 +1081,7 @@ fn handle_save_deck(
         return;
     }
     if buttons.iter().any(|i| *i == Interaction::Pressed) {
-        let name = format!("{} Draft", session.format.label());
+        let name = session.plan.title();
         session.save_status = Some(match crate::saved_decks::save_new(&name, &session.decklist_text()) {
             Ok(name) => format!("Saved as \"{name}\", with your decks."),
             Err(e) => format!("Can't save it: {e}."),
@@ -906,69 +1089,23 @@ fn handle_save_deck(
     }
 }
 
+/// On to the opponents, with the deck as it is.
 fn handle_confirm_deck(
-    mut session: Option<ResMut<DraftSession>>,
+    session: Option<Res<DraftSession>>,
+    mut runs: ResMut<Runs>,
+    mut next_state: ResMut<NextState<AppState>>,
     buttons: Query<&Interaction, (Changed<Interaction>, With<ConfirmDeckButton>)>,
 ) {
-    let Some(session) = session.as_mut() else { return };
-    if !matches!(session.phase, DraftPhase::Deckbuilding) {
-        return;
-    }
-    for interaction in &buttons {
-        if *interaction == Interaction::Pressed && session.main_total() >= 40 {
-            session.confirm_deck();
-            return;
-        }
-    }
-}
-
-fn handle_opponent_clicks(
-    mut session: Option<ResMut<DraftSession>>,
-    buttons: Query<(&Interaction, &OpponentChoiceButton), Changed<Interaction>>,
-) {
-    let Some(session) = session.as_mut() else { return };
-    if !matches!(session.phase, DraftPhase::OpponentSelect) {
-        return;
-    }
-    for (interaction, btn) in &buttons {
-        if *interaction == Interaction::Pressed {
-            session.chosen_opponent = Some(btn.seat);
-            return;
-        }
-    }
-}
-
-fn handle_play_match(
-    mut commands: Commands,
-    session: Option<Res<DraftSession>>,
-    mut next_state: ResMut<NextState<AppState>>,
-    buttons: Query<&Interaction, (Changed<Interaction>, With<PlayMatchButton>)>,
-) {
     let Some(session) = session else { return };
-    if !matches!(session.phase, DraftPhase::OpponentSelect) {
+    if !matches!(session.phase, DraftPhase::Deckbuilding) || session.main_total() < 40 {
         return;
     }
-    let Some(opp_seat) = session.chosen_opponent else {
-        return;
-    };
-    for interaction in &buttons {
-        if *interaction == Interaction::Pressed {
-            let player_deck = session.build_player_deck();
-            let Some((opponent_deck, _)) = session.opponents.get(opp_seat).cloned() else { return };
-            let opponent_label = format!("Bot {opp_seat} ({})", session.opponent_colors(opp_seat));
-            commands.insert_resource(DraftedDecks {
-                player_deck,
-                player_side: session.sideboard.clone(),
-                opponent_deck,
-                opponent_label,
-                notes: [
-                    session.pod.notes[session.user_seat].clone(),
-                    session.pod.notes[opp_seat].clone(),
-                ],
-            });
-            next_state.set(AppState::InGame);
-            return;
-        }
+    if buttons.iter().any(|i| *i == Interaction::Pressed)
+        && let Some(id) = runs.opened().map(|run| run.id)
+    {
+        let notes = session.pod.notes[session.user_seat].clone();
+        runs.change(id, |run| run.play_drafted(session.decklist_text(), notes, || session.opponents()));
+        next_state.set(AppState::Run);
     }
 }
 
@@ -981,27 +1118,25 @@ fn handle_back_to_menu(
     if !buttons.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
-    let Some(mut session) = session else {
-        next_state.set(AppState::Menu);
-        return;
-    };
-    // The draft goes with it, so ask.
-    if session.leaving && session.table.is_some() {
-        commands.queue(crate::systems::lobby_ui::leave_draft);
-    } else if session.leaving {
-        next_state.set(AppState::Menu);
-    } else {
-        session.leaving = true;
+    match session {
+        // A bot takes our seat, so ask.
+        Some(mut session) if session.table.is_some() && !session.leaving => session.leaving = true,
+        Some(session) if session.table.is_some() => commands.queue(crate::systems::lobby_ui::leave_draft),
+        Some(session) if session.is_on => next_state.set(AppState::Run),
+        // It is kept ([`keep_draft`]).
+        _ => next_state.set(AppState::Menu),
     }
 }
 
 /// The way out, on every screen of the draft: there was none before the deck
 /// was built.
 fn spawn_leave_button(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, session: &DraftSession) {
-    let (label, bg) = if session.leaving && session.table.is_some() {
+    let (label, bg) = if session.leaving {
         ("A bot takes your place? Click again", theme::BUTTON_WARN_BG)
-    } else if session.leaving {
-        ("Lose this draft? Click again", theme::BUTTON_WARN_BG)
+    } else if session.is_on {
+        ("Back", theme::BUTTON_NEUTRAL_BG)
+    } else if session.table.is_none() && session.has_begun() {
+        ("Leave, and go on later", theme::BUTTON_NEUTRAL_BG)
     } else {
         ("Leave draft", theme::BUTTON_NEUTRAL_BG)
     };
@@ -1042,16 +1177,6 @@ fn spawn_root(commands: &mut Commands) -> Entity {
         .id()
 }
 
-fn color_short(c: ManaColor) -> &'static str {
-    match c {
-        ManaColor::White => "W",
-        ManaColor::Blue => "U",
-        ManaColor::Black => "B",
-        ManaColor::Red => "R",
-        ManaColor::Green => "G",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1062,13 +1187,16 @@ mod tests {
     /// sealed opponents' builder (`selfplay::draft_deck_build`).
     #[test]
     fn a_finished_sos_draft_deals_forty_card_decks() {
-        let mut session = DraftSession::new(MatchFormat::Sos);
+        let mut session = DraftSession::new(Plan::of(MatchFormat::Sos));
         while matches!(session.phase, DraftPhase::Drafting) {
             let pick = crabomination::draft::bot_pick(session.user_pack(), session.user_picks()).unwrap_or(0);
             session.advance(PickAction::Take(pick));
         }
         assert!(matches!(session.phase, DraftPhase::Deckbuilding));
-        let deck = session.build_player_deck();
+        let dealt = |session: &DraftSession| {
+            crate::deck_import::import_deck(&session.decklist_text(), MatchFormat::Sos).unwrap().main
+        };
+        let deck = dealt(&session);
         assert_eq!(deck.len(), 40, "the player's starting deck");
         assert!(deck.iter().filter(|f| f().is_land()).count() >= 14);
         let built = draft_deck_build(session.user_picks(), pile_seed(session.user_picks()));
@@ -1089,41 +1217,82 @@ mod tests {
         // moves in is dealt with the rest.
         let bear: CardFactory = crabomination::catalog::grizzly_bears;
         session.main.extend([bear; 5]);
-        assert_eq!(session.build_player_deck().len() as u32, session.main_total());
+        assert_eq!(dealt(&session).len() as u32, session.main_total());
 
-        // The picker names the colours of the deck the match will deal.
-        session.confirm_deck();
-        let seat = (session.user_seat + 1) % POD_SIZE;
-        let (opp, colors) = session.build_opponent_deck(seat);
-        assert_eq!(opp.len(), 40, "the bot opponent's deck");
-        assert_eq!(session.opponent_colors(seat), colors.map(color_short).concat());
+        let bot = (session.user_seat + 1) % POD_SIZE;
+        assert_eq!(session.build_opponent_deck(bot).len(), 40, "the bot opponent's deck");
     }
 
-    /// The first press of the leave button asks, the second leaves; a pick in
-    /// between takes the question back.
+    /// At a table, where a bot takes the seat for good, the first press of the leave
+    /// button asks and the second leaves. A draft against bots is kept, so there it
+    /// is one.
     #[test]
-    fn leaving_a_draft_takes_two_presses() {
-        let mut app = App::new();
-        app.add_plugins(bevy::state::app::StatesPlugin)
-            .insert_state(AppState::Drafting)
-            .insert_resource(DraftSession::new(MatchFormat::Cube))
-            .add_systems(Update, handle_back_to_menu);
-        let press = |app: &mut App| {
+    fn leaving_a_table_takes_two_presses() {
+        let pack = vec!["Shock".into()];
+        let view = DraftView { pick: 1, pack, taking: None, picks: vec![], waiting: vec![], seconds: None, duel: None };
+        for (session, first) in [
+            (DraftSession::at_table(Plan::of(MatchFormat::Cube), &view), AppState::Drafting),
+            (DraftSession::new(Plan::of(MatchFormat::Cube)), AppState::Menu),
+        ] {
+            let mut app = App::new();
+            app.add_plugins(bevy::state::app::StatesPlugin)
+                .insert_state(AppState::Drafting)
+                .insert_resource(session)
+                .add_systems(Update, handle_back_to_menu);
             app.world_mut().spawn((Interaction::Pressed, DraftBackToMenuButton));
             app.update();
             app.update();
-            app.world().resource::<State<AppState>>().get().clone()
+            assert_eq!(*app.world().resource::<State<AppState>>().get(), first);
+            assert_eq!(app.world().resource::<DraftSession>().leaving, first == AppState::Drafting);
+        }
+    }
+
+    /// A draft against bots is written down with every pick, and comes back as it was:
+    /// on the pack that was looked at, and then with the deck as far as it is built.
+    #[test]
+    fn a_draft_is_kept_as_it_goes() {
+        let mut app = App::new();
+        let innistrad = Plan { set: SetCode::new("isd").unwrap(), ..Plan::of(MatchFormat::Sealed) };
+        app.init_resource::<Runs>()
+            .init_resource::<LobbyState>()
+            .insert_resource(PendingDraft(innistrad.clone()))
+            .add_systems(Update, keep_draft);
+        // Each thread has its own place to save things here.
+        app.edit_schedule(Update, |s| _ = s.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new()));
+        app.world_mut().run_system_cached(begin).unwrap();
+        app.update();
+        let runs = |app: &App| app.world().resource::<Runs>().opened().map(|run| (run.id, run.is_on()));
+        assert_eq!(runs(&app), None, "only looked at");
+
+        let back = |app: &mut App| {
+            app.update();
+            let was = app.world().resource::<DraftSession>().save();
+            app.world_mut().remove_resource::<DraftSession>();
+            app.world_mut().run_system_cached(begin).unwrap();
+            let session = app.world().resource::<DraftSession>();
+            assert_eq!((session.plan.title().as_str(), session.pod.pool_kind), ("Innistrad draft", DraftPool::Set(innistrad.set)));
+            let now = session.save();
+            assert_eq!(was, now);
+            now.stands()
         };
-        assert_eq!(press(&mut app), AppState::Drafting);
-        app.world_mut().resource_mut::<DraftSession>().process_user_pick(0);
-        assert_eq!(press(&mut app), AppState::Drafting, "asked again after a pick");
-        assert_eq!(press(&mut app), AppState::Menu);
+        for _ in 0..PACK_SIZE + 1 {
+            app.world_mut().resource_mut::<DraftSession>().advance(PickAction::Take(0));
+        }
+        assert_eq!(back(&mut app), "pack 2, pick 2");
+        let first = runs(&app).unwrap().0;
+        while matches!(app.world().resource::<DraftSession>().phase, DraftPhase::Drafting) {
+            app.world_mut().resource_mut::<DraftSession>().advance(PickAction::Take(0));
+        }
+        app.world_mut().resource_mut::<DraftSession>().move_to_sideboard(3);
+        app.world_mut().resource_mut::<DraftSession>().adjust_basics(ManaColor::Red, 2);
+        assert_eq!(back(&mut app), "there is a deck to build of it");
+        assert_eq!(runs(&app), Some((first, false)), "one draft, kept once");
     }
 
     /// A Lore Seeker booster makes a round longer than a pack.
     #[test]
     fn the_pick_counter_never_passes_its_total() {
-        let mut session = DraftSession::new(MatchFormat::Cube);
+        let mut session = DraftSession::new(Plan::of(MatchFormat::Cube));
         assert_eq!(session.pick_label(), format!("Pick 1/{PACK_SIZE}"));
         session.pod.pick_in_round = PACK_SIZE as u32 + 2;
         let total = PACK_SIZE + 1 + session.user_pack().len();
@@ -1141,8 +1310,9 @@ mod tests {
             picks: vec!["Grizzly Bears".into()],
             waiting: vec![0, 1],
             seconds: None,
+            duel: None,
         };
-        let mut session = DraftSession::at_table(MatchFormat::Cube, &view);
+        let mut session = DraftSession::at_table(Plan::of(MatchFormat::Cube), &view);
         let names = |cards: &[CardFactory]| cards.iter().map(|f| f().name).collect::<Vec<_>>();
         assert_eq!((session.pod.pack_round, session.pod.pick_in_round), (2, 2));
         assert_eq!(names(session.user_pack()), ["Shock", "Plains", "Duress"], "in their places");
@@ -1156,7 +1326,9 @@ mod tests {
         assert_eq!((session.pending_pick, session.table.unwrap().taking), (None, Some(2)));
         session.pending_pick = Some(0);
         (view.pick, view.taking, view.pack) = (18, None, vec!["Duress".into()]);
+        view.picks.push("Duress".into());
         session.see(&view);
         assert_eq!((session.pending_pick, names(session.user_pack())), (None, vec!["Duress"]));
+        assert_eq!(session.looks.last().map(|look| (look.round, look.took.clone())), Some((2, vec![2])), "to look back at");
     }
 }

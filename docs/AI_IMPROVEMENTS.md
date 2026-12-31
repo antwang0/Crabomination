@@ -30,10 +30,13 @@ them. "On since 2026-12-23" below means this branch's version was on until the m
 | Surveil bins a land the hand waits for (13) | `surveil` | `-cr` |
 | Tokens worth nothing when sacrificed (14), haste (15), a trick's first strike (16) | `tokens`, `haste`, `strike` | `-cr` |
 | Auto-tap strands a castable card (17), a spell on an attacker after damage (18) | `autotap`, `late` | `-cr2` (on in FRA, x74b) |
-| A pass with a land in hand (25) | `land` | `-lp` |
+| A pass with a land in hand (25) | `land`; in Modern, where no fix set is on, `mcts_land_first` (since 2026-12-30, not gated) | `-lp` |
 
 Only here, and on in FRA since 2026-12-25 (x74b): four of the six rules of `-cr2` (7, 19, 20 and 30), `-cr3`, `-rw5` and `-rx`. Only here
 and off: `-cf3`, `-wp`, `-rk`, `-rt`, `-lh8`. The land picker's "enters tapped unless ..." (x64b) is on in both bots.
+
+**Pods (2026-12-30):** Hard and the Hint search with three or more players too (`MctsConfig::for_pod`), on the material leaf and each cast
+played out. At 64 rollouts that is 1.29x its seat's due over the scored bot (x79c, 1,200 pods). None of the search's own fixes above were tried there.
 
 ## Do these first
 
@@ -145,7 +148,8 @@ Rules the bot falls back on:
 36a. A cheaper double-check (`-vf16-vp`): on the moves where it runs it is most of the time, and most of that is its simulated
     attacks and blocks read by all four nets. The free half is done (2026-12-30, PERF `(-395)`: 36 % less CPU, same moves). **The other
     half failed 2026-12-31** (ML_NOTES x88b): reading those simulations by material and stopping its worlds early (`-vq-v0`) won only
-    46.5 +- 2.7 % for 8 % less CPU a move. Off. Reading by one net, or only stopping early, would save 4 to 6 % and has not played: low.
+    46.5 +- 2.7 % for 8 % less CPU a move. Off. Sealed and Cube have a wider check by now (x86, x87), which costs more: a cheaper one of
+    *that* is the open question, and its net players' half must stay (x87).
 
 ## D. Nets and training (each run needs the user's go-ahead)
 

@@ -34,6 +34,8 @@ fn value_of(set: SealedSet) -> &'static DeckValue {
     match set {
         SealedSet::Sos => sos_deck_value(),
         SealedSet::Fra => fra_deck_value(),
+        // Never a helper's, which is one of the two above.
+        SealedSet::Printed(_) => sos_deck_value(),
     }
 }
 
@@ -52,6 +54,7 @@ impl DeckHelper {
         match self.set {
             SealedSet::Fra => FraPacks::get().all().collect(),
             SealedSet::Sos => crate::draft::sos_draft_pool_ref().to_vec(),
+            SealedSet::Printed(_) => self.set.draft_pool().factories(),
         }
     }
 

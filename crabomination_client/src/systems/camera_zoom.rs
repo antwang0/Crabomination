@@ -13,6 +13,7 @@
 //! so the focus follows the cursor smoothly instead of chasing itself.
 
 use bevy::prelude::*;
+use crate::card::Table;
 
 use crate::MainCamera;
 use crate::card::{BattlefieldCard, CardHovered};
@@ -105,8 +106,8 @@ pub fn adjust_camera_home_for_seats(
     if size.x < 1.0 || size.y < 1.0 {
         return;
     }
-    let seating = crate::card::framing::Seating::of(cv);
-    let spread = crate::card::Spread::of(&cv.battlefield, seating.seats);
+    let (seating, table) = (crate::card::framing::Seating::of(cv), Table::of(cv));
+    let spread = crate::card::Spread::of(&cv.battlefield, table);
     let key: FitKey = (seating, size.as_uvec2(), ui_scale.0.to_bits(), spread);
     // A landed refit is kept, and applied if it's still the one wanted.
     if let Some((for_key, task)) = home.pending.as_mut()
@@ -143,6 +144,119 @@ pub fn adjust_camera_home_for_seats(
     redraw.write(bevy::window::RequestRedraw);
 }
 
+/// How long the turn has to have been someone else's, with nothing for the
+/// viewer to do, before the camera leans their way. Bots are often done
+/// sooner, and the camera would only sway.
+const LEAN_AFTER: f64 = 1.2;
+
+/// How long there has to have been something on the stack, which hangs where the
+/// home pose shows it, before the camera goes back for it: a spell that nobody
+/// answers is gone sooner.
+const HOME_AFTER: f64 = 0.5;
+
+/// Where the camera leans to ([`lean_to_the_turn`]).
+#[derive(Resource, Default)]
+pub struct CameraLean {
+    pose: Option<Transform>,
+    /// The seat to lean to, and since when.
+    toward: Option<(usize, f64)>,
+    /// Since when there has been something on the stack.
+    stack: Option<f64>,
+    /// The leans of the table as it stands ([`FitKey`] with no rows grown),
+    /// by the seat's place in the layout.
+    fitted: Vec<((FitKey, usize), Option<Transform>)>,
+    pending: Option<((FitKey, usize), bevy::tasks::Task<Option<Transform>>)>,
+}
+
+/// With three boards or more on the table, lean toward the one of whoever's
+/// turn it is while the viewer has nothing to do: not on their own turn, nor
+/// while the game asks them something, nor while the pointer is by their hand.
+/// Someone watching never has. (`GameplayConfig::follow_turn`)
+#[allow(clippy::too_many_arguments)]
+pub fn lean_to_the_turn(
+    view: Res<crate::net_plugin::CurrentView>,
+    time: Res<Time>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    gameplay: Res<crate::config::GameplayConfig>,
+    reduced: Res<crate::systems::animate::ReducedMotion>,
+    home: Res<CameraHome>,
+    mut lean: ResMut<CameraLean>,
+    mut redraw: MessageWriter<bevy::window::RequestRedraw>,
+) {
+    let lean = lean.bypass_change_detection();
+    if let Some((key, task)) = lean.pending.as_mut()
+        && let Some(pose) = bevy::tasks::block_on(bevy::tasks::futures_lite::future::poll_once(task))
+    {
+        let key = *key;
+        lean.pending = None;
+        lean.fitted.push((key, pose));
+    }
+    let now = time.elapsed_secs_f64();
+    let stacked = view.0.as_ref().is_some_and(|cv| !cv.stack.is_empty());
+    if !stacked {
+        lean.stack = None;
+    }
+    let long = stacked && now - *lean.stack.get_or_insert(now) >= HOME_AFTER;
+    if stacked && !long && lean.pose.is_some() {
+        redraw.write(bevy::window::RequestRedraw);
+    }
+    let toward = view.0.as_ref().filter(|_| gameplay.follow_turn && !reduced.0).and_then(|cv| {
+        let by_the_hand = windows
+            .single()
+            .ok()
+            .and_then(|w| Some(w.cursor_position()?.y > w.height() * 0.75))
+            .unwrap_or(false);
+        whose_board(cv, by_the_hand).filter(|_| !long).map(|seat| (seat, cv))
+    });
+    let (Some((seat, cv)), Some(mut key)) = (toward, home.fitted_for) else {
+        lean.toward = None;
+        lean.pose = None;
+        return;
+    };
+    let since = match lean.toward {
+        Some((s, since)) if s == seat => since,
+        _ => lean.toward.insert((seat, now)).1,
+    };
+    // From one board to the next it goes without coming home between them. The
+    // table idles without a frame to draw; there is one to come.
+    if now - since < LEAN_AFTER {
+        redraw.write(bevy::window::RequestRedraw);
+        return;
+    }
+    key.3 = crate::card::Spread::default();
+    let key = (key, Table::of(cv).in_layout(seat));
+    if let Some((_, pose)) = lean.fitted.iter().find(|(k, _)| *k == key) {
+        lean.pose = *pose;
+        return;
+    }
+    if lean.pending.as_ref().is_none_or(|(k, _)| *k != key) {
+        // Of another table, or another window.
+        lean.fitted.retain(|((k, _), _)| *k == key.0);
+        let pose = home.pose;
+        let task = bevy::tasks::AsyncComputeTaskPool::get().spawn(async move {
+            let ((seating, size, scale, _), place) = key;
+            crate::card::framing::lean_pose(seating, size.as_vec2(), f32::from_bits(scale), &pose, place)
+        });
+        lean.pending = Some((key, task));
+    }
+    redraw.write(bevy::window::RequestRedraw);
+}
+
+/// The seat whose board the camera may lean to, if any.
+fn whose_board(cv: &crabomination::net::ClientView, by_the_hand: bool) -> Option<usize> {
+    let table = Table::of(cv);
+    let active = cv.active_player;
+    // A shared turn is of two boards.
+    if table.boards() < 3 || cv.game_over.is_some() || cv.shared_team_turns || !table.has(active) {
+        return None;
+    }
+    if table.watched() {
+        return Some(active);
+    }
+    let asked = cv.you_act() || cv.pending_decision.as_ref().is_some_and(|d| d.decision.is_some());
+    (active != cv.your_seat && !asked && !by_the_hand).then_some(active)
+}
+
 /// Seat the camera is parked on via the seat-focus hotkeys (`1`–`6`).
 /// `None` = the normal home pose. Pressing the focused seat's digit again
 /// (or Escape) returns home.
@@ -166,9 +280,9 @@ pub fn camera_focus_hotkeys(
         focus.0 = None;
         return;
     };
-    let n = cv.players.len();
-    // A stale focus (seat count shrank between games) snaps home.
-    if focus.0.is_some_and(|s| s >= n) {
+    // A stale focus (a smaller table, a player who is out) snaps home.
+    let table = Table::of(cv);
+    if focus.0.is_some_and(|s| !table.has(s)) {
         focus.0 = None;
     }
     // The reactions are on the same digits.
@@ -185,7 +299,7 @@ pub fn camera_focus_hotkeys(
     ];
     for (seat, key) in DIGITS.iter().enumerate() {
         // A digit a shortcut was moved to is the shortcut's.
-        if seat < n && keyboard.just_pressed(*key) && binds.on_key(*key).next().is_none() {
+        if table.has(seat) && keyboard.just_pressed(*key) && binds.on_key(*key).next().is_none() {
             focus.0 = if focus.0 == Some(seat) { None } else { Some(seat) };
         }
     }
@@ -200,27 +314,9 @@ pub fn camera_focus_hotkeys(
 
 /// Over-the-shoulder pose for a focused seat: hovering behind that seat's
 /// table edge, looking down at the middle of their board rows.
-fn focus_pose(seat: usize, viewer: usize, n_seats: usize) -> Transform {
-    let (look_at, eye) = crate::card::layout::seat_focus(seat, viewer, n_seats);
+fn focus_pose(seat: usize, table: Table) -> Transform {
+    let (look_at, eye) = crate::card::layout::seat_focus(seat, table);
     Transform::from_translation(eye).looking_at(look_at, Vec3::Y)
-}
-
-/// How far toward the board of the seat whose turn it is the camera goes
-/// ([`GameplayConfig::follow_turn`](crate::config::GameplayConfig)), and how close.
-const LEAN: f32 = 0.5;
-const LEAN_SCALE: f32 = 0.78;
-
-/// Whose board the camera leans toward: the active player's in a pod, while
-/// it isn't you and nothing is asked of you.
-fn seat_to_follow(cv: &crabomination::net::ClientView) -> Option<usize> {
-    let asked = cv.pending_decision.as_ref().is_some_and(|p| p.decision.is_some());
-    (cv.players.len() > 2 && cv.active_player != cv.your_seat && !asked).then_some(cv.active_player)
-}
-
-/// The home pose, closer and shifted toward `board`: same angle, so nothing turns.
-fn lean_pose(home_target: Vec3, home_offset: Vec3, board: Vec3) -> Transform {
-    let at = home_target.lerp(Vec3::new(board.x, home_target.y, board.z), LEAN);
-    Transform::from_translation(at + home_offset * LEAN_SCALE).looking_at(at, Vec3::Y)
 }
 
 /// Last computed focus point, held across frames so the zoom stays put
@@ -253,8 +349,8 @@ pub fn camera_zoom(
     kb_selected_bf: Query<&GlobalTransform, (With<BattlefieldCard>, With<KeyboardSelected>)>,
     home_pose: Res<CameraHome>,
     focus_seat: Res<CameraFocusSeat>,
+    lean: Res<CameraLean>,
     view: Res<crate::net_plugin::CurrentView>,
-    gameplay: Res<crate::config::GameplayConfig>,
     mut camera: Query<(&mut Transform, &Camera), With<MainCamera>>,
 ) {
     let Ok((mut cam_xform, camera)) = camera.single_mut() else { return };
@@ -283,14 +379,9 @@ pub fn camera_zoom(
         Transform::from_translation(pos).looking_at(zoom.focus, Vec3::Y)
     } else if let (Some(seat), Some(cv)) = (focus_seat.0, view.0.as_ref()) {
         // Seat focus (hotkeys 1-6): hold-Ctrl inspection still wins above.
-        focus_pose(seat, cv.your_seat, cv.players.len())
-    } else if gameplay.follow_turn
-        && let Some(seat) = view.0.as_ref().and_then(seat_to_follow)
-        && let Some(cv) = view.0.as_ref()
-    {
-        lean_pose(home_pose.target, home_offset, crate::card::layout::seat_focus(seat, cv.your_seat, cv.players.len()).0)
+        focus_pose(seat, Table::of(cv))
     } else {
-        home
+        lean.pose.unwrap_or(home)
     };
 
     // Exponential approach so it eases in/out and is frame-rate stable. It
@@ -335,11 +426,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn leaning_goes_half_way_and_keeps_the_angle() {
-        let (at, offset) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 20.0, 10.0));
-        let home = Transform::from_translation(at + offset).looking_at(at, Vec3::Y);
-        let lean = lean_pose(at, offset, Vec3::new(8.0, 0.0, -5.0));
-        assert!(lean.rotation.angle_between(home.rotation) < 1e-4);
-        assert!((lean.translation - (Vec3::new(4.0, 0.0, -2.0) + offset * LEAN_SCALE)).length() < 1e-4);
+    fn the_view_leans_only_while_there_is_nothing_for_you_to_do() {
+        let mut state = crabomination::game::multi_player_game(4);
+        state.active_player_idx = 2;
+        state.priority.player_with_priority = 2;
+        let mut cv = crabomination::server::view::project(&state, 0);
+        assert_eq!(whose_board(&cv, false), Some(2));
+        assert_eq!(whose_board(&cv, true), None, "the pointer is at your hand");
+        cv.priority = 0;
+        assert_eq!(whose_board(&cv, false), None, "you have priority");
+        cv.priority = 2;
+        cv.active_player = 0;
+        assert_eq!(whose_board(&cv, false), None, "your own turn");
+        // Out, you watch like anyone; and with two left it is a duel.
+        cv.active_player = 2;
+        cv.players[0].eliminated = true;
+        cv.priority = 0;
+        assert_eq!(whose_board(&cv, true), Some(2));
+        cv.players[1].eliminated = true;
+        assert_eq!(whose_board(&cv, false), None);
+        let watched = crabomination::server::view::project_spectator(&state);
+        assert_eq!(whose_board(&watched, true), Some(2));
     }
 }

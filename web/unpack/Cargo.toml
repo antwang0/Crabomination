@@ -1,0 +1,14 @@
+[package]
+name = "crabomination_unpack"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Unpacks the browser build while it loads"
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+ruzstd = { version = "0.8.3", default-features = false, features = ["std"] }

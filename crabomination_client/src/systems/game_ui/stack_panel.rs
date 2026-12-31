@@ -189,8 +189,13 @@ pub fn update_stack_panel(
                     BackgroundColor(edge),
                 ));
                 // Texts: name row (badge + name), then controller/target line.
+                // As wide as what is left, or a name of two lines would lie
+                // over the line below it.
                 row.spawn(Node {
                     flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    min_width: Val::ZERO,
                     row_gap: Val::Px(2.0),
                     ..default()
                 })
@@ -205,6 +210,7 @@ pub fn update_stack_panel(
                         name_row
                             .spawn((
                                 Node {
+                                    flex_shrink: 0.0,
                                     padding: UiRect::axes(Val::Px(5.0), Val::Px(1.0)),
                                     border_radius: BorderRadius::all(Val::Px(3.0)),
                                     ..default()
@@ -221,9 +227,11 @@ pub fn update_stack_panel(
                                     Text::new(format!("{}  {kind_str}", offset + 1)),
                                     tf(if is_top { 12.0 } else { 11.0 }),
                                     TextColor(kind_color),
+                                    TextLayout::no_wrap(),
                                 ));
                             });
                         name_row.spawn((
+                            Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..default() },
                             Text::new(name),
                             tf(if is_top { 14.0 } else { 12.0 }),
                             TextColor(name_color),

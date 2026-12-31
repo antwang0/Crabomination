@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::f32::consts::PI;
 
 use bevy::prelude::*;
+use crate::card::Table;
 
 use bevy::ecs::system::SystemParam;
 
@@ -236,7 +237,6 @@ pub fn update_combat_lurch_targets(
         prev_attackers.clear();
         return;
     };
-    let viewer = cv.your_seat;
     let n_seats = cv.players.len();
 
     let mut entity_of: HashMap<CardId, Entity> = HashMap::new();
@@ -261,7 +261,7 @@ pub fn update_combat_lurch_targets(
         // doesn't expose per-attacker defenders yet, so we point at the first
         // opponent — close enough for the lunge direction.
         let def_seat = (0..n_seats).find(|&s| s != p.controller).unwrap_or(p.controller);
-        let icon = player_hand_anchor(def_seat, viewer, n_seats);
+        let icon = player_hand_anchor(def_seat, Table::of(cv));
         let dir =
             Vec3::new(icon.x - base.x, 0.0, icon.z - base.z).clamp_length_max(MAX_LUNGE_DISTANCE);
         current.insert(p.id, dir * COMBAT_STRIKE_PROGRESS);
@@ -361,11 +361,7 @@ pub fn animate_draw_card(
     all_hand_cards: Query<&HandCard>,
 ) {
     let total = all_hand_cards.iter().count();
-    let (viewer, n_seats) = view
-        .0
-        .as_ref()
-        .map(|cv| (cv.your_seat, cv.players.len()))
-        .unwrap_or((0, 2));
+    let (viewer, table) = view.0.as_ref().map_or((0, Table::new(0, 2)), |cv| (cv.your_seat, Table::of(cv)));
 
     for (entity, mut transform, mut anim, mut lift, hand_card) in &mut cards {
         anim.progress += anim_dt(&time) * speed.0 * anim.speed;
@@ -379,7 +375,7 @@ pub fn animate_draw_card(
         transform.rotation = anim.start_rotation.slerp(anim.target_rotation, t);
 
         if anim.progress >= 1.0 {
-            let final_t = hand_card_transform(viewer, viewer, n_seats, hand_card.slot, total, hand_zoom.0);
+            let final_t = hand_card_transform(viewer, table, hand_card.slot, total, hand_zoom.0);
             transform.translation = final_t.translation;
             transform.rotation = final_t.rotation;
             transform.scale = final_t.scale;

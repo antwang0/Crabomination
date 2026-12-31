@@ -29,7 +29,9 @@
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use crate::net::{ClientMsg, ServerMsg, Version};
 
@@ -54,14 +56,15 @@ pub(super) const MAX_UNREADABLE: u32 = 20;
 
 /// The client's opening message.
 pub fn hello() -> ClientMsg {
-    ClientMsg::Hello { version: Version::OURS, compression: true }
+    ClientMsg::Hello { version: Version::OURS, compression: true, build: crate::VERSION.into() }
 }
 
 /// The server's answer to a client at `version`, and whether to keep the
 /// connection.
 pub(super) fn welcome(version: Version, compression: bool) -> (ServerMsg, bool) {
     let compatible = Version::OURS.check(version).is_ok();
-    (ServerMsg::Welcome { version: Version::OURS, compression: compression && compatible }, compatible)
+    let build = crate::VERSION.into();
+    (ServerMsg::Welcome { version: Version::OURS, compression: compression && compatible, build }, compatible)
 }
 
 /// What a connection's threads and the match actor share about it: which
@@ -272,7 +275,7 @@ impl ClientStream {
         };
         match serde_json::from_slice::<ServerMsg>(json) {
             Ok(ServerMsg::Ping { id }) => Received::Ping(id),
-            Ok(msg @ ServerMsg::Welcome { version, compression }) => {
+            Ok(msg @ ServerMsg::Welcome { version, compression, .. }) => {
                 if compression {
                     self.decompressor = Some(Decompressor::default());
                 }
@@ -352,7 +355,7 @@ mod tests {
         assert!(matches!(feed(r#"{"Ping":{"id":7}}"#), Received::Ping(7)));
         assert!(matches!(feed(r#"{"FromTheFuture":1}"#), Received::Msg(m) if matches!(*m, ServerMsg::NotUnderstood)));
         let welcome = |protocol, oldest| {
-            serde_json::to_string(&ServerMsg::Welcome { version: Version { protocol, oldest }, compression: false }).unwrap()
+            serde_json::to_string(&ServerMsg::Welcome { version: Version { protocol, oldest }, compression: false, build: String::new() }).unwrap()
         };
         assert!(matches!(feed(&welcome(1, 0)), Received::Msg(_)));
         assert!(matches!(feed(&welcome(99, 99)), Received::Last(_)), "the server is too new for this build");

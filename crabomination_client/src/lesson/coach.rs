@@ -5,12 +5,21 @@
 //! does something else is simply advised from where that leaves them. What it
 //! has explained once, it only names after that ([`Advice::key`]).
 
+//!
+//! This is what every lesson has: turns, creatures, attacks and blocks in a game
+//! for two. What the later ones are about comes before it ([`super::answers`],
+//! [`super::combat`]); Commander, with its three others, has its own
+//! ([`super::commander`]).
+
 use std::collections::HashSet;
 
 use crabomination::card::{CardId, CardType, Keyword};
 use crabomination::catalog::lookup_by_name;
-use crabomination::game::TurnStep;
-use crabomination::net::{ClientView, HandCardView, KnownCard, PermanentView, StackItemKind, StackItemView};
+use crabomination::game::{Target, TurnStep};
+use crabomination::net::{ClientView, HandCardView, KnownCard, KnownStackItem, PermanentView, StackItemKind, StackItemView};
+
+use super::Kind;
+use crate::text::a_or_an;
 
 /// What the player is asked to do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -19,8 +28,8 @@ pub enum Ask {
     Next,
     /// Click this card: to play it, aim at it, or send it into a fight.
     Card(CardId),
-    /// Aim at the Bot itself.
-    TheBot,
+    /// Click this player: to aim at them, or to have a creature attack them.
+    Player(usize),
     Pass,
     /// Confirm the attack.
     Attack,
@@ -42,7 +51,7 @@ pub struct Advice {
     pub ask: Ask,
 }
 
-fn advice(key: &'static str, title: impl Into<String>, text: impl Into<String>, ask: Ask) -> Advice {
+pub(super) fn advice(key: &'static str, title: impl Into<String>, text: impl Into<String>, ask: Ask) -> Advice {
     Advice { key, title: title.into(), text: text.into(), ask }
 }
 
@@ -54,8 +63,10 @@ pub const NOTHING_TO_DO: &str = "pass";
 pub struct Hands {
     /// The card being aimed.
     pub aiming: Option<CardId>,
-    /// Creatures picked to attack.
-    pub attackers: Vec<CardId>,
+    /// Creatures picked to attack, and which player each goes for.
+    pub attackers: Vec<(CardId, Option<usize>)>,
+    /// The one of them that a click on a player sends there.
+    pub sending: Option<CardId>,
     /// The creature picked to block, and the blocks made up so far.
     pub blocker: Option<CardId>,
     pub blocks: Vec<(CardId, CardId)>,
@@ -81,29 +92,59 @@ pub enum Topic {
     Spells,
     Attacking,
     Tricks,
+    /// Mana kept for the other player's turn.
+    Holding,
+    Countering,
+    /// A creature saved from a spell.
+    Saving,
+    /// Something done as the other player's turn ends.
+    LastMoment,
+    Flying,
+    FirstStrike,
+    /// Two creatures on one attacker.
+    TwoOnOne,
+    /// A trick for a fight, and one to get past the blockers.
+    FightTrick,
+    Over,
+    Commander,
+    /// It died, and is in the command zone again.
+    Back,
+    Again,
+    CommanderDamage,
+    /// Two players attacked at once.
+    Split,
 }
 
 impl Topic {
-    pub const ALL: [Topic; 7] = [
-        Topic::Lands,
-        Topic::Turns,
-        Topic::Creatures,
-        Topic::Blocking,
-        Topic::Spells,
-        Topic::Attacking,
-        Topic::Tricks,
-    ];
+    pub fn of(kind: Kind) -> &'static [Topic] {
+        use Topic::*;
+        match kind {
+            Kind::First => &[Lands, Turns, Creatures, Blocking, Spells, Attacking, Tricks],
+            Kind::Answers => &[Holding, Countering, LastMoment, Saving],
+            Kind::Combat => &[Flying, FirstStrike, TwoOnOne, FightTrick, Over],
+            Kind::Commander => &[Commander, Back, Again, CommanderDamage, Split],
+        }
+    }
 
     /// Whether the player is seen doing it.
     pub fn shown_by(self, cv: &ClientView) -> bool {
         let me = cv.your_seat;
+        let my_turn = cv.active_player == me;
         let mut mine = cv.battlefield.iter().filter(|c| c.controller == me);
+        let spells = || {
+            cv.stack.iter().filter_map(|item| match item {
+                StackItemView::Known(k) if k.kind == StackItemKind::Spell => Some(k),
+                _ => None,
+            })
+        };
+        let my_spells = || spells().filter(|k| k.controller == me);
         // A spell of theirs that is aimed at something, waiting to happen.
-        let aimed = cv.stack.iter().any(|item| {
-            matches!(item, StackItemView::Known(k)
-                if k.controller == me && k.kind == StackItemKind::Spell && k.target.is_some())
-        });
+        let aimed = my_spells().any(|k| k.target.is_some());
+        let at = |id: CardId| move |k: &KnownStackItem| k.target == Some(Target::Permanent(id));
         let fighting = cv.step == TurnStep::DeclareBlockers;
+        let attacks = |c: &&PermanentView, keyword| c.attacking && c.keywords.contains(keyword);
+        let casts = cv.players.get(me).and_then(|p| p.commander_casts.iter().map(|(_, n)| *n).max()).unwrap_or(0);
+        let has = |c: &PermanentView| cv.players.get(me).is_some_and(|p| p.commanders.contains(&c.id));
         match self {
             Topic::Lands => mine.any(|c| c.card_types.contains(&CardType::Land)),
             Topic::Turns => cv.turn > 1,
@@ -112,71 +153,141 @@ impl Topic {
             Topic::Spells => aimed && !fighting,
             Topic::Attacking => mine.any(|c| c.attacking),
             Topic::Tricks => aimed && fighting,
+            Topic::Holding => !my_turn && spells().any(|k| k.controller != me) && !cv.castable_hand.is_empty(),
+            Topic::Countering => my_spells().any(|k| spells().any(|theirs| theirs.controller != me && at(theirs.source)(k))),
+            Topic::Saving => {
+                let mine: Vec<_> = mine.collect();
+                let threatened = |k: &KnownStackItem| mine.iter().any(|c| at(c.id)(k));
+                my_spells().any(threatened) && spells().any(|k| k.controller != me && threatened(k))
+            }
+            Topic::LastMoment => !my_turn && cv.step == TurnStep::End && my_spells().next().is_some(),
+            Topic::Flying => mine.any(|c| attacks(&c, &Keyword::Flying)),
+            Topic::FirstStrike => mine.any(|c| attacks(&c, &Keyword::FirstStrike) || !c.blocking_attackers.is_empty() && c.keywords.contains(&Keyword::FirstStrike)),
+            Topic::TwoOnOne => {
+                let blocked: Vec<_> = mine.filter_map(|c| c.blocking_attackers.first()).collect();
+                blocked.iter().enumerate().any(|(i, at)| blocked[..i].contains(at))
+            }
+            Topic::FightTrick => aimed && fighting,
+            Topic::Over => aimed && my_turn && cv.step == TurnStep::DeclareAttackers,
+            Topic::Commander => mine.any(has),
+            Topic::Back => cv.players.get(me).is_some_and(|p| !p.command.is_empty()) && casts >= 2,
+            Topic::Again => casts >= 3,
+            Topic::CommanderDamage => mine.any(|c| c.attacking && has(c)),
+            Topic::Split => {
+                let whom: Vec<_> = mine.filter_map(|c| c.attack_target).collect();
+                whom.windows(2).any(|pair| pair[0] != pair[1])
+            }
         }
     }
 }
 
-/// What the spells of the lesson's deck do.
-#[derive(Clone, Copy)]
-enum Spell {
+/// What the spells of the lessons' decks do.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Spell {
     Damage(i32),
     Pump(i32, i32),
+    /// Counters a creature spell.
+    Counter,
+    /// Saves a creature from a spell.
+    Save,
+    /// A look at the top card, and a card.
+    Draw,
+    Kill,
 }
 
-fn spell(name: &str) -> Option<Spell> {
+pub(super) fn spell(name: &str) -> Option<Spell> {
     match name {
         "Shock" => Some(Spell::Damage(2)),
+        "Lightning Bolt" => Some(Spell::Damage(3)),
         "Brute Strength" => Some(Spell::Pump(3, 1)),
+        // And it flies.
+        "Mighty Leap" => Some(Spell::Pump(2, 2)),
+        "Essence Scatter" => Some(Spell::Counter),
+        "Dive Down" => Some(Spell::Save),
+        "Opt" => Some(Spell::Draw),
+        "Murder" => Some(Spell::Kill),
         _ => None,
     }
 }
 
+pub(super) fn damage_of(name: &str) -> Option<i32> {
+    if let Some(Spell::Damage(damage)) = spell(name) { Some(damage) } else { None }
+}
+
 /// How much more damage kills it.
-fn left(c: &PermanentView) -> i32 {
+pub(super) fn left(c: &PermanentView) -> i32 {
     c.toughness - c.damage as i32
 }
 
-fn size(c: &PermanentView) -> String {
+pub(super) fn size(c: &PermanentView) -> String {
     format!("{}/{}", c.power, c.toughness)
 }
 
 /// "a", "a and b", for the names of creatures.
-fn names(creatures: &[&PermanentView]) -> String {
+pub(super) fn names(creatures: &[&PermanentView]) -> String {
     let names: Vec<_> = creatures.iter().map(|c| c.name.as_str()).collect();
     crate::ui_kit::all_of(&names)
 }
 
+/// Whether `blocker` could block `attacker`, by flying, and be in the way.
+pub(super) fn stands_in_the_way(blocker: &PermanentView, attacker: &PermanentView) -> bool {
+    let has = |c: &PermanentView, keyword| c.keywords.contains(keyword);
+    !blocker.tapped
+        && (!has(attacker, &Keyword::Flying) || has(blocker, &Keyword::Flying) || has(blocker, &Keyword::Reach))
+}
+
+/// Whether `ours` lives through a fight with `theirs` alone.
+pub(super) fn survives(ours: &PermanentView, theirs: &PermanentView) -> bool {
+    let strikes_first = |a: &PermanentView, b: &PermanentView| {
+        a.keywords.contains(&Keyword::FirstStrike) && !b.keywords.contains(&Keyword::FirstStrike)
+    };
+    left(ours) > theirs.power || (strikes_first(ours, theirs) && ours.power >= left(theirs))
+}
+
 /// The table as the coach reads it.
-struct Table<'a> {
-    cv: &'a ClientView,
-    hands: &'a Hands,
-    keys: &'a Keys,
-    done: &'a HashSet<&'static str>,
+pub(super) struct Table<'a> {
+    pub cv: &'a ClientView,
+    pub hands: &'a Hands,
+    pub keys: &'a Keys,
+    pub done: &'a HashSet<&'static str>,
 }
 
 impl<'a> Table<'a> {
-    fn new_to(&self, key: &'static str) -> bool {
+    pub fn new_to(&self, key: &'static str) -> bool {
         !self.done.contains(key)
     }
 
-    fn me(&self) -> usize {
+    pub fn me(&self) -> usize {
         self.cv.your_seat
     }
 
-    fn bot(&self) -> usize {
-        1 - self.cv.your_seat
+    /// The others who are still in it.
+    pub fn foes(&self) -> impl Iterator<Item = usize> + use<'a> {
+        let (cv, me) = (self.cv, self.me());
+        cv.players.iter().filter(move |p| p.seat != me && !p.eliminated).map(|p| p.seat)
     }
 
-    fn bots_life(&self) -> i32 {
+    /// The other player; among more, whoever has the turn.
+    pub fn bot(&self) -> usize {
+        let turn = self.foes().find(|foe| *foe == self.cv.active_player);
+        turn.or_else(|| self.foes().next()).unwrap_or(1 - self.me().min(1))
+    }
+
+    /// "the Bot", or "the Red Bot".
+    pub fn the(&self, seat: usize) -> String {
+        self.cv.players.get(seat).map_or("someone".into(), |p| format!("the {}", p.name))
+    }
+
+    pub fn bots_life(&self) -> i32 {
         self.cv.players[self.bot()].life
     }
 
-    fn creatures(&self, seat: usize) -> impl Iterator<Item = &'a PermanentView> + use<'a> {
+    pub fn creatures(&self, seat: usize) -> impl Iterator<Item = &'a PermanentView> + use<'a> {
         self.cv.battlefield.iter().filter(move |c| c.controller == seat && c.is_creature())
     }
 
     /// Cards in hand that could be played now.
-    fn playable(&self) -> impl Iterator<Item = &'a KnownCard> + use<'a> {
+    pub fn playable(&self) -> impl Iterator<Item = &'a KnownCard> + use<'a> {
         let cv = self.cv;
         cv.players[cv.your_seat].hand.iter().filter_map(move |h| match h {
             HandCardView::Known(k) if cv.castable_hand.contains(&k.id) => Some(k),
@@ -184,11 +295,44 @@ impl<'a> Table<'a> {
         })
     }
 
-    fn in_hand(&self, id: CardId) -> Option<&'a KnownCard> {
+    pub fn in_hand(&self, id: CardId) -> Option<&'a KnownCard> {
         self.cv.players[self.me()].hand.iter().find_map(|h| match h {
             HandCardView::Known(k) if k.id == id => Some(k),
             _ => None,
         })
+    }
+
+    /// The cards in hand that can be read.
+    pub fn hand(&self) -> impl Iterator<Item = &'a KnownCard> + use<'a> {
+        self.cv.players[self.cv.your_seat].hand.iter().filter_map(|h| match h {
+            HandCardView::Known(k) => Some(k),
+            _ => None,
+        })
+    }
+
+    /// A card in hand that could be played now and does this.
+    pub fn have(&self, what: Spell) -> Option<&'a KnownCard> {
+        self.playable().find(|card| spell(&card.name) == Some(what))
+    }
+
+    /// My lands that can still make mana.
+    pub fn mana(&self) -> usize {
+        let mine = self.cv.battlefield.iter().filter(|c| c.controller == self.me() && !c.tapped);
+        mine.filter(|c| c.card_types.contains(&CardType::Land)).count()
+    }
+
+    /// The other player's spell on top of the stack.
+    pub fn their_spell(&self) -> Option<&'a KnownStackItem> {
+        match self.cv.stack.last()? {
+            StackItemView::Known(k) if k.controller != self.me() && k.kind == StackItemKind::Spell => Some(k),
+            _ => None,
+        }
+    }
+
+    /// My creature that this is aimed at.
+    pub fn mine_under(&self, spell: &KnownStackItem) -> Option<&'a PermanentView> {
+        let Some(Target::Permanent(id)) = spell.target else { return None };
+        self.creatures(self.me()).find(|c| c.id == id)
     }
 
     /// What `damage` is best spent on: a creature it kills, or the Bot when it
@@ -216,7 +360,7 @@ impl<'a> Table<'a> {
 
     /// Who should attack: everyone when that wins, and else those that live
     /// through any block.
-    fn attackers(&self) -> Vec<&'a PermanentView> {
+    pub fn attackers(&self) -> Vec<&'a PermanentView> {
         let ready: Vec<_> = self
             .creatures(self.me())
             .filter(|c| !c.tapped && !c.attacking && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste)))
@@ -228,57 +372,73 @@ impl<'a> Table<'a> {
         if gets_through >= self.bots_life() {
             return ready;
         }
-        let danger = blockers.iter().map(|c| c.power).max().unwrap_or(0);
-        ready.into_iter().filter(|c| c.power > 0 && left(c) > danger).collect()
+        let safe = |c: &&PermanentView| blockers.iter().all(|b| !stands_in_the_way(b, c) || survives(c, b));
+        ready.into_iter().filter(|c| c.power > 0 && safe(c)).collect()
     }
 
-    fn pass(&self) -> String {
-        format!("Pass ({})", self.keys.pass)
+    /// The pass button, by what it says now.
+    pub fn pass(&self) -> String {
+        let blocks = (!self.hands.blocks_in).then_some(&self.hands.blocks[..]);
+        format!("{} ({})", crate::systems::game_ui::pass_does(self.cv, blocks), self.keys.pass)
     }
 
-    fn end_turn(&self) -> String {
+    pub fn end_turn(&self) -> String {
         format!("End Turn ({})", self.keys.end_turn)
     }
 }
 
 /// The next thing to tell the player. `done` holds the [`Advice::key`]s they
 /// have been through.
-pub fn advise(cv: &ClientView, hands: &Hands, keys: &Keys, done: &HashSet<&'static str>) -> Advice {
+pub fn advise(kind: Kind, cv: &ClientView, hands: &Hands, keys: &Keys, done: &HashSet<&'static str>) -> Advice {
     let t = Table { cv, hands, keys, done };
-    let me = cv.your_seat;
-    let my_turn = cv.active_player == me;
     if cv.game_over.is_some() {
         return advice("over", "", "", Ask::Over);
     }
+    let own = match kind {
+        Kind::First => None,
+        Kind::Answers => super::answers::advise(&t),
+        Kind::Combat => super::combat::advise(&t),
+        Kind::Commander => super::commander::advise(&t),
+    };
+    own.unwrap_or_else(|| basics(&t))
+}
+
+fn basics(t: &Table) -> Advice {
+    let (cv, hands, me) = (t.cv, t.hands, t.me());
+    let my_turn = cv.active_player == me;
     if let Some(asked) = &cv.pending_decision {
         return if asked.acting_player == me {
             advice("answer", "Your choice", "The game asks you something. Answer it in the window to go on.", Ask::Answer)
         } else {
-            wait(&t)
+            wait(t)
         };
     }
     if let Some(card) = hands.aiming.and_then(|id| t.in_hand(id)) {
-        return aim(&t, card);
+        return aim(t, card);
     }
     if cv.priority != me {
-        return wait(&t);
+        return wait(t);
     }
     if let Some(item) = cv.stack.last() {
-        return on_the_stack(&t, item);
+        return on_the_stack(t, item);
     }
     match cv.step {
-        TurnStep::PreCombatMain | TurnStep::PostCombatMain if my_turn && !hands.passing => main_phase(&t),
-        TurnStep::DeclareAttackers if my_turn && !hands.passing => attack(&t),
-        TurnStep::DeclareBlockers if my_turn => blocked(&t),
-        _ if my_turn && hands.passing => wait(&t),
-        TurnStep::DeclareAttackers if t.creatures(t.bot()).any(|c| c.attacking) => attacked(&t),
-        TurnStep::DeclareBlockers if cv.declares_blocks(me) && !hands.blocks_in => block(&t),
-        _ => advice(NOTHING_TO_DO, "Go on", format!("There is nothing you need to do here. Press {}.", t.pass()), Ask::Pass),
+        TurnStep::PreCombatMain | TurnStep::PostCombatMain if my_turn && !hands.passing => main_phase(t),
+        TurnStep::DeclareAttackers if my_turn && !hands.passing => attack(t),
+        TurnStep::DeclareBlockers if my_turn => blocked(t),
+        _ if my_turn && hands.passing => wait(t),
+        TurnStep::DeclareAttackers if t.creatures(t.bot()).any(|c| c.attacking) => attacked(t),
+        TurnStep::DeclareBlockers if cv.declares_blocks(me) && !hands.blocks_in => block(t),
+        _ => nothing_to_do(t),
     }
 }
 
+pub(super) fn nothing_to_do(t: &Table) -> Advice {
+    advice(NOTHING_TO_DO, "Go on", format!("There is nothing you need to do here. Press {}.", t.pass()), Ask::Pass)
+}
+
 /// The Bot has the move.
-fn wait(t: &Table) -> Advice {
+pub(super) fn wait(t: &Table) -> Advice {
     if t.cv.active_player == t.me() {
         return advice("bot-answers", "One moment", "The Bot decides if it has an answer.", Ask::Wait);
     }
@@ -310,25 +470,8 @@ fn main_phase(t: &Table) -> Advice {
             return advice("hand", "Your hand", text, Ask::Next);
         }
     }
-    let land = t.playable().find(|c| c.card_types.contains(&CardType::Land));
-    if let Some(land) = land {
-        let name = &land.name;
-        let ask = Ask::Card(land.id);
-        return if t.new_to("land") {
-            let text = format!(
-                "Lands make mana, which pays for all your other cards. You can play one land each turn.\n\n\
-                 Click a {name}."
-            );
-            advice("land", "Play a land", text, ask)
-        } else if t.new_to("new-turn") {
-            let text = format!(
-                "At the start of your turn the cards you have used turn upright again, ready for use, and you draw \
-                 a new one.\n\nBegin with a land: click a {name}."
-            );
-            advice("new-turn", "Your turn again", text, ask)
-        } else {
-            advice("next-land", "Play a land", format!("Your one land for this turn: click a {name}."), ask)
-        };
+    if let Some(land) = play_a_land(t) {
+        return land;
     }
     for card in t.playable() {
         if let Some(Spell::Damage(damage)) = spell(&card.name)
@@ -341,17 +484,45 @@ fn main_phase(t: &Table) -> Advice {
     if t.cv.step == TurnStep::PreCombatMain && !attackers.is_empty() {
         return go_to_combat(t, &attackers);
     }
-    let creature = t.playable().filter(|c| c.card_types.contains(&CardType::Creature)).min_by_key(|c| {
-        let size = lookup_by_name(&c.name).map_or(0, |d| d.power + d.toughness);
-        std::cmp::Reverse((c.cost.cmc(), size))
-    });
-    match creature {
+    match best_creature(t, |_| true) {
         Some(creature) => cast(t, creature),
         None => end_turn(t),
     }
 }
 
-fn cast(t: &Table, card: &KnownCard) -> Advice {
+/// The biggest creature to cast of those that will do.
+pub(super) fn best_creature<'a>(t: &Table<'a>, will_do: impl Fn(&KnownCard) -> bool) -> Option<&'a KnownCard> {
+    t.playable().filter(|c| c.card_types.contains(&CardType::Creature) && will_do(c)).min_by_key(|c| {
+        let size = lookup_by_name(&c.name).map_or(0, |d| d.power + d.toughness);
+        std::cmp::Reverse((c.cost.cmc(), size))
+    })
+}
+
+/// The turn's land, if there is one to play.
+pub(super) fn play_a_land(t: &Table) -> Option<Advice> {
+    let land = t.playable().find(|c| c.card_types.contains(&CardType::Land))?;
+    let name = &land.name;
+    let ask = Ask::Card(land.id);
+    Some(if t.new_to("land") {
+        let text = format!(
+            "Lands make mana, which pays for all your other cards. You can play one land each turn.\n\n\
+             Click {} {name}.",
+            a_or_an(name)
+        );
+        advice("land", "Play a land", text, ask)
+    } else if t.new_to("new-turn") {
+        let text = format!(
+            "At the start of your turn the cards you have used turn upright again, ready for use, and you draw \
+             a new one.\n\nBegin with a land: click {} {name}.",
+            a_or_an(name)
+        );
+        advice("new-turn", "Your turn again", text, ask)
+    } else {
+        advice("next-land", "Play a land", format!("Your one land for this turn: click {} {name}.", a_or_an(name)), ask)
+    })
+}
+
+pub(super) fn cast(t: &Table, card: &KnownCard) -> Advice {
     let (name, cost) = (&card.name, card.cost.cmc());
     let ask = Ask::Card(card.id);
     if t.new_to("cast") {
@@ -372,7 +543,7 @@ fn cast(t: &Table, card: &KnownCard) -> Advice {
     advice("cast-more", "Cast a creature", format!("You can pay for {name}. Click it."), ask)
 }
 
-fn end_turn(t: &Table) -> Advice {
+pub(super) fn end_turn(t: &Table) -> Advice {
     let button = t.end_turn();
     let arrived = t.creatures(t.me()).find(|c| c.summoning_sick && !c.tapped);
     match arrived {
@@ -423,24 +594,31 @@ fn aim(t: &Table, card: &KnownCard) -> Advice {
     let at = match spell(&card.name) {
         Some(Spell::Damage(damage)) => t.worth_burning(damage),
         Some(Spell::Pump(power, toughness)) => t.worth_pumping((power, toughness)).map(|(_, ours)| Some(ours)),
-        None => None,
+        _ => None,
     };
-    let title = format!("Aim {}", card.name);
     match at {
-        Some(Some(at)) => advice("aim", title, format!("Now click {}.", at.name), Ask::Card(at.id)),
+        Some(Some(at)) => aim_at(&card.name, &at.name, at.id),
         Some(None) => {
             let text = "Now click the Bot itself: its panel at the top right.";
-            advice("aim", title, text, Ask::TheBot)
+            advice("aim", format!("Aim {}", card.name), text, Ask::Player(t.bot()))
         }
-        None => {
-            let text = "Nothing on the table is worth it yet. Press Esc to keep the card for later.";
-            advice("aim-nothing", title, text, Ask::Wait)
-        }
+        None => keep_it(card),
     }
 }
 
+/// Now for the target.
+pub(super) fn aim_at(card: &str, whom: &str, id: CardId) -> Advice {
+    advice("aim", format!("Aim {card}"), format!("Now click {whom}."), Ask::Card(id))
+}
+
+/// A card is being aimed that has nothing to do yet.
+pub(super) fn keep_it(card: &KnownCard) -> Advice {
+    let text = "Nothing on the table is worth it yet. Press Esc to keep the card for later.";
+    advice("aim-nothing", format!("Aim {}", card.name), text, Ask::Wait)
+}
+
 /// Something has been cast and not happened yet.
-fn on_the_stack(t: &Table, item: &StackItemView) -> Advice {
+pub(super) fn on_the_stack(t: &Table, item: &StackItemView) -> Advice {
     let (name, mine) = match item {
         StackItemView::Known(k) => (k.name.as_str(), k.controller == t.me()),
         StackItemView::Hidden { controller, .. } => ("a card", *controller == t.me()),
@@ -476,7 +654,7 @@ fn on_the_stack(t: &Table, item: &StackItemView) -> Advice {
 
 // ── Attacking ────────────────────────────────────────────────────────────────
 
-fn go_to_combat(t: &Table, attackers: &[&PermanentView]) -> Advice {
+pub(super) fn go_to_combat(t: &Table, attackers: &[&PermanentView]) -> Advice {
     let pass = t.pass();
     let who = names(attackers);
     let hits: i32 = attackers.iter().map(|c| c.power).sum();
@@ -512,20 +690,24 @@ fn go_to_combat(t: &Table, attackers: &[&PermanentView]) -> Advice {
 }
 
 /// Picking who attacks, and sending them.
-fn attack(t: &Table) -> Advice {
+pub(super) fn attack(t: &Table) -> Advice {
+    attack_with(t, t.attackers())
+}
+
+pub(super) fn attack_with(t: &Table, who: Vec<&PermanentView>) -> Advice {
     if t.creatures(t.me()).any(|c| c.attacking) {
         let text = format!("Your attack is on its way. Press {} to see if the Bot blocks.", t.pass());
         return advice("attack-sent", "Attack", text, Ask::Pass);
     }
-    let send: Vec<_> = t.attackers().into_iter().filter(|c| t.cv.legal_attackers.contains(&c.id)).collect();
+    let send: Vec<_> = who.into_iter().filter(|c| t.cv.legal_attackers.contains(&c.id)).collect();
     let picked = &t.hands.attackers;
     let key = &t.keys.attack;
     if send.is_empty() && picked.is_empty() {
         let text = format!("None of your creatures should attack this turn. Press {}.", t.pass());
         return advice("no-attack", "Stay home", text, Ask::Pass);
     }
-    let missing = send.iter().find(|c| !picked.contains(&c.id));
-    let extra = picked.iter().any(|id| !send.iter().any(|c| c.id == *id));
+    let missing = send.iter().find(|c| !picked.iter().any(|(id, _)| *id == c.id));
+    let extra = picked.iter().any(|(id, _)| !send.iter().any(|c| c.id == *id));
     match missing {
         // With nobody picked, the button sends everyone who can.
         Some(_) if picked.is_empty() && !t.new_to("attack-confirm") && send.len() == t.cv.legal_attackers.len() => {
@@ -536,20 +718,25 @@ fn attack(t: &Table) -> Advice {
             advice("attack-pick", "Choose who attacks", text, Ask::Card(c.id))
         }
         Some(c) if !extra => {
-            advice("attack-more", "Choose who attacks", format!("Click {} as well.", c.name), Ask::Card(c.id))
+            let text = format!("Click {}{}.", c.name, if picked.is_empty() { "" } else { " as well" });
+            advice("attack-more", "Choose who attacks", text, Ask::Card(c.id))
         }
         _ => {
-            let text = format!(
-                "Attacking taps a creature, so it can't block on the Bot's next turn.\n\n\
-                 Press Confirm Attack ({key})."
-            );
+            let text = if t.new_to("attack-confirm") {
+                format!(
+                    "Attacking taps a creature, so it can't block on the Bot's next turn.\n\n\
+                     Press Confirm Attack ({key})."
+                )
+            } else {
+                format!("Press Confirm Attack ({key}).")
+            };
             advice("attack-confirm", "Send them", text, Ask::Attack)
         }
     }
 }
 
 /// Your attack, with the Bot's blocks in and no damage dealt yet.
-fn blocked(t: &Table) -> Advice {
+pub(super) fn blocked(t: &Table) -> Advice {
     let pass = t.pass();
     for card in t.playable() {
         let Some(Spell::Pump(power, toughness)) = spell(&card.name) else { continue };
@@ -583,7 +770,7 @@ fn blocked(t: &Table) -> Advice {
 // ── Blocking ─────────────────────────────────────────────────────────────────
 
 /// The Bot attacks; blocks come next.
-fn attacked(t: &Table) -> Advice {
+pub(super) fn attacked(t: &Table) -> Advice {
     let attackers: Vec<_> = t.creatures(t.bot()).filter(|c| c.attacking).collect();
     let hits: i32 = attackers.iter().map(|c| c.power).sum();
     let pass = t.pass();
@@ -612,7 +799,7 @@ fn attacked(t: &Table) -> Advice {
 }
 
 /// The next block worth making: ours, that lives through it, and theirs.
-fn next_block<'a>(t: &Table<'a>) -> Option<(&'a PermanentView, &'a PermanentView)> {
+pub(super) fn next_block<'a>(t: &Table<'a>) -> Option<(&'a PermanentView, &'a PermanentView)> {
     let made = &t.hands.blocks;
     let mut open: Vec<_> =
         t.creatures(t.bot()).filter(|c| c.attacking && !made.iter().any(|(_, a)| *a == c.id)).collect();
@@ -620,14 +807,14 @@ fn next_block<'a>(t: &Table<'a>) -> Option<(&'a PermanentView, &'a PermanentView
     open.into_iter().find_map(|theirs| {
         t.creatures(t.me())
             .filter(|c| !c.tapped && !made.iter().any(|(b, _)| *b == c.id))
-            .filter(|c| left(c) > theirs.power && t.cv.block_is_legal(c.id, theirs.id))
+            .filter(|c| survives(c, theirs) && t.cv.block_is_legal(c.id, theirs.id))
             // One that kills it, if there is one, and the smallest that will do.
             .min_by_key(|c| (c.power < left(theirs), c.power + c.toughness))
             .map(|ours| (ours, theirs))
     })
 }
 
-fn block(t: &Table) -> Advice {
+pub(super) fn block(t: &Table) -> Advice {
     let pass = t.pass();
     if let Some(picked) = t.hands.blocker.and_then(|id| t.creatures(t.me()).find(|c| c.id == id)) {
         let theirs = next_block(t).filter(|(ours, _)| ours.id == picked.id).map(|(_, theirs)| theirs).or_else(|| {
@@ -660,13 +847,12 @@ fn block(t: &Table) -> Advice {
     advice("block-confirm", "Block", format!("Press {pass} to confirm the block."), Ask::Pass)
 }
 
-/// What a click on `ask`'s card aims at, for a spell being aimed.
+/// What a click on `ask` aims at, for a spell being aimed.
 #[cfg(test)]
-pub fn target_of(ask: Ask, bot: usize) -> Option<crabomination::game::Target> {
-    use crabomination::game::Target;
+pub fn target_of(ask: Ask) -> Option<Target> {
     match ask {
         Ask::Card(id) => Some(Target::Permanent(id)),
-        Ask::TheBot => Some(Target::Player(bot)),
+        Ask::Player(seat) => Some(Target::Player(seat)),
         _ => None,
     }
 }

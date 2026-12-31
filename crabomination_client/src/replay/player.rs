@@ -70,6 +70,12 @@ pub enum Move {
 
 const SPEEDS: [f32; 4] = [1.0, 2.0, 4.0, 0.5];
 
+/// The speed after `now` on a button that goes round them.
+pub fn next_speed(now: f32) -> f32 {
+    let at = SPEEDS.iter().position(|speed| *speed == now).unwrap_or(SPEEDS.len() - 1);
+    SPEEDS[(at + 1) % SPEEDS.len()]
+}
+
 impl Replay {
     pub fn new(film: Film, back: Back) -> Self {
         let turning_points = film.turning_points(3);
@@ -97,8 +103,7 @@ impl Replay {
                 self.playing = !self.playing;
             }
             Move::Speed => {
-                let now = SPEEDS.iter().position(|speed| *speed == self.speed).unwrap_or(0);
-                self.speed = SPEEDS[(now + 1) % SPEEDS.len()];
+                self.speed = next_speed(self.speed);
                 return;
             }
             Move::Hands => {
@@ -194,6 +199,8 @@ fn show(
 pub enum Leave {
     Close,
     PlayOn,
+    /// To make a puzzle of it (`crate::boards`).
+    SetUp,
 }
 
 pub(super) fn leave(
@@ -211,6 +218,13 @@ pub(super) fn leave(
             pending.0 = Some((NetMode::PlayOn, MatchFormat::default()));
             next.set(AppState::InGame);
         }
+        (Leave::SetUp, _) => {
+            let Some((state, seat)) = replay.film.state(replay.at) else { return };
+            let (board, left_out) = crabomination::board::Board::of(state, seat);
+            commands.insert_resource(crate::boards::Bench::from(board, &left_out));
+            pending.0 = None;
+            next.set(AppState::Board);
+        }
         (Leave::Close, Back::Table(table)) => {
             lobby.0 = Some(table.clone());
             next.set(AppState::Lobby);
@@ -227,6 +241,7 @@ fn close(world: &mut World) {
     if let Some(replay) = world.remove_resource::<Replay>()
         && matches!(replay.back, Back::History)
         && world.resource::<PendingNetMode>().0.is_none()
+        && *world.resource::<State<AppState>>().get() != AppState::Board
     {
         world.resource_mut::<HistoryOpen>().0 = true;
     }

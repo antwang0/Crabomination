@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
 use crate::theme::{self, HoverTint, UiFonts, RADIUS_BUTTON, RADIUS_PANEL};
+use crate::systems::ui_card_hover::UiCardHover;
 use crate::ui_button::{Button, Interaction};
 
 pub(crate) struct UiKitPlugin;
@@ -34,7 +35,6 @@ pub(crate) fn count(n: usize, noun: &str) -> String {
 
 // ── Text and panels ──────────────────────────────────────────────────────────
 
-/// Text that leaves the pointer to what it sits on.
 /// "Ann", "Ann and Bob", "Ann, Bob and Cy".
 pub(crate) fn all_of(names: &[&str]) -> String {
     match names {
@@ -44,6 +44,7 @@ pub(crate) fn all_of(names: &[&str]) -> String {
     }
 }
 
+/// Text that leaves the pointer to what it sits on.
 pub(crate) fn text(f: &UiFonts, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (Text::new(s), f.tf(size), TextColor(color), Pickable::IGNORE)
 }
@@ -99,8 +100,29 @@ pub(crate) fn panel<'a>(
 }
 
 /// The faint edge around panels and fields.
-fn hairline() -> Color {
+pub(crate) fn hairline() -> Color {
     crate::colors::Tone::Hairline.color()
+}
+
+/// A card `w` wide, shown large when pointed at: its name, until its picture is there.
+/// What is put in it goes on top.
+pub(crate) fn card<'a>(p: &'a mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, name: &str, w: f32) -> EntityCommands<'a> {
+    let node = Node {
+        width: Val::Px(w),
+        height: Val::Px((w * 88.0 / 63.0).round()),
+        border_radius: BorderRadius::all(Val::Percent(5.6)),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let whole = Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() };
+    let named = Node { padding: UiRect::all(Val::Px((w / 20.0).round())), overflow: Overflow::clip(), ..whole.clone() };
+    let image = ImageNode { image: assets.load(crate::scryfall::card_asset_path(name)), ..default() };
+    let mut card = p.spawn((Button, node, BackgroundColor(theme::FIELD_BG), UiCardHover::card(name, None)));
+    card.with_children(|card| {
+        card.spawn((named, Pickable::IGNORE)).with_child(text(f, name, if w < 100.0 { 10.0 } else { 12.0 }, theme::text_body()));
+        card.spawn((image, whole, Pickable::IGNORE));
+    });
+    card
 }
 
 /// Set part of a node just spawned.
@@ -126,7 +148,7 @@ pub(crate) fn set_text(text: &mut Mut<Text>, to: impl AsRef<str>) {
 // ── Buttons ──────────────────────────────────────────────────────────────────
 
 /// How much a button asks to be pressed.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Look {
     /// The one thing the screen is for.
     Main,
@@ -137,6 +159,13 @@ pub(crate) enum Look {
     Quiet,
     /// A quiet one that few need.
     Faint,
+}
+
+/// Whether a screen below a panel can have the keys again. The one that closed
+/// the panel is still there to read for two frames. `wait` is the caller's own.
+pub(crate) fn keys_are_free(open: bool, wait: &mut u8) -> bool {
+    *wait = if open { 2 } else { wait.saturating_sub(1) };
+    !open && *wait == 0
 }
 
 pub(crate) fn button<'a>(
@@ -187,7 +216,14 @@ pub(crate) fn button_with<'a>(
         tint,
         marker,
     ));
-    button.with_child((text(f, label, size, color), TextLayout::no_wrap(), on_label));
+    let label = label.into();
+    let names_esc = label.contains("Esc").then(|| crate::keybinds::names_esc(label.clone()));
+    button.with_children(|b| {
+        let mut said = b.spawn((text(f, label, size, color), TextLayout::no_wrap(), on_label));
+        if let Some(names_esc) = names_esc {
+            said.insert(names_esc);
+        }
+    });
     button
 }
 

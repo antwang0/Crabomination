@@ -26,6 +26,8 @@ smallvec = { version = "1.16", features = ["union", "serde"] }
 ruzstd = { version = "0.8.3", default-features = false, features = ["std"] }
 
 ctor = "1.0.15"
+# `std::time`, and the browser's clocks where that has none (`server::steps`).
+web-time = "1.1"
 
 # Native-only transport deps: raw sockets don't exist on wasm32; the browser
 # client uses the WebSocket API via web-sys instead (see crabomination_client).

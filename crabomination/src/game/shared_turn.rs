@@ -32,6 +32,17 @@ impl GameState {
         TurnTeam { active: self.active_player_idx, mates }
     }
 
+    /// CR 810.6 — `a` and `b` are the two heads of one giant, who may look at
+    /// each other's cards: teams of two that take their turns together.
+    pub fn two_heads(&self, a: usize, b: usize) -> bool {
+        self.teams_are_giants() && self.same_team(a, b)
+    }
+
+    /// CR 810.1 — whether this is Two-Headed Giant.
+    pub(crate) fn teams_are_giants(&self) -> bool {
+        self.shared_team_turns && self.teams.iter().all(|t| t.members.len() == 2)
+    }
+
     /// `seat`'s living teammates as seat bits, `seat` excluded.
     fn team_mask(&self, seat: usize) -> u64 {
         self.teammates(seat).into_iter().filter(|&q| self.players[q].is_alive()).fold(0, |m, q| m | 1u64 << (q & 63))

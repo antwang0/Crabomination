@@ -4302,10 +4302,10 @@ impl HeuristicBot {
         let scored = match super::mcts::rollout_attack_census::bucket(state.turn_number) {
             // PERF "(V8)" step 0: price cheap attacks deep in rollouts.
             Some(b) => {
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 let scored = pick_attacks_scored(state, seat, &self.weights);
                 let scored_ns = t.elapsed().as_nanos() as u64;
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 let cheap = pick_attacks_w(state, seat, &self.weights);
                 super::mcts::rollout_attack_census::record(b, cheap != scored, scored_ns, t.elapsed().as_nanos() as u64);
                 if cheap_now { cheap } else { scored }
@@ -8158,8 +8158,7 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         // first; what is left to the old order is a tie in that.
         let plan = w.rating_fixes & RF_LAND_PLAN != 0 && cands.len() > 1;
         // Stable max: the first of equals (hand order) still wins a full tie.
-        type LandKey = ((u32, u32), usize, bool, bool);
-        let mut best: Option<(CardId, LandKey)> = None;
+        let mut best = None;
         for (id, cov, en, tapped) in cands {
             let mana = if plan { two_turn_mana(state, seat, id, tapped) } else { (0, 0) };
             let key = (mana, cov, en && !plan, if any_enables && !plan { !tapped } else { tapped });
@@ -24429,7 +24428,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 let cmd = state.commander_card_of(a.id)?;
                 let dealt = state.commander_damage.get(&(seat, cmd)).copied().unwrap_or(0);
                 let hit = super::heuristic_pt::commander_hit(state, a.card, a.power);
-                (dealt.saturating_add(hit) >= 21).then_some(a.id)
+                (dealt.saturating_add(hit) >= state.commander_damage_loses()).then_some(a.id)
             })
             .collect()
     };

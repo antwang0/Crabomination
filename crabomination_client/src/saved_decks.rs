@@ -19,6 +19,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 use crabomination::cube::CardFactory;
+use crabomination::format::CommanderKind;
 
 use crate::deck_builder::ToBuild;
 use crate::deck_import::{ImportReport, import_deck};
@@ -61,14 +62,14 @@ impl SavedDeck {
         led_by(&crabomination::decklist::parse_decklist(&self.text))
     }
 
-    /// The deck as a Commander pod seat — `(commanders, main)` — when it is
-    /// a legal Commander list.
-    pub(crate) fn commander_seat(&self) -> Option<(Vec<CardFactory>, Vec<CardFactory>)> {
+    /// The deck as a seat of a table that plays that kind of Commander —
+    /// `(commanders, main)` — when it is legal there.
+    pub(crate) fn commander_seat(&self, kind: CommanderKind) -> Option<(Vec<CardFactory>, Vec<CardFactory>)> {
         let parsed = crabomination::decklist::parse_decklist(&self.text);
         if !parsed.unknown.is_empty() {
             return None;
         }
-        parsed.commander_list().ok().map(|l| (l.commanders, l.main))
+        parsed.command_list(kind).ok().map(|l| (l.commanders, l.main))
     }
 }
 
@@ -484,10 +485,8 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                 p.spawn((Text::new("Your decks"), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD)));
                 let note = if panel.decks.is_empty() {
                     "None yet. Build one, and it is kept here, like the decklists you paste or open.".to_string()
-                } else if PLAYS {
-                    format!("Click a deck to play it as {format}.")
                 } else {
-                    "Click a deck to change it. You can play them online, in Constructed and Commander.".to_string()
+                    format!("Click a deck to play it as {format}.")
                 };
                 p.spawn((Text::new(note), tf(13.0), TextColor(theme::text_body())));
                 p.spawn((
@@ -519,7 +518,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                 .with_children(|row| {
                     let place = Shelf::open(DECKS).map(|s| s.place()).unwrap_or_default();
                     row.spawn((
-                        Text::new(format!("{place} · Esc closes")),
+                        crate::keybinds::esc_text(format!("{place} · Esc closes")),
                         tf(12.0),
                         TextColor(theme::text_muted()),
                         Node { flex_grow: 1.0, flex_shrink: 1.0, ..default() },
@@ -598,9 +597,6 @@ enum EditOrDelete {
     Delete,
 }
 
-/// There are games to play here. A browser has only those on a server.
-const PLAYS: bool = cfg!(not(target_arch = "wasm32"));
-
 /// A row plays its deck in the menu's format — or, when the deck can't play
 /// there, closes the overlay on the import report saying why. Edit and New
 /// Deck go to the deck builder. Delete asks once and then removes the file;
@@ -654,7 +650,7 @@ pub(crate) fn handle_saved_decks(
     let edit = edit_q.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, row)| row.0);
     let play = play_q.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, row)| row.0);
     let Some(deck) = edit.or(play).and_then(|i| panel.decks.get(i)).map(|d| d.deck.clone()) else { return };
-    if edit.is_some() || !PLAYS {
+    if edit.is_some() {
         *build = ToBuild::Saved(deck);
         next_state.set(AppState::DeckBuilder);
         return;
@@ -758,7 +754,7 @@ mod tests {
             text.push_str(&format!("1 {}\n", f().name));
         }
         let mut deck = SavedDeck { name: "Krark".into(), text };
-        let (commanders, main) = deck.commander_seat().expect("a legal list");
+        let (commanders, main) = deck.commander_seat(CommanderKind::Commander).expect("a legal list");
         assert_eq!(commanders.len(), 2);
         assert_eq!(commanders.len() + main.len(), 100);
         let both = "Krark, the Thumbless + Rograkh, Son of Rohgahh";
@@ -768,7 +764,7 @@ mod tests {
         deck.name = both.into();
         assert_eq!(deck.listed().led_by, None, "not the name twice");
         let burn = SavedDeck { name: "Burn".into(), text: BURN.into() };
-        assert!(burn.commander_seat().is_none());
+        assert!(burn.commander_seat(CommanderKind::Commander).is_none());
         let listed = burn.listed();
         assert_eq!((listed.about.as_str(), listed.face.card), ("36 cards", Some("Lightning Bolt")));
     }

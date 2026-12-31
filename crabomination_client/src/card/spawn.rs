@@ -8,7 +8,7 @@ use super::components::{
     GraveyardPile, PileHovered, PlayerTargetZone,
     CARD_THICKNESS,
 };
-use super::layout::{pile_rotation, exile_position, graveyard_position};
+use super::layout::{Table, pile_rotation, exile_position, graveyard_position};
 use super::mesh::card_mesh;
 use super::observers::{on_card_out, on_card_over};
 
@@ -47,7 +47,7 @@ pub fn init_shared_assets(
     // something is exiled; clicking it opens the exile browser, which is
     // otherwise only reachable by knowing the `V` key.
     {
-        let pos = exile_position(2, &super::layout::Spread::default());
+        let pos = exile_position(Table::new(0, 2), &super::layout::Spread::default());
         commands
             .spawn((
                 Mesh3d(card_mesh_handle.clone()),
@@ -82,7 +82,7 @@ pub fn sync_seat_piles(
     zones: Query<(Entity, &PlayerTargetZone)>,
 ) {
     let (Some(cv), Some(assets)) = (&view.0, assets) else { return };
-    let n_seats = cv.players.len();
+    let (n_seats, table) = (cv.players.len(), Table::of(cv));
     let mut missing: Vec<usize> = (0..n_seats).collect();
     for (e, pile) in &piles {
         if pile.owner >= n_seats {
@@ -92,7 +92,7 @@ pub fn sync_seat_piles(
     }
     for seat in missing {
         // Where it lies with no row grown; `sync_game_visuals` moves it.
-        let pos = graveyard_position(seat, cv.your_seat, n_seats, &super::layout::Spread::default());
+        let pos = graveyard_position(seat, table, &super::layout::Spread::default());
         let rot = pile_rotation();
         commands
             .spawn((

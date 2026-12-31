@@ -115,6 +115,11 @@ impl Series {
         self.result.map_or(self.table.standing, |winner| self.table.standing.after(winner))
     }
 
+    /// Who has won the match, once it is over.
+    pub(crate) fn winner(&self) -> Option<usize> {
+        self.now().winner()
+    }
+
     /// "Game 2 · You lead 1–0", of the game to come.
     pub(crate) fn coming(&self) -> String {
         game_line(&self.now(), 0, &[])
@@ -155,6 +160,7 @@ pub(crate) struct SavedMatch {
 
 impl SavedMatch {
     /// The game is over. `None` if the match is too.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn after(mut self, winner: Option<usize>, shown: Vec<String>) -> Option<SavedMatch> {
         self.over = Some((winner, shown));
         self.table.standing().after(winner).winner().is_none().then_some(self)

@@ -273,7 +273,7 @@ pub(super) fn spawn_order_modal(
         if may_keep {
             choice::spawn_always_button(panel, ui_fonts, "Always use this order", (DecisionConfirmButton, AlwaysThisOrder));
             panel.spawn((
-                Text::new("Always = these triggers go in this order for the rest of the game (undo it in the Esc menu)"),
+                crate::keybinds::esc_text("Always = these triggers go in this order for the rest of the game (undo it in the Esc menu)"),
                 ui_fonts.tf(12.0),
                 TextColor(theme::text_muted()),
             ));

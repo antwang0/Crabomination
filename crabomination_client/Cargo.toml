@@ -97,6 +97,8 @@ js-sys = "0.3"
 web-sys = { version = "0.3", features = [
     "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "ErrorEvent",
     "Window", "Document", "Storage", "Location",
+    # A match against bots, in a worker (`src/local_match/browser.rs`).
+    "Worker", "WorkerOptions", "WorkerType", "DedicatedWorkerGlobalScope", "WorkerGlobalScope", "console",
 ] }
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
@@ -111,6 +113,9 @@ default = ["wayland", "audio", "gamepad", "mimalloc"]
 # are in it, what it saves goes in the player's folders and not beside the
 # program, and it looks for new versions (`src/install.rs`, `src/updates.rs`).
 download = ["crabomination/built-in-nets", "crabomination_art/download"]
+
+# The browser build for a public website (`web/build.sh --site`).
+site = []
 
 # The bot's allocator (see the dependency's comment). On by default; the
 # switch exists so the measurement can be repeated rather than believed.

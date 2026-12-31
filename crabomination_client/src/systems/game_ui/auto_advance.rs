@@ -159,7 +159,7 @@ pub fn auto_advance_p0(
     // fast-forward still wins); `Skip` is folded into `should_advance`
     // below and also bypasses the combat view-holds.
     use crate::systems::phase_bar::StopMode;
-    let guided = lesson.as_ref().and_then(|lesson| lesson.stop_mode(cv.step));
+    let guided = lesson.as_ref().and_then(|lesson| lesson.stop_mode(cv.step, cv.active_player == cv.your_seat));
     let stop_mode = guided
         .or_else(|| Some(stops.as_ref()?.mode(cv.has_turn(your_seat), cv.step)))
         .unwrap_or_default();

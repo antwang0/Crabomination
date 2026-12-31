@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
+use crate::card::Table;
 use crabomination::card::CardId;
 use crabomination::mana::Color as ManaColor;
 use crabomination::net::{GameEventWire, StackItemView};
@@ -244,7 +245,7 @@ pub fn spawn_impact_effects(
                 // surface as a player hit here.)
                 let at = card_world.or_else(|| {
                     to_player
-                        .map(|seat| player_hand_anchor(seat, cv.your_seat, cv.players.len()))
+                        .map(|seat| player_hand_anchor(seat, Table::of(cv)))
                 });
                 if let Some(p) = at {
                     burst(&mut commands, p, Burst::Spark);
@@ -268,7 +269,7 @@ pub fn spawn_impact_effects(
                 }
             }
             GameEventWire::Discovered { player, .. } => {
-                let at = player_hand_anchor(*player, cv.your_seat, cv.players.len());
+                let at = player_hand_anchor(*player, Table::of(cv));
                 burst(&mut commands, at, Burst::Dig);
             }
             GameEventWire::LifeLost { player, amount } if *player == cv.your_seat && !reduced => {
@@ -785,7 +786,7 @@ pub fn watch_resolution(
         spots.centre(item.source, 0.3)
     } else { None }.unwrap_or_else(|| home.stack_lane.card(depth - 1, depth).translation);
     let ends = item.target.iter().chain(&item.additional_targets).filter_map(|target| match target {
-        Target::Player(seat) if *seat < cv.players.len() => Some(player_hand_anchor(*seat, cv.your_seat, cv.players.len())),
+        Target::Player(seat) if *seat < cv.players.len() => Some(player_hand_anchor(*seat, Table::of(cv))),
         Target::Permanent(id) => spots.centre(*id, 0.3).or_else(|| {
             cv.stack.iter().position(|s| matches!(s, StackItemView::Known(k) if k.source == *id))
                 .map(|i| home.stack_lane.card(i, depth).translation)

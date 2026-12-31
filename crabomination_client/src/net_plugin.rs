@@ -51,6 +51,8 @@ pub struct NetOutbox(
     std::sync::atomic::AtomicU64,
     /// Actions the server turned down ([`Self::refusals`]).
     std::sync::atomic::AtomicU64,
+    /// What the player did, while somebody wants to know ([`Self::listen`]).
+    Mutex<Option<Vec<GameAction>>>,
 );
 
 /// Inbound chat lines `(seat, name, text)` relayed by the server
@@ -84,13 +86,32 @@ fn is_cast_action(a: &GameAction) -> bool {
 
 impl NetOutbox {
     pub fn new(tx: mpsc::Sender<ClientMsg>) -> Self {
-        Self(tx, Mutex::new(None), Default::default(), Default::default(), Default::default())
+        Self(tx, Mutex::new(None), Default::default(), Default::default(), Default::default(), Default::default())
     }
 
     /// The player's own action: the server keeps an undo point before it.
     pub fn submit(&self, action: GameAction) {
         self.2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if let Ok(mut heard) = self.5.lock()
+            && let Some(heard) = &mut *heard
+        {
+            heard.push(action.clone());
+        }
         self.send(ClientMsg::SubmitAction, action);
+    }
+
+    /// Keep what the player does from now on, for [`Self::heard`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn listen(&self) {
+        if let Ok(mut heard) = self.5.lock() {
+            *heard = Some(Vec::new());
+        }
+    }
+
+    /// What the player did since this was asked last.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn heard(&self) -> Vec<GameAction> {
+        self.5.lock().ok().and_then(|mut heard| Some(std::mem::take(heard.as_mut()?))).unwrap_or_default()
     }
 
     /// An action the client takes on the player's behalf — an auto-pass, an
@@ -334,12 +355,27 @@ pub struct LobbyState {
     pub draft: Option<(crabomination::net::DraftView, Instant)>,
     /// When time is up for building the decks there, if there is a limit.
     pub decks_due: Option<Instant>,
+    /// When the next round of its tournament begins, whoever is ready.
+    pub round_due: Option<Instant>,
     /// What gets our seat in it back (`ServerMsg::SeatToken`).
     pub seat_token: Option<String>,
     /// Most recent lobby error, for display until the player's next move.
     pub last_error: Option<String>,
     /// Set once `MatchStarted` arrives so the browser can hand off to InGame.
     pub match_started: bool,
+    /// Who else is on the server and at no table, while we are at one that waits
+    /// for players (`ServerMsg::Around`).
+    pub around: Vec<String>,
+    /// The tables we have been invited to.
+    pub invited: Vec<Invitation>,
+}
+
+/// `by` would like us at their table.
+#[derive(Clone, Debug)]
+pub struct Invitation {
+    pub by: String,
+    pub code: String,
+    pub lobby: crabomination::net::LobbyInfo,
 }
 
 impl LobbyState {
@@ -349,12 +385,21 @@ impl LobbyState {
             Some(crabomination::net::DraftStage::Built { seconds: Some(left), .. }) => Some(Instant::now() + Duration::from_secs((*left).into())),
             _ => None,
         };
+        let next_in = info.event.as_ref().and_then(|event| event.next_in);
+        self.round_due = next_in.map(|left| Instant::now() + Duration::from_secs(left.into()));
         self.joined = Some((info, slot));
     }
 
     /// Seconds left at `now` to build the decks at our table, if there is a
     /// limit.
     pub(crate) fn deck_seconds(&self, now: Instant) -> Option<u32> {
+        // While the table waits for someone, the time doesn't run.
+        if let Some((crabomination::net::LobbyInfo { waits: true, draft, .. }, _)) = &self.joined {
+            return match draft {
+                Some(crabomination::net::DraftStage::Built { seconds, .. }) => *seconds,
+                _ => None,
+            };
+        }
         let due = self.decks_due.filter(|_| self.joined.is_some());
         due.map(|due| due.saturating_duration_since(now).as_secs_f32().ceil() as u32)
     }
@@ -370,8 +415,10 @@ pub struct OurSeat(pub usize);
 pub struct ServerLink {
     /// Whether there is a server at all.
     pub remote: bool,
-    /// The build it announced. `None` until it does.
+    /// The protocol it announced. `None` until it does.
     pub version: Option<Version>,
+    /// Its version of the game ([`crabomination::VERSION`]), if it says.
+    pub build: String,
     /// The connection is closed, by whoever.
     pub lost: bool,
     /// The rules of the lobby match being played (`ServerMsg::Table`).
@@ -382,8 +429,18 @@ pub struct ServerLink {
     play_again: bool,
     /// Each seat's round trip (`ServerMsg::Links`).
     pub rtt_ms: Vec<Option<u32>>,
-    /// Whose player lost the connection.
+    /// Whose player lost the connection, or has stopped playing.
     pub away: crate::systems::stand_in::Away,
+    /// Who is watching.
+    pub watchers: Vec<String>,
+    /// What the players have promised one another.
+    pub deals: Vec<crabomination::net::DealView>,
+    /// The game's code, if it can be put aside for another day.
+    pub code: Option<String>,
+    /// What is played, as the server says.
+    pub(crate) format: Option<crate::menu::MatchFormat>,
+    /// The table decides whether to.
+    pub aside: Option<crabomination::net::AsideAsked>,
     /// The game log says cheats are on.
     cheats_told: bool,
 }
@@ -395,6 +452,13 @@ impl ServerLink {
         self.remote = true;
         self.lost = false;
         self.version = None;
+        self.build.clear();
+    }
+
+    /// Whether the other end of a match knows what came with `protocol`: a
+    /// server of that or later, or this very program.
+    pub(crate) fn speaks(&self, protocol: u32) -> bool {
+        !self.remote || self.version.is_some_and(|v| v.protocol >= protocol)
     }
 
     /// Whether the server can take a player off a table, and has a timer and
@@ -437,6 +501,12 @@ impl ServerLink {
         self.version.is_some_and(|v| v.protocol >= 10)
     }
 
+    /// Whether a table where no game is being played can be put aside for another
+    /// day (protocol 13).
+    pub(crate) fn puts_tables_aside(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 13)
+    }
+
     /// Whether the server passes on how the players have their side of the
     /// table (protocol 11).
     pub(crate) fn has_looks(&self) -> bool {
@@ -460,19 +530,32 @@ impl ServerLink {
         self.table.map_or(!self.remote, |t| t.allow_cheats)
     }
 
+    /// Whether the server is of a version that only a newer one than ours can
+    /// play on.
+    pub(crate) fn wants_an_update(&self) -> bool {
+        self.version.is_some_and(|v| Version::OURS.check(v) == Err(VersionMismatch::WeAreTooOld))
+    }
+
     /// Why this build can't play on the server at all, if it can't.
-    fn mismatch(&self) -> Option<&'static str> {
+    fn mismatch(&self) -> Option<String> {
+        let ours = crabomination::VERSION;
+        // One from before 0.2 doesn't say which it is.
+        let theirs = if self.build.is_empty() { String::new() } else { format!(" ({})", self.build) };
         match Version::OURS.check(self.version?) {
             Ok(()) => None,
-            Err(VersionMismatch::PeerTooOld) => Some("That server runs an older version of the game, which this one can't join."),
-            Err(VersionMismatch::WeAreTooOld) => Some("That server runs a newer version of the game. Update yours to join it."),
+            Err(VersionMismatch::PeerTooOld) => Some(format!(
+                "That server runs an older version of the game{theirs}, which yours ({ours}) can't join. Its host has to update it."
+            )),
+            Err(VersionMismatch::WeAreTooOld) => {
+                Some(format!("That server runs a newer version of the game{theirs}. Update yours ({ours}) to join it."))
+            }
         }
     }
 
     /// What to tell a player whose connection to `addr` closed.
     pub(crate) fn why_lost(&self, addr: &str) -> String {
         if let Some(why) = self.mismatch() {
-            why.to_string()
+            why
         } else if self.version.is_some() {
             format!("Lost the connection to {addr}.")
         } else if cfg!(target_arch = "wasm32") {
@@ -503,6 +586,8 @@ pub struct ResumeInfo {
     /// The token of the match that just ended, if its table is still there
     /// (`ClientMsg::PlayAgain`).
     pub again: Option<String>,
+    /// Watching a match of the tournament we are in: what gets us back to its table.
+    pub hall: Option<String>,
     pub server_addr: Option<String>,
     /// Set while the seat is not ours: from the connection dropping (or
     /// "Rejoin Last Match") until the server sends the game again.
@@ -519,11 +604,26 @@ pub struct Reconnect {
     asked: bool,
     /// The server's answer, if it is no.
     refused: Option<String>,
+    /// The game went on at another server (`crate::handover`): whose, "Bob's".
+    moved: Option<String>,
+}
+
+impl ResumeInfo {
+    /// What gets us back to the table of the match that is over, or that we watch.
+    pub(crate) fn way_back(&self) -> Option<&String> {
+        self.again.as_ref().or(self.hall.as_ref())
+    }
+
+    /// The game goes on at `addr`, on `whose` computer.
+    pub(crate) fn move_to(&mut self, addr: String, whose: String) {
+        self.server_addr = Some(addr);
+        self.down = Some(Reconnect { moved: Some(whose), ..default() });
+    }
 }
 
 impl Default for Reconnect {
     fn default() -> Self {
-        Self { since: Instant::now(), tried: None, dial: None, asked: false, refused: None }
+        Self { since: Instant::now(), tried: None, dial: None, asked: false, refused: None, moved: None }
     }
 }
 
@@ -568,17 +668,28 @@ impl Plugin for SinglePlayerPlugin {
             .init_resource::<RopeClock>()
             .init_resource::<ChessClock>()
             .init_resource::<ChatInbox>()
+            .init_resource::<crate::systems::pointing::Pointed>()
+            .init_resource::<crate::systems::watching::Showing>()
             .add_systems(PreUpdate, poll_net)
             // Reconnect runs only when a reconnectable match's link has dropped.
             .add_systems(Update, maybe_reconnect.run_if(|r: Res<ResumeInfo>| r.down.is_some()))
             .add_systems(
                 Update,
-                (leave_a_lost_match, announce_cheats).run_if(in_state(crate::menu::AppState::InGame)),
+                (
+                    leave_a_lost_match,
+                    announce_cheats,
+                    crate::local_match::broken::say_it_broke,
+                    crate::local_match::broken::after_it_broke,
+                )
+                    .run_if(in_state(crate::menu::AppState::InGame)),
             );
         // Browser transport: flush outbound ClientMsgs into the WebSocket
         // before poll_net drains the inbound side each tick.
         #[cfg(target_arch = "wasm32")]
-        app.add_systems(PreUpdate, crate::ws_client::pump_ws.before(poll_net));
+        app.add_systems(
+            PreUpdate,
+            (crate::ws_client::pump_ws, crate::local_match::browser::pump_match).before(poll_net),
+        );
         app
             .add_systems(
                 Update,
@@ -611,15 +722,21 @@ pub fn poll_net(
     mut rope: ResMut<RopeClock>,
     mut chess: ResMut<ChessClock>,
     // Paired: a system takes at most sixteen parameters.
-    (mut chat, mut takeback, mut hint, mut link, mut seen, snapshot): (
+    (mut chat, mut pointed, mut showing, mut takeback, mut hint, mut link, mut seen, snapshot): (
         ResMut<ChatInbox>,
+        ResMut<crate::systems::pointing::Pointed>,
+        ResMut<crate::systems::watching::Showing>,
         ResMut<crate::systems::takeback::Takeback>,
         ResMut<crate::systems::hint_button::SuggestedMove>,
         ResMut<ServerLink>,
         ResMut<crate::replay::seen::Seen>,
         Option<Res<crate::menu::LatestSnapshot>>,
     ),
-    active_format: Option<Res<crate::systems::game_over::ActiveMatchFormat>>,
+    (active_format, speed, mut commands): (
+        Option<Res<crate::systems::game_over::ActiveMatchFormat>>,
+        Option<Res<crate::systems::animate::AnimationSpeed>>,
+        Commands,
+    ),
     time: Res<Time>,
     mut blocking: ResMut<crate::game::BlockingState>,
     mut log: ResMut<crate::game::GameLog>,
@@ -628,7 +745,13 @@ pub fn poll_net(
     events.0.clear();
     let (drained, disconnected) = inbox.drain();
     let mut queue = std::mem::take(&mut takeback.held);
-    queue.extend(drained);
+    // Someone watching is shown the game at a pace they can follow.
+    let watching = view.0.as_ref().is_some_and(|cv| cv.your_seat == crabomination::net::SPECTATOR_SEAT);
+    let speed = speed.map_or(1.0, |s| s.0);
+    queue.extend(showing.pass(drained, watching, time.elapsed_secs_f64(), speed));
+    // The end of the connection comes after what they have yet to see.
+    let disconnected = disconnected && !showing.is_behind();
+    let mut put_aside = false;
     // Set when a game-state message arrives: the seat is ours (again).
     let mut got_game_msg = false;
     // A replay is made of what is seen here, unless the match has a record.
@@ -665,6 +788,8 @@ pub fn poll_net(
                 // to answer comes after it, and so does who is away.
                 takeback.asked = None;
                 link.away = Default::default();
+                link.deals.clear();
+                lobby.invited.clear();
             }
             ServerMsg::View(v) => {
                 rope.seen_view(&v);
@@ -750,6 +875,7 @@ pub fn poll_net(
                     chat.0.drain(..excess);
                 }
             }
+            ServerMsg::Pointed { by, at } => pointed.0.push((by, at)),
             ServerMsg::ActionError(e) => {
                 if let Some(outbox) = &outbox {
                     outbox.refused();
@@ -826,7 +952,8 @@ pub fn poll_net(
                 // Game's over — don't try to reconnect when the socket closes.
                 // Its token still gets us back to the table.
                 resume.again = resume.token.take().filter(|_| link.play_again);
-                let more = link.series.is_some_and(|s| s.after(winner).winner().is_none());
+                let more = link.series.is_some_and(|s| s.after(winner).winner().is_none())
+                    || link.table.is_some_and(|table| table.tournament);
                 match crate::storage::load(RESUME_STORAGE_KEY).filter(|_| more && resume.again.is_some()) {
                     // Closed now, the game has the way back to the match.
                     Some(seat) => {
@@ -842,19 +969,14 @@ pub fn poll_net(
             // seat — and persist it so a crashed client can rejoin from the
             // menu after a relaunch.
             ServerMsg::ResumeToken { token } => {
-                if let Some(addr) = &resume.server_addr {
-                    // A lobby's format, or on a rejoin the one this line
-                    // was saved with.
-                    let format = match &lobby.joined {
-                        Some((info, _)) => crate::menu::MatchFormat::from(info).key(),
-                        None => active_format.as_ref().map(|f| f.0.key()).unwrap_or_default(),
-                    };
-                    crate::storage::save(
-                        RESUME_STORAGE_KEY,
-                        &format!("{addr}\n{token}\n{format}"),
-                    );
-                }
+                // A lobby's format, or on a rejoin the one this line was saved
+                // with, until the match says what it is.
+                let format = match &lobby.joined {
+                    Some((info, _)) => crate::menu::MatchFormat::from(info),
+                    None => active_format.as_ref().map(|f| f.0).unwrap_or_default(),
+                };
                 resume.token = Some(token);
+                save_seat(&resume, format);
             }
             // ── Lobby protocol → client-side mirror (rendered by the lobby
             //    browser UI) ────────────────────────────────────────────────
@@ -890,8 +1012,18 @@ pub fn poll_net(
                 lobby.spectatable = matches;
             }
             // ── The connection itself ───────────────────────────────────────
-            ServerMsg::Welcome { version, .. } => link.version = Some(version),
-            ServerMsg::Table { settings, play_again, series } => {
+            ServerMsg::Welcome { version, build, .. } => {
+                link.version = Some(version);
+                link.build = build;
+            }
+            ServerMsg::Table { settings, play_again, series, code, format } => {
+                if let Some(format) = format {
+                    let format = crate::menu::MatchFormat::at_table(format, settings);
+                    save_seat(&resume, format);
+                    link.format = Some(format);
+                    commands.insert_resource(crate::systems::game_over::ActiveMatchFormat(format));
+                }
+                link.code = code;
                 link.table = Some(settings);
                 link.play_again = play_again;
                 link.series = series;
@@ -899,6 +1031,26 @@ pub fn poll_net(
             ServerMsg::Links { rtt_ms } => link.rtt_ms = rtt_ms,
             ServerMsg::Absent { seats } => {
                 link.away = crate::systems::stand_in::Away::heard(seats, time.elapsed_secs_f64());
+            }
+            ServerMsg::Watchers { names } => link.watchers = names,
+            ServerMsg::Deals { deals } => link.deals = deals,
+            ServerMsg::AsideAsked { asked } => link.aside = asked,
+            ServerMsg::PutAside { code, turn } => {
+                // Nothing to reconnect to, once the server hangs up.
+                resume.down = None;
+                put_aside = true;
+                // To the server we are at no table by now: the list of games
+                // that may follow would clear what is noted of ours below.
+                queue.clear();
+                commands.queue(move |world: &mut World| crate::asides::put_aside(world, code, turn));
+            }
+            ServerMsg::HandOver { step } => {
+                commands.queue(move |world: &mut World| crate::handover::step(world, step));
+            }
+            ServerMsg::Around { names } => lobby.around = names,
+            ServerMsg::Invited { by, code, lobby: info } => {
+                lobby.invited.retain(|i| i.code != code);
+                lobby.invited.push(Invitation { by, code, lobby: info });
             }
             // The transport answers these.
             ServerMsg::Ping { .. } => {}
@@ -936,10 +1088,17 @@ pub fn poll_net(
         if !link.lost {
             link.lost = true;
         }
-        if resume.token.is_some() && ended.0.is_none() && resume.down.as_ref().is_none_or(|d| d.asked) {
+        if resume.token.is_some() && !put_aside && ended.0.is_none() && resume.down.as_ref().is_none_or(|d| d.asked) {
             let down = resume.down.get_or_insert_default();
             down.asked = false;
         }
+    }
+}
+
+/// Write down the seat we could come back to, for "Rejoin Last Match".
+fn save_seat(resume: &ResumeInfo, format: crate::menu::MatchFormat) {
+    if let (Some(addr), Some(token)) = (&resume.server_addr, &resume.token) {
+        crate::storage::save(RESUME_STORAGE_KEY, &format!("{addr}\n{token}\n{}", format.key()));
     }
 }
 
@@ -961,9 +1120,13 @@ pub fn teardown_net_session(
     mut resume: ResMut<ResumeInfo>,
     mut takeback: ResMut<crate::systems::takeback::Takeback>,
     mut link: ResMut<ServerLink>,
+    mut showing: ResMut<crate::systems::watching::Showing>,
 ) {
     *takeback = Default::default();
+    // A tournament goes on after its match, and is there to come back to.
+    let in_a_cup = resume.again.is_some() && link.table.is_some_and(|table| table.tournament);
     *link = ServerLink::default();
+    *showing = Default::default();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(stream) = conn.0.take() {
         let _ = stream.shutdown(std::net::Shutdown::Both);
@@ -974,6 +1137,8 @@ pub fn teardown_net_session(
         conn.0.take();
         commands.queue(|world: &mut World| {
             world.remove_non_send::<crate::ws_client::WsSocket>();
+            // And with this one the match's worker stops.
+            world.remove_non_send::<crate::local_match::browser::MatchWorker>();
         });
     }
     commands.remove_resource::<NetOutbox>();
@@ -987,7 +1152,7 @@ pub fn teardown_net_session(
     // Leaving on purpose (or after game over) — the persisted rejoin entry is
     // for coming back to a match, so clear it on a clean exit. Leaving because
     // the server can't be reached is not one: the match may still be there.
-    if resume.down.is_none() {
+    if resume.down.is_none() && resume.hall.is_none() && !in_a_cup {
         crate::storage::remove(RESUME_STORAGE_KEY);
     }
     *resume = ResumeInfo::default();
@@ -1022,7 +1187,7 @@ pub fn maybe_reconnect(world: &mut World) {
         };
         // A no is final, so the saved entry goes with it.
         let refused = down.refused.take().map(|why| format!("Can't rejoin: {why}."));
-        let mismatch = || world.get_resource::<ServerLink>()?.mismatch().map(str::to_string);
+        let mismatch = || world.get_resource::<ServerLink>()?.mismatch();
         if let Some(why) = refused.or_else(mismatch) {
             crate::storage::remove(RESUME_STORAGE_KEY);
             return leave_match(world, why);
@@ -1043,7 +1208,9 @@ pub fn maybe_reconnect(world: &mut World) {
                 Ok(()) => {
                     // In a browser this waits in the outbox until the socket
                     // is open.
-                    world.resource::<NetOutbox>().submit_msg(ClientMsg::Resume { token: token.clone() });
+                    let token = token.clone();
+                    let ask = if down.moved.is_some() { ClientMsg::TakeUp { token } } else { ClientMsg::Resume { token } };
+                    world.resource::<NetOutbox>().submit_msg(ask);
                     down.asked = true;
                 }
                 Err(e) => eprintln!("reconnect: {addr}: {e}"),
@@ -1058,6 +1225,11 @@ pub fn maybe_reconnect(world: &mut World) {
 /// Back to the menu, which says `why`.
 pub(crate) fn leave_match(world: &mut World, why: String) {
     eprintln!("net: {why}");
+    if world.get_resource::<ServerLink>().is_some_and(ServerLink::wants_an_update)
+        && let Some(new) = world.get_resource::<crate::updates::NewVersion>()
+    {
+        new.need();
+    }
     if let Some(mut status) = world.get_resource_mut::<crate::menu::MenuStatus>() {
         status.0 = why;
     }
@@ -1269,21 +1441,22 @@ fn remaining_cost_label(cost: &str, pool: &crabomination::mana::ManaPool) -> Opt
 #[derive(Component)]
 struct PendingCastBannerText;
 
-fn pending_cast_banner_label(pc: &PendingCast, view: &CurrentView) -> String {
+fn pending_cast_banner_label(pc: &PendingCast, view: &CurrentView, esc: &str) -> String {
     let remaining = view.0.as_ref().and_then(|cv| {
         let me = cv.players.iter().find(|p| p.seat == cv.your_seat)?;
         remaining_cost_label(hint_cost_str(&pc.hint)?, &me.mana_pool)
     });
     match remaining {
         Some(missing) => {
-            format!("{} — {missing} to go · tap mana sources, or Esc to cancel", pc.hint)
+            format!("{} — {missing} to go · tap mana sources, or {esc} to cancel", pc.hint)
         }
-        None => format!("{} — tap mana sources, or Esc to cancel", pc.hint),
+        None => format!("{} — tap mana sources, or {esc} to cancel", pc.hint),
     }
 }
 
 fn update_pending_cast_banner(
     mut commands: Commands,
+    binds: Res<crate::keybinds::Keybinds>,
     pending: Res<PendingManaCast>,
     view: Res<CurrentView>,
     existing: Query<Entity, With<PendingCastBanner>>,
@@ -1292,13 +1465,13 @@ fn update_pending_cast_banner(
     match (&pending.0, existing.iter().next()) {
         (Some(pc), Some(_)) => {
             // Live update: the remaining-cost readout shrinks as sources tap.
-            let label = pending_cast_banner_label(pc, &view);
+            let label = pending_cast_banner_label(pc, &view, binds.esc());
             for mut text in &mut text_q {
                 text.set(&label);
             }
         }
         (Some(pc), None) => {
-            let label = pending_cast_banner_label(pc, &view);
+            let label = pending_cast_banner_label(pc, &view, binds.esc());
             commands
                 .spawn((
                     Node {
@@ -1310,6 +1483,7 @@ fn update_pending_cast_banner(
                         ..default()
                     },
                     PendingCastBanner,
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Prompt, rest: 64.0 },
                     crate::systems::game_ui::InGameRoot,
                     Pickable::IGNORE,
                     GlobalZIndex(crate::theme::layer::BANNER),
@@ -1357,7 +1531,11 @@ fn update_reconnect_banner(
 ) {
     let reconnecting = resume.down.is_some();
     let secs = resume.down.as_ref().map_or(0, |d| d.since.elapsed().as_secs());
-    let label = format!("⟳ Connection lost. Reconnecting… {}:{:02}", secs / 60, secs % 60);
+    let what = match resume.down.as_ref().and_then(|d| d.moved.as_ref()) {
+        Some(whose) => format!("The game goes on at {whose} computer. Connecting…"),
+        None => "Connection lost. Reconnecting…".into(),
+    };
+    let label = format!("⟳ {what} {}:{:02}", secs / 60, secs % 60);
     match (reconnecting, existing.iter().next()) {
         (true, None) => {
             let Some(fonts) = fonts else { return };
@@ -1373,6 +1551,7 @@ fn update_reconnect_banner(
                         ..default()
                     },
                     ReconnectBanner,
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Connection, rest: 120.0 },
                     crate::systems::game_ui::InGameRoot,
                     Pickable::IGNORE,
                     GlobalZIndex(crate::theme::layer::BANNER_URGENT),
@@ -1475,6 +1654,7 @@ fn update_rope_banner(
                         ..default()
                     },
                     RopeBanner,
+                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Clock, rest: 86.0 },
                     crate::systems::game_ui::InGameRoot,
                     Pickable::IGNORE,
                     GlobalZIndex(crate::theme::layer::BANNER_URGENT),
@@ -1651,14 +1831,13 @@ fn update_chess_clock_chip(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(52.0),
-                right: Val::Px(12.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::End,
-                row_gap: Val::Px(4.0),
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                column_gap: Val::Px(6.0),
                 ..default()
             },
             ChessClockChip,
+            crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Clock, rest: 52.0 },
             crate::systems::game_ui::InGameRoot,
             Pickable::IGNORE,
             GlobalZIndex(crate::theme::layer::BANNER_URGENT),
@@ -1755,6 +1934,8 @@ pub(crate) fn init_poll_resources(world: &mut World) {
     world.init_resource::<RopeClock>();
     world.init_resource::<ChessClock>();
     world.init_resource::<ChatInbox>();
+    world.init_resource::<crate::systems::pointing::Pointed>();
+    world.init_resource::<crate::systems::watching::Showing>();
     world.init_resource::<crate::systems::takeback::Takeback>();
     world.init_resource::<crate::systems::hint_button::SuggestedMove>();
     world.init_resource::<crate::replay::seen::Seen>();
@@ -1785,7 +1966,7 @@ mod tests {
         let list = || ServerMsg::LobbyList { lobbies: vec![] };
         let (tx, rx) = mpsc::channel();
         let mut world = poll_world(rx);
-        for (msg, listed) in [(list(), false), (ServerMsg::Welcome { version: Version::OURS, compression: false }, false), (list(), true)] {
+        for (msg, listed) in [(list(), false), (ServerMsg::Welcome { version: Version::OURS, compression: false, build: String::new() }, false), (list(), true)] {
             tx.send(msg).unwrap();
             world.run_system_once(poll_net).unwrap();
             assert_eq!(world.resource::<LobbyState>().listed, listed);

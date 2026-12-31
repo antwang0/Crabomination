@@ -18,6 +18,7 @@
 //! as [`TableAwarenessPlugin`].
 
 use bevy::prelude::*;
+use crate::card::Table;
 use crate::ui_button::{Button, Interaction};
 use crabomination::card::CardId;
 use crabomination::game::{AttackTarget, TurnStep};
@@ -79,11 +80,7 @@ const NAME_CHARS: usize = 18;
 /// [`NAME_CHARS`]. Whole, a pod's bots made its rows twice the width the
 /// camera fit keeps for them, over the table and the turn line.
 pub(crate) fn short_name(name: &str) -> String {
-    if let Some((bot, _deck)) = name.split_once(": ")
-        && bot.strip_prefix("Bot ").is_some_and(|n| n.parse::<usize>().is_ok())
-    {
-        return bot.to_string();
-    }
+    let name = crabomination::net::without_deck(name);
     if name.chars().count() <= NAME_CHARS {
         return name.to_string();
     }
@@ -306,6 +303,13 @@ fn spawn_text_chip(
         .id()
 }
 
+/// Whether `seat` is on the play: it took the first turn, or its team did if
+/// teams take their turns together (CR 103.8b).
+pub fn on_the_play(cv: &ClientView, seat: usize) -> bool {
+    let team = |seat: usize| cv.players.iter().find(|p| p.seat == seat).map(|p| p.team);
+    seat == cv.starting_player || cv.shared_team_turns && team(seat) == team(cv.starting_player)
+}
+
 /// "Team A", "Team B", … for `seat` in a team format (Two-Headed Giant,
 /// Star, Emperor): teammates share the label. `None` in free-for-all, where
 /// every team is one seat and a label would only repeat the seat. There is
@@ -313,6 +317,10 @@ fn spawn_text_chip(
 pub(crate) fn team_label(cv: &ClientView, seat: usize) -> Option<String> {
     if let Some(archenemy) = &cv.archenemy {
         return (archenemy.seat == seat).then(|| "Archenemy".to_string());
+    }
+    // In Kingdoms they have a role, where it is known.
+    if cv.players.iter().any(|p| p.role.is_some()) {
+        return cv.players.iter().find(|p| p.seat == seat)?.role.map(|role| role.label().to_string());
     }
     let mut teams: Vec<usize> = cv.players.iter().map(|p| p.team).collect();
     teams.sort_unstable();
@@ -465,7 +473,10 @@ pub(super) fn spawn_opponent_summary(
         row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip(p.name.clone()));
     }
     if let Some(team) = team_label(cv, p.seat) {
-        spawn_text_chip(row, ui_fonts, team, 12.0, theme::chip_info(), theme::text_body());
+        let chip = spawn_text_chip(row, ui_fonts, team, 12.0, theme::chip_info(), theme::text_body());
+        if let Some(role) = p.role {
+            row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip::new(role.goal()));
+        }
     }
     let (life_bg, life_fg) = life_badge_style(p.life);
     let readout = super::life_ticker::LifeReadout {
@@ -517,6 +528,7 @@ pub(super) fn spawn_turn_order_strip(
     col: &mut ChildSpawnerCommands,
     ui_fonts: &UiFonts,
     cv: &ClientView,
+    width: f32,
 ) {
     if cv.players.len() <= 2 {
         return;
@@ -529,6 +541,8 @@ pub(super) fn spawn_turn_order_strip(
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: Val::Px(4.0),
+            flex_wrap: FlexWrap::Wrap,
+            max_width: Val::Px(width),
             min_height: Val::Px(20.0),
             padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
             ..default()
@@ -798,9 +812,8 @@ pub fn sync_attack_target_labels(
         return;
     };
     let Ok((camera, cam_xform)) = camera_q.single() else { return };
-    let n = cv.players.len();
     let screen_pos = |seat: usize| -> Option<Vec2> {
-        let mut anchor = crate::card::layout::player_hand_anchor(seat, cv.your_seat, n);
+        let mut anchor = crate::card::layout::player_hand_anchor(seat, Table::of(cv));
         anchor.y = 0.3;
         crate::theme::project_to_ui(camera, cam_xform, &ui_scale, anchor)
     };
@@ -893,6 +906,11 @@ mod tests {
         assert_eq!(team_label(&cv, 0).as_deref(), Some("Team A"));
         assert_eq!(team_label(&cv, 1).as_deref(), Some("Team A"));
         assert_eq!(team_label(&cv, 3).as_deref(), Some("Team B"));
+        // The starting player's team is on the play with them.
+        cv.starting_player = 1;
+        assert_eq!([0, 1, 2, 3].map(|seat| on_the_play(&cv, seat)), [false, true, false, false]);
+        cv.shared_team_turns = true;
+        assert_eq!([0, 1, 2, 3].map(|seat| on_the_play(&cv, seat)), [true, true, false, false]);
     }
 
     #[test]

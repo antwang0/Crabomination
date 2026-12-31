@@ -235,8 +235,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
   of your turn, three lines — played, cast, attacked, life change — from the
   events the log already has. The log itself is half "Step → …" lines in a
   bot pod (seen), which is the event-filter ⏳ below.
-- 🟡 **Pods: follow the active seat.** ✅ Settings, "Follow the turn (pods)", off by default: the camera leans toward the board of whoever's
-  turn it is (`camera_zoom::lean_pose`, 2026-12-28). Open: once you're out (seen) your empty quarter stays reserved — refit to the seats left.
+- ✅ **Pods: follow the active seat** (2026-12-29, "Twelve more", 6).
 - **A place for the player as a target.** Seen (`--combat plan`): attack
   arrows end on a ring floating over the opponent's back-row lands.
 
@@ -259,7 +258,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
   groups by what they are about (2026-12-25, "Puzzles").
 - ✅ **Win chance over the game** is the strip in a replay's panel (see
   "Replays"), with the turning points under it.
-- ✅ **Spectate controls** (2026-12-28): a watched match of bots has Pause (the pass key) and Next Move (`watching::PaceButton`).
+- ✅ **Spectate controls** (2026-12-29, "Twelve more", 8).
 - ✅ **Log: copy / save / search** (2026-12-24, see "Twelve at once").
 - ✅ **Draft** (2026-12-25, without a grade chip). Seen: pick help is a "#12" in small type at the card's foot,
   picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
@@ -549,11 +548,189 @@ stand-in.
   on `theme::TITLE_FONT_PATH`.
 - 🟡 Nothing is signed, so Windows and macOS warn at the first start. That takes a
   certificate (Windows) and a paid Apple developer account (Mac).
-- 🟡 No installer, menu entry or automatic update; no ARM build for Windows or
-  Linux; no Flatpak.
+- 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
-- 🟡 Two builds that can't play together say which is too old, not which versions
-  they are: the handshake has only the protocol's number.
+
+## Twelve things to play (2026-12-31) — shipped, with residuals
+
+"Let's add a few more features first." Still protocol 13, which no release speaks yet.
+
+1. **Draft and Sealed with any real set** ✅ (`crabomination/src/boosters.rs`, the list to pick from in `sets.rs`): what a set's
+   boosters have, and how rare each card is there, comes with the printings (`scripts/printings.py`). Fifteen cards
+   whatever the set's were. Against bots and at a table online.
+2. **Look back at your draft** ✅ (`look_back.rs`): every pick with its pack, what was taken, what the bot would have, and what
+   came around again. From the draft's page, its deck screen, and the deck builder at a table online.
+3. **Drafts for two** ✅ (`duel_draft.rs`, client `systems/draft/duel.rs`): Winston and Grid, against a bot or online.
+4. **Daily Draft** ✅ (`daily.rs` in both crates): the date alone makes the set and the packs. A report is a code; whoever reads
+   it drafts the same packs again to see the picks. Nothing goes over a server.
+5. **Adventure** ✅ (`adventure.rs` in both crates): five places of four, each with a face, a color pair, a taste in cards and a
+   skill; packs of the place's set for a win. The collection is the sideboard of one deck, which the deck builder changes
+   as it would a pool. Kept as `adventure`; a match that was left counts once it is gone on with.
+6. **Your mistakes as puzzles** ✅ (`server/mistakes.rs`, client `mistakes.rs`): the search that plays the Hard bot plays on from
+   what was done and from what it would have done; the choices that cost most are kept as positions to try. An answer is
+   judged the same way, so a third way that is as good is right too. Duels against a bot only, and not in a browser.
+7. **Set up a board** ✅ (`board.rs`, client `boards.rs`): both sides' cards, life, poison and counters, and one of four goals. A
+   board is text, to copy and to paste. "Make a Puzzle" in a replay starts from that moment.
+8. **House rules** ✅ (`house.rs` in both crates): starting life, a free mulligan, Commander damage, a chess clock, against bots
+   and for a table online.
+9. **Every player for themselves** ✅ with 60-card and drafted decks, three to six players.
+10. **Latecomers** ✅ (`server/late.rs`): whoever joins a game that is being played can have a bot's seat in it, unless the host
+    said no.
+11. **Kingdoms** ✅ (`kingdoms.rs`): Commander for four to six with a secret role each; the bots play by theirs.
+12. **Brawl, Oathbreaker and Pauper Commander** ✅ as kinds of Commander, each with its own decks, pool and life.
+
+Open:
+- A board has no tokens, no spells on the stack and one phase to begin in, the first main phase. What a moment of a game
+  had of those is named as it is taken over.
+- What a game's record is judged by is a sample of games played on, so a small mistake can be missed or a close choice be
+  called one: only what cost a good part of the chances is kept.
+- An adventure's match is a single game, and there is one adventure at a time.
+- A set the catalog has too little of isn't in the list of sets.
+
+## Sessions to come back to (2026-12-30) — shipped, with residuals
+
+"Is there a way to continue draft/sealed/sessions?" Still protocol 13, which no release speaks yet.
+
+1. **A draft or a Sealed pool against bots is kept** ✅ (`runs.rs`): saved after every pick (`SavedPod`, with what the cards
+   that matter in a draft noted) and with every change to the deck. The menu offers the latest; three are kept.
+2. **All seven opponents** ✅: `AppState::Run` lists who is still to be played and how it went against the others, and the end
+   screen leads to the next one. The first match against each counts.
+3. **A table online is put aside without a game** ✅: during a draft, while decks are opened and built, between two games of a
+   match, between two rounds of a tournament. Everyone there is asked (`server/lobby/rest.rs`, the same `Aside` as in a
+   game), it goes on the shelf without a record (`Shelf::put`), and `TakeUp` opens it again: all other seats are held and
+   no clock runs (`LobbyInfo::waits`) until everyone is back or the host seats bots. From then until its next game starts
+   it goes back on the shelf by itself, a minute after the last one left or when the server closes; the time for the
+   decks is written down as minutes left then, not as an hour (`Built::save`). In the client `lobby_ui/aside.rs`: the
+   button, the question and whom the table waits for, with the invite to send them, on the table's page and over the
+   draft and the deck builder.
+
+Open:
+- A table can't be handed to another host, only a game.
+- It can't be put aside while a tournament's round is on, nor from the page of a duel in it.
+- Someone who is still on the last game's end screen isn't asked; they hear of it when they press Play Again.
+- In a browser a draft or pool is kept too, but an unfinished game is not.
+
+## The next twelve (2026-12-29) — shipped, with residuals
+
+Asked for after "Twelve more". Protocol 13.
+
+1. **Continue another day.** ✅ `ClientMsg::PutAside` asks the table; once everybody who still plays agrees, the server
+   writes the game down and hangs up (`server::aside`: `aside-<code>.json` beside its journal, 50 games, 90 days). The
+   client keeps the code, the address and its seat's token (`asides.rs`), and comes back with `ClientMsg::TakeUp`, or by
+   any invite with that code. Someone who isn't back yet is waited for without a clock (`NO_HURRY`). A game nobody comes
+   back to after a crash is put aside too, rather than deleted.
+   Open: the one-time token is on one computer; a player at another one gets in by their name alone, and with the name
+   "Player" not at all.
+2. **The host leaves, the game goes on.** ✅ Whoever closes the game (or the window, or hosting) while others play on
+   their server is asked what becomes of it (`handover.rs`). The others are asked who can have it; everyone tries that
+   player's server first; then it gets the game as if it was put aside, and they come to it by themselves
+   (`server::handover`, `HandOver`). Until the new host has all of it, it goes on at the old one.
+   Open: a player in a browser can't come along (it needs another port and a web socket to try), so with one at the
+   table the game stays.
+3. **Five and six seats** at an online Commander table. ✅ A leaning view (`lean_pose`) keeps your own hand on screen.
+4. **Tournaments** ✅ for 4, 6 or 8, three rounds (`server::event`: pairings, standings, byes, opponents' match-win
+   percentage; `server/lobby/hall.rs`: the table while it is played). Every duel is a match with a table of its own;
+   a player has one token throughout, and comes back with it to their duel's next game or else to the standings
+   (`lobby_ui/cup.rs`). A `PlayAgain` that comes before the server knows its match is over is held for up to five
+   seconds (`Driver::see_to_early`).
+   Open: it can't be handed to another host; it does survive a restart of its server.
+5. **A harder Commander bot** ✅. Hard thinks ahead with three or more players too (`MctsConfig::for_pod`: 256 rollouts within
+   two seconds, on up to four threads), where it was Medium by another name. One seat of the
+   same with only 64 rollouts won 386 of 1,200 games against three Medium bots, 1.29x its share, 95 % [1.20x, 1.37x]
+   (ML_NOTES "x79c"). In a browser Hard and Medium still play alike there, and the menu says so.
+6. **Bots offer deals** ✅ (`Deals::bots_offer`): a truce when they are in trouble, "attack them instead" when someone is
+   too far ahead. Never twice in three turns, nor to someone who just declined. **Deals from bots** in the settings
+   (`ClientMsg::BotDeals`), and none in a lesson.
+7. **A deck by its link** ✅ (`deck_link.rs`), wherever a list can be pasted or a file opened. Archidekt only: its staff
+   say reading its API is fine ([thread](https://archidekt.com/forum/thread/40353)), though it is undocumented. The
+   other sites have no stated way in, so the game says to copy the list. Not in a browser, which may not ask another site.
+   Tried on fourteen real decks (2026-12-30): every card known. The old ones have `null` where newer ones say yes or no.
+8. **Test Deck** ✅ in the deck builder (`crabomination::deck_test`, `deck_builder/trial.rs`): 60 bot games at a time in
+   the background against the game's own decks nearest in strength, with the win rate's 95 % interval.
+9. **Official rulings** ✅ beside a card's text while Alt is held (`crabomination_art::rulings`, `systems/rulings.rs`),
+   from Scryfall, looked up once and kept on disk. Not in a browser.
+10. **More lessons** ✅: Answering Spells, Fights in Combat, Commander (`lesson/{answers,combat,commander}.rs`). The coach
+    works from the position, not from a script, so another play only changes the advice; the tests have a pupil who
+    does as told win each of them, and one who wanders still get advice.
+11. **Controller** ✅ (`systems/gamepad.rs`, `keybinds.rs`). The left stick is the mouse, the right one its wheel; the
+    D-pad is the arrow keys at the table and steps from button to button on every other screen (`Jump`), lists
+    scrolling along. What it does goes in as window messages ahead of picking, so every screen that takes a mouse takes
+    a controller. While one is in hand, labels and hints name its buttons as printed on an Xbox, PlayStation or Nintendo
+    one (`PadMake`), and the help is a page of them; the next key or mouse move brings the keys back. Live with
+    `--pad FILE` (`layout_harness`), a stand-in for one.
+    Found on the way: ← and → went by the order the cards were drawn in, not as the sorted hand lies
+    (`kb_cursor::in_sight_order`).
+    Open: no real controller has been tried, and typing needs a keyboard.
+12. **Bots in the browser, and a website** ✅ (`local_match/browser.rs`, `web/match.js`): the engine plays the match in a
+    worker, a step at a time (`server::steps`: the match loop is `async`, and a thread is one way to run it). Against bots,
+    watched, a draft, sealed, the lessons and the puzzles. `web/build.sh --site` makes the website, `pages.yml` puts it on
+    GitHub Pages; [web/README.md](../web/README.md) has both. Sixty whole bot games (Commander, cube, sealed, SoS, Modern)
+    ran to their end in Chrome, and sixteen (twelve of them Commander) in Firefox. Safari is untried.
+    Found on the way, and mended everywhere: a Hint in Modern said to pass with a land in hand (the two tie in the search;
+    `mcts_land_first` is on in every duel now); a puzzle's line lay on the welcome card's "Got it"; a match whose engine
+    died just stood still, and says so now (`local_match/broken.rs`).
+    Open: one worker thinks alone, so a bot sees less in its two seconds than on a desktop; an unfinished game isn't kept;
+    and to play online from a page that came over HTTPS the server needs a certificate (`wss://`).
+
+## Twelve more (2026-12-29) — shipped, with residuals
+
+What was asked for after the first release. 2, 5, 7, 8, 10, 11 and 12 are protocol 12
+together; an older server or player lacks them and plays on
+(`ServerLink::speaks`, `ServerMsg::cut_for`).
+
+- ✅ **1. Four players in a small window**: the rows of the others wrap beside the turn
+  line, and the banners at the top stack below the corner panels
+  (`systems/top_banners.rs`).
+- ✅ **2. Update** in the menu (`updates.rs`, `install.rs`): it downloads the new
+  version, unpacks it beside this one, has it say its version and puts it in this
+  one's place; what fails leaves everything as it was. `--update` does the same from a
+  terminal, which is how `packaging/try.py` tries it on each system. Two versions that
+  can't play together are named.
+- ✅ **3. Report a Problem** (`systems/report.rs`; X, the Esc menu, the end screen, and
+  the menu after a crash) for Export State. It shows what goes along and opens it in
+  the browser as a new issue, which the player submits. The game's state stays a file
+  of theirs to attach.
+- ✅ **4. IPv6** (`server/host.rs`, `server/port_map.rs`): a hosted game listens there
+  too, and where the router can't open a port it is asked to let players in to this
+  machine's own address (IGD 2, `AddPinhole`). The invite spells that address out.
+- ✅ **5. Pointing** (`systems/pointing.rs`): `.` or a middle-click rings a card or a
+  player for everyone.
+- ✅ **6. Pods follow the turn** (`card/framing.rs`): the camera leans to whose turn it
+  is, and a player who is out gives up their board.
+- ✅ **7. Two-Headed Giant** (`variant.rs`, `game/shared_turn.rs`), against bots and at a
+  table, where the host says who plays with whom.
+- ✅ **8. Watching** (`systems/watching.rs`): pause, step and pace. The game on a server
+  goes on, and what it sends waits in `Showing`. Those watching are named, and talk.
+- ✅ **9. A replay as a file** (`replay/shared.rs`, `film::write`): Share in History
+  writes a `.crabreplay` to Downloads; Replay Files lists those there, and one can be
+  dropped on the window. It holds what is seen at every step, not the moves, so
+  another version of the game shows it the same.
+- ✅ **10. Players you know** (`players.rs`): on the Online page, with Look In and Invite.
+  At a table, whoever is on the server without a game can be asked in, and is told.
+- ✅ **11. Deals** (`systems/deals.rs`, `server/deals.rs`): offers with a few ready-made
+  promises. The server tells the table what was agreed and who broke it. Bots agree
+  where it does them good, and keep it.
+- ✅ **12. A bot for a player who has stopped playing** (`server/stand_in.rs`), voted in
+  as for one who dropped, a minute after the game last heard of them.
+
+Found on the way: Chat and React under the turn buttons ignored the mouse in 0.1.0 (the
+keys worked): they were a layer below the column they are in. And one head of a
+Two-Headed Giant played on after the other was out (CR 810.8a, `apply_team_losses`).
+
+Harness: `--show report|deals|offers|pointing`, `--heads`, `--history PAGE`,
+`--watch-bots`.
+
+Left:
+
+- ⏳ IPv6 was checked against a router written for the test: this machine has none.
+  Where the router doesn't answer, nobody can tell from inside whether it lets
+  players in, and the lobby says so.
+- ⏳ Behind a provider's shared IPv4 address and without IPv6 nobody can host: that
+  takes a relay.
+- ⏳ A replay to play on from, or with a best of three's games together, isn't in a
+  file. A browser has no files at all.
+- ⏳ A deal is one of six kinds, for one turn.
+- ⏳ The list of players you know is on this computer only, and by name.
 
 ## Fourteen at once (2026-12-25) — shipped, with residuals
 
@@ -646,7 +823,6 @@ Left:
   phase before it began (`server/mod.rs`, `bots_moved`: a pass or an answer from
   before the bots moved is dropped). Between games of a match the deck was listed in
   the order it had been shuffled in.
-- ⏳ Behind a provider's shared address nobody can host: that takes a relay.
 - ⏳ Bots don't go by a plane or a scheme, only by the board.
 - ⏳ A token that is there before its picture keeps its drawn face; the next one has
   the picture (`visual_sync.rs` `battlefield_face_path`).
@@ -893,8 +1069,7 @@ four players.
 - ⏳ After a server restart the seat waits for its player again, and a bot needs
   a new vote. A client from before protocol 4 reads of it in the log and has no
   vote, but counts as one of those asked.
-- ⏳ A player who is there but doesn't move can't be voted out; the host's turn
-  timer is for that.
+- ✅ A player who is there but doesn't move: "Twelve more", 12.
 
 ## Reactions and mute (2026-12-23) — shipped, with residuals
 
@@ -917,8 +1092,8 @@ a browser, a gamepad.
   connections.
 - ✅ **A limit on how fast**: six lines in ten seconds, in a match and at a
   lobby's table; past it nobody gets the line and the sender is told.
-- ⏳ The eight reactions are fixed, and in English. Those watching can't talk,
-  and don't hear what is said after the match. In a small window a bubble can
+- ⏳ The eight reactions are fixed, and in English. Those watching
+  don't hear what is said after the match. In a small window a bubble can
   cover the title of the end screen while it is up.
 
 ## Replays (2026-12-23) — shipped, with residuals
@@ -952,11 +1127,8 @@ seats. Not checked live: a browser, a draft's games.
 - ⏳ A record from another version of the engine stops where an action no longer
   applies; the panel says the game was played in another version. A server's
   match has a win chance only if the server found the value net, and no Play
-  From Here. A best of three is a replay per game. No sharing a replay as a
-  file. A bots-only match can be watched again from its end screen, but isn't
+  From Here. A best of three is a replay per game. A bots-only match can be watched again from its end screen, but isn't
   in History.
-- ⏳ In a four-player game at 1024x640 the other players' rows cover the end of
-  your own status line, in a replay as in a match.
 
 ## Watching a match (2026-12-22) — shipped, with residuals
 
@@ -984,8 +1156,7 @@ client. No card art and no real GPU here.
   start a game against bots here. (Its players have Play Again since.)
 - ✅ Leaving a match clears its decks, hidden hands and piles off the table;
   they lay behind the menu, and in the next match.
-- ⏳ A hosted match's bots still play at full speed for who watches it (the
-  server paces them, not the client). No pause or step, no hands shown.
+- ⏳ No hands shown.
 
 ## The menu and the lobby, redone (2026-12-22) — shipped, with residuals
 
@@ -2492,7 +2663,8 @@ indicator + click target. Slims the 2-D chip strip.
 
 **Tier 3**
 - Replay scrubber ✅ — see "Replays" above.
-- Controller ✅ (2026-11-15) — `systems::gamepad`: each pad button
+- Controller ✅ (2026-11-15; since 2026-12-29 a pointer too, see "The next
+  twelve") — `systems::gamepad`: each pad button
   presses the key it stands for (D-pad arrows, A Enter, B Esc, X pass,
   Y hint, RB attack, LB end turn, Select ability menu, Start help — the
   bound keys, so a remap moves the pad too), injected into

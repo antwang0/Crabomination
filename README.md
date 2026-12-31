@@ -16,15 +16,15 @@ duels and four-player Commander pods, and bots trained by self-play.
   about 29,100 printed cards, checked against Scryfall's oracle data by audit
   scripts and about 30,000 tests, and about 3,700 invented Strixhaven-style
   ones, which have no oracle text to be checked against.
-- **Formats:** Modern, a Modern-style Cube, Sealed (Secrets of Strixhaven and
-  Reality Fracture) and Draft, both against bots or online with friends, and
-  Commander for 2 to 4 players.
+- **Formats:** Modern, a Modern-style Cube, Draft and Sealed with the packs of any
+  set there is enough of, against bots or online with friends, and Commander for 2 to
+  6 players, with Brawl, Oathbreaker, Pauper Commander and Kingdoms.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
-  decision modals, a game log, undo/take-back, a guided first game (menu →
-  Learn to Play), puzzles, a deck builder, and a portrait, playmat and card
-  backs of your choice. Settings has color blind
+  decision modals, a game log, undo/take-back, four guided games (menu →
+  Learn to Play), an adventure, puzzles (your own mistakes among them), a deck
+  builder, and a portrait, playmat and card backs of your choice. Settings has color blind
   friendly colors, high contrast, UI size and reduced motion.
-  It runs natively or [in the browser](web/README.md) (WebAssembly, lobby play).
+  It runs natively or [in the browser](web/README.md) (WebAssembly), against bots too.
 - **Multiplayer:** lobbies hosted from the client or by a standalone server,
   joined from the local network or by invite. Bots fill empty seats, and a
   player whose connection drops gets their seat back.
@@ -67,7 +67,8 @@ card with current drivers. The program isn't signed, so the first time:
 
 Decks, settings and card pictures are kept in your own folders, which `README.txt`
 in the download names, so a new version finds them. The game says in the menu when
-one is out (it asks GitHub at each start; **Settings** turns that off).
+one is out (it asks GitHub at each start; **Settings** turns that off), and
+**Update** there puts it in place of the one you have.
 
 For a server of your own there is
 [crabomination-server-linux.tar.gz](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-server-linux.tar.gz).
@@ -92,9 +93,67 @@ joining games.
 - **Cards** says what a 60-card deck may have: Standard, Pioneer, Modern, Legacy,
   Vintage, Pauper, or any card there is.
 - **Variant** adds planes with rules of their own (**Planechase**), one player
-  against all the others (**Archenemy**), two teams of three (**Emperor**), or everyone against
-  a deck that plays itself: **Face the Hydra**, **Battle the Horde** and **Defeat a God**, each easy, normal or hard.
+  against all the others (**Archenemy**), two teams of two that take their turns
+  together (**Two-Headed Giant**), two teams of three (**Emperor**), secret roles
+  (**Kingdoms**, below), or everyone against a deck that plays itself: **Face the Hydra**,
+  **Battle the Horde** and **Defeat a God**, each easy, normal or hard.
+- **Players**: 60-card decks and drafted ones are for 2 to 6 too, each against all
+  the others.
+- **Commander** comes in four kinds: the usual one, **Brawl** (60 cards; 25 life for
+  two players, 30 for more), **Oathbreaker** (a planeswalker and its spell lead 58
+  others) and **Pauper Commander** (all commons, led by an uncommon creature).
+- **House** sets rules of your own: how much life to begin with, a free mulligan, no
+  Commander damage, and a chess clock for each player.
+- **Learn to Play** has four short games that say what to do next and why: a first
+  game, answering spells on the other player's turn, fights in combat, and
+  Commander with four at the table.
+- Hold **Alt** over a card for a large view of it, with the official rulings on it.
+- A **controller** does everything but type: the left stick moves a pointer, the
+  D-pad goes from card to card or button to button, and **Start** lists the rest. The
+  hints name its buttons while you hold one.
 - **Cube** drafts the game's own cube or one of yours: paste its card list.
+- **Draft** and **Sealed** open the packs of any set that the game has enough cards
+  of, with as many of each rarity as the real ones. A draft can also be one for two:
+  in **Winston** you look through three piles that grow until someone takes them, in
+  **Grid** you take a row or a column of nine cards in turn.
+- **Look Back**, after a draft, goes through it pick by pick: what was in the pack,
+  what you took, what a bot would have, and which cards came around again.
+- **Daily Draft** has the same set and packs for everyone on the same day. Once your
+  deck is built you get a code, which has your record in it too as you play the
+  seven bots. Send it to friends, paste theirs, and see your decks and records next
+  to each other. No server is involved.
+
+### Kingdoms
+
+A game of Commander for four to six in which everyone has a secret role. Only the
+**King** is known, who goes first and has ten more life. The King and the **Knight**
+win once the others are out, the **Bandits** win when the King falls, and the
+**Renegade** wants to be the last one left with the King, and then to beat them.
+Whoever is out shows their role. Bots play their own role, and go by who has
+been after the King.
+
+### Adventure
+
+**Adventure** begins with a small deck and five places on a road, each with a set of
+its own and four people to beat. They have names, faces, decks they like to play, and
+better cards the further you get. A win brings packs of the place's set for your
+collection, and the deck is yours to change between matches. It is kept as you go.
+
+### Puzzles
+
+**Puzzles** has boards where the bots once went wrong, to find the right play on. Two
+more kinds are your own:
+
+- **Your Mistakes**: after a game against a bot, **Find Your Mistakes** goes through
+  what you did. At each choice it plays on many times from what you did and from what
+  the computer would have done, with other cards in the hands and libraries you
+  couldn't see, so bad luck is no mistake. The choices that cost you most are there to
+  be tried again. For a long game that can take a few minutes, in which you can do
+  something else.
+- **Set Up a Board**: put any cards on both sides, say whose turn it is and what there
+  is to do (win this turn, win by your next, survive theirs, or just play), and play it.
+  **Copy** makes a text of it that anyone can paste there. **Make a Puzzle**, in a
+  replay, begins with the board you're looking at.
 
 <br clear="right">
 
@@ -104,6 +163,10 @@ joining games.
   the format you picked. Others on the same network see your game on their
   Online page; anyone else needs the invite the lobby shows (**Copy Invite**),
   pasted or typed under **Have an invite?**. Browsers can join too.
+- The Online page lists whom you have **played with lately**. **Look In** goes to
+  the server you met them on; **Invite** opens a table and copies the invite to send
+  them. At a table, whoever else is on the server and not playing can
+  be asked in with a press.
 - A server's address works there too, and shows the games on it: join one,
   watch one, or start your own.
 - The host sets the table's rules in the lobby. **Cheats** (the debug console)
@@ -120,12 +183,18 @@ joining games.
 - **Best of three** makes it a match for two. Between games you're both back at
   the table: the loser says who goes first, either of you can sideboard, and
   the next game starts when you're both ready.
-- **Draft** (Cube and Secrets of Strixhaven) has 2 to 4 of you draft first, from
-  the same packs, with bots in the other places of a pod of eight. Everyone picks
+- **Tournament** has 4, 6 or 8 of you play three rounds of matches for two, each
+  against someone else with about as many points, with one deck throughout. The
+  standings show how everyone does, and whoever is done with their match can watch
+  another. Bots fill the open seats. After a draft or with sealed decks it works the
+  same.
+- **Draft** (your cube, the game's, or any set) has 2 to 6 of you draft first, from
+  the same packs, with bots in the other places of a pod of eight, or two of you
+  Winston or Grid style. Everyone picks
   at the same time, then builds a deck in the deck builder, and the game starts
   when you're all ready. Afterwards you can play the same decks again, change
   them, or have a new draft.
-- **Sealed** goes the same way without the picking: each of the 2 to 4 of you
+- **Sealed** goes the same way without the picking: each of the 2 to 6 of you
   opens six packs of your own, of the set the host chose, and builds a deck from
   them. Bots open their own too.
 - **Minutes to build** limits the time for those decks. When it runs out, the
@@ -134,26 +203,61 @@ joining games.
 - Close the game while you draft or build one of those decks, or between two games
   of a match, and you can go on where you were: **Back to the Table** in the menu.
   If you're the host, that opens the table again for everyone.
+- **House rules** are the same as against bots: starting life, a free mulligan,
+  Commander damage, and a chess clock.
+- A game that has begun without you is on the list under **Online**: **Play for the
+  Bot** takes a bot's seat in it, with the cards it has, to the end of the match.
+  The host can turn **Latecomers** off.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.
+- **Put Aside**, in the menu during a game (`Esc`), stops it to go on another day,
+  once everyone at the table agrees. It waits in your list under **Online**, where
+  **Continue** picks it up at the same turn. If you hosted it, that hosts it again;
+  otherwise the host has to be there first, and can send you a new invite.
+- The same button is there during a draft, while you build your decks, between two
+  games of a match and between two rounds of a tournament. When you come back, no
+  clock runs until everyone is there, or the host has given the seats of the missing
+  to bots. **Copy Invite** beside the name of who is missing has what to send them. The
+  table is kept by itself from then on, should you all leave again.
+- If you host and have to go, closing the game asks what becomes of the others'
+  game: **Hand It Over** asks them who can have it, and moves it to the first
+  one that everybody can reach. They notice a second or two, and you can come
+  back to it there, under **Online**.
 - While a player is away, the others can pick **Let a Bot Play**. Once more
   than half of them have, and the player has been gone for ten seconds, a bot
   takes the seat instead of it conceding when the minute is up. The player gets
-  it back whenever they return.
+  it back whenever they return. The same goes for someone who is connected but
+  has stopped playing: once the game has waited a minute for them, the others can
+  vote.
 - **React** (`Y`) says something without typing: `1` to `8` for "Nice!", "Good
   game!" and so on. It shows at your seat, as what you type does (`T`). You can
   talk for two minutes after the game too. While you draft or build a deck,
   **Chat** at the bottom left has all of that. **Mute**, in the same menus and
   beside each player in the lobby, hides what a player says.
+- **Point** at a card or a player (`.`, or a middle-click) and it is ringed for the
+  whole table.
+- **Deals** (`,`) in a game of three sides or more: ask someone not to attack you
+  until your next turn, or to attack someone else, and say what you give for it.
+  The table sees what was agreed, and who breaks it. Bots answer too, and keep their
+  word. They also offer some themselves, when they are in trouble or someone gets too
+  far ahead; **Deals from bots** in the settings turns that off. Nothing in the rules
+  holds anyone to a deal.
+- **Watching** a game, the buttons at the lower right pause it, step through it and
+  set the speed, on a server too: the game goes on without you, and **Catch Up** gets
+  you back to it. You can
+  talk with the table.
 - **Over the internet**: under **Host a Game**, set **Open to** to **The
   Internet**. The game asks your router to let players in (UPnP), and the invite
-  carries your public address once it has. The lobby says so if the router
-  refuses, or if it is behind another one, as with some providers. You can then
+  carries your public address once it has. If the router refuses, or is behind
+  another one, as with some providers, the game tries IPv6, where your computer has
+  an address of its own and the router only has to let players in to it. That invite
+  is longer and starts with `[`, and works for friends whose connection has IPv6 too.
+  The lobby says so if nothing helped. You can then
   forward TCP port 7777 (and 7778 for browsers) to your machine yourself, and
   start the client with your public address in `CRAB_PUBLIC_ADDR`, such as
-  `CRAB_PUBLIC_ADDR=203.0.113.7`. Behind a provider's router only a server
-  somewhere else helps. Nothing is encrypted unless a proxy adds it (`wss://`).
+  `CRAB_PUBLIC_ADDR=203.0.113.7`. Behind a provider's router, without IPv6, only a
+  server somewhere else helps. Nothing is encrypted unless a proxy adds it (`wss://`).
 
 A server that outlives your client is `cargo run -p crabomination_server`, or the
 one to download above. It
@@ -176,6 +280,12 @@ told only which cards it is, so nobody can send you a picture of their own, and
 A game against bots is kept when you leave it, or if the program closes: the menu
 offers **Continue**, with the log and the replay from its first turn.
 
+So is a draft against bots, and a Sealed pool once you have put a card of it in your
+deck. When the deck is built, all seven others at the table are there to play, one
+after another, with your record so far. The last three such drafts and pools are kept.
+
+A game or a table online is kept with **Put Aside**, as above.
+
 ## Watching a game again
 
 **History** in the menu lists the games you finished, with **Watch** on those
@@ -189,11 +299,34 @@ From Here** takes it up again from the moment you're looking at. A game on a
 server shows what you could see at the time. In a browser, replays last until
 the page is closed.
 
+**Share** beside a game writes its replay to one file in your Downloads folder, to
+send to anyone. It shows all that you can see in it, so of a game against bots on
+your own machine every hand. **Replay Files** in History lists those in Downloads;
+from anywhere else, drop one on the window.
+
+## When something goes wrong
+
+**Report a Problem** (`X`, the Esc menu, or the end of a game) asks what happened and
+opens a filled-in report on this page's issues in your browser, where you read it
+over and submit it yourself. It has the game's version, your system, the last lines
+of the log and how the table stood. Nothing is sent before that. After a crash the
+menu offers the same.
+
 ## Playing your own deck
 
 **Build a Deck** in the menu has every card in the game to search, with the
 deck's mana curve, whether it is legal, and sample hands. It saves to **Your
 Decks**, where any deck can be played or changed again.
+
+Wherever a decklist can be pasted, so can the link to a public deck on
+[Archidekt](https://archidekt.com). The other deck sites have no way in for programs;
+copy the list itself from those (most have an Export button).
+
+**Test Deck** has bots play the deck many times against others about as good, in the
+background while you go on with it. It says how often it won and against what it did
+worst, how often it was short of lands or drew too many, and which cards got stuck in
+hand. Bots play some decks worse than a person does, combos above all, so the number
+is best for comparing two versions of a deck.
 
 **Open a Sealed Pool** (under Sealed) deals you six packs of Secrets of
 Strixhaven or Reality Fracture to build from. For those two sets a trained deck
@@ -259,8 +392,9 @@ to a material-count evaluation and says so.
 GitHub runs the tests, lints and the browser build on every push that touches
 code ([`tests.yml`](.github/workflows/tests.yml)).
 
-To release a version, set it in `crabomination_client/Cargo.toml` and
-`crabomination_server/Cargo.toml` (and let cargo update `Cargo.lock`). Then publish a
+To release a version, set it in the `Cargo.toml` of `crabomination`,
+`crabomination_client` and `crabomination_server` (and let cargo update
+`Cargo.lock`). Then publish a
 release on the [Releases page](https://github.com/antwang0/crabomination/releases/new),
 with a new tag: `v` and that version. GitHub builds the downloads, starts each on a
 machine that didn't build it, and puts them on the release

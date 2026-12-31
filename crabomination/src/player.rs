@@ -102,6 +102,9 @@ pub enum LossCause {
     Conceded,
     /// A "you lose the game" effect or other cause.
     Other,
+    /// Their team lost: the other head of a giant did, or their emperor
+    /// (CR 809.5b / 810.8a).
+    Team,
 }
 
 impl LossCause {
@@ -114,6 +117,7 @@ impl LossCause {
             LossCause::CommanderDamage => "commander damage",
             LossCause::Conceded => "conceded",
             LossCause::Other => "a lose-the-game effect",
+            LossCause::Team => "their team lost",
         }
     }
 }

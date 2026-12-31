@@ -6,12 +6,12 @@ use bevy::prelude::*;
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
 use super::coach::{Ask, Topic};
-use super::Lesson;
-use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, GameCardId, HandCard};
+use super::{Kind, Lesson};
+use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, CommandZoneCard, GameCardId, HandCard, StackCard};
 use crate::keybinds::{Action, Keybinds};
 use crate::systems::animate::ReducedMotion;
 use crate::systems::game_ui::{
-    AttackAllButton, EndTurnButton, InGameRoot, OpponentStatusPanel, PassPriorityButton,
+    AttackAllButton, EndTurnButton, InGameRoot, PassPriorityButton, PlayerHudPanel,
 };
 use crate::systems::modal_keys::StartHere;
 use crate::theme::{self, UiFonts};
@@ -80,6 +80,7 @@ pub fn sync_panel(
         commands.spawn((look, LessonPanel, InGameRoot)).id()
     });
     let f = &*fonts;
+    let kind = lesson.kind().unwrap_or_default();
     let learned = |topic: &Topic| lesson.0.as_ref().is_some_and(|run| run.learned.contains(topic));
     let mut root = commands.entity(root);
     root.despawn_related::<Children>();
@@ -90,7 +91,7 @@ pub fn sync_panel(
     }
     root.with_children(|p| {
         p.spawn(Node { column_gap: Val::Px(4.0), ..default() }).with_children(|bar| {
-            for topic in &Topic::ALL {
+            for topic in Topic::of(kind) {
                 let color = if learned(topic) { theme::ACCENT_GOLD } else { theme::BUTTON_NEUTRAL_BG };
                 bar.spawn((
                     Node {
@@ -148,7 +149,7 @@ const AGAIN_SECS: f32 = 6.0;
 const CLOSE_FROM: f32 = 40.0;
 const GAP: f32 = 5.0;
 
-/// Where on screen a card, a button or the Bot is.
+/// Where on screen a card, a button or a player is.
 #[derive(SystemParam)]
 #[allow(clippy::type_complexity)]
 pub struct Places<'w, 's> {
@@ -158,12 +159,12 @@ pub struct Places<'w, 's> {
         'w,
         's,
         (&'static GameCardId, &'static GlobalTransform),
-        Or<(With<HandCard>, With<BattlefieldCard>)>,
+        Or<(With<HandCard>, With<BattlefieldCard>, With<StackCard>, With<CommandZoneCard>)>,
     >,
     pass: Query<'w, 's, (&'static ComputedNode, &'static UiGlobalTransform), With<PassPriorityButton>>,
     attack: Query<'w, 's, (&'static ComputedNode, &'static UiGlobalTransform), With<AttackAllButton>>,
     end_turn: Query<'w, 's, (&'static ComputedNode, &'static UiGlobalTransform), With<EndTurnButton>>,
-    bot: Query<'w, 's, (&'static ComputedNode, &'static UiGlobalTransform), With<OpponentStatusPanel>>,
+    players: Query<'w, 's, (&'static ComputedNode, &'static UiGlobalTransform, &'static PlayerHudPanel)>,
 }
 
 impl Places<'_, '_> {
@@ -181,7 +182,10 @@ impl Places<'_, '_> {
                 }
                 return around;
             }
-            Ask::TheBot => self.bot.single(),
+            Ask::Player(seat) => {
+                let (node, at, _) = self.players.iter().find(|(.., panel)| panel.seat == seat)?;
+                Ok((node, at))
+            }
             Ask::Pass => self.pass.single(),
             Ask::Attack => self.attack.single(),
             Ask::EndTurn => self.end_turn.single(),
@@ -247,23 +251,43 @@ pub fn point_at_it(
 // ── The end ──────────────────────────────────────────────────────────────────
 
 /// What the end screen says after a lesson.
-pub fn afterword(p: &mut ChildSpawnerCommands, f: &UiFonts, binds: &Keybinds, won: bool) {
+pub fn afterword(p: &mut ChildSpawnerCommands, f: &UiFonts, binds: &Keybinds, kind: Kind, won: bool) {
     let key = |action| binds.label(action);
-    let opening = if won {
-        "That is the whole game: lands, creatures, spells, and an attack at the right time."
-    } else {
-        "It happens to everyone. Rematch deals the same cards again."
+    let opening = match kind {
+        _ if !won => "It happens to everyone. Rematch deals the same cards again.",
+        Kind::First => "That is the whole game: lands, creatures, spells, and an attack at the right time.",
+        Kind::Answers => "Mana you keep is a question the other player has to live with, even when you hold nothing.",
+        Kind::Combat => "Most fights are won by whoever thought about the blocks before they attacked.",
+        Kind::Commander => "All three beaten: a good commander, a little patience, and nobody left to block.",
     };
-    let more = [
-        ("Stuck?", format!("Hint ({}) shows what the computer would do in your place.", key(Action::Hint))),
-        ("Wrong click?", format!("Undo ({}) takes back your last move.", key(Action::TakeBack))),
-        ("All the keys", format!("{} lists them. Right-click a card for its other uses.", key(Action::ToggleHelp))),
-        (
-            "Other games",
-            "They begin by asking if you keep your seven cards. Three lands among them, give or take one, is good."
-                .into(),
-        ),
-    ];
+    let more: Vec<(&str, String)> = match kind {
+        Kind::First => vec![
+            ("Stuck?", format!("Hint ({}) shows what the computer would do in your place.", key(Action::Hint))),
+            ("Wrong click?", format!("Undo{} takes back your last move.", binds.tag(Action::TakeBack))),
+            ("All the keys", binds.on_this(format!("{} lists them. Right-click a card for its other uses.", key(Action::ToggleHelp)))),
+            (
+                "Other games",
+                "They begin by asking if you keep your seven cards. Three lands among them, give or take one, is good."
+                    .into(),
+            ),
+        ],
+        Kind::Answers => vec![
+            ("The stack", "What was cast last happens first. Nothing happens until everybody has passed.".into()),
+            ("Stops", "In other games the game stops for you whenever you could answer something.".into()),
+            ("Bluff", "Lands left upright say that you may have an answer, whether you do or not.".into()),
+        ],
+        Kind::Combat => vec![
+            ("Before blocks", "To get past the blockers: flying, or taking one out of the way.".into()),
+            ("After blocks", "To win a fight, once nobody can change who fights whom.".into()),
+            ("Two on one", "The attacker's player chooses how its damage is dealt out among the blockers.".into()),
+        ],
+        Kind::Commander => vec![
+            ("Decks", "100 cards with the commander, all different but for basic lands, and in its colors.".into()),
+            ("Its price", "2 more for each time it was cast from the command zone.".into()),
+            ("21", "That much damage in combat from one commander beats a player, whatever their life.".into()),
+            ("Table talk", "With three others, who is ahead matters. The strongest makes everyone's list.".into()),
+        ],
+    };
     p.spawn(Node { width: Val::Px(560.0), ..column(10.0) }).with_children(|list| {
         list.spawn(body(f, opening));
         for (what, line) in more {
@@ -287,7 +311,7 @@ mod tests {
         app.edit_schedule(Update, |s| {
             s.set_executor(SingleThreadedExecutor::new());
         });
-        app.insert_resource(Lesson::begin())
+        app.insert_resource(Lesson::begin(Kind::First))
             .insert_resource(UiFonts::default())
             .init_resource::<Keybinds>()
             .add_systems(Update, (press_panel, sync_panel).chain());
@@ -346,7 +370,7 @@ mod tests {
         app.world_mut().resource_mut::<Keybinds>().set(Action::Hint, KeyCode::KeyZ);
         app.world_mut().resource_scope(|world, fonts: Mut<UiFonts>| {
             world.resource_scope(|world, binds: Mut<Keybinds>| {
-                world.commands().spawn(Node::default()).with_children(|p| afterword(p, &fonts, &binds, true));
+                world.commands().spawn(Node::default()).with_children(|p| afterword(p, &fonts, &binds, Kind::First, true));
             });
         });
         app.world_mut().flush();

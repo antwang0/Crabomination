@@ -391,7 +391,7 @@ fn draw_button(
         let (label, tint) = match visit.talk.unread {
             // In the deck builder the keys find cards.
             0 if *state.get() == AppState::DeckBuilder => ("Chat".into(), theme::TEXT_PRIMARY),
-            0 => (format!("Chat ({})", binds.label(Action::Chat)), theme::TEXT_PRIMARY),
+            0 => (format!("Chat{}", binds.tag(Action::Chat)), theme::TEXT_PRIMARY),
             n => (format!("Chat: {n} new"), theme::ACCENT_GOLD),
         };
         set_text(&mut text, label);

@@ -6,7 +6,7 @@ use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use crabomination::bracket::Verdict as BracketVerdict;
 use crabomination::decklist::fold_name;
-use crabomination::format::CardPool;
+use crabomination::format::{CardPool, CommanderKind};
 use crabomination::mana::Color as Mana;
 use crabomination::printings;
 
@@ -15,10 +15,11 @@ use super::deck::{self, Deck, Part, Ruling, Stats};
 use super::{art, net};
 use super::query::{EXAMPLES, Search};
 use super::{Act, Bench, Between, Do, Field, HAND, Over, Seek, Supply};
+use crate::look_back::{LastDraft, LookBackButton};
 use crate::mana_text::{ManaText, mana_text};
 use crate::menu::{FormatPick, MatchFormat, MenuFields};
 use crate::scryfall::card_front_asset_path;
-use crate::systems::lobby_ui::{chat_button, deck_clock, sentence};
+use crate::systems::lobby_ui::{chat_button, deck_clock, put_aside_button, sentence};
 use crate::systems::ui_card_hover::{PreviewAnchor, UiCardHover};
 use crate::theme::{self, HoverTint, RADIUS_BUTTON, UiFonts};
 use crate::ui_button::Button;
@@ -30,7 +31,8 @@ use crate::ui_kit::{
 /// Can play a game of its own.
 pub(super) const NATIVE: bool = cfg!(not(target_arch = "wasm32"));
 
-const SIDE_W: f32 = 372.0;
+/// The deck, beside the cards.
+pub(crate) const SIDE_W: f32 = 372.0;
 const GAP: f32 = 8.0;
 /// About how wide a card in the grid is: it stretches to fill the row.
 const CARD_W: f32 = 150.0;
@@ -81,6 +83,9 @@ pub(super) enum Says {
     Help,
     /// The deck's Commander bracket.
     Bracket,
+    /// How far bots are with testing it.
+    #[cfg(not(target_arch = "wasm32"))]
+    Test,
     /// The cards that Constructed is played with.
     Cards,
     /// The set whose cards show.
@@ -114,10 +119,12 @@ pub(super) enum Sometimes {
     Constructed,
     /// While it is a deck of the player's, to keep as they like.
     Theirs,
+    /// While it can be another kind of deck, too.
+    Free,
     /// Between two games of a match.
     Between,
-    /// While the deck can be taken into a game. A browser has none but online.
-    Plays,
+    /// While we know the picks it is of.
+    Drafted,
     /// While there are basic lands for the taking.
     Lands,
 }
@@ -131,7 +138,7 @@ pub(super) struct BadgeCount(&'static str);
 #[derive(Component)]
 pub(super) struct OverRoot(Over);
 
-fn hover(name: &str) -> UiCardHover {
+pub(super) fn hover(name: &str) -> UiCardHover {
     UiCardHover { path: card_front_asset_path(name), name: name.to_string(), id: None }
 }
 
@@ -209,6 +216,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         button_with(h, f, "", Look::Plain, Act::Leave, Says::Back);
         h.spawn((text(f, "", 18.0, theme::ACCENT_GOLD), Says::Match, Sometimes::Between));
         h.spawn(deck_clock(f, false));
+        button(h, f, "Look Back", Look::Quiet, (LookBackButton, Sometimes::Drafted));
         let name = TextField { text: String::new(), hint: "Name your deck", max: 40, accepts: |c| !c.is_control() };
         let mut name = text_field(h, f, name, Field::Name);
         name.insert(Sometimes::Theirs);
@@ -216,8 +224,8 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             n.flex_grow = 0.0;
             n.flex_basis = Val::Px(230.0);
         });
-        h.spawn((row(4.0), Sometimes::Theirs)).with_children(|formats| {
-            for format in MatchFormat::ALL.into_iter().filter(|m| NATIVE || *m != MatchFormat::Sealed) {
+        h.spawn((row(4.0), Sometimes::Free)).with_children(|formats| {
+            for format in MatchFormat::ALL {
                 let label = if format.is_constructed() { format.kind() } else { format.label() };
                 pick(formats, f, label, None, FormatPick { format });
             }
@@ -225,9 +233,8 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         spacer(h);
         dimming(h, f, "Undo", Look::Quiet, Act::Undo);
         dimming(h, f, "Redo", Look::Quiet, Act::Redo);
-        let look = if NATIVE { Look::Plain } else { Look::Primary };
-        button(h, f, "Save", look, (Act::Save, Sometimes::Theirs));
-        button_with(h, f, "", Look::Primary, (Act::Play, Sometimes::Plays), Says::Play);
+        button(h, f, "Save", Look::Plain, (Act::Save, Sometimes::Theirs));
+        button_with(h, f, "", Look::Primary, Act::Play, Says::Play);
     });
 }
 
@@ -380,6 +387,7 @@ fn turn_by_wheel(scroll: On<PointerScroll>, mut todo: MessageWriter<Do>, mut so_
 fn footer(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { flex_shrink: 0.0, min_height: Val::Px(18.0), ..row(12.0) }).with_children(|r| {
         chat_button(r, f);
+        put_aside_button(r, f);
         r.spawn((text(f, "", 14.0, theme::ACCENT_ORANGE), Says::Status));
         spacer(r);
         r.spawn((note(f, ""), Says::Hint));
@@ -447,9 +455,13 @@ fn side(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         // Two lines high, so that what is above it seldom moves.
         p.spawn((Node { flex_shrink: 0.0, min_height: Val::Px(37.0), ..column(3.0) }, Verdict));
         p.spawn(Node { flex_shrink: 0.0, ..row(6.0) }).with_children(|r| {
-            button(r, f, "Sample Hand", Look::Plain, Act::Hand);
-            button(r, f, "Copy", Look::Quiet, Act::Copy);
-            button(r, f, "Paste", Look::Quiet, (Act::Paste, Sometimes::Theirs));
+            // Four of them, close together to fit.
+            let near = |b: EntityCommands| with_node(b, |mut n| n.padding = UiRect::axes(Val::Px(10.0), Val::Px(8.0)));
+            near(button(r, f, "Sample Hand", Look::Plain, Act::Hand));
+            #[cfg(not(target_arch = "wasm32"))]
+            near(button_with(r, f, "", Look::Plain, (Act::ShowTest, Sometimes::Theirs), Says::Test));
+            near(button(r, f, "Copy", Look::Quiet, Act::Copy));
+            near(button(r, f, "Paste", Look::Quiet, (Act::Paste, Sometimes::Free)));
         });
     });
     side.insert(PreviewAnchor);
@@ -711,6 +723,7 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
     match says {
         Says::Back | Says::Play => {
             let (back, play) = match bench.between {
+                None if bench.run == Some(super::Kept::Adventure) => ("Back", "To the Road"),
                 None => ("Back", "Play"),
                 Some(Between { online: false, .. }) => ("Leave Match", "Next Game"),
                 Some(Between { drafted: true, .. }) => ("To the Table", "Ready"),
@@ -718,6 +731,7 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
             };
             if says == Says::Back { back } else { play }.into()
         }
+        Says::Cards if format.is_commander() => format!("Kind: {}", format.label()),
         Says::Cards => format!("Cards: {}", format.label()),
         Says::Set => {
             let set = bench.filter.set.and_then(printings::set);
@@ -733,6 +747,9 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
             let n = bench.found.len();
             let found = if n == 1 { "1 card".into() } else { format!("{} cards", thousands(n)) };
             match (bench.seek, deck.pile(Part::Commander).first()) {
+                (Seek::Partner, Some((leader, _))) if format.commander() == Some(CommanderKind::Oathbreaker) => {
+                    format!("Choose {leader}'s spell: {found}")
+                }
                 (Seek::Partner, Some((leader, _))) => format!("Choose a partner for {leader}: {found}"),
                 (Seek::Cards, _) if bench.pooled(format) => {
                     let what = if bench.supply(format) == Supply::Pool { "pool" } else { "cards" };
@@ -763,9 +780,14 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
         Says::Rating if bench.thinking => "Thinking…".into(),
         Says::Rating => bench.rating.map_or_else(String::new, net::Rating::words),
         Says::Advisor if bench.net().is_some() => "Deck net".into(),
-        Says::Advisor if format == MatchFormat::Commander => "Win odds".into(),
+        Says::Advisor if format.is_commander() => "Win odds".into(),
         Says::Advisor => "Better cards, by how bots do with them".into(),
         Says::Bracket => bench.bracket.as_ref().map_or_else(String::new, |b| bracket_title(b.bracket)),
+        #[cfg(not(target_arch = "wasm32"))]
+        Says::Test => match bench.testing {
+            Some((played, of)) => format!("Test {played}/{of}"),
+            None => "Test Deck".into(),
+        },
         Says::Help if net::is_whole(deck) => "Improve".into(),
         Says::Help if deck.size() == 0 => "Build".into(),
         Says::Help => "Finish".into(),
@@ -787,18 +809,21 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
 pub(super) fn draw_texts(
     bench: Res<Bench>,
     fields: Res<MenuFields>,
+    binds: Res<crate::keybinds::Keybinds>,
     mut texts: Query<(Ref<Says>, &mut Text)>,
     mut dims: Query<(&Dims, &mut TextColor)>,
     mut sometimes: Query<(&Sometimes, &mut Node)>,
+    last: Res<LastDraft>,
 ) {
-    let all = bench.is_changed() || fields.is_changed();
+    let all = bench.is_changed() || fields.is_changed() || binds.is_changed();
     if !all && !texts.iter().any(|(s, _)| s.is_added()) {
         return;
     }
     let cards = cards::ready();
     let stats = cards.map(|cards| bench.deck.stats(cards)).unwrap_or_default();
     for (says, mut text) in &mut texts {
-        set_text(&mut text, say(*says, &bench, fields.format, &stats, cards));
+        let words = say(*says, &bench, fields.format, &stats, cards);
+        set_text(&mut text, if *says == Says::Hint { binds.on_this(words) } else { words });
     }
     for (label, mut color) in &mut dims {
         let can = match label.0 {
@@ -820,14 +845,18 @@ pub(super) fn draw_texts(
             Sometimes::Advice => bench.advisor.is_some(),
             Sometimes::Picks => bench.net().is_some(),
             Sometimes::Bracket => bench.bracket.is_some(),
-            Sometimes::Pool => !between && bench.deck.has_pool(fields.format),
+            Sometimes::Pool => !between && bench.run.is_none() && bench.deck.has_pool(fields.format),
             Sometimes::NoPool => {
-                !between && fields.format == MatchFormat::Sealed && !bench.deck.has_pool(fields.format)
+                !between
+                    && bench.run.is_none()
+                    && fields.format == MatchFormat::Sealed
+                    && !bench.deck.has_pool(fields.format)
             }
-            Sometimes::Constructed => !between && fields.format.is_constructed(),
+            Sometimes::Constructed => !between && (fields.format.is_constructed() || fields.format.is_commander()),
             Sometimes::Theirs => !between,
+            Sometimes::Free => !between && bench.run.is_none(),
             Sometimes::Between => between,
-            Sometimes::Plays => NATIVE || between,
+            Sometimes::Drafted => bench.between.as_ref().is_some_and(|b| b.drafted && last.was_at(&b.code)),
             Sometimes::Lands => bench.supply(fields.format) != Supply::Sideboard,
         };
         show(&mut node, on);
@@ -836,7 +865,7 @@ pub(super) fn draw_texts(
 
 /// Commander has no sideboards, but a list may have come with one.
 fn has_side(deck: &Deck, format: MatchFormat) -> bool {
-    format != MatchFormat::Commander || deck.side_size() > 0
+    !format.is_commander() || deck.side_size() > 0
 }
 
 pub(super) fn draw_stats(
@@ -930,6 +959,7 @@ pub(super) struct Rows {
     leaderless: bool,
     /// Its commander can have a partner, and has none.
     alone: bool,
+    kind: Option<CommanderKind>,
 }
 
 impl Rows {
@@ -947,7 +977,7 @@ impl Rows {
                 sections.push((*part, kind, names));
             }
         }
-        let pod = format == MatchFormat::Commander && !side;
+        let pod = format.is_commander() && !side;
         let leaders = deck.pile(Part::Commander);
         Rows {
             sections,
@@ -956,7 +986,8 @@ impl Rows {
             supply,
             leaderless: pod && leaders.is_empty(),
             alone: pod
-                && matches!(leaders.as_slice(), [(leader, 1)] if cards.get(leader).is_some_and(|l| cards.has_partner(l))),
+                && matches!(leaders.as_slice(), [(leader, 1)] if cards.get(leader).is_some_and(|l| cards.has_partner(l, format.commander().unwrap_or_default()))),
+            kind: format.commander(),
         }
     }
 }
@@ -990,7 +1021,8 @@ pub(super) fn draw_list(
         }
         if rows.leaderless {
             heading(p, f).insert(Text::new("Commander"));
-            offer(p, f, "Choose a Commander", Look::Primary, Seek::Commander);
+            let spell = rows.kind == Some(CommanderKind::Oathbreaker);
+            offer(p, f, if spell { "Choose a Planeswalker" } else { "Choose a Commander" }, Look::Primary, Seek::Commander);
         }
         for (part, kind, names) in &rows.sections {
             heading(p, f).insert(Says::Section(*part, *kind));
@@ -998,7 +1030,8 @@ pub(super) fn draw_list(
                 card_row(p, f, *part, name, cards.get(name), rows);
             }
             if *part == Part::Commander && rows.alone {
-                offer(p, f, "Add a Partner", Look::Faint, Seek::Partner);
+                let spell = rows.kind == Some(CommanderKind::Oathbreaker);
+                offer(p, f, if spell { "Choose Its Spell" } else { "Add a Partner" }, Look::Faint, Seek::Partner);
             }
         }
         if rows.sections.is_empty() && !rows.leaderless && rows.unknown.is_empty() {
@@ -1159,11 +1192,13 @@ pub(super) fn draw_over(
                 None => leaving(p, &fonts, &bench.name),
             },
             Over::Pool => choose_pool(p, &fonts),
-            Over::Cards => choose_cards(p, &fonts, fields.pool),
+            Over::Cards => choose_cards(p, &fonts, fields.format),
             Over::Sets => focus.0 = Some(choose_set(p, &fonts)),
             Over::Tips => tips(p, &fonts),
             Over::Art(name) => art::spawn(p, &fonts, name),
             Over::Strength { bracket, wins } => strength(p, &fonts, bracket, *wins),
+            #[cfg(not(target_arch = "wasm32"))]
+            Over::Trial => super::trial::spawn(p, &fonts),
         });
 }
 
@@ -1300,10 +1335,17 @@ fn strength(p: &mut ChildSpawnerCommands, f: &UiFonts, verdict: &BracketVerdict,
     with_node(said, |mut n| n.max_width = Val::Px(520.0));
 }
 
-fn choose_cards(p: &mut ChildSpawnerCommands, f: &UiFonts, now: CardPool) {
-    let mut choice = panel(p, f, "Which cards?", |p| {
-        for pool in CardPool::ALL {
-            pick(p, f, pool.label(), Some(pool.about()), Act::PlayWith(pool)).insert(Pick(pool == now));
+/// Which cards a deck of sixty has, or which kind of Commander it is for.
+fn choose_cards(p: &mut ChildSpawnerCommands, f: &UiFonts, now: MatchFormat) {
+    let title = if now.is_commander() { "Which kind of Commander?" } else { "Which cards?" };
+    let mut choice = panel(p, f, title, |p| {
+        let mut of = |label: &str, about: &str, format: MatchFormat| {
+            pick(p, f, label, Some(about), Act::PlayWith(format)).insert(Pick(format == now));
+        };
+        if now.is_commander() {
+            CommanderKind::ALL.into_iter().for_each(|kind| of(kind.label(), kind.about(), MatchFormat::Commander(kind)));
+        } else {
+            CardPool::ALL.into_iter().for_each(|pool| of(pool.label(), pool.about(), MatchFormat::Constructed(pool)));
         }
         p.spawn(Node { justify_content: JustifyContent::FlexEnd, ..row(8.0) }).with_children(|r| {
             button(r, f, "Cancel", Look::Quiet, Act::CloseOver);
@@ -1409,14 +1451,17 @@ fn tips(p: &mut ChildSpawnerCommands, f: &UiFonts) {
 }
 
 fn choose_pool(p: &mut ChildSpawnerCommands, f: &UiFonts) {
-    use crabomination::fra_mode::SealedSet;
     let mut choice = panel(p, f, "Open a sealed pool", |p| {
-        let about = "You get six packs to build a 40-card deck from, with as many basic lands as you like. The bot \
-                     plays a deck from packs of the same set.";
+        let about = "You get six packs to build a 40-card deck from, with as many basic lands as you like. Then you \
+                     play seven bots, one after another, that opened packs of the same set. It is saved as you go, \
+                     so you can stop and go on whenever you like.";
         p.spawn(text(f, about, 14.0, theme::text_body()));
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
-            button(r, f, "Secrets of Strixhaven", Look::Primary, Act::OpenPool(SealedSet::Sos));
-            button(r, f, "Reality Fracture", Look::Primary, Act::OpenPool(SealedSet::Fra));
+            r.spawn(text(f, "Set", 14.0, theme::text_body()));
+            crate::sets::set_button(r, f);
+        });
+        p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
+            button(r, f, "Open Six Packs", Look::Primary, Act::OpenPool);
             button(r, f, "Cancel", Look::Quiet, Act::CloseOver);
         });
     });
@@ -1462,6 +1507,6 @@ mod tests {
         deck.add(Part::Side, "Forest");
         assert!(rows(&deck, false) == main && rows(&deck, true).sections.len() == 1);
         // In Commander it wants a commander.
-        assert!(Rows::of(&deck, false, MatchFormat::Commander, Supply::Any, &cards).leaderless);
+        assert!(Rows::of(&deck, false, MatchFormat::COMMANDER, Supply::Any, &cards).leaderless);
     }
 }

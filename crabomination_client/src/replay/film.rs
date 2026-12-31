@@ -1,7 +1,9 @@
 //! A finished game, as the table is to show it.
 
 use crabomination::game::GameState;
-use crabomination::net::{ClientView, GameEventWire};
+use crabomination::net::{ClientView, GameEventWire, HandCardView};
+#[cfg(not(target_arch = "wasm32"))]
+use crabomination::server::film::Step;
 use crabomination::server::film::{self, Packed};
 use crabomination::server::{game_record, view::project_look_back};
 
@@ -34,9 +36,11 @@ pub struct Moment {
 
 enum Frames {
     /// The game itself, and who played it here.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     States(Vec<GameState>, Option<usize>),
-    /// What this client saw of it.
-    Seen(Vec<Packed>),
+    /// What a client saw of it. With a seat, everyone's hand lies open in it,
+    /// and that seat's is the one that who played it saw.
+    Seen(Vec<Packed>, Option<usize>),
 }
 
 impl Film {
@@ -46,9 +50,14 @@ impl Film {
             Source::File(path) => {
                 let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
                 if film::is_what_was_seen(name) {
-                    let mut film = Film::new(Frames::Seen(Vec::new()));
+                    let mut film = Film::new(Frames::Seen(Vec::new(), None));
                     let mut names = CardNames::default();
-                    film::load(&path, |step| film.add_seen(step.events, step.frame, &mut names))?;
+                    film::load(&path, |hands, step| {
+                        if let Frames::Seen(_, open) = &mut film.frames {
+                            *open = hands;
+                        }
+                        film.add_seen(step.events, step.frame, &mut names);
+                    })?;
                     film
                 } else {
                     // It reads the win chance off every step.
@@ -59,7 +68,7 @@ impl Film {
             #[cfg(target_arch = "wasm32")]
             Source::File(_) => return Err("a browser has no files".into()),
             Source::Seen(steps) => {
-                let mut film = Film::new(Frames::Seen(Vec::new()));
+                let mut film = Film::new(Frames::Seen(Vec::new(), None));
                 let mut names = CardNames::default();
                 for step in steps.iter() {
                     film.add_seen(step.events.clone(), step.frame.view(), &mut names);
@@ -74,6 +83,7 @@ impl Film {
         Film { moments: Vec::new(), frames, cut: false }
     }
 
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub fn of_record(rec: &game_record::Recording) -> Film {
         let seat = rec.human_seats.first().copied();
         let developed = film::develop(rec, |_, _| true);
@@ -93,8 +103,13 @@ impl Film {
     }
 
     fn add_seen(&mut self, events: Vec<GameEventWire>, view: ClientView, names: &mut CardNames) {
-        self.add(events, &view, names);
-        if let Frames::Seen(seen) = &mut self.frames {
+        let Frames::Seen(_, open) = self.frames else { return };
+        // The log says no more than the player knew.
+        match open {
+            Some(seat) => self.add(events, &hidden(view.clone(), seat), names),
+            None => self.add(events, &view, names),
+        }
+        if let Frames::Seen(seen, _) = &mut self.frames {
             seen.push(Packed::new(view));
         }
     }
@@ -118,7 +133,8 @@ impl Film {
                 let (state, seat) = (&states[at], *seat);
                 on_engine_stack(move || project_look_back(state, seat, hands))
             }
-            Frames::Seen(seen) => seen[at].view(),
+            Frames::Seen(seen, Some(seat)) if !hands => hidden(seen[at].view(), *seat),
+            Frames::Seen(seen, _) => seen[at].view(),
         }
     }
 
@@ -131,7 +147,21 @@ impl Film {
     }
 
     pub fn shows_hands(&self) -> bool {
-        matches!(self.frames, Frames::States(..))
+        matches!(self.frames, Frames::States(..) | Frames::Seen(_, Some(_)))
+    }
+
+    /// Write it to `to`, for somebody else: as it looks, step by step, so that
+    /// it looks the same in another version of the game. Where the hands can be
+    /// seen here they can be there.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn share(&self, to: &std::path::Path) -> Result<(), String> {
+        let hands = match &self.frames {
+            Frames::States(_, seat) => Some(seat.unwrap_or(0)),
+            Frames::Seen(_, open) => *open,
+        };
+        let steps = self.moments.iter().enumerate();
+        let steps = steps.map(|(at, m)| Step { events: m.events.clone(), frame: Packed::new(self.view(at, true)) });
+        film::write(to, hands, steps).map_err(|e| format!("{}: {e}", to.display()))
     }
 
     pub fn last(&self) -> usize {
@@ -155,6 +185,14 @@ impl Film {
         at.sort_unstable();
         at
     }
+}
+
+/// `view`, where all hands lie open, as `seat` saw it.
+fn hidden(mut view: ClientView, seat: usize) -> ClientView {
+    for player in view.players.iter_mut().filter(|p| p.seat != seat) {
+        player.hand.iter_mut().for_each(|card| *card = HandCardView::Hidden { id: card.id() });
+    }
+    view
 }
 
 /// Run `body` with the stack the engine wants, which the main thread's may
@@ -230,6 +268,23 @@ pub(super) mod tests {
             );
         }
         assert!(!seen.shows_hands() && seen.state(0).is_none());
+
+        // And so does the file of it for somebody else, with the hands where
+        // there are any to see.
+        let file = std::env::temp_dir().join(format!("crab-share-{}{}", std::process::id(), film::SHARED));
+        for shared in [&film, &seen] {
+            shared.share(&file).unwrap();
+            let theirs = Film::of(Source::File(file.clone())).unwrap();
+            assert_eq!(text(&theirs), text(&film));
+            assert_eq!(theirs.shows_hands(), shared.shows_hands());
+            let at = film.last() / 2;
+            let json = |film: &Film| serde_json::to_string(&film.view(at, true)).unwrap();
+            assert_eq!(json(&theirs), json(shared));
+            let view = theirs.view(at, false);
+            assert!(!view.players[1].hand.is_empty());
+            assert!(view.players[1].hand.iter().all(|c| matches!(c, HandCardView::Hidden { .. })));
+        }
+        let _ = std::fs::remove_file(&file);
         assert!(film.shows_hands() && film.state(film.last() / 2).is_some());
         assert!(film.state(film.last()).is_none(), "there is nothing to play on from at the end");
     }

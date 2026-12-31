@@ -45,6 +45,11 @@ mod imp {
         Some(dir()?.join("unfinished"))
     }
 
+    /// Where the boards of the player's mistakes are (`crate::mistakes`).
+    pub fn mistakes() -> Option<PathBuf> {
+        Some(dir()?.join("mistakes"))
+    }
+
     fn key_path(key: &str) -> Option<PathBuf> {
         let dir = dir()?;
         Some(dir.join(format!("{key}.storage")))
@@ -135,7 +140,7 @@ mod imp {
 #[cfg(target_arch = "wasm32")]
 pub use imp::keys;
 #[cfg(not(target_arch = "wasm32"))]
-pub use imp::{games, keep_apart, keep_bad, write_whole};
+pub use imp::{games, keep_apart, keep_bad, mistakes, write_whole};
 pub use imp::{load, remove, save, unfinished};
 
 /// The JSON kept under `key`. What is there and doesn't parse is copied to

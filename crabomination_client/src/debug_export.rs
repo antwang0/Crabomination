@@ -1,11 +1,8 @@
 //! Game-state export to `<repo>/debug/state-*.json`.
 //!
-//! Triggered from the Esc menu's "Export State" button (or the `X` key).
-//! Writes the current `ClientView` as pretty-printed JSON so a player can
-//! attach a precise board snapshot to a bug report. Each export is paired
-//! with a free-form message describing the bug ("Vandalblast targeting
-//! my Ornithopter froze the game", etc.) so a maintainer reading the file
-//! later has context.
+//! Written by "Report a Problem" (`systems::report`): the current `ClientView`,
+//! and in a local match the whole state, as JSON, with what the player says went
+//! wrong. They can add it to their report, and `--load-state` opens it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -269,6 +266,7 @@ mod tests {
                 has_hexproof: false,
                 in_your_range: true,
                 commander_damage_taken: vec![],
+                role: None,
                 team: 0,
                 emperor: false,
                 dungeon: None,
@@ -294,6 +292,7 @@ mod tests {
             pending_decision: None,
             exile: vec![],
             game_over: None,
+            commander_damage_loses: 21,
             damage_cant_be_prevented_this_turn: false,
             spend_mana_as_any_color: false,
             combat_damage_prevented_this_turn: false,

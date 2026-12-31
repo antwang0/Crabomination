@@ -23,35 +23,49 @@ use bevy::post_process::bloom::Bloom;
 use bevy::camera::Hdr;
 use bevy::{anti_alias::smaa::Smaa, prelude::*};
 
+mod adventure;
+mod asides;
 mod audit;
+mod boards;
 mod bot_runner;
 mod card;
 mod colors;
 mod config;
 mod cubes;
+mod daily;
 mod dealing;
 mod debug_export;
 mod deck_builder;
 #[cfg(not(target_arch = "wasm32"))]
 mod deck_drop;
 mod deck_import;
+mod deck_link;
 mod deck_picker;
 mod deck_tile;
 mod game;
+mod handover;
+mod house;
 mod install;
 mod keybinds;
 mod layout_harness;
 mod lesson;
+mod local_match;
+mod look_back;
 mod looks;
 mod mana_text;
 mod menu;
+#[cfg(not(target_arch = "wasm32"))]
+mod mistakes;
 mod net_plugin;
 mod online;
+mod players;
 mod render_quality;
 mod replay;
+mod runs;
 mod saved_decks;
 mod scryfall;
 mod series;
+mod sets;
 mod storage;
 #[cfg(target_arch = "wasm32")]
 mod ws_client;
@@ -89,7 +103,7 @@ use systems::game_ui::{
     apply_swap_front_material, auto_advance_p0, cancel_pickers_on_escape,
     handle_ability_menu, handle_alt_cast_buttons,
     handle_hand_menu, spawn_hand_menu, HandMenuState,
-    handle_auto_pass_toggle, handle_export_keypress, handle_game_input,
+    handle_auto_pass_toggle, handle_report_key, handle_game_input,
     handle_planar_die_keypress, handle_reveal_conspiracy_keypress, poll_action_buttons,
     poll_player_chip_clicks,
     setup_game_hud,
@@ -134,8 +148,26 @@ struct GroundPlane;
 pub struct MainCamera;
 
 fn main() {
+    #[cfg(target_arch = "wasm32")]
+    {
+        crabomination::set_up();
+        // The worker of a match (`local_match::browser`), which is this program too.
+        if web_sys::window().is_none() {
+            return local_match::browser::play();
+        }
+    }
     if std::env::args().skip(1).any(|a| a == "--version") {
         println!("Crabomination {}", install::VERSION);
+        return;
+    }
+    if std::env::args().skip(1).any(|a| a == "--update") {
+        match updates::from_terminal() {
+            Ok(done) => println!("{done}"),
+            Err(why) => {
+                eprintln!("{why}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -307,6 +339,9 @@ fn main() {
                 })
                 .set(AssetPlugin {
                     file_path: asset_dir.to_string_lossy().into_owned(),
+                    // There are none, and a browser would ask its host for
+                    // each card's.
+                    meta_check: bevy::asset::AssetMetaCheck::Never,
                     ..default()
                 })
                 // Open sized to the display rather than at winit's tiny
@@ -321,6 +356,8 @@ fn main() {
                 // room, so the resize floor is raised to 1024×768 — below
                 // that the corner panels overlap and the hand clips.
                 .set(WindowPlugin {
+                    // `handover::close_window` does, unless others play here.
+                    close_when_requested: false,
                     primary_window: Some(Window {
                         title: systems::attention::TITLE.into(),
                         mode: match cfg_window_mode {
@@ -368,12 +405,17 @@ fn main() {
             theme::UiFontsPlugin,
             colors::ColorsPlugin,
             ui_button::UiButtonPlugin,
-            systems::scroll::ScrollPlugin,
+            (systems::scroll::ScrollPlugin, systems::rulings::RulingsPlugin),
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
-            series::SeriesPlugin,
-            cubes::CubesPlugin,
-            looks::LooksPlugin,
+            (series::SeriesPlugin, runs::RunsPlugin, looks::LooksPlugin),
+            (cubes::CubesPlugin, sets::SetsPlugin, house::HousePlugin, look_back::LookBackPlugin, daily::DailyPlugin),
+            (
+                adventure::AdventurePlugin,
+                boards::BoardsPlugin,
+                #[cfg(not(target_arch = "wasm32"))]
+                mistakes::MistakesPlugin,
+            ),
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,
         ))
@@ -423,10 +465,18 @@ fn main() {
         .insert_resource(systems::debug_console::DebugConsoleState::default())
         .init_resource::<game::AbilityMenuState>()
         .init_resource::<HandMenuState>()
-        .init_resource::<systems::export_prompt::ExportPromptState>()
+        .init_resource::<systems::report::ReportState>()
+        .init_resource::<handover::Goodbye>()
+        .init_resource::<handover::MovingOn>()
+        .add_systems(Update, (handover::close_window, handover::say_goodbye, handover::show_goodbye).chain())
         .init_resource::<systems::game_ui::SurrenderConfirm>()
         .insert_resource(initial_stops)
         .insert_resource(menu::CliBootHint(load_state_arg))
+        // CLI: a replay file, as a system hands one over that the player
+        // opens with the game.
+        .insert_resource(replay::Asked(
+            std::env::args().nth(1).map(std::path::PathBuf::from).filter(|file| replay::shared::is_one(file)),
+        ))
         .insert_resource(menu::CliBootFormat(play_format_arg))
         .insert_resource(harness.clone())
         .insert_resource(scryfall::CardArtDir(asset_dir.clone()))
@@ -460,6 +510,10 @@ fn main() {
                 layout_harness::go_online_for_screenshot
                     .after(layout_harness::open_deck_picker_for_screenshot)
                     .run_if(in_state(AppState::Menu)),
+                layout_harness::watch_or_look_back_for_screenshot
+                    .after(layout_harness::open_deck_picker_for_screenshot)
+                    .run_if(in_state(AppState::Menu)),
+                layout_harness::show_for_screenshot.run_if(in_state(AppState::InGame)),
                 (layout_harness::import_for_screenshot, layout_harness::open_deck_builder_for_screenshot)
                     .after(layout_harness::open_deck_picker_for_screenshot)
                     .run_if(in_state(AppState::Menu)),
@@ -467,8 +521,10 @@ fn main() {
                 layout_harness::spawn_mana_gallery.run_if(in_state(AppState::InGame)),
                 layout_harness::hover_card_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::hover_tip_for_screenshot.run_if(in_state(AppState::InGame)),
-                layout_harness::hold_alt_for_screenshot.run_if(in_state(AppState::InGame)),
-                layout_harness::take_back_for_screenshot.run_if(in_state(AppState::InGame)),
+                #[cfg(not(target_arch = "wasm32"))]
+                layout_harness::play_pad_file.run_if(|args: Res<layout_harness::HarnessArgs>| args.pad.is_some()),
+                (layout_harness::hold_alt_for_screenshot, layout_harness::take_back_for_screenshot)
+                    .run_if(in_state(AppState::InGame)),
                 layout_harness::zoom_on_card_for_screenshot
                     .after(crate::systems::camera_zoom::camera_zoom)
                     .run_if(in_state(AppState::InGame)),
@@ -497,6 +553,12 @@ fn main() {
         // systems have painted them (`systems::focus`).
         .add_systems(PostUpdate, systems::focus::fade_card_overlays.before(bevy::ui::UiSystems::Prepare))
         .add_systems(PostUpdate, systems::ui::fade_in_hover_preview.before(bevy::ui::UiSystems::Prepare))
+        .add_systems(
+            PostUpdate,
+            systems::top_banners::place_top_banners
+                .after(bevy::ui::UiSystems::PostLayout)
+                .run_if(in_state(AppState::InGame)),
+        )
         // Combat, targeting and stack arrows, as geometry (`systems::arrows`).
         .init_resource::<systems::arrows::Arrows>()
         .add_systems(PostUpdate, systems::arrows::render_arrows)
@@ -546,6 +608,7 @@ fn main() {
             (
                 systems::match_history::handle_history_open,
                 systems::match_history::watch_game,
+                systems::match_history::share_game,
                 systems::match_history::sync_history_panel,
             )
                 .chain()
@@ -592,8 +655,8 @@ fn main() {
                 handle_surrender_button,
                 crate::systems::game_ui::hide_actions_when_out,
                 crate::systems::watching::sync_watching,
-                crate::systems::watching::sync_watch_pace,
-                crate::systems::watching::pace_buttons,
+                crate::systems::watching::control_watching,
+                crate::systems::watching::keep_showing,
             )
                 .run_if(in_state(AppState::InGame)),
         )
@@ -674,6 +737,15 @@ fn main() {
                 systems::takeback::answer_take_backs,
                 systems::stand_in::sync_away_panel,
                 systems::stand_in::vote_for_a_bot,
+                systems::stand_in::copy_invite,
+                asides::show_put_aside_button,
+                asides::press_put_aside_button,
+                asides::sync_aside_panel,
+                asides::answer_aside,
+                asides::forget_finished,
+                handover::go_along,
+                handover::sync_moving_panel,
+                handover::answer_moving,
                 systems::takeback::snap_rebuilt_table.after(sync_game_visuals),
             )
                 .run_if(in_state(AppState::InGame)),
@@ -769,7 +841,7 @@ fn main() {
                 update_opponent_stats_rows,
                 update_opponent_panel_tint,
                 (systems::recap::toggle_recap, systems::recap::sync_recap).chain().after(systems::recap::follow_the_others),
-                (position_log_below_opponents, fit_log_height, crate::systems::game_ui::toggle_game_log),
+                (crate::systems::game_ui::fit_opponent_panel, position_log_below_opponents, fit_log_height, crate::systems::game_ui::toggle_game_log),
                 update_hint,
                 update_phase_chart,
                 (press_log_buttons, draw_log_bar, draw_log).chain(),
@@ -978,8 +1050,8 @@ fn main() {
             (
                 crate::systems::camera_zoom::adjust_camera_home_for_seats,
                 crate::systems::camera_zoom::camera_focus_hotkeys,
+                crate::systems::camera_zoom::lean_to_the_turn,
                 crate::systems::camera_zoom::camera_zoom,
-                crate::systems::eliminated::sync_eliminated_shrouds,
                 crate::systems::table_tint::sync_seat_tints,
                 crate::systems::table_tint::sync_seat_name_plates,
             )
@@ -1016,6 +1088,7 @@ fn main() {
                 draw_attachment_tethers,
                 draw_active_seat_glow,
                 crate::systems::log_links::draw_board_ping,
+                crate::systems::pointing::show_pointing,
                 crate::systems::gizmos::draw_auto_tap_preview,
             )
                 .after(animate_combat_lurch)
@@ -1040,12 +1113,12 @@ fn main() {
         .add_systems(
             Update,
             (
-                handle_export_keypress,
+                handle_report_key,
                 (handle_planar_die_keypress, systems::game_ui::update_roll_button).chain(),
                 handle_reveal_conspiracy_keypress,
                 (handle_auto_pass_toggle, systems::game_ui::update_turn_buttons),
-                systems::export_prompt::handle_export_prompt_input,
-                systems::export_prompt::sync_export_prompt_ui,
+                systems::report::write_report,
+                systems::report::show_report,
             )
                 .chain()
                 .run_if(in_state(AppState::InGame)),
@@ -1053,7 +1126,24 @@ fn main() {
         .init_resource::<systems::chat::ChatInputState>()
         .init_resource::<systems::reactions::Bubbles>()
         .init_resource::<systems::reactions::ReactionMenu>()
-        .add_systems(OnEnter(AppState::Menu), systems::reactions::hear_everyone_again)
+        .init_resource::<systems::pointing::Pointers>()
+        .init_resource::<systems::deals::DealMenu>()
+        .add_systems(OnEnter(AppState::Menu), (systems::reactions::hear_everyone_again, systems::pointing::stop_pointing))
+        .add_systems(
+            Update,
+            (
+                (systems::pointing::point, systems::pointing::hear_pointing).chain(),
+                (
+                    systems::deals::tell_bots,
+                    systems::deals::use_deal_menu,
+                    systems::deals::sync_deal_panel,
+                    systems::deals::sync_offers,
+                )
+                    .chain(),
+                systems::stand_in::say_we_are_here,
+            )
+                .run_if(in_state(AppState::InGame)),
+        )
         .add_systems(
             Update,
             (
@@ -1083,6 +1173,8 @@ fn main() {
                 .run_if(in_state(AppState::InGame)),
         )
         .init_resource::<systems::game_over::AutoRematchState>()
+        .init_resource::<systems::camera_zoom::CameraLean>()
+        .init_resource::<systems::game_ui::RowsWidth>()
         .init_resource::<systems::eliminated::OutPanelState>()
         .init_resource::<systems::match_stats::MatchStats>()
         .insert_resource(keybinds)
@@ -1114,6 +1206,7 @@ fn main() {
                 .chain()
                 .run_if(in_state(AppState::Menu)),
         )
+        .add_systems(OnExit(AppState::Menu), systems::puzzles::close_puzzles_panel)
         .add_systems(
             Update,
             (systems::puzzles::track_puzzle, systems::puzzles::sync_puzzle_banner, systems::puzzles::press_verdict)
@@ -1173,7 +1266,7 @@ fn main() {
                 systems::win_swings::record_win_swings,
                 systems::recap::follow_the_others,
                 game::clear_attack_plan_on_step_change,
-                (series::follow_game, systems::game_over::sync_game_over_modal).chain(),
+                (series::follow_game, runs::follow_match, adventure::follow_match, systems::game_over::sync_game_over_modal).chain(),
                 systems::game_over::handle_auto_rematch_focus,
                 systems::game_over::handle_auto_rematch_keys,
                 systems::game_over::handle_auto_rematch_set,
@@ -1184,7 +1277,7 @@ fn main() {
                     systems::game_over::handle_play_again_button,
                     systems::game_over::handle_watch_replay_button,
                 ),
-                systems::game_over::handle_export_state_button,
+                systems::game_over::handle_report_button,
                 systems::game_over::apply_auto_rematch_on_game_over,
             )
                 .chain()
@@ -1388,7 +1481,7 @@ fn setup(
     let cloth = systems::table_cloth::ClothTexture(images.add(systems::table_cloth::cloth_texture()));
     let ground = Rect::from_center_size(Vec2::ZERO, Vec2::splat(90.0));
     commands.spawn((
-        Mesh3d(meshes.add(systems::table_cloth::table_mesh(ground, systems::table_cloth::play_area(0, 2, &Default::default())))),
+        Mesh3d(meshes.add(systems::table_cloth::table_mesh(ground, systems::table_cloth::play_area(card::Table::new(0, 2), &Default::default())))),
         MeshMaterial3d(materials.add(systems::table_cloth::cloth_material(colors::Tone::Felt.color(), &cloth))),
         GroundPlane,
         // It lies flat under everything; see `systems::shadows`.

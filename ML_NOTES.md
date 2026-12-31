@@ -12448,6 +12448,11 @@ replies averaged -20 points. Over the 13 replies it would have dropped by then, 
 turn; with and without `--reserve-main`) and the client's pilot, each on five corpus decks against one field of 40 opponents, both on the
 four FRA nets. It cost 12 CPU-s a game on a first try, against 20-45 for the client.
 
+*Changed 2026-12-31, still before any game:* the client's side is the app's FRA pilot of that day, with the check by two kinds of player (x86) and
+the reply fixes (x74b) both on: `P-fp-ea-xs-pf-rw5-rx-cr2-cr3-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16+evid`. The two were adopted on different branches and
+met in the merge; no match has played them together. Field, seeds, both rounds and the rule stand; `.ladder/x70/drive.sh` plays them,
+`read.py` pairs the pilots by opponent.
+
 **x71b, `deck_race`** (list item E44). The production builder makes about 59 builds of a pool and the deck value picks one on paper.
 `deck_race::raced_sealed_build` takes the best eight by value (at most three a colour pair, each with the value-guided swaps the one pick
 gets, so that pick is the first) and races them with the scored bot: 16, 32, then 64 opponents in colour pairs drawn by real Sealed
@@ -12752,6 +12757,10 @@ not played. Nothing changes in the app; both switches stay in the code, off.
   scored bot on material, so it cannot see what reading by the nets is worth. Do not let `corpus_regret` price a change of what a bot reads with.
 - Which half lost was not measured. `-vq` alone changed no answer at 72 positions, so `-v0` is the likely one. `-vq` alone would save about 4 %
   of a move's CPU and `-vq-v1` about 6 %; neither has played, and the rule allows no second candidate on these seeds.
+- **It was measured against a check the app no longer has in Sealed and Cube.** While it was built and played, `claude/modern_decks` had put the
+  check by two kinds of player in that place (x83 to x87 below; merged here the same day). Those say the same of the readers: players on material
+  alone in SOS and Cube gained nothing over `-vf16-vp` (x85), and it is the net players' look that pays (x87). `-vf16-vp` is left in Modern and
+  the college decks, which this did not measure.
 - The binary was replaced once, after nine decks, by a profile-trained build of the same commit: two finished decks replayed the same pair for
   pair. Both sides always played from one binary, with pinned searches.
 
@@ -12951,6 +12960,20 @@ speed of the crowded box. The client's 2 s deadline isn't reached here. Not time
 **x82, SETTLED (12-25): bots go first.** x75 and both FRA cells of x76 by pairs: 47.8 +- 2.2, 52.1 +- 4.5 and 55.6 +- 4.1, together **49.8 +- 1.8** over
 2,117 pairs, so not below 50. SOS (48.6 +- 4.7) and Cube (47.0 +- 4.2) say the same. x75's 47.8 alone would have met the rule by 0.03 of a
 point, and the next 677 pairs took it back.
+
+**x79b, its time read and the rule changed before any strength cell (2026-12-29).** `mcts-pod-256-par4` among three `fra-fixes`, seed 7907, four
+games on a quiet 4-core box, 71 searched moves: **mean 2.08 s, p50 1.59, p90 5.22, p99 6.44, max 10.93** (99.6 % of it rollouts, 28 ms
+each). So 256 rollouts don't fit the client's 2 s deadline on such a machine, and a cell at 256 would measure a bot that nobody gets. At p99 the
+deadline leaves about 80 rollouts, on the mean move all 256. The cell is therefore the floor:
+
+**x79c, REGISTERED.** One seat of `mcts-pod-64` among three `fra-fixes`, `--pod-random --seats 4`, 1,200 pods, seed 7907. Hard searches in the
+client's pods (256 rollouts, the 2 s deadline, its four workers) iff the interval is wholly above 1.05x. If it straddles 1.05x, 1,200 more
+(`--first 1200`) and the pooled interval decides; no third.
+
+**x79c, READ (2026-12-30): PASSES, and Hard searches in the client's pods.** 386 of 1,200: share **32.2 % +- 1.1** (null 25), **1.29x its seat's
+due, 95 % [1.20x, 1.37x]**. By quarter 32.3, 34.7, 30.3 and 31.3. Three games had no winner; 44 turns and 2,300 actions a game. This is the floor,
+at 64 rollouts: what the client plays has up to 256 within its two seconds, and was not measured itself. The Hint in a pod is the same search. Not
+in a browser, which has one worker for it: untimed, and Hard is Medium there.
 
 ## x83: a wider double-check for the search (2026-12-26, on the user's machine; `.ladder/x83`, both rules written before their numbers)
 

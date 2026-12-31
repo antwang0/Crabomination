@@ -113,8 +113,16 @@ pub fn build_custom_commander_state_seeded(
 
 /// A pod of any decks, one per seat, dealt off `seed` — the hosted lobby's
 /// builder once a player has submitted their own list.
-pub fn build_commander_pod_seeded(seats: &[crate::pod::SeatDeck<'_>], seed: u64) -> GameState {
-    deal_pod(crate::pod::build_pod_template_from(seats), seed)
+pub fn build_commander_pod_seeded(
+    seats: &[crate::pod::SeatDeck<'_>],
+    kind: crate::format::CommanderKind,
+    seed: u64,
+) -> GameState {
+    let mut state = crate::pod::build_pod_template_from(seats);
+    if kind != state.commander_kind {
+        state.apply_format(kind.format());
+    }
+    deal_pod(state, seed)
 }
 
 /// Pin a pod template's stream to `seed` and shuffle every library off it.

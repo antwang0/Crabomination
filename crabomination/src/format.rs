@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::card::{CardDefinition, CompanionRule, Supertype};
 use crate::catalog::sets::all_factories;
 use crate::mana::{ColorSet, ManaSymbol};
-use crate::printings::{self, Legality};
+use crate::printings::{self, Legality, Rarity};
 
 // ── Format enum ───────────────────────────────────────────────────────────────
 
@@ -37,6 +37,10 @@ pub enum Format {
     Commander,
     /// Brawl: Standard-legal Commander variant, 60 cards.
     Brawl,
+    /// Sixty different cards, led by a planeswalker with a spell of its own.
+    Oathbreaker,
+    /// Commander with commons, led by an uncommon creature.
+    PauperCommander,
     /// Two-Headed Giant (team format; not enforced here, just tracked).
     TwoHeadedGiant,
     /// CR 904 — Archenemy: one player with a scheme deck faces a team.
@@ -87,6 +91,8 @@ impl Format {
             Format::Casual => "Any Cards",
             Format::Commander => "Commander",
             Format::Brawl => "Brawl",
+            Format::Oathbreaker => "Oathbreaker",
+            Format::PauperCommander => "Pauper Commander",
             Format::TwoHeadedGiant => "Two-Headed Giant",
             Format::Archenemy => "Archenemy",
             Format::Draft => "Draft",
@@ -105,10 +111,9 @@ impl Format {
         if paper && (all_factories::is_digital_only(name) || all_factories::is_playtest(name)) {
             return Legality::Out;
         }
-        let format = if self == Format::Brawl { Format::Commander } else { self };
-        match printings::legality(name, format) {
+        match printings::legality(name, self) {
             None => Legality::Legal,
-            Some(Legality::Out) if format == Format::Commander => Legality::Legal,
+            Some(Legality::Out) if self == Format::Commander => Legality::Legal,
             Some(how) => how,
         }
     }
@@ -146,6 +151,25 @@ impl Format {
                 max_deck_size: Some(60),
                 max_copies: 1,
                 starting_life: 25,
+                sideboard_size: None,
+                singleton: true,
+                // CR 903.12c
+                multiplayer_starting_life: Some(30),
+            },
+            Format::Oathbreaker => FormatRules {
+                min_deck_size: 60,
+                max_deck_size: Some(60),
+                max_copies: 1,
+                starting_life: 20,
+                sideboard_size: None,
+                singleton: true,
+                multiplayer_starting_life: None,
+            },
+            Format::PauperCommander => FormatRules {
+                min_deck_size: 100,
+                max_deck_size: Some(100),
+                max_copies: 1,
+                starting_life: 30,
                 sideboard_size: None,
                 singleton: true,
                 multiplayer_starting_life: None,
@@ -253,6 +277,103 @@ impl CardPool {
         let name = name.trim();
         let same = |pool: &CardPool| pool.label().eq_ignore_ascii_case(name);
         CardPool::ALL.into_iter().find(same).or(name.eq_ignore_ascii_case("any").then_some(CardPool::Any))
+    }
+}
+
+/// Which game with commanders it is: what tells one from another, in the decks
+/// and in play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum CommanderKind {
+    #[default]
+    Commander,
+    Brawl,
+    Oathbreaker,
+    Pauper,
+}
+
+impl CommanderKind {
+    pub const ALL: [CommanderKind; 4] =
+        [CommanderKind::Commander, CommanderKind::Brawl, CommanderKind::Oathbreaker, CommanderKind::Pauper];
+
+    pub fn format(self) -> Format {
+        match self {
+            CommanderKind::Commander => Format::Commander,
+            CommanderKind::Brawl => Format::Brawl,
+            CommanderKind::Oathbreaker => Format::Oathbreaker,
+            CommanderKind::Pauper => Format::PauperCommander,
+        }
+    }
+
+    pub fn of(format: Format) -> Option<CommanderKind> {
+        CommanderKind::ALL.into_iter().find(|kind| kind.format() == format)
+    }
+
+    pub fn label(self) -> &'static str {
+        self.format().label()
+    }
+
+    /// What its decks are and how it plays, in a sentence or two.
+    pub fn about(self) -> &'static str {
+        match self {
+            CommanderKind::Commander => {
+                "100 different cards led by a legendary creature. 40 life, and 21 damage from one commander is enough."
+            }
+            CommanderKind::Brawl => {
+                "60 different cards from Standard, led by a legendary creature or planeswalker. 25 life for two, 30 for more."
+            }
+            CommanderKind::Oathbreaker => {
+                "60 different cards, led by a planeswalker with a spell that can be cast again and again. 20 life."
+            }
+            CommanderKind::Pauper => {
+                "99 different commons led by any uncommon creature. 30 life, and 16 damage from one commander is enough."
+            }
+        }
+    }
+
+    /// How many cards a deck has, with those that lead it.
+    pub fn deck_size(self) -> u32 {
+        self.format().rules().min_deck_size
+    }
+
+    /// The combat damage from one commander that loses the game (CR 903.10a),
+    /// where it does.
+    pub fn commander_damage(self) -> Option<u32> {
+        match self {
+            CommanderKind::Commander => Some(21),
+            CommanderKind::Pauper => Some(16),
+            // CR 903.12b
+            CommanderKind::Brawl | CommanderKind::Oathbreaker => None,
+        }
+    }
+
+    /// Whether `card` can lead a deck, by itself or with one it goes with.
+    pub fn leads(self, card: &CardDefinition) -> bool {
+        if !self.format().legality(card.name).is_allowed() {
+            return false;
+        }
+        match self {
+            CommanderKind::Commander => is_legal_commander(card) || card.is_legendary() && is_background(card),
+            CommanderKind::Brawl => is_legal_commander(card) || card.is_legendary() && card.is_planeswalker(),
+            CommanderKind::Oathbreaker => card.is_planeswalker(),
+            CommanderKind::Pauper => {
+                let uncommon = |known: printings::Printed| known.sets().any(|(_, rarity)| rarity == Rarity::Uncommon);
+                card.is_creature() && printings::printed(card.name).is_some_and(uncommon)
+            }
+        }
+    }
+
+    /// Whether `card` can be the spell beside the one that leads the deck.
+    pub fn is_signature(self, card: &CardDefinition) -> bool {
+        self == CommanderKind::Oathbreaker && (card.is_instant() || card.is_sorcery())
+    }
+
+    /// Whether `card` can be one of the rest of a deck, by the lists.
+    pub fn allows(self, name: &str) -> bool {
+        match self.format().legality(name) {
+            Legality::Legal => true,
+            Legality::Restricted => self != CommanderKind::Pauper,
+            Legality::Banned | Legality::Out => false,
+        }
     }
 }
 
@@ -725,6 +846,10 @@ pub enum CommanderDeckError {
     /// (see [`is_legal_commander`]), nor the Background half of a CR 702.124k
     /// pair.
     IllegalCommander { card_name: &'static str },
+    /// The card can't lead a deck of a kind with rules of its own for that.
+    CantLead { card_name: &'static str, kind: CommanderKind },
+    /// An Oathbreaker deck has a planeswalker and one spell beside its 58.
+    NoSignatureSpell,
     /// Two commanders that may not lead a deck together (CR 702.124): neither
     /// both Partner, nor partners with each other, nor a
     /// Choose-a-Background commander with a Background.
@@ -750,6 +875,17 @@ impl std::fmt::Display for CommanderDeckError {
                 "{card_name} is not a legendary creature, Vehicle or Spacecraft with a \
                  power/toughness box, and does not say it can be your commander (CR 903.3)",
             ),
+            CommanderDeckError::CantLead { card_name, kind } => {
+                let who = match kind {
+                    CommanderKind::Oathbreaker => "a planeswalker",
+                    CommanderKind::Pauper => "a creature printed at uncommon",
+                    _ => "a legendary creature or planeswalker",
+                };
+                write!(f, "{card_name} can't lead a deck in {}: that takes {who}", kind.label())
+            }
+            CommanderDeckError::NoSignatureSpell => {
+                write!(f, "An Oathbreaker deck is led by a planeswalker and one instant or sorcery")
+            }
             CommanderDeckError::NotPartners { first, second } => {
                 write!(f, "{first} and {second} can't be commanders together (no Partner / Background pairing)")
             }
@@ -944,14 +1080,29 @@ fn rulebreaker_allows(cards: &crate::effect::RulebreakerCards, card: &CardDefini
 pub fn validate_commander_deck(
     deck: &Deck,
 ) -> Result<(), (Vec<DeckError>, Vec<CommanderDeckError>)> {
+    validate_command_deck(deck, CommanderKind::Commander)
+}
+
+/// [`validate_commander_deck`] by the rules of `kind`.
+pub fn validate_command_deck(
+    deck: &Deck,
+    kind: CommanderKind,
+) -> Result<(), (Vec<DeckError>, Vec<CommanderDeckError>)> {
     // CR 903.5a — "A Commander deck must contain exactly 100 cards, including
     // its commander", and 903.5b's singleton rule counts the commander too
     // (a second copy of it in the 99 is illegal). Validating `main` alone
     // rejected every legal 99 + 1 list as `TooFewCards { 99, 100 }`.
     let mut generic = Vec::new();
     let all: Vec<&CardDefinition> = deck.commanders.iter().chain(deck.main.iter()).collect();
-    if let Err(es) = validate_deck_refs(&all, Format::Commander) {
+    if let Err(es) = validate_deck_refs(&all, kind.format()) {
         generic = es;
+    }
+    // A creature that may lead a Pauper deck needn't be a common.
+    for card in deck.main.iter().filter(|card| !is_basic_land(card)) {
+        let card_name = card.name;
+        if kind.format().legality(card_name) == Legality::Restricted && !kind.allows(card_name) {
+            generic.push(DeckError::NotInFormat { card_name, format: kind.format() });
+        }
     }
     // Rulebreaker — "a deck with this commander has no maximum deck size"
     // (Whtz): CR 903.5a's 100 is only a floor.
@@ -979,6 +1130,7 @@ pub fn validate_commander_deck(
     // `is_legal_commander` lists, except the Background half of a
     // Choose-a-Background pair (CR 702.124k), which is a legendary enchantment
     // and legal only alongside its partner.
+    let signature = kind == CommanderKind::Oathbreaker;
     let background_pair = match deck.commanders.as_slice() {
         [a, b] => is_background_pair(a, b) || is_background_pair(b, a),
         _ => false,
@@ -986,13 +1138,29 @@ pub fn validate_commander_deck(
     for cmd in &deck.commanders {
         let as_background = background_pair && is_background(cmd) && cmd.is_legendary();
         let beside = deck.commanders.iter().any(|c| is_legal_commander(c) && leads_beside(c, cmd));
-        if !(is_legal_commander(cmd) || as_background || beside) {
-            cmd_errors.push(CommanderDeckError::IllegalCommander { card_name: cmd.name });
+        let card_name = cmd.name;
+        match kind {
+            CommanderKind::Commander if !(is_legal_commander(cmd) || as_background || beside) => {
+                cmd_errors.push(CommanderDeckError::IllegalCommander { card_name });
+            }
+            // The spell has a rule of its own, below.
+            CommanderKind::Oathbreaker if kind.is_signature(cmd) => {}
+            CommanderKind::Brawl | CommanderKind::Oathbreaker | CommanderKind::Pauper
+                if !kind.leads(cmd) && !as_background =>
+            {
+                cmd_errors.push(CommanderDeckError::CantLead { card_name, kind });
+            }
+            _ => {}
         }
+    }
+    let spells = deck.commanders.iter().filter(|cmd| kind.is_signature(cmd)).count();
+    if signature && !(deck.commanders.is_empty() || spells == 1 && deck.commanders.len() == 2) {
+        cmd_errors.push(CommanderDeckError::NoSignatureSpell);
     }
 
     // CR 702.124 — a second commander needs a pairing ability.
     if let [a, b] = deck.commanders.as_slice()
+        && !signature
         && !commanders_may_pair(a, b)
     {
         cmd_errors.push(CommanderDeckError::NotPartners { first: a.name, second: b.name });
@@ -1001,7 +1169,7 @@ pub fn validate_commander_deck(
     // Combined color identity is the union of every commander's, plus a
     // color chosen before the game (CR 903.4b).
     let mut combined = ColorSet::empty();
-    for cmd in &deck.commanders {
+    for cmd in deck.commanders.iter().filter(|cmd| !kind.is_signature(cmd)) {
         combined = combined.union(color_identity(cmd));
     }
     let cmd_refs: Vec<&CardDefinition> = deck.commanders.iter().collect();
@@ -1044,8 +1212,22 @@ pub fn validate_commander_deck(
             widened.insert(crate::mana::Color::ALL[k]);
         }
     }
-    for card in &deck.main {
+    // CR 903.12d — with a colorless commander, basic lands of one type may be
+    // there all the same.
+    let mut any_basic = (kind == CommanderKind::Brawl && combined.is_empty())
+        .then(|| deck.main.iter().find(|card| is_basic_land(card)).map(color_identity))
+        .flatten();
+    if let Some(of_first) = any_basic
+        && deck.main.iter().any(|card| is_basic_land(card) && color_identity(card) != of_first)
+    {
+        any_basic = None;
+    }
+    let spells = deck.commanders.iter().filter(|cmd| kind.is_signature(cmd));
+    for card in deck.main.iter().chain(spells) {
         let id = color_identity(card);
+        if any_basic.is_some() && is_basic_land(card) {
+            continue;
+        }
         let excepted = ((!allowances.is_empty() || spells_extra) && is_basic_land(card))
             || allowances.iter().any(|a| rulebreaker_allows(a, card))
             || (spells_extra && is_spell(card) && id.is_subset_of(widened));

@@ -67,6 +67,8 @@ pub enum Cue {
     /// The ring a clicked log line puts on the card it names
     /// (`log_links`).
     Ping,
+    /// The ring round what a player points at (`pointing`).
+    Point,
     /// The ring on each source the auto-tapper would spend on the hovered
     /// hand card.
     AutoTap,

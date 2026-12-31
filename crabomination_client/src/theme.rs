@@ -28,11 +28,12 @@ pub const FONT_PATH: &str = "fonts/Inter-Medium.subset.ttf";
 pub const NUMBER_FONT_PATH: &str = "fonts/Inter-Bold.numbers.ttf";
 
 /// The headings' font ([`UiFonts::title`]): wide and thin, so it wants size
-/// and few words. A downloaded game has another much like it, whose license
-/// lets copies be handed out (`crabomination_art::embedded_assets`).
-#[cfg(feature = "download")]
+/// and few words. A downloaded game and a public website have another much
+/// like it, whose license lets copies be handed out
+/// (`crabomination_art::embedded_assets`).
+#[cfg(any(feature = "download", feature = "site"))]
 pub const TITLE_FONT_PATH: &str = "fonts/Unbounded-ExtraLight.subset.ttf";
-#[cfg(not(feature = "download"))]
+#[cfg(not(any(feature = "download", feature = "site")))]
 pub const TITLE_FONT_PATH: &str = "fonts/MiranoExtendedFreebie-Light.ttf";
 
 /// Tabular (uniform-width) figures for HUD numbers. This game changes numbers
@@ -223,7 +224,7 @@ pub const FIELD_BG_FOCUSED: Color = Color::srgba(0.28, 0.28, 0.50, 1.0);
 
 // ── Buttons ──────────────────────────────────────────────────────────────────
 
-/// Neutral button (no strong intent — e.g. "Export", "Cancel" in non-danger contexts).
+/// Neutral button (no strong intent — e.g. "Cancel" in non-danger contexts).
 pub const BUTTON_NEUTRAL_BG: Color = Color::srgba(0.18, 0.18, 0.28, 1.0);
 /// Neutral button — hover/hot state.
 pub const BUTTON_NEUTRAL_HOT: Color = Color::srgba(0.30, 0.30, 0.42, 1.0);
@@ -540,7 +541,7 @@ pub mod layer {
     pub const CHAT: i32 = 70;
 
     /// Prompts that own the keyboard and must clear everything under them
-    /// — the export-state prompt and the menu's settings panel.
+    /// — a report and the menu's settings panel.
     pub const TOP_PROMPT: i32 = 80;
 
     /// Transient full-screen feedback that is allowed to frame even a
@@ -551,6 +552,14 @@ pub mod layer {
     /// The in-game escape menu. The pause surface — always reachable and
     /// always on top.
     pub const ESCAPE_MENU: i32 = 100;
+
+    /// What becomes of the others' games when we close ours, which can come up
+    /// anywhere (`crate::handover::show_goodbye`).
+    pub const GOODBYE: i32 = 110;
+
+    /// The controller's pointer (`crate::systems::gamepad`), over everything
+    /// it can click.
+    pub const POINTER: i32 = 120;
 
     // ── The ordering contract, enforced at compile time ──────────────────
     //
@@ -575,6 +584,8 @@ pub mod layer {
     const _: () = assert!(CHAT < TOP_PROMPT);
     const _: () = assert!(TOP_PROMPT < SCREEN_FLASH);
     const _: () = assert!(SCREEN_FLASH < ESCAPE_MENU);
+    const _: () = assert!(ESCAPE_MENU < GOODBYE);
+    const _: () = assert!(GOODBYE < POINTER);
 }
 
 #[cfg(test)]

@@ -225,12 +225,12 @@ pub fn build_sound_bank(mut commands: Commands, mut synths: ResMut<Assets<Synth>
 }
 
 /// The cues a batch of events calls for, each once, most important first,
-/// at most [`MAX_CUES_PER_BATCH`].
-pub fn cues_for(events: &[GameEventWire], viewer: usize) -> Vec<Cue> {
+/// at most [`MAX_CUES_PER_BATCH`]. `ours`: whether that seat wins with the viewer.
+pub fn cues_for(events: &[GameEventWire], viewer: usize, ours: impl Fn(usize) -> bool) -> Vec<Cue> {
     let mut cues: Vec<Cue> = events
         .iter()
         .filter_map(|ev| match ev {
-            GameEventWire::GameOver { winner } => Some(if *winner == Some(viewer) { Cue::Win } else { Cue::Lose }),
+            GameEventWire::GameOver { winner } => Some(if winner.is_some_and(&ours) { Cue::Win } else { Cue::Lose }),
             GameEventWire::TurnStarted { player, .. } if *player == viewer => Some(Cue::YourTurn),
             GameEventWire::CreatureDied { .. } => Some(Cue::Death),
             GameEventWire::SpellCountered { .. } => Some(Cue::Countered),
@@ -260,7 +260,7 @@ pub fn play_event_sounds(
         return;
     }
     let (Some(bank), Some(cv)) = (bank, view.0.as_ref()) else { return };
-    for cue in cues_for(&events.0, cv.your_seat) {
+    for cue in cues_for(&events.0, cv.your_seat, |seat| cv.same_team(seat, cv.your_seat)) {
         let Some((_, handle)) = bank.0.iter().find(|(c, _)| *c == cue) else { continue };
         commands.spawn((
             AudioPlayer::<Synth>(handle.clone()),
@@ -305,8 +305,8 @@ mod tests {
         events.push(GameEventWire::TurnStarted { player: 0, turn: 3 });
         events.push(GameEventWire::LifeGained { player: 1, amount: 2 });
         events.push(GameEventWire::CardDrawn { player: 1, card_id: CardId(5) });
-        assert_eq!(cues_for(&events, 0), vec![Cue::YourTurn, Cue::Death, Cue::LifeGain]);
-        assert_eq!(cues_for(&[GameEventWire::TurnStarted { player: 1, turn: 4 }], 0), vec![], "not your turn");
-        assert_eq!(cues_for(&[GameEventWire::GameOver { winner: Some(1) }], 0), vec![Cue::Lose]);
+        assert_eq!(cues_for(&events, 0, |seat| seat == 0), vec![Cue::YourTurn, Cue::Death, Cue::LifeGain]);
+        assert_eq!(cues_for(&[GameEventWire::TurnStarted { player: 1, turn: 4 }], 0, |seat| seat == 0), vec![], "not your turn");
+        assert_eq!(cues_for(&[GameEventWire::GameOver { winner: Some(1) }], 0, |seat| seat == 0), vec![Cue::Lose]);
     }
 }

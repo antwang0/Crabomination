@@ -15,7 +15,7 @@ use crate::ui_kit::{column, count, note, row, text};
 const CARD_W_MIN: f32 = 104.0;
 const CARD_W_MAX: f32 = 320.0;
 /// Between the cards of the pack.
-const GAP: f32 = 10.0;
+pub(super) const GAP: f32 = 10.0;
 /// Around the pack. The left has room for the scroll bar, if it needs one.
 const PAD: f32 = 12.0;
 /// As high as it is: the header.
@@ -23,11 +23,14 @@ const HEADER_H: f32 = 46.0;
 /// The header's height and the pack's margins.
 const CHROME_H: f32 = HEADER_H + 2.0 * PAD;
 /// The width of the picks beside the pack.
-const SIDE_W: f32 = 286.0;
+pub(crate) const SIDE_W: f32 = 286.0;
+/// In a window as wide as this, the header at a table with friends has room for
+/// whom it waits for. Narrower, that is above the picks.
+pub(super) const ROOMY: f32 = 1480.0;
 
 /// The widest that `n` cards can be, all of them in sight in `room`: in as many
 /// columns as make them widest.
-fn card_width(room: Vec2, n: usize) -> f32 {
+pub(crate) fn card_width(room: Vec2, n: usize) -> f32 {
     let fit = |across: usize| {
         let (across, down) = (across as f32, n.div_ceil(across) as f32);
         let wide = (room.x - (across - 1.0) * GAP) / across;
@@ -38,7 +41,7 @@ fn card_width(room: Vec2, n: usize) -> f32 {
 }
 
 /// The room for the pack in a window of this size, in UI pixels.
-fn pack_room(window: Vec2) -> Vec2 {
+pub(super) fn pack_room(window: Vec2) -> Vec2 {
     window - Vec2::new(SIDE_W + 2.0 * PAD, CHROME_H)
 }
 
@@ -51,8 +54,9 @@ pub(super) fn spawn_drafting_screen(
     scrolled: Vec2,
 ) {
     let root = spawn_root(commands);
+    let roomy = session.table.is_none() || window.x >= ROOMY;
     commands.entity(root).with_children(|root| {
-        header(root, f, session);
+        header(root, f, session, roomy);
         spawn_draft_matters_bar(root, f, session);
         root.spawn(Node { flex_grow: 1.0, min_height: Val::ZERO, width: Val::Percent(100.0), ..default() }).with_children(|body| {
             // It can be pressed: the wheel gets to a `ScrollArea` by that.
@@ -61,14 +65,30 @@ pub(super) fn spawn_drafting_screen(
                 bevy::ui_widgets::ScrollArea,
             ))
             .with_children(|body| spawn_pack_grid(body, assets, f, session, window));
-            picks_panel(body, f, session.user_picks(), scrolled);
+            picks_panel(body, f, session, roomy, scrolled);
         });
     });
 }
 
-/// Where the draft is at and whom it waits for; how the pack is shown; the way
-/// out.
-fn header(root: &mut ChildSpawnerCommands, f: &UiFonts, session: &DraftSession) {
+/// What to do next, or whom we wait for.
+pub(super) fn next(p: &mut ChildSpawnerCommands, f: &UiFonts, session: &DraftSession, layout: TextLayout) {
+    let taking = session.table.and_then(|table| table.taking);
+    let hint = match taking {
+        _ if session.pending_pick.is_some() => "Click it again to pick it",
+        Some(_) => "Until everyone has picked, you can still take another card",
+        None => "",
+    };
+    if !hint.is_empty() {
+        p.spawn((text(f, hint, 13.0, theme::ACCENT_YELLOW), layout));
+    }
+    if session.table.is_some() {
+        p.spawn((text(f, "", 13.0, theme::TEXT_PRIMARY), layout, TableLine));
+    }
+}
+
+/// Where the draft is at and, if it is `roomy`, whom it waits for; how the pack
+/// is shown; the way out.
+pub(super) fn header(root: &mut ChildSpawnerCommands, f: &UiFonts, session: &DraftSession, roomy: bool) {
     let node = Node {
         width: Val::Percent(100.0),
         height: Val::Px(HEADER_H),
@@ -79,27 +99,24 @@ fn header(root: &mut ChildSpawnerCommands, f: &UiFonts, session: &DraftSession) 
     };
     root.spawn((node, BackgroundColor(theme::PANEL_BG_RAISED), Pickable::IGNORE)).with_children(|h| {
         h.spawn((Node { min_width: Val::ZERO, overflow: Overflow::clip(), ..row(16.0) }, Pickable::IGNORE)).with_children(|r| {
-            let format = session.format.label();
-            let title = if session.user_pack().is_empty() {
-                format!("{format} Draft")
+            let title = if session.duel.is_some() || session.user_pack().is_empty() {
+                session.plan.title()
             } else {
                 format!("Pack {}/{PACKS_PER_SEAT}, {}", session.pod.pack_round, session.pick_label())
             };
             let title = (Text::new(title), f.title(20.0), TextColor(theme::ACCENT_GOLD), TextLayout::no_wrap(), Pickable::IGNORE);
             r.spawn(title);
-            // What to do next, or whom we wait for.
-            let taking = session.table.and_then(|table| table.taking);
-            let hint = match taking {
-                _ if session.pending_pick.is_some() => "Click it again to pick it",
-                Some(_) => "Until everyone has picked, you can still take another card",
-                None => "",
-            };
-            r.spawn((text(f, hint, 13.0, theme::ACCENT_YELLOW), TextLayout::no_wrap()));
-            if session.table.is_some() {
-                r.spawn((text(f, "", 13.0, theme::TEXT_PRIMARY), TextLayout::no_wrap(), TableLine));
+            if roomy {
+                next(r, f, session, TextLayout::no_wrap());
             }
         });
         h.spawn((Node { flex_shrink: 0.0, ..row(4.0) }, Pickable::IGNORE)).with_children(|r| {
+            if session.duel.is_some() {
+                crate::systems::lobby_ui::chat_button(r, f);
+                crate::systems::lobby_ui::put_aside_button(r, f);
+                spawn_leave_button(r, f, session);
+                return;
+            }
             r.spawn((note(f, "Sort"), Node { margin: UiRect::right(Val::Px(4.0)), ..default() }));
             for sort in PackSort::ALL {
                 spawn_sort_button(r, f, sort, session.pack_sort);
@@ -117,6 +134,7 @@ fn header(root: &mut ChildSpawnerCommands, f: &UiFonts, session: &DraftSession) 
                 children![text(f, if session.pick_help { "Pick help: On" } else { "Pick help: Off" }, 12.0, theme::TEXT_PRIMARY)],
             ));
             crate::systems::lobby_ui::chat_button(r, f);
+            crate::systems::lobby_ui::put_aside_button(r, f);
             spawn_leave_button(r, f, session);
         });
     });
@@ -174,7 +192,8 @@ pub(super) struct PickList;
 const STRIP_H: f32 = 24.0;
 const BAR_H: f32 = 40.0;
 
-fn picks_panel(body: &mut ChildSpawnerCommands, f: &UiFonts, picks: &[CardFactory], scrolled: Vec2) {
+pub(super) fn picks_panel(body: &mut ChildSpawnerCommands, f: &UiFonts, session: &DraftSession, roomy: bool, scrolled: Vec2) {
+    let picks = session.user_picks();
     let node = Node {
         width: Val::Px(SIDE_W),
         flex_shrink: 0.0,
@@ -182,6 +201,9 @@ fn picks_panel(body: &mut ChildSpawnerCommands, f: &UiFonts, picks: &[CardFactor
         ..column(8.0)
     };
     body.spawn((node, BackgroundColor(theme::PANEL_BG_SUNKEN), PreviewAnchor)).with_children(|p| {
+        if !roomy {
+            next(p, f, session, TextLayout::default());
+        }
         let stats = compute_pick_stats(picks);
         p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
             r.spawn((text(f, format!("Your picks ({})", picks.len()), 15.0, theme::ACCENT_GOLD), TextLayout::no_wrap()));
@@ -192,7 +214,10 @@ fn picks_panel(body: &mut ChildSpawnerCommands, f: &UiFonts, picks: &[CardFactor
         });
         curve(p, f, &stats);
         if picks.is_empty() {
-            p.spawn(note(f, "What you pick is listed here. Click a card of the pack, and then again to pick it."));
+            p.spawn(note(f, match session.duel {
+                Some(_) => "What you take is listed here.",
+                None => "What you pick is listed here. Click a card of the pack, and then again to pick it.",
+            }));
             return;
         }
         p.spawn((
@@ -307,7 +332,7 @@ fn curve(p: &mut ChildSpawnerCommands, f: &UiFonts, stats: &PickStats) {
 /// to W and 1 to U); `curve[i]` is the count of cards with CMC `i`,
 /// or `≥6` in slot 6.
 pub(super) struct PickStats {
-    colors: [u32; 5],
+    pub(super) colors: [u32; 5],
     curve: [u32; 7],
     creatures: u32,
     spells: u32,
@@ -683,7 +708,7 @@ fn spawn_pack_card_tile(
 /// Each pack card's place in the draft bots' order (0 = the card
 /// `draft::bot_pick` takes), by taking the bot's pick out and asking again.
 /// Indexed like `pack`.
-fn pick_ranks(pack: &[CardFactory], picks: &[CardFactory]) -> Vec<usize> {
+pub(crate) fn pick_ranks(pack: &[CardFactory], picks: &[CardFactory]) -> Vec<usize> {
     let mut left: Vec<usize> = (0..pack.len()).collect();
     let mut ranks = vec![0; pack.len()];
     let mut rank = 0;

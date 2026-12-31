@@ -39,5 +39,13 @@ RUST_MIN_STACK = "33554432"
 # getrandom (rand's entropy source) requires opting into the JS backend on
 # wasm32-unknown-unknown; the crates enable its "wasm_js" feature and this
 # flag selects it. See https://docs.rs/getrandom/#webassembly-support.
+#
+# The stack is as large as the thread a match has elsewhere
+# (`server::ENGINE_STACK_BYTES`), for the same effects that go deep; it would
+# be one megabyte.
+#
+# `--keep-section`: an optimized build drops the functions' names
+# (`[profile.wasm-release]`), and the linker would drop with them the list that
+# tells wasm-bindgen what the program may use.
 [target.wasm32-unknown-unknown]
-rustflags = ["--cfg", 'getrandom_backend="wasm_js"']
+rustflags = ["--cfg", 'getrandom_backend="wasm_js"', "-C", "link-arg=-zstack-size=33554432", "-C", "link-arg=--keep-section=target_features"]

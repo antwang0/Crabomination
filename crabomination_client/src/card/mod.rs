@@ -26,7 +26,7 @@ pub use components::{
     CARD_BACK_PATH, CARD_HEIGHT, CARD_THICKNESS, CARD_WIDTH, DECK_CARD_Y_STEP, HOVER_LIFT_AMOUNT, HOVER_LIFT_SPEED, BF_HOVER_GROW, BF_HOVER_LIFT, pile_height, pile_step,
 };
 pub use layout::{
-    Spread, pile_rotation, bf_card_transform, command_zone_card_transform, command_zone_open_end, deck_position,
+    Spread, Table, pile_rotation, bf_card_transform, command_zone_card_transform, command_zone_open_end, deck_position,
     exile_position,
     creature_card_transform, graveyard_position, hand_card_transform, back_row_card_transform, in_back_row,
 };
