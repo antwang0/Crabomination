@@ -12725,6 +12725,20 @@ once the gap is over two standard errors or no world has told the two moves apar
 rule needs 9.3 worlds of 16, turns no check round and reads 5 small gaps as none (0.0001 a check, of a mean 0.037). It joins if 400 more recorded
 positions keep its loss under 0.001 a check.
 
+**The prices (2026-12-31), before any game.** `corpus_regret`, the first 3,000 spots in the tool's random order for each reader (all of them would
+have been 19,108, nine hours; settled with no price read), and CPU a move at 72 other recorded positions on one pinned search each:
+
+| check | answers changed | points a changed answer | a decision | CPU a move |
+|---|---|---|---|---|
+| `-v1` | 84 | +0.0 +- 1.1 | +0.000 +- 0.030 | with `-vq` 0.94x |
+| **`-v0`** | 118 | +0.6 +- 1.4 | +0.025 +- 0.055 | **with `-vq` 0.92x** |
+| `-vq` alone | 0 of 72 | | 0.0002 a check over 145 checks | 0.96x |
+| no check at all | | | (-0.126, x76) | 0.90x |
+
+Both readers are under the 0.02 bar, `-v0` is the cheaper, `-vq` joins: **the bundle is `-vq-v0`** (`.ladder/x88b/pieces`). Two cautions. The
+judge is the scored bot on material, the player `-v0` puts in the check, so this price flatters it; the match is what counts. And the whole check
+is only 10 to 20 % of a move's CPU since `(-395)`, so what can be won is 8 to 12 %.
+
 ## x75 to x80: REGISTERED (2026-12-24, on the user's machine; every rule in `.ladder/xNN/run.sh`, written before its first game)
 
 - **x75, training.** Four FRA nets on one shared stream of 250,000 games (0.137 steps a game, seeds 43 / 97 / 151 / 199), then against the client's
