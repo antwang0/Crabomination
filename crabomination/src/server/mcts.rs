@@ -2090,6 +2090,25 @@ impl MctsBot {
         )
     }
 
+    /// `seat`'s chances after `action`, by playing on once for each of `deals`: each
+    /// of them another deal of what the seat doesn't see, and the same one for every
+    /// action that is asked about. `None`: it can't be done.
+    pub fn chance_after(&self, state: &GameState, seat: usize, action: &GameAction, deals: std::ops::Range<u64>) -> Option<f64> {
+        let (mut sum, mut played) = (0.0, 0u32);
+        for deal in deals {
+            let _pinned = PinnedStreams::install(deal);
+            let mut g = state.clone();
+            self.determinise(&mut g, seat, &mut StdRng::seed_from_u64(deal));
+            g.rng.reseed(deal);
+            if g.perform_action(action.clone()).is_err() {
+                return None;
+            }
+            sum += self.rollout(g, seat);
+            played += 1;
+        }
+        (played > 0).then(|| sum / f64::from(played))
+    }
+
     /// Play `g` forward to the horizon and score it.
     fn rollout(&self, g: GameState, seat: usize) -> f64 {
         self.rollout_holding(g, seat, None)

@@ -60,6 +60,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::game::{GameAction, GameError, GameEvent, GameState};
+use crate::look::Look;
 use crate::net::{BotKind, LobbyFormat, TableSettings};
 
 use super::Resumed;
@@ -488,9 +489,9 @@ pub(crate) fn seat_flags(seat: usize, flags: &SeatFlags) {
 }
 
 /// `name` sits at `seat` from now on, in place of a bot (`late`).
-pub(crate) fn sits(seat: usize, name: &str) {
+pub(crate) fn sits(seat: usize, name: &str, look: &Look) {
     if active() {
-        write_line(&serde_json::json!({ "sits": { "seat": seat, "name": name } }));
+        write_line(&serde_json::json!({ "sits": { "seat": seat, "name": name, "look": look } }));
     }
 }
 
@@ -551,7 +552,12 @@ pub enum Line {
     Checkpoint { why: String, rng: u64, state: Box<GameState> },
     Turn(Fingerprint),
     Seat { seat: usize, flags: SeatFlags },
-    Sits { seat: usize, name: String },
+    Sits {
+        seat: usize,
+        name: String,
+        #[serde(default)]
+        look: Look,
+    },
     Clocks { left_ms: Vec<Option<u64>> },
     Restored {},
 }
@@ -674,9 +680,10 @@ pub(super) fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut Gam
             let player = state.players.get_mut(*seat).ok_or_else(|| format!("line {i}: no seat {seat}"))?;
             flags.put(player);
         }
-        Line::Sits { seat, name } => {
+        Line::Sits { seat, name, look } => {
             let player = state.players.get_mut(*seat).ok_or_else(|| format!("line {i}: no seat {seat}"))?;
             player.name.clone_from(name);
+            player.look.clone_from(look);
         }
         Line::Search { .. } | Line::Clocks { .. } | Line::Restored {} => {}
     }

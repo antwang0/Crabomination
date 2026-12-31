@@ -499,7 +499,8 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 for format in MatchFormat::ALL {
                     ui::pick(list, f, format.kind(), Some(format.tagline()), FormatPick { format });
                 }
-                list.spawn(Node { flex_grow: 1.0, ..default() });
+                list.spawn(Node { height: Val::Px(10.0), ..default() });
+                button(list, f, "Adventure", Look::Primary, crate::adventure::AdventureButton);
                 button(list, f, "Daily Draft", Look::Plain, crate::daily::DailyButton);
             });
             p.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(12.0) }).with_children(|d| {

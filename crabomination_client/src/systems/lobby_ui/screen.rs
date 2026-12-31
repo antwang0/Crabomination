@@ -292,8 +292,11 @@ fn matches(p: &mut ChildSpawnerCommands, f: &UiFonts, matches: &[crabomination::
         p.spawn(note(f, "No matches right now. You can watch the ones that show up here."));
     }
     for info in matches {
-        // It says no more of itself than that.
-        let mut about = MatchFormat::at_table(info.format, TableSettings::default()).kind().to_string();
+        // A server that is older says no more of it than its format.
+        let mut about = match info.settings {
+            settings if settings == TableSettings::default() => MatchFormat::at_table(info.format, settings).kind().into(),
+            settings => what(info.format, settings),
+        };
         if info.turn > 0 {
             about += &format!(" · turn {}", info.turn);
         }
@@ -404,12 +407,38 @@ fn title(info: &LobbyInfo, in_full: bool) -> String {
 
 /// "Commander game", "Cube draft".
 fn kind(info: &LobbyInfo) -> String {
-    let what = match info.settings {
+    game_of(info.format, info.settings)
+}
+
+fn game_of(format: LobbyFormat, settings: TableSettings) -> String {
+    let what = match settings {
         TableSettings { tournament: true, .. } => "tournament",
         TableSettings { draft: true, .. } => "draft",
         _ => "game",
     };
-    format!("{} {what}", MatchFormat::from(info).title())
+    format!("{} {what}", MatchFormat::at_table(format, settings).title())
+}
+
+/// "Brawl, Kingdoms", "Foundations draft · best of three".
+fn what(format: LobbyFormat, settings: TableSettings) -> String {
+    let title = MatchFormat::at_table(format, settings).title();
+    let TableSettings { set, style, draft, .. } = settings;
+    let game = match format {
+        LobbyFormat::Sealed if draft => {
+            let style = if style.is_duel() { format!("{} ", style.label()) } else { String::new() };
+            format!("{} {style}draft", set.title())
+        }
+        _ if draft && style.is_duel() => format!("{title} {} draft", style.label()),
+        _ if settings.tournament || draft => game_of(format, settings),
+        LobbyFormat::Sealed => format!("Sealed, {}", set.title()),
+        _ => title.into(),
+    };
+    let variant = match settings.variant {
+        Variant::None => String::new(),
+        variant => format!(", {}", variant.label()),
+    };
+    let best = if settings.best_of_three { " · best of three" } else { "" };
+    format!("{game}{variant}{best}")
 }
 
 /// "Commander · 2 of 4 seats taken, 1 by a bot · cheats on".
@@ -433,25 +462,8 @@ fn about(info: &LobbyInfo) -> String {
         rules if rules.is_empty() => rules,
         rules => format!(" · {rules}"),
     };
-    let format = match info.format {
-        LobbyFormat::Sealed if info.settings.draft => {
-            let TableSettings { set, style, .. } = info.settings;
-            let style = if style.is_duel() { format!("{} ", style.label()) } else { String::new() };
-            format!("{} {style}draft", set.title())
-        }
-        _ if info.settings.draft && info.settings.style.is_duel() => {
-            format!("{} {} draft", MatchFormat::from(info).title(), info.settings.style.label())
-        }
-        _ if info.settings.tournament || info.settings.draft => kind(info),
-        LobbyFormat::Sealed => format!("Sealed, {}", info.settings.set.title()),
-        _ => MatchFormat::from(info).title().into(),
-    };
-    let variant = match info.settings.variant {
-        Variant::None => String::new(),
-        variant => format!(", {}", variant.label()),
-    };
-    let best = if info.settings.best_of_three { " · best of three" } else { "" };
-    format!("{format}{variant}{best} · {} of {} seats taken{bots}{timer}{house}{bracket}{beyond}{cheats}", info.players + info.bots, info.capacity)
+    let what = what(info.format, info.settings);
+    format!("{what} · {} of {} seats taken{bots}{timer}{house}{bracket}{beyond}{cheats}", info.players + info.bots, info.capacity)
 }
 
 /// What the host may set the timer to, in seconds.

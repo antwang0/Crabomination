@@ -181,6 +181,12 @@ fn who(view: &CurrentView, seat: usize) -> String {
 pub struct RewindHold(Option<u64>);
 
 impl RewindHold {
+    /// In a match that begins with a choice.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn until_they_act() -> Self {
+        RewindHold(Some(0))
+    }
+
     pub fn holds(&self, deliberate: u64) -> bool {
         self.0 == Some(deliberate)
     }

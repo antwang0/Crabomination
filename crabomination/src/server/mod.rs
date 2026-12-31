@@ -159,6 +159,7 @@ mod donate_draw;
 pub mod aside;
 pub mod handover;
 pub mod late;
+pub mod mistakes;
 mod deals;
 mod draft_table;
 mod event;
@@ -1405,7 +1406,7 @@ async fn play(
         bill_clock(&mut clock_left, &mut clock_since);
         let Some(inbox) = next else { continue };
         let inbox = match inbox {
-            Inbox::Late(late::Latecomer { seat, name, token, channel }) => {
+            Inbox::Late(late::Latecomer { seat, name, look, token, channel }) => {
                 let free = bots.get(seat).is_some_and(Option::is_some) && !chairs.has_bot(seat) && !state.players[seat].eliminated;
                 if !free || state.is_game_over() {
                     let text = "Nobody can take that seat any more. You're watching the game.".to_string();
@@ -1420,7 +1421,7 @@ async fn play(
                         handle.detach();
                     }
                     names[seat].clone_from(&name);
-                    chairs.sit_down(seat, name);
+                    chairs.sit_down(seat, name, look);
                     chairs.set_up(&mut state, &bots);
                     decision_log::plays_themselves(seat, true);
                     human_seats += 1;

@@ -3595,7 +3595,8 @@ impl<G> Driver<G> {
         }
         let (name, token) = (self.mgr.name_of(id), new_token());
         let Some((channel, guard)) = self.channels.remove(&id) else { return };
-        let late = Latecomer { seat, name: name.clone(), token: token.clone(), channel };
+        let look = self.mgr.conn_look.get(&id).cloned().unwrap_or_default();
+        let late = Latecomer { seat, name: name.clone(), look, token: token.clone(), channel };
         if let Err(mpsc::SendError(late)) = running.late_tx.send(late) {
             self.channels.insert(id, (late.channel, guard));
             return refuse(self, "that game is over");
@@ -3864,6 +3865,7 @@ impl<G> Driver<G> {
             info: SpectatableInfo {
                 match_id,
                 format: m.format,
+                settings: m.settings,
                 seat_labels: m.seat_labels,
                 turn: m.state.turn_number,
                 open: Vec::new(),
@@ -6407,6 +6409,8 @@ mod tests {
         let (shut, shut_code) = hosts(2, "Eve", true);
 
         let c2 = guest(3, "Bob");
+        let his = Look { back: "Forest".into(), ..Default::default() };
+        c2.tx.send(ClientMsg::SetLook { look: his.clone() }).unwrap();
         c2.tx.send(ClientMsg::JoinByCode { code: shut_code }).unwrap();
         let said = |c: &ClientChannel, what: &str| {
             find(c, &mut |m| matches!(m, ServerMsg::LobbyError { message } if message.contains(what)));
@@ -6423,7 +6427,7 @@ mod tests {
         };
         find(&c2, &mut |m| matches!(m, ServerMsg::YourSeat(1)));
         let named = |c: &ClientChannel| {
-            find(c, &mut |m| matches!(m, ServerMsg::View(v) if v.players[1].name == "Bob"));
+            find(c, &mut |m| matches!(m, ServerMsg::View(v) if v.players[1].name == "Bob" && v.players[1].look == his));
         };
         named(&c2);
         find(&c1, &mut |m| matches!(m, ServerMsg::Notice { text } if text == "Bob takes over for Bot 1"));

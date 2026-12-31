@@ -10,11 +10,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::SeatChannel;
 use crate::game::GameState;
+use crate::look::Look;
 
 /// Someone who comes to play for the bot in `seat`.
 pub struct Latecomer {
     pub seat: usize,
     pub name: String,
+    pub look: Look,
     /// What gets the seat back if they lose the connection.
     pub token: String,
     pub channel: SeatChannel,

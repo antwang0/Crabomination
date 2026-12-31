@@ -28,7 +28,7 @@ use rand::seq::SliceRandom;
 use crate::card::{CardId, CounterType};
 use crate::cube::{CardFactory, card_def};
 use crate::decklist;
-use crate::game::{GameState, TurnStep};
+use crate::game::{GameState, StackItem, TurnStep};
 use crate::player::Player;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -158,6 +158,9 @@ pub struct Board {
     /// The player who has it before them, and the opponent.
     pub sides: [Side; 2],
 }
+
+/// More cards than this in a library are a library, and no longer cards put on top.
+const STACKED: usize = 10;
 
 /// As many cards as a library has at least, or whoever draws would lose.
 const LIBRARY: usize = 30;
@@ -378,6 +381,12 @@ impl Board {
             for card in library {
                 g.add_card_to_library(seat, card_def(card).clone());
             }
+            // A few cards were put on top for whoever plays to go by. A game that was
+            // carried on from has its whole library here, which nobody had seen.
+            let seen = side.zone(Zone::Library).len();
+            for card in g.players[seat].library.iter_mut().skip(if seen <= STACKED { seen } else { 0 }) {
+                card.known_to = 0;
+            }
         }
         for (seat, side) in self.sides.iter().enumerate() {
             for (at, card) in side.zone(Zone::Battlefield).iter().enumerate() {
@@ -455,6 +464,11 @@ impl Board {
             let host = host.and_then(|host| placed.iter().find(|(id, ..)| *id == host));
             board.sides[*side].zone_mut(Zone::Battlefield)[*at].on = host.map(|(_, _, at)| *at);
         }
+        // A board begins with nothing on the stack.
+        left_out.extend(state.stack.iter().filter_map(|item| match item {
+            StackItem::Spell { card, .. } => Some(card.definition.name.to_string()),
+            _ => None,
+        }));
         (board, left_out)
     }
 }
@@ -508,11 +522,21 @@ Battlefield
         assert_eq!(named("Jace Beleren")[0].counters.get(&CounterType::Loyalty), Some(&2));
         assert_eq!((g.players[1].life, g.players[1].poison_counters, g.players[0].hand.len()), (7, 2, 1));
         assert_eq!((g.players[0].library.len(), g.players[0].library[0].definition.name), (LIBRARY, "Shock"));
+        // The card put on top is known, and the ones that fill the library aren't.
+        let known = |g: &GameState| g.players[0].library.iter().filter(|card| card.known_to != 0).count();
+        assert_eq!(known(&g), 1);
         // The game sees it as we do, and it is ours again.
         let (again, left_out) = Board::of(&g, 0);
         assert!(left_out.is_empty());
         let mut same = Board { title: board.title.clone(), goal: board.goal, ..again };
         assert_eq!(same.sides[0].zone(Zone::Library).len(), LIBRARY);
+        assert_eq!(known(&same.deal().unwrap()), 0, "a whole library is as unknown as it was");
+        // A spell on its way isn't on a board, and that is said.
+        let mut casting = g.clone();
+        let bolt = casting.players[0].hand[0].id;
+        let at = Some(crate::game::Target::Player(1));
+        casting.perform_action(GameAction::CastSpell { card_id: bolt, target: at, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        assert_eq!(Board::of(&casting, 0).1, ["Lightning Bolt"]);
         same.sides[0].zone_mut(Zone::Library).truncate(1);
         same.sides[1].zone_mut(Zone::Library).clear();
         assert_eq!(same, board);

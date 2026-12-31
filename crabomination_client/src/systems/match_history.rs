@@ -548,7 +548,7 @@ pub fn sync_history_panel(
             let close = button(p, f, "Close (Esc)", Look::Plain, HistoryCloseButton);
             with_node(close, |mut n| n.align_self = AlignSelf::Center);
         });
-        with_node(list, |mut n| n.width = Val::Px(620.0));
+        with_node(list, |mut n| n.width = Val::Px(690.0));
     });
 }
 
@@ -602,6 +602,13 @@ fn match_row(parent: &mut ChildSpawnerCommands, f: &UiFonts, played: &Played, sh
         for (i, game) in played.0.iter().enumerate() {
             let Some(name) = game.replay.as_ref().filter(|name| shelf.find(name).is_some()) else { continue };
             let small = |mut n: Mut<Node>| n.padding = UiRect::axes(Val::Px(10.0), Val::Px(5.0));
+            #[cfg(not(target_arch = "wasm32"))]
+            if let ([against], 1, Some(crate::replay::Source::File(record))) = (&m.opponents[..], played.0.len(), shelf.find(name)) {
+                let look_over = crate::mistakes::LookOverButton { record, against: against.clone() };
+                let mut find = button(r, f, "Mistakes", Look::Plain, look_over);
+                find.insert(HoverTip::new("Find the choices that cost you most in it, and try them again"));
+                with_node(find, small);
+            }
             if NATIVE && played.0.len() == 1 {
                 let label = if opening.is_sharing(name) { "Writing…" } else { "Share" };
                 let share = ShareButton { game: name.clone(), title: file_title(game) };

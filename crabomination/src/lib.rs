@@ -23,6 +23,7 @@ pub mod catalog {
 
 mod card_registry;
 pub mod audit;
+pub mod adventure;
 pub mod board;
 pub mod boosters;
 pub mod bracket;

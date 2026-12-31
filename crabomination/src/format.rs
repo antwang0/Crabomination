@@ -1177,7 +1177,7 @@ pub fn validate_command_deck(
     // CR 903.12d — with a colorless commander, basic lands of one type may be
     // there all the same.
     let mut any_basic = (kind == CommanderKind::Brawl && combined.is_empty())
-        .then(|| deck.main.iter().find(|card| is_basic_land(card)).map(|card| color_identity(card)))
+        .then(|| deck.main.iter().find(|card| is_basic_land(card)).map(color_identity))
         .flatten();
     if let Some(of_first) = any_basic
         && deck.main.iter().any(|card| is_basic_land(card) && color_identity(card) != of_first)

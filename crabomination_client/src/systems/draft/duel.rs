@@ -7,7 +7,7 @@ use crabomination::duel_draft::{DraftStyle, DuelDraft, DuelView, LastMove, PASS,
 use super::pack::{GAP, ROOMY, card_width, compute_pick_stats, header, pack_room, picks_panel};
 use super::*;
 use crate::mana_text::mana_text;
-use crate::ui_kit::{all_of, column, count, heading, note, row, text};
+use crate::ui_kit::{all_of, card, column, count, heading, note, row, text};
 
 /// How long the bot looks at a pile or a grid.
 const BOT_THINKS: f32 = 1.3;
@@ -202,30 +202,20 @@ fn choice<'a>(p: &'a mut ChildSpawnerCommands, f: &UiFonts, label: &str, gold: b
     button
 }
 
-fn card(p: &mut ChildSpawnerCommands, assets: &AssetServer, f: &UiFonts, name: &str, w: f32) {
+/// One of the cards, or where one was.
+fn place(p: &mut ChildSpawnerCommands, assets: &AssetServer, f: &UiFonts, name: &str, w: f32) {
+    if !name.is_empty() {
+        card(p, f, assets, name, w);
+        return;
+    }
     let node = Node {
         width: Val::Px(w),
-        height: Val::Px(w * CARD_ASPECT_H_OVER_W),
+        height: Val::Px((w * CARD_ASPECT_H_OVER_W).round()),
         border_radius: BorderRadius::all(Val::Percent(5.6)),
         flex_shrink: 0.0,
         ..default()
     };
-    if name.is_empty() {
-        p.spawn((node, BackgroundColor(theme::PANEL_BG_SUNKEN), Pickable::IGNORE));
-        return;
-    }
-    p.spawn((Button, node, BackgroundColor(theme::FIELD_BG), UiCardHover::card(name, None))).with_children(|tile| {
-        let inner = Node { padding: UiRect::all(Val::Px(6.0)), width: Val::Percent(100.0), ..default() };
-        tile.spawn((inner, Pickable::IGNORE)).with_child(text(f, name, 12.0, theme::text_body()));
-        let over = Node {
-            position_type: PositionType::Absolute,
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            ..default()
-        };
-        let texture: Handle<Image> = assets.load(scryfall::card_asset_path(name));
-        tile.spawn((ImageNode { image: texture, ..default() }, over, Pickable::IGNORE));
-    });
+    p.spawn((node, BackgroundColor(theme::PANEL_BG_SUNKEN), Pickable::IGNORE));
 }
 
 /// The three piles as backs with their sizes, and the one that we look at open.
@@ -287,7 +277,7 @@ fn piles(p: &mut ChildSpawnerCommands, assets: &AssetServer, f: &UiFonts, view: 
     };
     p.spawn(node).with_children(|r| {
         for name in &view.cards {
-            card(r, assets, f, name, w);
+            card(r, f, assets, name, w);
         }
     });
 }
@@ -315,7 +305,7 @@ fn grid(p: &mut ChildSpawnerCommands, assets: &AssetServer, f: &UiFonts, view: &
             c.spawn(row(GAP)).with_children(|r| {
                 buttons(r, way, Node { width: Val::Px(SIDE), ..default() });
                 for at in line(way) {
-                    card(r, assets, f, view.grid.get(at).map_or("", String::as_str), w);
+                    place(r, assets, f, view.grid.get(at).map_or("", String::as_str), w);
                 }
             });
         }

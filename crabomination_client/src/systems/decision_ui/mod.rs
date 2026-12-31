@@ -1087,7 +1087,7 @@ fn spawn_mulligan_modal(
         p.spawn((Text::default(), ui_fonts.tf(14.0), TextColor(theme::text_secondary()), crate::series::MatchLine));
         p.spawn((Text::new(title), ui_fonts.tf(18.0), TextColor(theme::TEXT_PRIMARY)));
         if let Some(role) = role {
-            let line = format!("You are the {}. {}", role.label(), role.goal());
+            let line = role.told();
             p.spawn((Text::new(line), ui_fonts.tf(15.0), TextColor(theme::TEXT_INFO)));
         }
         p.spawn((Text::new(play_line), ui_fonts.tf(14.0), TextColor(play_color)));

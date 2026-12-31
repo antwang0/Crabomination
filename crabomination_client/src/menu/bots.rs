@@ -177,6 +177,11 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
             ..crabomination::server::MctsConfig::for_pod(256)
         }));
     }
+    Box::new(crabomination::server::MctsBot::new(pilot(fra, fra_net, limited)))
+}
+
+/// How a duel is searched at Hard ([`local_bot`]). `fra_net`: that net is there.
+fn pilot(fra: bool, fra_net: bool, limited: bool) -> crabomination::server::MctsConfig {
     let mut weights = crabomination::server::EvalWeights::net_on_default();
     // Playing a land ties with passing, since whoever passes plays it later, so
     // that a Hint said to pass with lands in hand. In every format now, and not
@@ -225,7 +230,7 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
     // (`CRAB_BOT_EVID=0` turns that off; the table-net `CRAB_HONEST` redeal,
     // when on, keeps its place).
     let evid = std::env::var_os("CRAB_BOT_EVID").is_none_or(|v| v != "0") && !(limited && HONEST.load(std::sync::atomic::Ordering::Relaxed));
-    Box::new(crabomination::server::MctsBot::new(if menu {
+    if menu {
         let cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes();
         // 2026-12-23 (ML_NOTES x62): rollouts fill a cast's leftover target
         // slot as the bot does at the table.
@@ -242,7 +247,31 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
         if evid { cfg.with_evidence_redeal() } else { cfg }
     } else {
         cfg
+    }
+}
+
+/// A [`hint_bot`] for many boards side by side (`crate::mistakes`): it looks half as
+/// long, on one thread.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn adviser(state: &GameState) -> Box<dyn crabomination::server::Bot> {
+    load_champion_once();
+    let fra = crabomination::fra_mode::is_fra_game(state);
+    let cfg = pilot(fra, fra && load_fra_net_once(), fra);
+    Box::new(crabomination::server::MctsBot::new(crabomination::server::MctsConfig {
+        iterations: 128,
+        search_threads: 1,
+        menu_threads: 1,
+        ..cfg
     }))
+}
+
+/// What plays on from a board to tell what somebody's chances are there
+/// (`MctsBot::chance_after`).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn reader(fra: bool) -> crabomination::server::MctsBot {
+    load_champion_once();
+    let cfg = pilot(fra, fra && load_fra_net_once(), fra);
+    crabomination::server::MctsBot::new(crabomination::server::MctsConfig { search_threads: 1, menu_threads: 1, ..cfg })
 }
 
 /// The bot a Hint asks (`server::hint`): the local pilot for the state's

@@ -68,6 +68,9 @@ struct Note {
     /// The run they are of, and which opponent's (`crate::runs`).
     #[serde(default)]
     run: Option<(u64, Option<usize>)>,
+    /// Who of the adventure it is against (`crate::adventure`).
+    #[serde(default)]
+    foe: Option<String>,
     #[serde(default)]
     table_size: usize,
     #[serde(default)]
@@ -133,6 +136,7 @@ impl Note {
             table_size: fields.table_size,
             house: fields.house,
             run: start.and_then(MatchStart::run),
+            foe: start.and_then(MatchStart::foe).map(Into::into),
             series: world.get_resource::<Series>().map(Series::save),
         }
     }
@@ -184,6 +188,7 @@ impl Note {
                 notes: notes.clone(),
                 others: std::iter::once(seat(other, theirs)).chain(more).collect::<Option<_>>()?,
                 run: self.run,
+                foe: self.foe.as_deref().and_then(crate::adventure::foe_of).map(|foe| foe.id),
             })
         });
         MatchStart::new(NetMode::LocalBot, self.format(), brought, drafted)
@@ -420,7 +425,7 @@ fn offer(entry: &Entry) -> Option<Offer> {
     let run = note.run.map(|(id, _)| id);
     let with = match &note.drafted {
         // One of the opponents of a draft or a pool, whose deck is known.
-        Some((_, theirs, _)) if run.is_some() && note.more_drafted.is_empty() => format!(" against {}", theirs.name),
+        Some((_, theirs, _)) if (run.is_some() || note.foe.is_some()) && note.more_drafted.is_empty() => format!(" against {}", theirs.name),
         _ if note.deck.name.is_empty() => String::new(),
         _ => format!(" with {}", note.deck.name),
     };
@@ -432,7 +437,13 @@ fn offer(entry: &Entry) -> Option<Offer> {
     }
     let game = game_record::glance(&entry.journal()).filter(|game| game.played)?;
     let nth = note.series.as_ref().map(|series| format!(", game {} of a best of three,", series.game()));
-    let line = format!("You left a {format} game{with}{} on turn {}.", nth.unwrap_or_default(), game.turn);
+    let what = match (note.foe.is_some(), run) {
+        (true, _) => "your adventure".into(),
+        // The deck's name says which draft or pool it is of.
+        (_, Some(_)) if !with.is_empty() => "a game".into(),
+        _ => format!("a {format} game"),
+    };
+    let line = format!("You left {what}{with}{} on turn {}.", nth.unwrap_or_default(), game.turn);
     Some(Offer { entry: entry.clone(), line, next_game: None, run })
 }
 

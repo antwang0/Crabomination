@@ -89,6 +89,9 @@ use crate::theme::{
     FIELD_BG_FOCUSED, RADIUS_BUTTON, RADIUS_PANEL,
 };
 
+/// How the match began, and its state, which has the record of it.
+type StartedAs<'w> = (Option<Res<'w, crate::menu::MatchStart>>, Option<Res<'w, crate::menu::LatestSnapshot>>);
+
 #[allow(clippy::too_many_arguments)]
 pub fn sync_game_over_modal(
     view: Res<CurrentView>,
@@ -103,9 +106,9 @@ pub fn sync_game_over_modal(
     resume: Res<crate::net_plugin::ResumeInfo>,
     series: Option<Res<crate::series::Series>>,
     lesson: Res<crate::lesson::Lesson>,
-    binds: Res<crate::keybinds::Keybinds>,
-    puzzle: Res<crate::systems::puzzles::PuzzleRun>,
-    run: crate::runs::Here,
+    (binds, puzzle): (Res<crate::keybinds::Keybinds>, Res<crate::systems::puzzles::PuzzleRun>),
+    (run, foe): (crate::runs::Here, crate::adventure::Here),
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] (start, snapshot): StartedAs,
     mut commands: Commands,
 ) {
     // A replay that comes to the end is at one more moment to look at, and a
@@ -302,6 +305,17 @@ pub fn sync_game_over_modal(
                 }
                 if !goes_on {
                     crate::runs::go_on(p, &ui_fonts, &run);
+                    crate::adventure::go_on(p, &ui_fonts, &foe, winner.map(|seat| cv.same_team(seat, cv.your_seat)));
+                    p.spawn(crate::ui_kit::row(14.0)).with_children(|r| {
+                        use crate::ui_kit::{Look, button};
+                        if start.is_some_and(|start| start.is_a_board()) {
+                            button(r, &ui_fonts, "Back to the Board", Look::Plain, crate::boards::ToTheBoard);
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if let Some(look_over) = crate::mistakes::of_this_match(cv, snapshot.as_deref()).filter(|_| !lesson.is_on() && !watching) {
+                            button(r, &ui_fonts, "Find Your Mistakes", Look::Plain, look_over);
+                        }
+                    });
                 }
                 // Action buttons row: Rematch + New Game. A match on a
                 // server can't be dealt again from here, but the table may
@@ -365,7 +379,7 @@ pub fn sync_game_over_modal(
                         b.spawn((
                             Text::new(match goes_on {
                                 true => "Leave Match",
-                                false if link.remote || lesson.is_on() || run.is_a_run() => "Back to Menu",
+                                false if link.remote || lesson.is_on() || run.is_a_run() || foe.is_on() => "Back to Menu",
                                 false => "New Game",
                             }),
                             tf(18.0),

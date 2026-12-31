@@ -23,9 +23,10 @@ use bevy::post_process::bloom::Bloom;
 use bevy::camera::Hdr;
 use bevy::{anti_alias::smaa::Smaa, prelude::*};
 
+mod adventure;
 mod asides;
-mod handover;
 mod audit;
+mod boards;
 mod bot_runner;
 mod card;
 mod colors;
@@ -42,6 +43,7 @@ mod deck_link;
 mod deck_picker;
 mod deck_tile;
 mod game;
+mod handover;
 mod house;
 mod install;
 mod keybinds;
@@ -52,6 +54,8 @@ mod look_back;
 mod looks;
 mod mana_text;
 mod menu;
+#[cfg(not(target_arch = "wasm32"))]
+mod mistakes;
 mod net_plugin;
 mod online;
 mod players;
@@ -404,9 +408,14 @@ fn main() {
             (systems::scroll::ScrollPlugin, systems::rulings::RulingsPlugin),
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
-            (series::SeriesPlugin, runs::RunsPlugin),
+            (series::SeriesPlugin, runs::RunsPlugin, looks::LooksPlugin),
             (cubes::CubesPlugin, sets::SetsPlugin, house::HousePlugin, look_back::LookBackPlugin, daily::DailyPlugin),
-            looks::LooksPlugin,
+            (
+                adventure::AdventurePlugin,
+                boards::BoardsPlugin,
+                #[cfg(not(target_arch = "wasm32"))]
+                mistakes::MistakesPlugin,
+            ),
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,
         ))
@@ -1195,6 +1204,7 @@ fn main() {
                 .chain()
                 .run_if(in_state(AppState::Menu)),
         )
+        .add_systems(OnExit(AppState::Menu), systems::puzzles::close_puzzles_panel)
         .add_systems(
             Update,
             (systems::puzzles::track_puzzle, systems::puzzles::sync_puzzle_banner, systems::puzzles::press_verdict)
@@ -1254,7 +1264,7 @@ fn main() {
                 systems::win_swings::record_win_swings,
                 systems::recap::follow_the_others,
                 game::clear_attack_plan_on_step_change,
-                (series::follow_game, runs::follow_match, systems::game_over::sync_game_over_modal).chain(),
+                (series::follow_game, runs::follow_match, adventure::follow_match, systems::game_over::sync_game_over_modal).chain(),
                 systems::game_over::handle_auto_rematch_focus,
                 systems::game_over::handle_auto_rematch_keys,
                 systems::game_over::handle_auto_rematch_set,

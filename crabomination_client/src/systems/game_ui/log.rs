@@ -220,7 +220,7 @@ pub fn log_lines(
                 say(text);
                 for player in &cv.players {
                     match player.role {
-                        Some(role) if player.seat == cv.your_seat => say(format!("You are the {}. {}", role.label(), role.goal())),
+                        Some(role) if player.seat == cv.your_seat => say(role.told()),
                         Some(role) => say(format!("{} is the {}.", player_name(cv, player.seat), role.label())),
                         None => {}
                     }

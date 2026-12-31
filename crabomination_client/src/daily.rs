@@ -21,10 +21,9 @@ use crate::menu::{AppState, MatchFormat, MenuFields, PendingDraft};
 use crate::runs::{Outcome, Run, Runs, Source};
 use crate::systems::draft::{Plan, SavedDraft};
 use crate::systems::match_history::now_secs;
-use crate::systems::ui_card_hover::UiCardHover;
 use crate::theme::{self, UiFonts};
-use crate::ui_button::{Button, Interaction};
-use crate::ui_kit::{Look, body, button, column, count, heading, note, panel, row, tag, text};
+use crate::ui_button::Interaction;
+use crate::ui_kit::{Look, body, button, card, column, count, heading, note, panel, row, tag, text};
 
 /// Where the codes are kept (`crate::storage`).
 const KEY: &str = "daily";
@@ -274,7 +273,7 @@ fn press(
             };
         }
         Act::Paste => commands.insert_resource(Pasting(clipboard.fetch_text())),
-        Act::Deck(at) => page.deck = Some(at).filter(|_| page.deck != Some(at)),
+        Act::Deck(at) => page.deck = (page.deck != Some(at)).then_some(at),
         Act::Forget(at) => {
             let gone = page.players[at].code.clone();
             save(load().into_iter().filter(|one| one.code != gone).collect());
@@ -406,7 +405,7 @@ fn player_row(p: &mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, a
         });
         for (round, name) in player.first_picks().enumerate() {
             r.spawn(Node { align_items: AlignItems::Center, ..column(3.0) }).with_children(|c| {
-                card(c, assets, name, CARD_W);
+                card(c, f, assets, name, CARD_W);
                 c.spawn(note(f, format!("Pack {}", round + 1)));
             });
         }
@@ -427,20 +426,8 @@ fn player_row(p: &mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, a
             max_width: Val::Px(8.0 * (DECK_W + 6.0)),
             ..default()
         };
-        p.spawn(grid).with_children(|grid| cards.iter().for_each(|name| card(grid, assets, name, DECK_W)));
+        p.spawn(grid).with_children(|grid| cards.iter().for_each(|name| _ = card(grid, f, assets, name, DECK_W)));
     }
-}
-
-fn card(p: &mut ChildSpawnerCommands, assets: &AssetServer, name: &str, w: f32) {
-    let node = Node {
-        width: Val::Px(w),
-        height: Val::Px(w * 88.0 / 63.0),
-        border_radius: BorderRadius::all(Val::Percent(5.6)),
-        flex_shrink: 0.0,
-        ..default()
-    };
-    let image = ImageNode { image: assets.load(crate::scryfall::card_asset_path(name)), ..default() };
-    p.spawn((Button, node, image, UiCardHover::card(name, None)));
 }
 
 #[cfg(test)]

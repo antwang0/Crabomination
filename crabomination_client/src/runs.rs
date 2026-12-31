@@ -244,6 +244,7 @@ impl Run {
             notes: self.notes.clone(),
             others,
             run: Some((self.id, None)),
+            foe: None,
         })
     }
 
@@ -276,6 +277,8 @@ pub(crate) struct Runs {
     all: Vec<Run>,
     /// The one that is on the screen, or about to be.
     open: Option<u64>,
+    /// The menu asks whether to throw this one away.
+    doomed: Option<u64>,
 }
 
 impl Runs {
@@ -595,7 +598,7 @@ fn draw(
             p.spawn(row(8.0)).with_children(|r| {
                 r.spawn(body(f, "Or everyone for themselves, for fun:"));
                 for several in 2..=most {
-                    button(r, f, &format!("{} Players", several + 1), Look::Plain, Act::FreeForAll(several));
+                    button(r, f, format!("{} Players", several + 1), Look::Plain, Act::FreeForAll(several));
                 }
             });
         }
@@ -689,13 +692,18 @@ pub(crate) struct RunsBanner;
 #[derive(Component)]
 pub(crate) struct GoOn(u64);
 
-/// Throw it away, which takes two presses.
+/// Throw it away, once that was asked and answered.
 #[derive(Component)]
 pub(crate) struct Dismiss(u64);
+
+/// No, don't.
+#[derive(Component)]
+pub(crate) struct Keep;
 
 /// Back in the menu, those that are over are done with.
 fn look(mut runs: ResMut<Runs>, fields: Res<MenuFields>) {
     runs.open(None);
+    runs.doomed = None;
     runs.read();
     crate::daily::note_ours(&runs, &fields.player_name);
     runs.forget(Run::is_over);
@@ -719,10 +727,18 @@ pub(crate) fn show_banner(
         let f = &*fonts;
         commands.entity(banner).despawn_children().with_children(|b| {
             for run in offered {
+                let doomed = runs.doomed == Some(run.id);
+                let line = if doomed { "Throw it away? It is gone for good after that.".into() } else { run.line() };
                 b.spawn(row(10.0)).with_children(|b| {
-                    b.spawn((body(f, run.line()), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }));
-                    button(b, f, "Continue", Look::Primary, GoOn(run.id));
-                    button(b, f, "Dismiss", Look::Quiet, Dismiss(run.id));
+                    b.spawn((body(f, line), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }));
+                    if doomed {
+                        button(b, f, "Throw It Away", Look::Plain, Dismiss(run.id));
+                        // Where Dismiss was, for whoever presses that twice.
+                        button(b, f, "Keep It", Look::Primary, Keep);
+                    } else {
+                        button(b, f, "Continue", Look::Primary, GoOn(run.id));
+                        button(b, f, "Dismiss", Look::Quiet, Dismiss(run.id));
+                    }
                 });
             }
         });
@@ -730,16 +746,15 @@ pub(crate) fn show_banner(
 }
 
 pub(crate) fn banner_buttons(
-    pressed: Query<(&Interaction, AnyOf<(&GoOn, &Dismiss)>), Changed<Interaction>>,
+    pressed: Query<(&Interaction, AnyOf<(&GoOn, &Dismiss, &Keep)>), Changed<Interaction>>,
     mut runs: ResMut<Runs>,
     mut to_build: ResMut<ToBuild>,
     mut status: ResMut<MenuStatus>,
     mut next: ResMut<NextState<AppState>>,
-    mut warned: Local<Option<u64>>,
 ) {
     let Some((_, pressed)) = pressed.iter().find(|(i, _)| **i == Interaction::Pressed) else { return };
     match pressed {
-        (Some(GoOn(id)), _) => {
+        (Some(GoOn(id)), ..) => {
             let Some(run) = runs.get(*id) else { return };
             if let Source::Draft(draft) = &run.from
                 && DraftSession::back(run.format(), draft).is_none()
@@ -750,15 +765,9 @@ pub(crate) fn banner_buttons(
             next.set(if run.is_on() { AppState::Run } else { build(run, &mut to_build) });
             runs.open(Some(*id));
         }
-        (_, Some(Dismiss(id))) if *warned == Some(*id) => {
-            runs.forget(|run| run.id == *id);
-            status.0.clear();
-        }
-        (_, Some(Dismiss(id))) => {
-            status.0 = "It is gone for good after that. Press Dismiss again to throw it away.".into();
-            *warned = Some(*id);
-        }
-        _ => {}
+        (_, Some(Dismiss(id)), _) if runs.doomed == Some(*id) => runs.forget(|run| run.id == *id),
+        (_, Some(Dismiss(id)), _) => runs.doomed = Some(*id),
+        _ => runs.doomed = None,
     }
 }
 
@@ -877,6 +886,25 @@ mod tests {
         app.insert_resource(Series::new(MatchFormat::Sealed, &first, &[Vec::new()]));
         play_it(&mut app, id, 0, Some(0));
         assert_eq!(app.world().resource::<Runs>().get(id).unwrap().next(), Some(0), "it is a game's end");
+    }
+
+    /// The menu's banner asks before one is thrown away.
+    #[test]
+    fn one_is_thrown_away_when_it_is_meant() {
+        let (mut app, id) = a_run();
+        app.init_resource::<ToBuild>().init_resource::<MenuStatus>().init_resource::<NextState<AppState>>();
+        fn press(app: &mut App, button: impl Bundle) {
+            let button = app.world_mut().spawn((Interaction::Pressed, button)).id();
+            app.world_mut().run_system_cached(banner_buttons).unwrap();
+            app.world_mut().despawn(button);
+        }
+        let is_there = |app: &App| app.world().resource::<Runs>().get(id).is_some();
+        press(&mut app, Dismiss(id));
+        press(&mut app, Keep);
+        press(&mut app, Dismiss(id));
+        assert!(is_there(&app), "asked, and asked again");
+        press(&mut app, Dismiss(id));
+        assert!(!is_there(&app));
     }
 
     /// Only so many are kept: a pool nobody has begun with goes first.

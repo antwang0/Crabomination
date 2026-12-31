@@ -63,6 +63,13 @@ pub enum AppState {
     /// The seven opponents of a draft or a Sealed pool against bots, to be played one
     /// after another (`crate::runs`).
     Run,
+    /// The adventure's road (`crate::adventure`).
+    Adventure,
+    /// Setting up a board (`crate::boards`).
+    Board,
+    /// What the player did wrong, to be tried again (`crate::mistakes`).
+    #[cfg(not(target_arch = "wasm32"))]
+    Mistakes,
     /// The Daily Draft, and how friends did with the same packs (`crate::daily`).
     Daily,
     /// Building a deck from every card there is (`crate::deck_builder`).
@@ -144,6 +151,8 @@ pub struct DraftedDecks {
     /// Which one (`runs::Run::id`), and which of its opponents this is; `None`
     /// for several of them.
     pub run: Option<(u64, Option<usize>)>,
+    /// Who of the adventure it is (`crabomination::adventure::Foe::id`).
+    pub foe: Option<&'static str>,
 }
 
 /// A bot's deck of a draft or a Sealed pool.
@@ -192,6 +201,11 @@ pub enum NetMode {
     Continue,
     /// No match: a finished game shown again (`crate::replay`).
     Replay,
+    /// A board that somebody set up (`crate::boards`).
+    Board(std::sync::Arc<crabomination::board::Board>),
+    /// A choice of the player's own game to try again: its file (`crate::mistakes`).
+    #[cfg(not(target_arch = "wasm32"))]
+    Mistake(String),
     /// A replay's game played on from a moment of it (`replay::PlayOn`).
     PlayOn,
     /// Menu → Puzzles: a local match from benchmark item `index`'s position
@@ -945,6 +959,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
         world.insert_resource(start);
     }
     crate::runs::sit_down(world);
+    crate::adventure::sit_down(world);
     let kind = match &mode {
         NetMode::SpectateBots => crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot,
         _ => crate::systems::game_over::ActiveMatchKind::HumanVsBot,
@@ -998,6 +1013,30 @@ pub fn start_net_session_from_menu(world: &mut World) {
             // Its answers don't count, so they come at once: no search.
             let bots = Bots::resumed(&state, BotStrength::Medium);
             play(world, LocalMatch { state, seat: Some(0), bots });
+        }
+        NetMode::Board(board) => {
+            let Ok(mut state) = board.deal() else { return crate::net_plugin::leave_match(world, "That board can't be played.".into()) };
+            name_seats(&mut state, Some(&menu_player_name(world)), "Bot");
+            let active = crate::systems::puzzles::ActivePuzzle::of_board(&board, &state);
+            world.insert_resource(crate::systems::puzzles::PuzzleRun { active });
+            let bots = Bots::resumed(&state, bot_strength(world));
+            play(world, LocalMatch { state, seat: Some(0), bots });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        NetMode::Mistake(file) => {
+            let Some(trial) = crate::mistakes::begin(&file) else {
+                return crate::net_plugin::leave_match(world, "That board can't be read by this version of the game.".into());
+            };
+            let (state, seat) = ((*trial.mistake.state).clone(), trial.mistake.seat);
+            let active = Some(crate::systems::puzzles::ActivePuzzle::of_mistake(trial));
+            world.insert_resource(crate::systems::puzzles::PuzzleRun { active });
+            let bots = Bots::resumed(&state, BotStrength::Medium);
+            play(world, LocalMatch { state, seat: Some(seat), bots });
+            if let Some(outbox) = world.get_resource::<NetOutbox>() {
+                outbox.listen();
+            }
+            // To pass here may have been the mistake: that is for the player to do.
+            world.insert_resource(crate::systems::takeback::RewindHold::until_they_act());
         }
         NetMode::Lesson(kind) => {
             let state = crate::lesson::table::deal(kind, &menu_player_name(world));
@@ -1068,6 +1107,11 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         // Each of them is for themselves.
         fields.variant = Variant::None;
     }
+    let foe = drafted.as_ref().and_then(|decks| crate::adventure::foe_of(decks.foe?));
+    if foe.is_some() {
+        // One game, by the rules.
+        (fields.variant, fields.house, fields.best_of_three) = (Variant::None, default(), false);
+    }
     let mut dealt = match (imported, drafted) {
         (None, Some(decks)) => crate::dealing::deal_drafted(decks, &player),
         (imported, _) => crate::dealing::deal(&fields, format, imported, Some(&player)),
@@ -1078,6 +1122,9 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         world.insert_resource(Series::new(format, &dealt.state, &dealt.sides));
     }
     fields.set_up(format, &mut dealt.state);
+    if let Some(foe) = foe {
+        crate::adventure::seat(foe, &mut dealt.state);
+    }
     dealt.seat_sideboards(format);
     spawn_kept_match(world, format, dealt.state);
 }
@@ -1111,8 +1158,12 @@ fn spawn_bot_match(
     }
 }
 
-/// How well the menu has the bots play.
+/// How well the menu has the bots play, or who it is plays.
 fn bot_strength(world: &World) -> BotStrength {
+    let foe = world.get_resource::<MatchStart>().and_then(MatchStart::foe);
+    if let Some(foe) = foe.and_then(crate::adventure::foe_of) {
+        return crate::adventure::strength(foe);
+    }
     world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots)
 }
 
@@ -1174,10 +1225,20 @@ impl MatchStart {
         self.drafted.as_ref()?.run
     }
 
+    /// Who of the adventure it is against ([`DraftedDecks::foe`]).
+    pub(crate) fn foe(&self) -> Option<&'static str> {
+        self.drafted.as_ref()?.foe
+    }
+
     /// Whether the match is a real game, for the player's record: not a
     /// puzzle, a saved board being looked at or a card on test.
     pub fn is_a_game(&self) -> bool {
         matches!(self.mode, NetMode::LocalBot | NetMode::SpectateBots | NetMode::Rejoin { .. })
+    }
+
+    /// Whether it is played from a board of the player's (`crate::boards`).
+    pub(crate) fn is_a_board(&self) -> bool {
+        matches!(self.mode, NetMode::Board(_))
     }
 
     /// Queue this start again and re-enter the match: leaving the old one

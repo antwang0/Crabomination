@@ -531,6 +531,42 @@ stand-in.
 - 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
 
+## Twelve things to play (2026-12-31) — shipped, with residuals
+
+"Let's add a few more features first." Still protocol 13, which no release speaks yet.
+
+1. **Draft and Sealed with any real set** ✅ (`crabomination/src/boosters.rs`, the list to pick from in `sets.rs`): what a set's
+   boosters have, and how rare each card is there, comes with the printings (`scripts/printings.py`). Fifteen cards
+   whatever the set's were. Against bots and at a table online.
+2. **Look back at your draft** ✅ (`look_back.rs`): every pick with its pack, what was taken, what the bot would have, and what
+   came around again. From the draft's page, its deck screen, and the deck builder at a table online.
+3. **Drafts for two** ✅ (`duel_draft.rs`, client `systems/draft/duel.rs`): Winston and Grid, against a bot or online.
+4. **Daily Draft** ✅ (`daily.rs` in both crates): the date alone makes the set and the packs. A report is a code; whoever reads
+   it drafts the same packs again to see the picks. Nothing goes over a server.
+5. **Adventure** ✅ (`adventure.rs` in both crates): five places of four, each with a face, a color pair, a taste in cards and a
+   skill; packs of the place's set for a win. The collection is the sideboard of one deck, which the deck builder changes
+   as it would a pool. Kept as `adventure`; a match that was left counts once it is gone on with.
+6. **Your mistakes as puzzles** ✅ (`server/mistakes.rs`, client `mistakes.rs`): the search that plays the Hard bot plays on from
+   what was done and from what it would have done; the choices that cost most are kept as positions to try. An answer is
+   judged the same way, so a third way that is as good is right too. Duels against a bot only, and not in a browser.
+7. **Set up a board** ✅ (`board.rs`, client `boards.rs`): both sides' cards, life, poison and counters, and one of four goals. A
+   board is text, to copy and to paste. "Make a Puzzle" in a replay starts from that moment.
+8. **House rules** ✅ (`house.rs` in both crates): starting life, a free mulligan, Commander damage, a chess clock, against bots
+   and for a table online.
+9. **Every player for themselves** ✅ with 60-card and drafted decks, three to six players.
+10. **Latecomers** ✅ (`server/late.rs`): whoever joins a game that is being played can have a bot's seat in it, unless the host
+    said no.
+11. **Kingdoms** ✅ (`kingdoms.rs`): Commander for four to six with a secret role each; the bots play by theirs.
+12. **Brawl, Oathbreaker and Pauper Commander** ✅ as kinds of Commander, each with its own decks, pool and life.
+
+Open:
+- A board has no tokens, no spells on the stack and one phase to begin in, the first main phase. What a moment of a game
+  had of those is named as it is taken over.
+- What a game's record is judged by is a sample of games played on, so a small mistake can be missed or a close choice be
+  called one: only what cost a good part of the chances is kept.
+- An adventure's match is a single game, and there is one adventure at a time.
+- A set the catalog has too little of isn't in the list of sets.
+
 ## Sessions to come back to (2026-12-30) — shipped, with residuals
 
 "Is there a way to continue draft/sealed/sessions?" Still protocol 13, which no release speaks yet.

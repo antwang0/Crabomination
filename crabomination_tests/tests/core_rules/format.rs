@@ -195,22 +195,36 @@ fn a_sideboard_is_checked_for_ante_cards_and_not_for_companions() {
 fn every_format_has_its_own_ban_list() {
     use crabomination::format::Format as F;
     use crabomination::printings::Legality;
-    let formats = [F::Standard, F::Pioneer, F::Modern, F::Legacy, F::Vintage, F::Pauper, F::Commander];
+    let formats = [
+        F::Standard,
+        F::Pioneer,
+        F::Modern,
+        F::Legacy,
+        F::Vintage,
+        F::Pauper,
+        F::Commander,
+        F::Brawl,
+        F::Oathbreaker,
+        F::PauperCommander,
+    ];
     // Which of them ban it.
-    let table: [(&str, [bool; 7]); 7] = [
-        ("Winota, Joiner of Forces", [false, true, false, false, false, false, false]),
-        ("Fury", [false, false, true, false, false, false, false]),
-        ("Balance", [false, false, false, true, false, false, true]),
-        ("Daze", [false, false, false, false, false, true, false]),
-        ("Shahrazad", [false, false, false, true, true, false, true]),
-        ("Vivi Ornitier", [true, false, false, false, false, false, false]),
-        ("Grizzly Bears", [false; 7]),
+    let table: [(&str, &[F]); 8] = [
+        ("Winota, Joiner of Forces", &[F::Pioneer]),
+        ("Fury", &[F::Modern]),
+        ("Balance", &[F::Legacy, F::Commander, F::Oathbreaker]),
+        ("Daze", &[F::Pauper]),
+        ("Shahrazad", &[F::Legacy, F::Vintage, F::Commander, F::Oathbreaker]),
+        ("Vivi Ornitier", &[F::Standard]),
+        ("Mystic Remora", &[F::PauperCommander]),
+        ("Grizzly Bears", &[]),
     ];
     for (name, banned) in table {
-        assert_eq!(formats.map(|f| f.legality(name) == Legality::Banned), banned, "{name}");
+        assert_eq!(formats.map(|f| f.legality(name) == Legality::Banned), formats.map(|f| banned.contains(&f)), "{name}");
     }
     assert_eq!(F::Vintage.legality("Balance"), Legality::Restricted);
-    assert_eq!(F::Brawl.legality("Balance"), Legality::Banned, "Brawl keeps Commander's list: its own is Arena's");
+    // Brawl has Standard's cards, and a list of its own: Commander's was read for it once.
+    assert_eq!(F::Brawl.legality("Balance"), Legality::Out);
+    assert_eq!(F::Brawl.legality("Vivi Ornitier"), Legality::Legal, "only Standard bans it");
 }
 
 // ── Companion deck restrictions (CR 702.139c) ─────────────────────────────

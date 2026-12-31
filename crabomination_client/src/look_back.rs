@@ -12,10 +12,9 @@ use serde::{Deserialize, Serialize};
 use crate::menu::AppState;
 use crate::runs::{Runs, Source};
 use crate::systems::draft::{DraftSession, card_width, cards, names, pick_ranks};
-use crate::systems::ui_card_hover::UiCardHover;
 use crate::theme::{self, UiFonts};
 use crate::ui_button::{Button, Interaction};
-use crate::ui_kit::{Look as Style, all_of, button, column, count, heading, note, row, tag, text};
+use crate::ui_kit::{Look as Style, all_of, button, card, column, count, heading, note, row, tag, text, with_node};
 
 /// One pick.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -306,22 +305,11 @@ fn tile(p: &mut ChildSpawnerCommands, assets: &AssetServer, f: &UiFonts, shown: 
     let name = &shown.pack[at];
     let taken = shown.took.contains(&at);
     p.spawn(Node { align_items: AlignItems::Center, ..column(3.0) }).with_children(|c| {
-        let node = Node {
-            width: Val::Px(w),
-            height: Val::Px(w * 88.0 / 63.0),
-            border: UiRect::all(Val::Px(if taken { 4.0 } else { 0.0 })),
-            border_radius: BorderRadius::all(Val::Percent(5.6)),
-            flex_shrink: 0.0,
-            ..default()
-        };
-        let edge = BorderColor::all(theme::ACCENT_GOLD);
-        c.spawn((Button, node, BackgroundColor(theme::FIELD_BG), edge, UiCardHover::card(name, None))).with_children(|tile| {
-            let inner = Node { padding: UiRect::all(Val::Px(6.0)), width: Val::Percent(100.0), ..default() };
-            tile.spawn((inner, Pickable::IGNORE)).with_child(text(f, name, 12.0, theme::text_body()));
-            let over = Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() };
-            let texture: Handle<Image> = assets.load(crate::scryfall::card_asset_path(name));
-            tile.spawn((ImageNode { image: texture, ..default() }, over, Pickable::IGNORE));
-        });
+        let mut card = card(c, f, assets, name, w);
+        if taken {
+            card.insert(BorderColor::all(theme::ACCENT_GOLD));
+            with_node(card, |mut node| node.border = UiRect::all(Val::Px(4.0)));
+        }
         c.spawn(Node { height: Val::Px(20.0), ..row(4.0) }).with_children(|r| {
             if taken {
                 tag(r, f, "You took it", theme::chip_resource());

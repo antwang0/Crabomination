@@ -862,6 +862,8 @@ pub struct SpectatableInfo {
     /// Stable id the client passes back in [`ClientMsg::SpectateMatch`].
     pub match_id: u64,
     pub format: LobbyFormat,
+    #[serde(default)]
+    pub settings: TableSettings,
     /// One label per seat, in seat order: a human's display name or "Bot".
     #[serde(default)]
     pub seat_labels: Vec<String>,

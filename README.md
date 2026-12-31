@@ -16,13 +16,13 @@ duels and four-player Commander pods, and bots trained by self-play.
   about 29,100 printed cards, checked against Scryfall's oracle data by audit
   scripts and about 30,000 tests, and about 3,700 invented Strixhaven-style
   ones, which have no oracle text to be checked against.
-- **Formats:** Modern, a Modern-style Cube, Sealed (Secrets of Strixhaven and
-  Reality Fracture) and Draft, both against bots or online with friends, and
-  Commander for 2 to 6 players.
+- **Formats:** Modern, a Modern-style Cube, Draft and Sealed with the packs of any
+  set there is enough of, against bots or online with friends, and Commander for 2 to
+  6 players, with Brawl, Oathbreaker, Pauper Commander and Kingdoms.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
   decision modals, a game log, undo/take-back, four guided games (menu →
-  Learn to Play), puzzles, a deck builder, and a portrait, playmat and card
-  backs of your choice. Settings has color blind
+  Learn to Play), an adventure, puzzles (your own mistakes among them), a deck
+  builder, and a portrait, playmat and card backs of your choice. Settings has color blind
   friendly colors, high contrast, UI size and reduced motion.
   It runs natively or [in the browser](web/README.md) (WebAssembly), against bots too.
 - **Multiplayer:** lobbies hosted from the client or by a standalone server,
@@ -94,7 +94,15 @@ joining games.
   Vintage, Pauper, or any card there is.
 - **Variant** adds planes with rules of their own (**Planechase**), one player
   against all the others (**Archenemy**), two teams of two that take their turns
-  together (**Two-Headed Giant**), or two teams of three (**Emperor**).
+  together (**Two-Headed Giant**), two teams of three (**Emperor**), or secret roles
+  (**Kingdoms**, below).
+- **Players**: 60-card decks and drafted ones are for 2 to 6 too, each against all
+  the others.
+- **Commander** comes in four kinds: the usual one, **Brawl** (60 cards; 25 life for
+  two players, 30 for more), **Oathbreaker** (a planeswalker and its spell lead 58
+  others) and **Pauper Commander** (all commons, led by an uncommon creature).
+- **House** sets rules of your own: how much life to begin with, a free mulligan, no
+  Commander damage, and a chess clock for each player.
 - **Learn to Play** has four short games that say what to do next and why: a first
   game, answering spells on the other player's turn, fights in combat, and
   Commander with four at the table.
@@ -103,6 +111,48 @@ joining games.
   D-pad goes from card to card or button to button, and **Start** lists the rest. The
   hints name its buttons while you hold one.
 - **Cube** drafts the game's own cube or one of yours: paste its card list.
+- **Draft** and **Sealed** open the packs of any set that the game has enough cards
+  of, with as many of each rarity as the real ones. A draft can also be one for two:
+  in **Winston** you look through three piles that grow until someone takes them, in
+  **Grid** you take a row or a column of nine cards in turn.
+- **Look Back**, after a draft, goes through it pick by pick: what was in the pack,
+  what you took, what a bot would have, and which cards came around again.
+- **Daily Draft** has the same set and packs for everyone on the same day. Once your
+  deck is built you get a code, which has your record in it too as you play the
+  seven bots. Send it to friends, paste theirs, and see your decks and records next
+  to each other. No server is involved.
+
+### Kingdoms
+
+A game of Commander for four to six in which everyone has a secret role. Only the
+**King** is known, who goes first and has ten more life. The King and the **Knight**
+win once the others are out, the **Bandits** win when the King falls, and the
+**Renegade** wants to be the last one left with the King, and then to beat them.
+Whoever is out shows their role. Bots play their own role, and go by who has
+been after the King.
+
+### Adventure
+
+**Adventure** begins with a small deck and five places on a road, each with a set of
+its own and four people to beat. They have names, faces, decks they like to play, and
+better cards the further you get. A win brings packs of the place's set for your
+collection, and the deck is yours to change between matches. It is kept as you go.
+
+### Puzzles
+
+**Puzzles** has boards where the bots once went wrong, to find the right play on. Two
+more kinds are your own:
+
+- **Your Mistakes**: after a game against a bot, **Find Your Mistakes** goes through
+  what you did. At each choice it plays on many times from what you did and from what
+  the computer would have done, with other cards in the hands and libraries you
+  couldn't see, so bad luck is no mistake. The choices that cost you most are there to
+  be tried again. For a long game that can take a few minutes, in which you can do
+  something else.
+- **Set Up a Board**: put any cards on both sides, say whose turn it is and what there
+  is to do (win this turn, win by your next, survive theirs, or just play), and play it.
+  **Copy** makes a text of it that anyone can paste there. **Make a Puzzle**, in a
+  replay, begins with the board you're looking at.
 
 <br clear="right">
 
@@ -137,12 +187,13 @@ joining games.
   standings show how everyone does, and whoever is done with their match can watch
   another. Bots fill the open seats. After a draft or with sealed decks it works the
   same.
-- **Draft** (Cube and Secrets of Strixhaven) has 2 to 4 of you draft first, from
-  the same packs, with bots in the other places of a pod of eight. Everyone picks
+- **Draft** (your cube, the game's, or any set) has 2 to 6 of you draft first, from
+  the same packs, with bots in the other places of a pod of eight, or two of you
+  Winston or Grid style. Everyone picks
   at the same time, then builds a deck in the deck builder, and the game starts
   when you're all ready. Afterwards you can play the same decks again, change
   them, or have a new draft.
-- **Sealed** goes the same way without the picking: each of the 2 to 4 of you
+- **Sealed** goes the same way without the picking: each of the 2 to 6 of you
   opens six packs of your own, of the set the host chose, and builds a deck from
   them. Bots open their own too.
 - **Minutes to build** limits the time for those decks. When it runs out, the
@@ -151,6 +202,11 @@ joining games.
 - Close the game while you draft or build one of those decks, or between two games
   of a match, and you can go on where you were: **Back to the Table** in the menu.
   If you're the host, that opens the table again for everyone.
+- **House rules** are the same as against bots: starting life, a free mulligan,
+  Commander damage, and a chess clock.
+- A game that has begun without you is on the list under **Online**: **Play for the
+  Bot** takes a bot's seat in it, with the cards it has, to the end of the match.
+  The host can turn **Latecomers** off.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.

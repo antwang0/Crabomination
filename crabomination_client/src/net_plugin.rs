@@ -51,6 +51,8 @@ pub struct NetOutbox(
     std::sync::atomic::AtomicU64,
     /// Actions the server turned down ([`Self::refusals`]).
     std::sync::atomic::AtomicU64,
+    /// What the player did, while somebody wants to know ([`Self::listen`]).
+    Mutex<Option<Vec<GameAction>>>,
 );
 
 /// Inbound chat lines `(seat, name, text)` relayed by the server
@@ -84,13 +86,32 @@ fn is_cast_action(a: &GameAction) -> bool {
 
 impl NetOutbox {
     pub fn new(tx: mpsc::Sender<ClientMsg>) -> Self {
-        Self(tx, Mutex::new(None), Default::default(), Default::default(), Default::default())
+        Self(tx, Mutex::new(None), Default::default(), Default::default(), Default::default(), Default::default())
     }
 
     /// The player's own action: the server keeps an undo point before it.
     pub fn submit(&self, action: GameAction) {
         self.2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if let Ok(mut heard) = self.5.lock()
+            && let Some(heard) = &mut *heard
+        {
+            heard.push(action.clone());
+        }
         self.send(ClientMsg::SubmitAction, action);
+    }
+
+    /// Keep what the player does from now on, for [`Self::heard`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn listen(&self) {
+        if let Ok(mut heard) = self.5.lock() {
+            *heard = Some(Vec::new());
+        }
+    }
+
+    /// What the player did since this was asked last.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn heard(&self) -> Vec<GameAction> {
+        self.5.lock().ok().and_then(|mut heard| Some(std::mem::take(heard.as_mut()?))).unwrap_or_default()
     }
 
     /// An action the client takes on the player's behalf — an auto-pass, an

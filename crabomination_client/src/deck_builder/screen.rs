@@ -723,6 +723,7 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
     match says {
         Says::Back | Says::Play => {
             let (back, play) = match bench.between {
+                None if bench.run == Some(super::Kept::Adventure) => ("Back", "To the Road"),
                 None => ("Back", "Play"),
                 Some(Between { online: false, .. }) => ("Leave Match", "Next Game"),
                 Some(Between { drafted: true, .. }) => ("To the Table", "Ready"),

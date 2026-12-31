@@ -388,6 +388,24 @@ fn import_index() -> &'static ImportIndex {
     })
 }
 
+/// The list of a deck and its sideboard, as [`parse_decklist`] reads it.
+pub fn as_text(main: &[CardFactory], side: &[CardFactory]) -> String {
+    let section = |title: &str, cards: &[CardFactory]| {
+        let mut counts: Vec<(&str, u32)> = Vec::new();
+        for card in cards {
+            let name = crate::cube::card_def(*card).name;
+            match counts.iter_mut().find(|(one, _)| *one == name) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((name, 1)),
+            }
+        }
+        let lines: String = counts.iter().map(|(name, n)| format!("{n} {name}\n")).collect();
+        format!("{title}\n{lines}")
+    };
+    let side = if side.is_empty() { String::new() } else { format!("\n{}", section("Sideboard", side)) };
+    section("Deck", main) + &side
+}
+
 /// The card that a list means by `name`.
 pub fn find_card(name: &str) -> Option<CardFactory> {
     resolve(&import_index().by_key, name)

@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Bot;
 use crate::game::GameState;
+use crate::look::Look;
 use crate::net::{Absence, AbsentSeat, NO_HURRY};
 use crate::player::Player;
 
@@ -80,8 +81,8 @@ pub(super) struct Chairs {
     /// Whoever has had a bot in their seat, or came to it from a record: only
     /// there can the state say someone else has it ([`Self::set_up`]).
     changed: Vec<bool>,
-    /// The names of those who came after the start to play for a bot (`late`).
-    late: Vec<Option<String>>,
+    /// Those who came after the start to play for a bot (`late`).
+    late: Vec<Option<(String, Look)>>,
 }
 
 /// How someone comes back to their seat ([`Chairs::come_back`]).
@@ -303,9 +304,9 @@ impl Chairs {
     }
 
     /// `seat` is no longer a bot's own, but `name`'s.
-    pub fn sit_down(&mut self, seat: usize, name: String) {
+    pub fn sit_down(&mut self, seat: usize, name: String, look: Look) {
         self.changed[seat] = true;
-        self.late[seat] = Some(name);
+        self.late[seat] = Some((name, look));
     }
 
     /// Someone else may have had `seat` when the record was written.
@@ -318,9 +319,10 @@ impl Chairs {
     pub fn set_up(&self, state: &mut GameState, bots: &[Option<Box<dyn Bot>>]) {
         for (seat, bot) in bots.iter().enumerate().filter(|(seat, _)| self.changed[*seat]) {
             let player = &mut state.players[seat];
-            if let Some(name) = self.late[seat].as_ref().filter(|name| **name != player.name) {
+            if let Some((name, look)) = self.late[seat].as_ref().filter(|(name, _)| *name != player.name) {
                 player.name.clone_from(name);
-                super::game_record::sits(seat, name);
+                player.look.clone_from(look);
+                super::game_record::sits(seat, name, look);
             }
             let was = SeatFlags::of(player);
             match bot {

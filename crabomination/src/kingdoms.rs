@@ -51,6 +51,13 @@ impl Role {
             Role::Renegade => "Be the last one left: the King has to be the last of the others to go.",
         }
     }
+
+    /// To whoever has it.
+    pub fn told(self) -> String {
+        // There are two Bandits at least.
+        let one = if self == Role::Bandit { "a" } else { "the" };
+        format!("You are {one} {}. {}", self.label(), self.goal())
+    }
 }
 
 /// The roles of a game, by seat.

@@ -110,6 +110,11 @@ pub struct Boosters {
 }
 
 impl Boosters {
+    /// Whether its card of that name is one of the rarest, one to a pack.
+    pub fn is_rare(&self, name: &str) -> bool {
+        self.rare.iter().chain(&self.mythic).any(|card| crate::cube::card_def(*card).name == name)
+    }
+
     pub fn code(&self) -> SetCode {
         SetCode::new(self.set.code).expect("a set that has boosters has a code")
     }
