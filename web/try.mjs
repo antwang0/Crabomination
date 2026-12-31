@@ -75,14 +75,47 @@ const look = async (name) => {
 };
 const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
 
+// Where "Play vs Bots" is: the widest green bar in what is on the screen, wherever
+// the rows above have pushed it to.
+async function play_button() {
+    const png = (await page.screenshot({ timeout: 300_000 })).toString("base64");
+    const blank = await browser.newPage();
+    const bar = await blank.evaluate(async (png) => {
+        const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const { width, height } = picture;
+        const canvas = new OffscreenCanvas(width, height).getContext("2d");
+        canvas.drawImage(picture, 0, 0);
+        const { data } = canvas.getImageData(0, 0, width, height);
+        const green = (i) => data[i + 1] > 90 && data[i + 1] > 1.5 * data[i] && data[i + 1] > 1.5 * data[i + 2];
+        // [width, left, top, bottom]
+        let best = [0, 0, 0, 0];
+        for (let y = 0; y < height; y++) {
+            for (let x = 0, run = 0; x <= width; x++) {
+                if (x < width && green(4 * (y * width + x))) {
+                    run++;
+                    continue;
+                }
+                if (run > best[0]) best = [run, x - run, y, y];
+                else if (run === best[0] && run && x - run === best[1]) best[3] = y;
+                run = 0;
+            }
+        }
+        return best;
+    }, png);
+    await blank.close();
+    const [wide, left, top, bottom] = bar;
+    if (wide < 300) throw new Error("there is no Play button to be seen");
+    console.log(`Play vs Bots is at ${left}..${left + wide}, ${top}..${bottom}`);
+    return [left + wide / 2, (top + bottom) / 2];
+}
+
 async function check() {
     await page.goto(page_at);
     await page.waitForFunction(() => !document.getElementById("loading"), null, { timeout: 600_000 });
     await page.waitForSelector("canvas");
     await wait(30);
     await look("menu");
-    // "Play vs Bots", as it lies at this size.
-    const [x, y] = (process.env.PLAY ?? "565,521").split(",").map(Number);
+    const [x, y] = await play_button();
     await page.mouse.move(x, y);
     await wait(2);
     await page.mouse.down();
