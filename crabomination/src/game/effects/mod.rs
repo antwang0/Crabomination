@@ -163,6 +163,7 @@ pub(crate) mod word_of_command;
 mod last_verbs;
 mod raiding_party;
 mod single_card_verbs;
+mod random_gifts;
 mod reword;
 /// The target enumerator's call-site census — see
 /// [`targeting::call_site_census`]. Re-exported for `bot_ladder` under the
@@ -16586,6 +16587,10 @@ impl GameState {
                 for ent in self.resolve_selector(what, ctx) {
                     if let Some(cid) = ent.as_permanent_id() {
                         self.exile_if_leaves_battlefield(cid, eot);
+                        // `shortcut::unearth`'s own clause.
+                        if !eot && matches!(what, Selector::This) && let Some(c) = self.battlefield_find_mut(cid) {
+                            c.unearthed = true;
+                        }
                     }
                 }
                 Ok(())
@@ -21512,7 +21517,7 @@ impl GameState {
                 let duration_kind = self.effect_duration_for(*duration, ctx.controller);
                 let source = ctx.source.unwrap_or(CardId(0));
                 for ent in self.resolve_selector(what, ctx) {
-                    let Some(cid) = ent.as_permanent_id() else { continue };
+                    let Some(cid) = ent.as_permanent_id().or_else(|| ent.as_card_id()) else { continue };
                     if self.recolor_spell(cid, colors, *additive, *duration) {
                         continue;
                     }
@@ -21561,7 +21566,12 @@ impl GameState {
                 let duration_kind = self.effect_duration_for(*duration, ctx.controller);
                 let source = ctx.source.unwrap_or(CardId(0));
                 for ent in self.resolve_selector(what, ctx) {
-                    let Some(cid) = ent.as_permanent_id() else { continue };
+                    let Some(cid) = ent.as_permanent_id().or_else(|| ent.as_card_id()) else { continue };
+                    // CR 400.7a — a spell's change is the permanent's it becomes.
+                    if self.is_on_stack(cid) && let Some(card) = self.find_card_anywhere_mut(cid) {
+                        card.bake_grant().subtypes.creature_types.clone_from(creature_types);
+                        continue;
+                    }
                     let ts = self.next_timestamp();
                     self.add_continuous_effect(ContinuousEffect {
                         timestamp: ts,
@@ -22219,9 +22229,9 @@ impl GameState {
                                     self.saga_chapters_crossed(cid, before, before + n);
                                 }
                             } else if let Some(c) = self.command_card_mut(cid)
-                                && (c.definition.is_plane() || c.definition.is_scheme())
+                                && (c.definition.is_plane() || c.definition.is_scheme() || c.definition.is_vanguard())
                             {
-                                // CR 901.7 / 904.8 — a face-up plane or scheme tallies its own
+                                // CR 901.7 / 904.8 — a face-up plane or scheme (or avatar) tallies its own
                                 // counters from the command zone (Naar Isle).
                                 // A plane only (CR 400.7): a commander that
                                 // went home before a trigger aimed at it
@@ -30761,6 +30771,10 @@ impl GameState {
                 }
                 Ok(())
             }
+            Effect::GainRandomKeywords { what, among, count, missing, duration } => {
+                self.gain_random_keywords((what, among, *count, *missing, *duration), ctx, events)
+            }
+            Effect::OfferRandomCopies(offer) => self.offer_random_copies(offer, effect, ctx, events),
             Effect::TokenOfRandomCard { filter } => {
                 let filter = filter.resolve_x(ctx.x_value);
                 if let Some(def) = self.random_card(&filter, ctx.controller) {
@@ -38376,6 +38390,12 @@ impl GameState {
                         continue;
                     }
                     given += 1;
+                    // CR 702.82 — `shortcut::devour`, an as-enters sacrifice for counters.
+                    if one_placement.is_some()
+                        && self.battlefield_find(source).is_some_and(|c| c.definition.as_enters_effect.as_ref() == Some(effect))
+                    {
+                        events.push(GameEvent::Acted { act: crate::effect::KeywordAct::Devoured, player: p, card_id: cid });
+                    }
                     // Run the per-sacrifice payoff once (GainLife 3 → 3 × count).
                     if one_placement.is_none() {
                         self.run_effect(per_each, ctx, events)?;
@@ -44335,15 +44355,17 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::PreventNextDamageToYouFromChosenSourceWithRider { filter, rider } => {
+            Effect::PreventNextDamageToYouFromChosenSourceWithRider { filter, rider, whole_turn } => {
                 let Some(chosen) = self.choose_damage_prevention_source(filter, ctx, effect) else {
                     return Ok(());
                 };
                 self.push_prevented_source(crate::game::types::PreventedSource {
-                    one_instance: true,
+                    one_instance: !whole_turn,
                     to_player: Some(ctx.controller),
                     rider: Some((**rider).clone()),
                     rider_controller: ctx.controller,
+                    rider_source: ctx.source,
+                    rider_targets: ctx.targets.clone(),
                     ..crate::game::types::PreventedSource::new(chosen)
                 });
                 Ok(())

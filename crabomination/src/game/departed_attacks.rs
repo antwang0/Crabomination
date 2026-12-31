@@ -179,7 +179,7 @@ impl GameState {
             return self.leaves_bf_lki.get_mut(&id);
         }
         // A scheme's choice is written on it, in the command zone.
-        if self.command_card(id).is_some_and(|c| c.definition.is_scheme()) {
+        if self.command_card(id).is_some_and(|c| c.definition.is_scheme() || c.definition.is_vanguard()) {
             return self.command_card_mut(id);
         }
         if self.scratch.spell_choices.as_ref().is_none_or(|c| c.id != id) {

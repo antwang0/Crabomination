@@ -523,7 +523,7 @@ pub fn march_of_the_machines() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Each noncreature artifact is an artifact creature with power and toughness each equal to its mana value.",
-            effect: StaticEffect::NoncreatureArtifactsAreCreatures,
+            effect: StaticEffect::NoncreatureArtifactsAreCreatures { yours: false },
         }],
         ..enchantment("March of the Machines", cost(&[generic(3), u()]))
     }

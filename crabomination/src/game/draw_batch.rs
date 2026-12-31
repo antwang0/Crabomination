@@ -14,7 +14,7 @@ impl GameState {
     /// Hullbreacher) leaves the rest to come. Returns false once the library
     /// ran out.
     pub(crate) fn draw_n(&mut self, p: usize, n: usize, events: &mut Vec<GameEvent>) -> bool {
-        let n = if n > 0 { n + self.draw_plus_bonus(p) } else { n };
+        let n = if n > 0 { n + self.draw_plus_bonus(p) + self.one_more_from_spells(p, None) as usize } else { n };
         // CR 614.1a — Alms Collector: an opponent's draw of two or more
         // becomes one card each.
         let (n, alms) = match (n >= 2).then(|| self.alms_collector_for(p)).flatten() {

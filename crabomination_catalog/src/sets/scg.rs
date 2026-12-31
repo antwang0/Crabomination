@@ -1482,7 +1482,7 @@ pub fn edgewalker() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Cleric spells you cast cost {W}{B} less to cast.",
-            effect: StaticEffect::ColoredCostReduction {
+            effect: StaticEffect::ColoredOnlyCostReduction {
                 filter: R::HasCreatureType(CreatureType::Cleric),
                 less: cost(&[w(), b()]),
             },

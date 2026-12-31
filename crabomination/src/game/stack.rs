@@ -650,8 +650,7 @@ impl GameState {
     fn draw_step_skipped(&mut self, events: &mut Vec<GameEvent>) -> bool {
         let skip = crate::effect::StaticEffect::ControllerSkipsDrawStep;
         let always = self
-            .battlefield
-            .iter()
+            .rule_sources()
             .any(|c| self.on_active_team(c.controller) && self.live_statics(c).iter().any(|sa| sa.effect == skip));
         // CR 614.13 — a charge is only spent when it's the effect doing the skipping.
         if always {
@@ -1257,7 +1256,7 @@ impl GameState {
                     // CR 904.9 — immediately after the archenemy's precombat main
                     // phase begins, they set the top scheme in motion. A turn-based
                     // action, so it precedes the step triggers.
-                    if g.archenemy == Some(g.active_player_idx) {
+                    if g.sets_schemes(g.active_player_idx) {
                         let player = g.active_player_idx;
                         for _ in 0..g.take_schemes_this_time(player) {
                             let Some(card_id) = g.set_scheme_in_motion(player) else { break };
@@ -2309,6 +2308,9 @@ impl GameState {
     /// owner of the face-up plane when the active player has no planar deck of
     /// their own (a two-player game where only one seat brought one).
     pub fn planar_controller(&self) -> usize {
+        if self.cold.planar.communal {
+            return self.active_player_idx;
+        }
         if !self.players[self.active_player_idx].planar_deck.is_empty()
             || self.players[self.active_player_idx]
                 .command
@@ -7619,6 +7621,14 @@ impl GameState {
         // CR 800.4a — *every* zone, which includes the command zone (a
         // departed Commander player's commander does not sit there for the
         // rest of the game) and the outside-the-game sideboard.
+        // CR 901.15b, 901.6 — the communal deck is the next planar controller's.
+        if self.cold.planar.communal {
+            let n = self.players.len();
+            let from = if self.active_player_idx == p { p + 1 } else { self.active_player_idx };
+            if let Some(q) = (0..n).map(|off| (from + off) % n).find(|&q| q != p && !self.players[q].eliminated) {
+                self.pass_planar_deck(q);
+            }
+        }
         let owned_face_up_plane =
             self.players[p].command.iter().any(|c| c.definition.is_plane() || c.definition.is_phenomenon());
         self.players[p].command.clear();

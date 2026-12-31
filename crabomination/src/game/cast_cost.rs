@@ -400,23 +400,23 @@ impl GameState {
     /// Angel of Jubilation on the battlefield: no life payments and no creature
     /// sacrifices as costs of spells or activated abilities (CR 119.4b). The
     /// life lane gates the walk, so a board without one costs one bit test.
-    pub(crate) fn cost_payments_restricted(&self) -> bool {
-        self.cost_restriction_present(false)
+    pub(crate) fn cost_payments_restricted(&self, seat: usize) -> bool {
+        self.cost_restriction_present(seat, false)
     }
 
     /// Yasharn, Implacable Earth on the battlefield: no life payments and no
     /// *nonland* sacrifices as costs of spells or activated abilities.
-    pub(crate) fn nonland_sacrifice_costs_restricted(&self) -> bool {
-        self.cost_restriction_present(true)
+    pub(crate) fn nonland_sacrifice_costs_restricted(&self, seat: usize) -> bool {
+        self.cost_restriction_present(seat, true)
     }
 
     /// The shared walk: either static bans paying life (`nonland_only` false
     /// answers "any ban"); `nonland_only` asks for Yasharn's alone.
-    fn cost_restriction_present(&self, nonland_only: bool) -> bool {
+    fn cost_restriction_present(&self, seat: usize, nonland_only: bool) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.has_life_static()
             && self.battlefield.iter().any(|c| {
-                c.definition.static_abilities.iter().any(|sa| match self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::PlayersCantPayLifeOrSacrificeNonlandForCosts | StaticEffect::PlayersCantPayLifeOrSacrificeCreaturesForCosts)) {
+                self.reaches(c.controller, seat) && c.definition.static_abilities.iter().any(|sa| match self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::PlayersCantPayLifeOrSacrificeNonlandForCosts | StaticEffect::PlayersCantPayLifeOrSacrificeCreaturesForCosts)) {
                     Some(StaticEffect::PlayersCantPayLifeOrSacrificeNonlandForCosts) => true,
                     Some(StaticEffect::PlayersCantPayLifeOrSacrificeCreaturesForCosts) => !nonland_only,
                     _ => false,
@@ -436,17 +436,17 @@ impl GameState {
     pub(crate) fn cost_life_payable_for(&self, p: usize, amount: u32, mana_ability: bool) -> bool {
         amount == 0
             || (self.can_pay_life(p, amount)
-                && !self.cost_payments_restricted()
-                && (mana_ability || !self.nonmana_life_costs_banned()))
+                && !self.cost_payments_restricted(p)
+                && (mana_ability || !self.nonmana_life_costs_banned(p)))
     }
 
     /// Karn's Sylex on the battlefield: no life payments for spells or
     /// non-mana abilities.
-    fn nonmana_life_costs_banned(&self) -> bool {
+    fn nonmana_life_costs_banned(&self, seat: usize) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.has_life_static()
             && self.battlefield.iter().any(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.reaches(c.controller, seat) && c.definition.static_abilities.iter().any(|sa| {
                     self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::PlayersCantPayLifeForNonManaCosts))
                         .is_some()
                 })
@@ -475,10 +475,10 @@ impl GameState {
     pub(crate) fn sacrificeable_for_cost(&self, c: &CardInstance) -> bool {
         !self.scratch.cost_reserved.contains(&c.id)
             && self.can_be_sacrificed(c.id)
-            && !(self.cost_payments_restricted()
+            && !(self.cost_payments_restricted(c.controller)
                 && (self.computed_is_creature(c)
                     || (!self.computed_has_card_type(c, crate::card::CardType::Land)
-                        && self.nonland_sacrifice_costs_restricted())))
+                        && self.nonland_sacrifice_costs_restricted(c.controller))))
     }
 
     /// CR 601.2g-h — hold `ids` back from every sacrifice a mana ability

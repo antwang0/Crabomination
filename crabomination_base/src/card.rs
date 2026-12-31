@@ -4060,6 +4060,8 @@ pub enum SelectionRequirement {
     /// The card has unearth (CR 702.84) — Meticulous Excavation's "if it has
     /// unearth". Read off the printed `shortcut::unearth` ability.
     HasUnearth,
+    /// CR 702.84 — the permanent was unearthed (as it was, once it has left): Malfegor Avatar.
+    WasUnearthed,
     /// "Is damaged": has damage marked on it now (Case of the Market Melee).
     HasMarkedDamage,
     /// Has hybrid mana in its mana cost (CR 107.4e — Providence of Night).
@@ -4148,6 +4150,8 @@ pub enum SelectionRequirement {
     YouPutCounterOnThisTurn,
     /// "…with N or more [kind] counters on it" (Bomb Squad's fuse check).
     WithCounterAtLeast(CounterType, u32),
+    /// "… with fewer than X [kind] counters on it" (Figure of Destiny Avatar). Fixed by `resolve_x`.
+    WithFewerCountersThanX(CounterType),
     /// True when the candidate has at least one counter of any kind on it —
     /// "a creature with a counter on it" (Delta Bloodflies, Stalwart
     /// Successor). The any-kind complement of `WithCounter`.
@@ -4543,6 +4547,8 @@ pub enum SelectionRequirement {
     /// blocked by it (Sentinel's "target creature blocking or blocked by
     /// this creature"). Reads `block_map` both ways.
     BlockingOrBlockedBySource,
+    /// "… that's blocking a creature you control" (Sisters of Stone Death Avatar).
+    BlockingYourCreature,
     /// CR 509 — the permanent is blocking the creature the source Equipment
     /// or Aura is attached to ("target creature that's blocking equipped
     /// creature" — Plasma Caster). Reads `block_map`.
@@ -5995,6 +6001,7 @@ impl SelectionRequirement {
         match self {
             Self::ManaValueAtMostXFromCost
             | Self::ManaValueExactlyXFromCost
+            | Self::WithFewerCountersThanX(_)
             | Self::PowerAtMostXFromCost
             | Self::PowerExactlyXFromCost
             | Self::PowerPlusToughnessExactlyXFromCost
@@ -6018,6 +6025,7 @@ impl SelectionRequirement {
             Self::ManaValueAtMostXFromCost => Self::ManaValueAtMost(x),
             Self::SlotsTotalManaValueAtMostX => Self::SlotsTotalManaValueAtMost(x),
             Self::ManaValueExactlyXFromCost => Self::ManaValueExactly(x),
+            Self::WithFewerCountersThanX(kind) => Self::Not(std::sync::Arc::new(Self::WithCounterAtLeast(*kind, x))),
             Self::PowerAtMostXFromCost => Self::PowerAtMost(x as i32),
             Self::PowerExactlyXFromCost => {
                 Self::And(std::sync::Arc::new(Self::PowerAtMost(x as i32)), std::sync::Arc::new(Self::PowerAtLeast(x as i32)))
@@ -11495,6 +11503,8 @@ pub struct CardCold {
     /// they last existed (Voracious Dragon's "twice the number of Goblins it
     /// devoured"). Cleared as it leaves the battlefield.
     pub devoured: Vec<CardInstance>,
+    /// CR 702.84 — it was unearthed: `R::WasUnearthed`. Goes as it leaves the battlefield.
+    pub unearthed: bool,
 }
 
 impl crate::cow::CowRelease for CardCold {}
@@ -11780,7 +11790,7 @@ pub fn static_effect_gather_bits(effect: &crate::effect::StaticEffect) -> u64 {
             g::NOT_CREATURE_WHILE_DEVOTION_BELOW
         }
         SE::NonAuraEnchantmentsAreCreatures { .. } => g::NON_AURA_ENCHANTMENTS_ARE_CREATURES,
-        SE::NoncreatureArtifactsAreCreatures => g::NONCREATURE_ARTIFACTS_ARE_CREATURES,
+        SE::NoncreatureArtifactsAreCreatures { .. } => g::NONCREATURE_ARTIFACTS_ARE_CREATURES,
         SE::NoncreatureArtifactsLoseAbilities => g::NONCREATURE_ARTIFACTS_LOSE_ABILITIES,
         SE::PumpPTPerOtherOfType { .. } => g::PUMP_PT_PER_OTHER_OF_TYPE,
         SE::SelfIsCreatureWhileCountersAtLeast { .. } => {

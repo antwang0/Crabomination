@@ -1143,7 +1143,8 @@ impl GameState {
                         0,
                         0,
                     );
-                    rctx.source = Some(src);
+                    rctx.source = shield.rider_source.or(Some(src));
+                    rctx.targets = shield.rider_targets.clone();
                     rctx.trigger_source = Some(EntityRef::Permanent(src));
                     rctx.event_amount = amount;
                     if let Ok(mut sub) = self.resolve_effect_driven(&rider, &rctx) {
@@ -4441,6 +4442,9 @@ impl GameState {
             }
             if !c.devoured.is_empty() {
                 c.devoured.clear();
+            }
+            if c.unearthed {
+                c.unearthed = false;
             }
             if !c.granted_activated_abilities.is_empty()
                 || !c.granted_activated_eot.is_empty()

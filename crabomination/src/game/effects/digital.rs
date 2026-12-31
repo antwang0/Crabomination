@@ -515,8 +515,21 @@ impl GameState {
                 .collect();
             return fits.choose(&mut self.rng.draw()).cloned();
         }
+        self.random_card_where(filter, p, |_| true)
+    }
+
+    /// [`random_card`](Self::random_card) that `also` takes.
+    pub(crate) fn random_card_where(
+        &self,
+        filter: &SelectionRequirement,
+        p: usize,
+        also: impl Fn(&CardDefinition) -> bool,
+    ) -> Option<Arc<CardDefinition>> {
         let all = deck_cards();
         let fits = |def: CardDefinition| {
+            if !also(&def) {
+                return None;
+            }
             let card = CardInstance::new(CardId(0), def, p);
             self.evaluate_requirement_on_card(filter, &card, p).then(|| card.definition.arc())
         };

@@ -724,7 +724,7 @@ impl GameState {
         if let Some(granted) = self.granted_evoke(p, zone, card_id) {
             offer!(granted);
         }
-        let five_color = self.battlefield.iter().any(|c| {
+        let five_color = self.rule_sources().any(|c| {
             c.controller == p
                 && self.live_statics(c)
                     .iter()
@@ -1919,8 +1919,12 @@ impl<'a> CostStaticSources<'a> {
         Self { cards, bf }
     }
 
-    /// The battlefield half — what `extra_cost_for_spell` and
-    /// `colored_spell_tax_for_spell` walk.
+    /// What `extra_cost_for_spell` walks (`rule_sources`): a commander's own statics tax nobody from the command zone.
+    pub(crate) fn taxing(&self) -> impl Iterator<Item = &'a crate::card::CardInstance> {
+        self.cards.iter().copied().enumerate().filter(|(i, c)| *i < self.bf || c.command_zone_abilities_active()).map(|(_, c)| c)
+    }
+
+    /// The battlefield half — what `colored_spell_tax_for_spell` walks.
     pub(crate) fn battlefield(&self) -> impl Iterator<Item = &'a crate::card::CardInstance> {
         self.cards[..self.bf].iter().copied()
     }
@@ -1979,7 +1983,7 @@ pub fn extra_cost_for_spell(
     card: &crate::card::CardInstance,
     target: Option<&crate::game::Target>,
 ) -> u32 {
-    extra_cost_for_spell_over(state, caster, card, target, &[], state.battlefield.iter())
+    extra_cost_for_spell_over(state, caster, card, target, &[], state.rule_sources())
 }
 
 /// [`extra_cost_for_spell`] for a spell with more targets than its first:
@@ -1991,7 +1995,7 @@ pub fn extra_cost_for_spell_targets(
     target: Option<&crate::game::Target>,
     additional: &[crate::game::Target],
 ) -> u32 {
-    extra_cost_for_spell_over(state, caster, card, target, additional, state.battlefield.iter())
+    extra_cost_for_spell_over(state, caster, card, target, additional, state.rule_sources())
 }
 
 /// CR 601.2f — what the spells among `targets` charge for being targeted
@@ -2149,6 +2153,17 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 {
                     tax += amount;
                 }
+                StaticEffect::OpponentsFirstSpellEachTurnCostsMore { filter, amount }
+                    if !state.same_team(src.controller, caster)
+                        && state.evaluate_requirement_on_card(filter, card, caster)
+                        && !state.players[caster].spell_ids_cast_this_turn.iter().any(|id| {
+                            state
+                                .find_card_anywhere(*id)
+                                .is_some_and(|c| state.evaluate_requirement_on_card(filter, c, caster))
+                        }) =>
+                {
+                    tax += amount;
+                }
                 // Aven Interrupter — an opponent's spell cast from a graveyard
                 // or from exile.
                 StaticEffect::OpponentSpellsFromGraveyardOrExileCostMore { amount }
@@ -2188,7 +2203,7 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 // Defense Grid: each spell costs {amount} more except during its
                 // controller's turn (CR — read off the caster's active status).
                 StaticEffect::SpellsCostMoreExceptOnControllerTurn { amount }
-                    if !state.on_active_team(caster) =>
+                    if !state.on_active_team(caster) && state.reaches(src.controller, caster) =>
                 {
                     tax += amount;
                 }
@@ -2352,7 +2367,7 @@ pub fn colored_cost_reduction_for_spell(
             out.symbols.extend(less.symbols.iter().cloned());
         }
     }
-    for src in &state.battlefield {
+    for src in state.rule_sources() {
         if src.controller != caster {
             continue;
         }
@@ -2653,12 +2668,12 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                     reduction += amount;
                 }
                 // Helm of Awakening — table-wide, so no controller gate.
-                StaticEffect::AllPlayersSpellsCostLess { amount } => {
+                StaticEffect::AllPlayersSpellsCostLess { amount } if state.reaches(src.controller, caster) => {
                     reduction += amount;
                 }
                 // Arcane Melee — table-wide, filtered.
                 StaticEffect::AllPlayersCostReduction { filter, amount }
-                    if state.evaluate_requirement_on_card(filter, card, caster) =>
+                    if state.reaches(src.controller, caster) && state.evaluate_requirement_on_card(filter, card, caster) =>
                 {
                     reduction += amount;
                 }
@@ -4546,7 +4561,7 @@ impl crate::game::GameState {
                             )
                         }) {
                             Some(StaticEffect::ExtraLandPerTurn) if c.controller == player => 1,
-                            Some(StaticEffect::ExtraLandPerTurnEachPlayer) => 1,
+                            Some(StaticEffect::ExtraLandPerTurnEachPlayer) if self.reaches(c.controller, player) => 1,
                             // More than any hand, short of overflowing the sum.
                             Some(StaticEffect::AnyNumberOfLandPlays) if c.controller == player => 1_000,
                             Some(StaticEffect::AnchorOrWaterfall) if c.modes_chosen.get(player) == Some(&0) => 1,
@@ -4683,7 +4698,7 @@ impl crate::game::GameState {
             for sa in self.live_statics(c).iter() {
                 match sa.effect {
                     StaticEffect::NoMaximumHandSize if mine => size = None,
-                    StaticEffect::AllPlayersNoMaximumHandSize => size = None,
+                    StaticEffect::AllPlayersNoMaximumHandSize if self.reaches(c.controller, player) => size = None,
                     StaticEffect::HostControllerNoMaximumHandSize
                         if c.attached_to.and_then(|h| self.battlefield_find(h)).is_some_and(|h| h.controller == player) =>
                     {
@@ -4800,7 +4815,7 @@ impl crate::game::GameState {
     /// either does ([`Self::board_redirects_deaths`]).
     pub(crate) fn death_replacers(&self, dying: CardId) -> impl Iterator<Item = &crate::card::CardInstance> {
         let board = if self.board_redirects_deaths() { usize::MAX } else { 0 };
-        self.battlefield.iter().take(board).chain(
+        self.battlefield.iter().take(board).chain(self.command_zone_sources()).chain(
             self.scratch
                 .co_dying_replacers
                 .iter()
@@ -5794,6 +5809,10 @@ impl GameState {
                 restore(self, card);
                 return Err(GameError::NotALand(card_id));
             }
+        } else if from_hand && let Some(basic) = self.random_basic_for(p, &card) {
+            // CR 707.2 — a copy of the basic for as long as it is on the battlefield.
+            self.note_copied(card_id, card.definition.arc());
+            card.set_definition(basic);
         } else if !card.definition.is_land() {
             restore(self, card);
             return Err(GameError::NotALand(card_id));
@@ -9036,9 +9055,8 @@ impl GameState {
             additional_targets.resize(i, Target::Player(p));
             match self.auto_target_for_effect(eff, p) {
                 Some(t) => additional_targets.push(t),
-                // No legal target: the spliced clause resolves as a no-op
-                // rather than blocking the whole cast (CR 608.2b).
-                None => additional_targets.push(Target::Player(p)),
+                // CR 702.47d — its targets are chosen normally, so there has to be one (601.2c).
+                None => return Err(GameError::InvalidTarget),
             }
         }
         if let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == card_id) {
@@ -18100,7 +18118,7 @@ impl GameState {
             return true;
         }
         self.battlefield.iter().any(|c| {
-            self.live_statics(c).iter().any(|sa| {
+            self.reaches(c.controller, player) && self.live_statics(c).iter().any(|sa| {
                 matches!(
                     self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::PlayersCantPlayMatching { .. })),
                     Some(StaticEffect::PlayersCantPlayMatching { filter })
@@ -18575,7 +18593,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| match sa.effect {
-                StaticEffect::PlayersCantSearchLibraries => true,
+                StaticEffect::PlayersCantSearchLibraries => self.reaches(c.controller, player),
                 StaticEffect::OpponentsCantSearchAnyLibrary => self.reaches_foe(c.controller, player),
                 StaticEffect::OpponentsCantSearchLibraries => !any_library && self.reaches_foe(c.controller, player),
                 _ => false,
@@ -21218,7 +21236,7 @@ impl GameState {
         // memo's `debug_assert!` recomputes against.
         let printed_only = scan.land_types_rewritten == Some(false);
         // Yasharn / Angel of Jubilation: a self-sacrificing source takes the live walk's check.
-        let sac_barred = self.cost_payments_restricted();
+        let sac_barred = self.cost_payments_restricted(player);
         for (bf_idx, c) in self.battlefield.iter().enumerate() {
             if c.controller != player || c.tapped {
                 continue;
@@ -24761,6 +24779,12 @@ impl GameState {
         // CR 702.177 — Exhaust: an exhaust ability can be activated only once
         // per game. `exhausted_abilities` (never cleared at turn start) records
         // spent indices on the source permanent.
+        if source_in_command
+            && ability.activate_once
+            && self.command_card(card_id).is_some_and(|c| c.exhausted_abilities.contains(&ability_index))
+        {
+            return Err(GameError::AbilityAlreadyUsedThisTurn);
+        }
         if !source_in_gy && !source_in_hand && !source_in_exile && !source_in_command && (ability.exhaust || ability.activate_once || ability.power_up) {
             let perm = bf_src!().ok_or(GameError::CardNotOnBattlefield(card_id))?;
             // Elvish Refueler — the controller's first exhaust activation of
@@ -25117,7 +25141,7 @@ impl GameState {
             return Err(GameError::InsufficientLife);
         }
         // "Pay half your life, rounded up" (CR 118.4 — Lurking Evil).
-        if ability.half_life_cost && (self.life_to_pay(p) <= 0 || self.cost_payments_restricted()) {
+        if ability.half_life_cost && (self.life_to_pay(p) <= 0 || self.cost_payments_restricted(p)) {
             return Err(GameError::InsufficientLife);
         }
 
@@ -25543,6 +25567,8 @@ impl GameState {
         let sac_other_picks: Vec<CardId> = if let Some((filter, count)) =
             ability.sac_other_filter.as_ref()
         {
+            // "Sacrifice an artifact with mana value X" (Bosh, Iron Golem Avatar).
+            let filter = &filter.resolve_x(x_value.unwrap_or(0));
             // "Sacrifice X [filter]:" costs read the activation's X.
             let count = if ability.sac_other_x {
                 x_value.unwrap_or(0) as usize
@@ -26102,6 +26128,7 @@ impl GameState {
         let bounce_other_picks: Vec<CardId> = if let Some((filter, count)) =
             ability.bounce_other_filter.as_ref()
         {
+            let filter = &filter.resolve_x(x_value.unwrap_or(0));
             let count = *count as usize;
             let candidates: Vec<CardId> = self
                 .battlefield
@@ -26914,6 +26941,12 @@ impl GameState {
             && !source_in_gy
             && let Some(card) = self.battlefield.find_by_id_mut(card_id)
             && (ability.power_up || !card.exhausted_abilities.contains(&ability_index))
+        {
+            card.exhausted_abilities.push(ability_index);
+        }
+        if ability.activate_once
+            && source_in_command
+            && let Some(card) = self.command_card_mut(card_id)
         {
             card.exhausted_abilities.push(ability_index);
         }

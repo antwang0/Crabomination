@@ -962,6 +962,7 @@ impl GameState {
         for id in chosen {
             if let Some(c) = self.battlefield_find(id).cloned() {
                 self.sacrifice_one(id, ctrl, events);
+                events.push(crate::game::types::GameEvent::Acted { act: crate::effect::KeywordAct::Devoured, player: ctrl, card_id: id });
                 eaten.push(c);
             }
         }

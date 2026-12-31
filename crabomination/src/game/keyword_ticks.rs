@@ -543,7 +543,7 @@ impl GameState {
                 true
             }
             // CR 121.3 — a player who can't draw can't choose to pay it.
-            CumulativeUpkeepCost::Draw(_) if self.players_cant_draw() => false,
+            CumulativeUpkeepCost::Draw(_) if self.players_cant_draw(seat) => false,
             CumulativeUpkeepCost::Draw(per) => {
                 self.draw_n(seat, (per * n) as usize, events);
                 true

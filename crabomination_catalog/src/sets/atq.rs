@@ -1044,7 +1044,7 @@ pub fn titanias_song() -> CardDefinition {
             StaticAbility {
                 description: "Each noncreature artifact becomes an artifact creature with power \
                               and toughness each equal to its mana value.",
-                effect: StaticEffect::NoncreatureArtifactsAreCreatures,
+                effect: StaticEffect::NoncreatureArtifactsAreCreatures { yours: false },
             },
         ],
         ..enchantment("Titania's Song", cost(&[generic(3), g()]))

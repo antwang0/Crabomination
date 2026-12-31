@@ -15939,7 +15939,7 @@ pub(super) fn main_phase_action_with(
     // carry the battlefield past `MAX_BATTLEFIELD` is held.
     let can_play_land = state.can_player_play_land(seat) && land_drop_fits_board(state, seat);
     if can_play_land
-        && let Some(land_id) = pick_land_to_play(state, seat, w)
+        && let Some(land_id) = pick_land_to_play(state, seat, w).or_else(|| super::command_zone::pick_card_as_land(state, seat))
     {
         let action = GameAction::PlayLand(land_id);
         if let Some(g) = GameState::accept_on(state, action.clone()) {
@@ -25650,7 +25650,7 @@ fn affords_with_fewer_pips(state: &GameState, seat: usize, card: &crate::card::C
     let mut cost = state.relax_cost_colors(&card.definition.cost).into_owned();
     crate::game::actions::apply_colored_cost_statics(state, seat, card, None, &mut cost);
     let srcs = have.cost_sources();
-    let extra = crate::game::actions::extra_cost_for_spell_over(state, seat, card, None, &[], srcs.battlefield());
+    let extra = crate::game::actions::extra_cost_for_spell_over(state, seat, card, None, &[], srcs.taxing());
     let have = &have.get().for_spell(state, seat, card);
     colors_afford(&cost, have) && total_affords(&cost, have, extra, cost_reduction_audited(state, seat, card, srcs))
 }
@@ -25708,7 +25708,7 @@ fn can_afford_in_state_with_full(
         card,
         None,
         &[],
-        srcs.battlefield(),
+        srcs.taxing(),
     );
     // Coloured surcharges (the Leech cycle) can't ride the generic `extra`
     // channel, so they join the printed cost before relaxation. Borrowed when

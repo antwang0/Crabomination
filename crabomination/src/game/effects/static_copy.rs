@@ -149,6 +149,20 @@ impl GameState {
         true
     }
 
+    /// `cid` is a copy from here on: `original` is what it is again once it leaves.
+    pub(crate) fn note_copied(&mut self, cid: CardId, original: std::sync::Arc<crate::card::CardDefinition>) {
+        self.temporary_copies.push(crate::game::TempCopy {
+            in_pile: false,
+            until_turn_of: None,
+            shapeshifter: false,
+            card: cid,
+            original_name: original.name.to_string(),
+            original: Some(original),
+            duration: crate::effect::Duration::Permanent,
+            source: None,
+        });
+    }
+
     /// CR 707.2 — `cid` (a permanent) becomes a copy of `src_def`, the
     /// copiable values `Effect::BecomeCopyOf` read; instance state stays.
     #[allow(clippy::too_many_arguments)]
@@ -216,15 +230,7 @@ impl GameState {
             // printed card again; `revert_copy_on_leave`
             // restores this (a dead Clone is a Clone in the
             // graveyard, so Vizier's embalm stays available).
-            self.temporary_copies.push(crate::game::TempCopy { in_pile: false,
-    until_turn_of: None,
-    shapeshifter: false,
-                card: cid,
-                original_name: original.name.to_string(),
-                original: Some(original),
-                duration: crate::effect::Duration::Permanent,
-                source: None,
-            });
+            self.note_copied(cid, original);
         }
     }
 

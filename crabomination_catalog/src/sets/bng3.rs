@@ -669,7 +669,7 @@ pub fn ragemonger() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Minotaur spells you cast cost {B}{R} less to cast.",
-            effect: StaticEffect::ColoredCostReduction {
+            effect: StaticEffect::ColoredOnlyCostReduction {
                 filter: R::HasCreatureType(CreatureType::Minotaur),
                 less: cost(&[b(), r()]),
             },

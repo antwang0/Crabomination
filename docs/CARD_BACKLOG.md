@@ -4293,11 +4293,8 @@ Still deferred / noticed:
   is printed "whenever a player casts a noncreature spell, they lose 2 life" but
   is modelled as an attack drain; Surging Sentinels and Descendant of Storms
   likewise carry synthesized bodies. Same class as the STX fabricated-name row.
-- ⏳ **Vanguard statics from the command zone.** `seat_vanguard` applies
-  `NoMaximumHandSize` at seating; a general "a command-zone avatar's static
-  abilities apply" pass would need the ~100 battlefield-scanning static
-  gathers to also walk command zones (Birds of Paradise Avatar, Dauntless
-  Escort Avatar, Ixidor-style face-down lords).
+- ✅ **Vanguard statics from the command zone** (`GameState::rule_sources`), and every avatar there is
+  (`decks::vanguard_b`).
 - ⏳ **`Effect::ApplyToTargets.max_targets` is a `u8`.** "X target creatures"
   currently rides `TargetsExactlyX` wrapping a fixed ceiling (Wave of
   Indifference uses 8). A `Value`-typed ceiling would drop the magic number.

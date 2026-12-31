@@ -293,7 +293,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == who)
-            .chain(command.filter(|c| c.definition.statics_in_command_zone));
+            .chain(command.filter(|c| c.command_zone_statics_active()));
         for c in sources {
             for sa in &c.definition.static_abilities {
                 match &sa.effect {

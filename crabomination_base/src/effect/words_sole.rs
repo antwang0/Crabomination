@@ -537,6 +537,11 @@ impl Effect {
             E::GrantNextMatchingSpellUndauntedThisTurn { filter } => format!("the next {} spell you cast this turn has undaunted", noun(filter)),
             E::ExchangeBasePowerPerpetually { .. } => "two target creatures perpetually exchange base power".into(),
             E::GainRandomMissingColor { what } => format!("{} becomes a random color it isn't", self.on(what)),
+            E::GainRandomKeywords { what, among, count, duration, .. } => {
+                let names: Vec<_> = among.iter().map(|k| k.words()).collect();
+                format!("{} gains {count} of {} at random{}", self.on(what), names.join(", "), duration.words())
+            }
+            E::OfferRandomCopies(o) => format!("copy {} random {} card(s); you may play one of the copies free", o.count.max(1), card_kind(&o.filter)),
             E::ChooseAmongRandom { count, .. } => format!("choose one of {count} offers chosen at random"),
             E::HealInsteadOfDestroyedThisTurn { .. } => format!("the next time {} would be destroyed this turn, remove all damage from it instead", self.target_phrase()),
             E::RedirectSpellTargetToHost { .. } => "the spell targets the enchanted creature instead".into(),

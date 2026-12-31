@@ -77,7 +77,7 @@ fn cheap(ab: &ActivatedAbility, fights: bool) -> bool {
         && !ab.return_self_cost
         && ab.return_permanent_cost.is_none()
         && ab.life_cost == 0
-        && !(ab.from_hand || ab.from_graveyard || ab.from_exile || ab.from_command_zone)
+        && !(ab.from_hand || ab.from_graveyard || ab.from_exile)
         && !crate::game::actions::is_mana_ability(&ab.effect)
 }
 
@@ -99,9 +99,11 @@ pub(super) fn pick_combat_ability(state: &GameState, seat: usize, w: &EvalWeight
     let mut budget: Option<u32> = None;
     let mut candidates: Vec<GameAction> = Vec::new();
     let mut seen: Vec<(&str, usize)> = Vec::new();
-    for c in state.battlefield.iter().filter(|c| c.controller == seat && !c.face_down) {
+    // A Vanguard avatar's too (CR 902.5a), from where it stands.
+    let board = state.battlefield.iter().filter(|c| c.controller == seat && !c.face_down).map(|c| (c, false));
+    for (c, commands) in board.chain(state.players[seat].command.iter().map(|c| (c, true))) {
         for (ability_index, ab) in c.definition.activated_abilities.iter().enumerate() {
-            if ab.tap_cost && c.tapped || !cheap(ab, ours.contains(&c.id)) || !(ab.sac_cost || matters(&ab.effect)) {
+            if ab.from_command_zone != commands || ab.tap_cost && c.tapped || !cheap(ab, ours.contains(&c.id)) || !(ab.sac_cost || matters(&ab.effect)) {
                 continue;
             }
             // Mana the second main phase wants is left alone: all of it, for an {X} spell.

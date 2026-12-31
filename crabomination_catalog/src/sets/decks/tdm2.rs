@@ -111,6 +111,7 @@ pub fn new_way_forward() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::PreventNextDamageToYouFromChosenSourceWithRider {
             filter: R::Any,
+            whole_turn: false,
             rider: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(

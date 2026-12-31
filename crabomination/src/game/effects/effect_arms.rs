@@ -352,7 +352,7 @@ pub(super) fn arm_group(effect: &Effect) -> u8 {
         | E::WatchHandArrivals { .. } | E::ChooseAmongRandom { .. } | E::MayPayValue { .. }
         | E::ChooseHandColorsForSource { .. } | E::ForgePlaneswalker { .. } | E::GrantWarpThisTurn { .. }
         | E::ManifestCards { .. } | E::CastRandomCopyFree { .. } | E::PreventRandomEachTimeThisTurn { .. }
-        | E::TokenOfRandomCard { .. } | E::LoseNonManaAbilities { .. } | E::FaceUpCostsLess { .. } | E::GetBoonNoting { .. }
+        | E::GainRandomKeywords { .. } | E::OfferRandomCopies { .. } | E::TokenOfRandomCard { .. } | E::LoseNonManaAbilities { .. } | E::FaceUpCostsLess { .. } | E::GetBoonNoting { .. }
         | E::DoubleTeam { .. } | E::ReturnRandomFromGraveyard { .. } | E::RandomGraveyardCardToBattlefieldElse { .. }
         | E::RedirectSpellTargetToSelf { .. } | E::RedirectYourDamageToChosen { .. } | E::AddCountersOfChosenKind { .. }
         | E::DamagedCreaturesDieThisTurn { .. } | E::ReturnDistinctManaValuesFromGraveyard { .. }

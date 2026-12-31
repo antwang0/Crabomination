@@ -520,6 +520,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::Pow2(v0)
         | V::HalfDown(v0)
         | V::CastCounterRemovalOr(v0) => { p.vals[0] = Some(&**v0); }
+        V::RandomBetween(lo, hi) => { p.vals = [Some(&**lo), Some(&**hi), None]; }
         V::HalfLibrarySizeRoundedUp(w0)
         | V::HalfLifeRoundedUp(w0)
         | V::DistinctTwoColorPairsControlled(w0)
@@ -2661,11 +2662,13 @@ impl Effect {
             Effect::SpellEntersWithKeywordCounter { what, .. }
             | Effect::SpellEntersTapped { what }
             | Effect::GainRandomMissingColor { what }
+            | Effect::GainRandomKeywords { what, .. }
             | Effect::FaceUpCostsLess { what, .. } => sel_has_target(what),
             Effect::AddCounterToBuriedSource { .. }
             | Effect::WatchHandArrivals
             | Effect::ChooseHandColorsForSource { .. }
             | Effect::CastRandomCopyFree { .. }
+            | Effect::OfferRandomCopies(_)
             | Effect::TokenOfRandomCard { .. } => false,
             Effect::PreventRandomEachTimeThisTurn { target, .. } => sel_has_target(target),
             Effect::NextSpellCosts { who, less, .. } => player_has_target(who) || value_has_target(less),

@@ -158,3 +158,38 @@ fn cr_801_10_a_lord_and_a_lock_in_range() {
         "Linvala is out of range"
     );
 }
+
+/// Can `seat` cast `def` with any mana it likes, on its own turn?
+fn casts(g: &mut GameState, seat: usize, def: CardDefinition) -> bool {
+    g.active_player_idx = seat;
+    let card_id = g.add_card_to_hand(seat, def);
+    for c in Color::ALL {
+        g.players[seat].mana_pool.add(c, 8);
+    }
+    g.priority.player_with_priority = seat;
+    g.would_accept(GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None })
+}
+
+/// CR 801.10 — "players" and "each player" of a static are those in range of its controller: a Rule of Law's second
+/// spell, a Sulfuric Vortex's life, a Spirit of the Labyrinth's second card and a Rites of Flourishing's
+/// second land.
+#[test]
+fn cr_801_10_players_are_those_in_range() {
+    let mut g = table(&[(0, catalog::rule_of_law)]);
+    for seat in [1, 2] {
+        g.players[seat].spells_cast_this_game_turn = 1;
+    }
+    assert_eq!((casts(&mut g, 1, catalog::grizzly_bears()), casts(&mut g, 2, catalog::grizzly_bears())), (false, true));
+
+    let mut g = table(&[(0, catalog::sulfuric_vortex)]);
+    for seat in 0..5 {
+        does(&mut g, seat, Effect::GainLife { who: Selector::You, amount: Value::ONE });
+    }
+    assert_eq!(lives(&g), [20, 20, 21, 21, 20]);
+
+    let g = table(&[(0, catalog::spirit_of_the_labyrinth)]);
+    assert_eq!((g.draw_cap_for(1), g.draw_cap_for(2)), (Some(1), None));
+
+    let g = table(&[(0, catalog::rites_of_flourishing)]);
+    assert_eq!((g.max_lands_per_turn(1), g.max_lands_per_turn(2)), (2, 1));
+}

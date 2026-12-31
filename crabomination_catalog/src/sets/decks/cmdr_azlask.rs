@@ -262,7 +262,7 @@ pub fn morophon_the_boundless() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Spells of the chosen type you cast cost {W}{U}{B}{R}{G} less.",
-                effect: StaticEffect::ColoredCostReduction {
+                effect: StaticEffect::ColoredOnlyCostReduction {
                     filter: R::IsSourceChosenCreatureType,
                     less: cost(&[w(), u(), crate::mana::b(), crate::mana::r(), g()]),
                 },

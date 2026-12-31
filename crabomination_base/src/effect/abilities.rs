@@ -614,7 +614,8 @@ pub enum StaticEffect {
     /// CR 613 — each noncreature artifact becomes an artifact creature
     /// (layer 4) with base power and toughness each equal to its mana value
     /// (layer 7b). March of the Machines.
-    NoncreatureArtifactsAreCreatures,
+    /// `yours`: only the controller's (Karn's vanguard card).
+    NoncreatureArtifactsAreCreatures { yours: bool },
     /// CR 205.4 / 613.1d — "All lands are no longer snow" (Melting): each
     /// permanent matching `filter` loses `supertype` (layer 4).
     MatchingLoseSupertype { filter: SelectionRequirement, supertype: crate::card::Supertype },
@@ -916,6 +917,14 @@ pub enum StaticEffect {
     /// Traben-for-opponents). Unlike `AdditionalCost`, the source's controller
     /// is exempt. Applied in `extra_cost_for_spell`.
     OpponentSpellsCostMore { filter: SelectionRequirement, amount: u32 },
+    /// "The first [filter] spell each opponent casts each turn costs {N} more to cast" (Heartwood Storyteller Avatar).
+    OpponentsFirstSpellEachTurnCostsMore { filter: SelectionRequirement, amount: u32 },
+    /// "If an instant or sorcery spell you cast would cause you to draw one or more cards, draw an additional card", and
+    /// it deals 1 additional damage to whatever it damages (Ral's Vanguard).
+    YourInstantsAndSorceriesDrawAndDealOneMore,
+    /// "You may play any colored card from your hand as a copy of a basic land card chosen at random that can produce
+    /// mana of one of the card's colors" (Dakkon Blackblade Avatar): a land play, CR 305.1.
+    ColoredHandCardsPlayAsRandomBasics,
     /// "Spells your opponents cast from graveyards or from exile cost {N}
     /// more to cast" (Aven Interrupter). The origin is the card's zone as the
     /// cost is figured, or the graveyard a hop-through-hand cast came from.

@@ -1046,6 +1046,8 @@ pub enum Value {
     /// The game's current turn number (CR 500 — the first turn is 1). Powers
     /// "the first upkeep" gates (Sentinel Dispatch).
     TurnNumber,
+    /// "A number chosen at random from [lo] to [hi]", both ends in. Drawn anew by every read: bind it with `WithX`.
+    RandomBetween(std::sync::Arc<Value>, std::sync::Arc<Value>),
     /// Equip abilities `who` activated this turn (Forge Anew's first equip).
     EquipsActivatedThisTurn(PlayerRef),
     /// Turns `who` has begun this game, the current one included (Serra Avenger:
@@ -3957,6 +3959,8 @@ pub enum KeywordAct {
     /// [`Exploited`](Self::Exploited) where the exploited creature wasn't a
     /// token (Skull Skaab).
     ExploitedNontoken,
+    /// CR 702.82 — a creature was devoured; it is the subject, as it was (Kresh the Bloodbraided Avatar).
+    Devoured,
     /// CR 702.154c — an attacking creature enlisted a creature; the attacker
     /// is the subject (Aradesh, the Founder).
     Enlisted,
@@ -4044,6 +4048,21 @@ pub enum KeywordAct {
     PlanarDieRolled,
     /// [`PlanarDieRolled`](Self::PlanarDieRolled) that came up blank (Pompeii).
     PlanarBlankRolled,
+}
+
+/// See [`Effect::OfferRandomCopies`].
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct RandomOffer {
+    pub filter: SelectionRequirement,
+    pub count: u32,
+    /// One card for each of these instead, with the same mana cost as it.
+    pub same_cost_as: Option<Selector>,
+    /// "You may pay [this]. If you do, choose one": asked once the copies are seen.
+    pub price: Option<crate::mana::ManaCost>,
+    /// What was drawn, by name: a parked ask comes back to the same cards.
+    pub drawn: Vec<String>,
+    /// `drawn` is the one chosen, and paid for.
+    pub settled: bool,
 }
 
 /// See [`Effect::Planar`]. "Until a player planeswalks" ends with
@@ -7470,6 +7489,12 @@ pub enum Effect {
     PreventRandomEachTimeThisTurn { target: Selector, most: u32 },
     /// Create a token that's a copy of a random [filter] card.
     TokenOfRandomCard { filter: SelectionRequirement },
+    /// "`what` gains [`count`] abilities chosen at random from among [`among`]"; `missing`: only from those it doesn't
+    /// have (Akroma, Angel of Wrath Avatar; Eight-and-a-Half-Tails Avatar).
+    GainRandomKeywords { what: Selector, among: Vec<Keyword>, count: u32, missing: bool, duration: Duration },
+    /// "Copy [cards chosen at random]. You may [cast one of the copies | create a token that's a copy] without paying."
+    /// (Jhoira of the Ghitu Avatar, Maelstrom Archangel Avatar).
+    OfferRandomCopies(Box<RandomOffer>),
     /// [`Self::MayPay`] of `generic` and `plus`.
     MayPayValue { description: String, generic: Value, plus: crate::mana::ManaCost, body: Box<Effect> },
     /// `what` loses all abilities except mana abilities, for good.
@@ -12535,6 +12560,10 @@ pub enum Effect {
     PreventNextDamageToYouFromChosenSourceWithRider {
         filter: crate::card::SelectionRequirement,
         rider: Box<Effect>,
+        /// "If damage would be dealt to you this turn by a source of your choice": each time, not the next one (Stuffy
+        /// Doll Avatar).
+        #[serde(default)]
+        whole_turn: bool,
     },
     /// Dismantle: put `amount` +1/+1 *or* charge counters on your `onto`
     /// permanent, kind and recipient picked at resolution (UI: `ChooseModes` +
@@ -13928,6 +13957,8 @@ pub enum DelayedTriggerKind {
 ///   one-shot trigger for later.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum OpeningHandEffect {
+    /// "At the beginning of the game, …" / "You begin the game with …", from the command zone (a Vanguard avatar).
+    BeginGame(Effect),
     /// "If this card is in your opening hand, you may exile it. If you do, …" (Time Sidewalk).
     ExileThen(Effect),
     /// "You may begin the game with this in your graveyard. If you do, …", from
@@ -14312,7 +14343,7 @@ pub fn static_effect_changes_card_types(effect: &StaticEffect) -> bool {
         SE::NotCreatureWhileDevotionBelow { .. }
         | SE::NotCreatureUnless { .. }
         | SE::NonAuraEnchantmentsAreCreatures { .. }
-        | SE::NoncreatureArtifactsAreCreatures
+        | SE::NoncreatureArtifactsAreCreatures { .. }
         | SE::SelfIsCreatureWhileCountersAtLeast { .. }
         | SE::SelfIsCreatureIf { .. } => true,
         SE::WhileClassLevelAtLeast { inner, .. }

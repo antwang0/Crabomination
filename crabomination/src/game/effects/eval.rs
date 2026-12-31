@@ -2968,6 +2968,11 @@ impl GameState {
                 .map(|c| c.power().max(0))
                 .fold(0i32, i32::saturating_add),
             Value::TurnNumber => self.turn_number as i32,
+            Value::RandomBetween(lo, hi) => {
+                use rand::RngExt;
+                let (lo, hi) = (self.evaluate_value(lo, ctx), self.evaluate_value(hi, ctx));
+                if hi <= lo { lo } else { self.rng.draw().random_range(lo..=hi) }
+            }
             // Turn 1 starts without an `advance_turn`, so it is not in the
             // tally: it belongs to `starting_player` (CR 103.5).
             Value::EquipsActivatedThisTurn(p) => self
@@ -8998,6 +9003,10 @@ impl GameState {
                         }),
                     // Sentinel — "blocking or blocked by this creature",
                     // read off `block_map` in both directions.
+                    R::BlockingYourCreature => self
+                        .block_map
+                        .get(cid)
+                        .is_some_and(|a| a.iter().any(|&a| self.battlefield_find(a).is_some_and(|c| c.controller == controller))),
                     R::BlockingOrBlockedBySource => source.is_some_and(|s| {
                         self.block_map.get(&card.id).is_some_and(|atk| atk.contains(&s))
                             || self.block_map.get(&s).is_some_and(|atk| atk.contains(&card.id))
@@ -9097,6 +9106,7 @@ impl GameState {
                     R::HasDisturb => card.definition.has_disturb(),
                     R::FaceDownCreatureCard => card.face_down && card.face_up_def.as_ref().is_some_and(|d| d.is_creature()),
                     R::HasUnearth => card.definition.has_unearth(),
+                    R::WasUnearthed => self.was_unearthed(card),
                     R::HasMarkedDamage => card.damage > 0,
             R::HasHybridManaInCost => card.definition.cost.has_hybrid(),
             R::HasExhaustAbility => card.definition.activated_abilities.iter().any(|a| a.exhaust),
@@ -9718,7 +9728,7 @@ impl GameState {
                         card.definition.cost.cmc() <= n
                     }
                     // Unresolved X-relative filter (no X in scope here).
-                    R::ManaValueAtMostXFromCost | R::ManaValueExactlyXFromCost | R::PowerAtMostXFromCost | R::PowerExactlyXFromCost | R::PowerPlusToughnessExactlyXFromCost | R::ToughnessAtMostXFromCost | R::ManaValueAtMostConverged => false,
+                    R::WithFewerCountersThanX(_) | R::ManaValueAtMostXFromCost | R::ManaValueExactlyXFromCost | R::PowerAtMostXFromCost | R::PowerExactlyXFromCost | R::PowerPlusToughnessExactlyXFromCost | R::ToughnessAtMostXFromCost | R::ManaValueAtMostConverged => false,
                     R::ManaValueAtLeast(n) => card.definition.cost.cmc() >= *n,
                     R::ManaValueExactly(n) => card.definition.cost.cmc() == *n,
                     R::ManaValueEqualsTriggerAmount => {
@@ -10551,6 +10561,7 @@ impl GameState {
             R::HasDisturb => card.definition.has_disturb(),
             R::FaceDownCreatureCard => card.face_down && card.face_up_def.as_ref().is_some_and(|d| d.is_creature()),
             R::HasUnearth => card.definition.has_unearth(),
+            R::WasUnearthed => self.was_unearthed(card),
             R::HasMarkedDamage => card.damage > 0,
             R::HasHybridManaInCost => card.definition.cost.has_hybrid(),
             R::HasExhaustAbility => card.definition.activated_abilities.iter().any(|a| a.exhaust),
@@ -10917,7 +10928,7 @@ impl GameState {
             }
             // Unresolved X-relative filter (callers concretize via `resolve_x`).
             // `CastManaSpent` is source-relative; no source here, so vacuous.
-            R::ManaValueAtMostXFromCost | R::ManaValueExactlyXFromCost | R::PowerAtMostXFromCost | R::PowerExactlyXFromCost | R::PowerPlusToughnessExactlyXFromCost | R::ToughnessAtMostXFromCost | R::ManaValueAtMostConverged | R::ManaValueAtMostCastManaSpent | R::ManaValueAtMostSourcePower | R::ManaValueAtMostSourceBasePower | R::ManaValueLessThanSourcePower | R::ManaValueAtMostLifeGainedThisTurn | R::ManaValueAtMostLifeLostThisTurn => false,
+            R::WithFewerCountersThanX(_) | R::ManaValueAtMostXFromCost | R::ManaValueExactlyXFromCost | R::PowerAtMostXFromCost | R::PowerExactlyXFromCost | R::PowerPlusToughnessExactlyXFromCost | R::ToughnessAtMostXFromCost | R::ManaValueAtMostConverged | R::ManaValueAtMostCastManaSpent | R::ManaValueAtMostSourcePower | R::ManaValueAtMostSourceBasePower | R::ManaValueLessThanSourcePower | R::ManaValueAtMostLifeGainedThisTurn | R::ManaValueAtMostLifeLostThisTurn => false,
             R::ManaValueAtLeast(n) => card.definition.cost.cmc() >= *n,
             R::ColoredManaSymbolsAtLeast(n) => card.definition.cost.colored_symbol_count() >= *n,
             R::ManaValueExactly(n) => card.definition.cost.cmc() == *n,
@@ -11304,6 +11315,7 @@ impl GameState {
             | R::DamagedThisTurnByMatching(_)
             | R::CrewedThisTurnByMatching(_)
             | R::BlockingOrBlockedBySource
+            | R::BlockingYourCreature
             | R::BlockingHostOfSource
             | R::BlockingOrBlockedByHostOfSource
             | R::BlockedBySourceThisTurn

@@ -227,7 +227,7 @@ pub fn knight_of_new_alara() -> CardDefinition {
             description: "Each other multicolored creature you control gets +1/+1 for each of its colors.",
             effect: StaticEffect::PumpTeamByControlledPermanents {
                 applies_to: R::Creature.and(R::OtherThanSource),
-                count_filter: R::Any,
+                count_filter: R::Multicolored,
                 per_power: 1,
                 per_toughness: 1,
                 count_graveyard: false,

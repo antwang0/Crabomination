@@ -213,8 +213,8 @@ four**, where a judge question on well-trodden cards failed one time in forty. W
 - ✅ **CR 810.9g-h, 810.10: "can't gain life", "can't lose life", nor pay any, and "can't get poison counters" hold for the team**; poison is read (Leeches, corrupted, Chained Throatseeker, proliferate) and removed as the
   team's (`effective_poison`, `take_poison`).
 - ✅ **CR 805.8: one effect that skips a turn or a combat for both teammates skips one** (`one_a_turn`), and who controls a player's turn or combat (Mindslaver) controls the team's.
-- ✅ **CR 801.8-801.15: a limited range of influence** (the Emperor) stops statics, "your opponents" locks (`reaches_foe`), attachments, the world rule, "you win the game" and "the game is a draw" (`game/range.rs`). **OPEN:** a
-  static that says "players" or "each player" and is no layer effect (Rule of Law, Leyline of Punishment) still reaches the whole table.
+- ✅ **CR 801.8-801.15: a limited range of influence** (the Emperor) stops statics, "your opponents" locks (`reaches_foe`), attachments, the world rule, "you win the game" and "the game is a draw" (`game/range.rs`). "Players" and "each
+  player" (Rule of Law, Sulfuric Vortex) too since the two-hundred-sixty-fifth (`GameState::reaches`). **OPEN:** the table-wide locks with no seat in hand (`graveyard_exile_locked`, `lands_cant_enter_the_battlefield`).
 - ✅ **CR 614.10: "skip your draw step"** (Necropotence, Colfenor's Plans), a skipped next draw step and Fasting's skip the step: a Howling Mine heard it begin, and players got priority in it. CR 614.10a: "skip your next turn"
   (Meditate, Chronatog) is spent on an extra turn, which is the next one.
 - ✅ **CR 702.179d: speed goes up by a trigger**, once a turn, that waits on the stack and can be countered.

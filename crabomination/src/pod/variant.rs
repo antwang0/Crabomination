@@ -37,6 +37,12 @@ pub(crate) enum Variant {
     Planechase,
     /// CR 904, seat 0 the archenemy.
     Archenemy,
+    /// CR 902, each seat an avatar at random.
+    Vanguard,
+    /// CR 904.12, a scheme deck each.
+    Rumble,
+    /// CR 901.15, one planar deck.
+    OnePlanarDeck,
     /// A Theros challenge deck in the last seat (`game/challenge.rs`).
     Challenge(ChallengeKind),
 }
@@ -53,6 +59,9 @@ const ALL: &[(&str, Variant)] = &[
     ("deploy", Variant::DeployCreatures),
     ("planechase", Variant::Planechase),
     ("archenemy", Variant::Archenemy),
+    ("vanguard", Variant::Vanguard),
+    ("rumble", Variant::Rumble),
+    ("onedeck", Variant::OnePlanarDeck),
     ("hydra", Variant::Challenge(ChallengeKind::Hydra)),
     ("horde", Variant::Challenge(ChallengeKind::Horde)),
     ("xenagos", Variant::Challenge(ChallengeKind::Xenagos)),
@@ -70,14 +79,14 @@ pub(crate) fn from_env() -> Option<Variant> {
     })
 }
 
-/// Every plane, phenomenon and scheme in the catalog, in catalog order.
-fn oversized() -> &'static [Vec<CardDefinition>; 3] {
-    static ALL: OnceLock<[Vec<CardDefinition>; 3]> = OnceLock::new();
+/// Every plane, phenomenon, scheme and vanguard in the catalog, in catalog order.
+fn oversized() -> &'static [Vec<CardDefinition>; 4] {
+    static ALL: OnceLock<[Vec<CardDefinition>; 4]> = OnceLock::new();
     ALL.get_or_init(|| {
-        let mut piles = [vec![], vec![], vec![]];
+        let mut piles = [vec![], vec![], vec![], vec![]];
         for f in catalog::sets::all_factories::all_catalog_card_factories() {
             let def = f();
-            let kind = [def.is_plane(), def.is_phenomenon(), def.is_scheme()].iter().position(|k| *k);
+            let kind = [def.is_plane(), def.is_phenomenon(), def.is_scheme(), def.is_vanguard()].iter().position(|k| *k);
             if let Some(k) = kind {
                 piles[k].push(def);
             }
@@ -88,7 +97,7 @@ fn oversized() -> &'static [Vec<CardDefinition>; 3] {
 
 /// CR 901.3 — a planar deck: fifteen of any planes and at most two phenomena.
 fn planar_deck(rng: &mut impl Rng) -> Vec<CardDefinition> {
-    let [planes, phenomena, _] = oversized();
+    let [planes, phenomena, ..] = oversized();
     let mut deck: Vec<_> = planes.sample(rng, 13).chain(phenomena.sample(rng, 2)).cloned().collect();
     deck.shuffle(rng);
     deck
@@ -147,6 +156,27 @@ impl Variant {
                 }
                 if let Some(team) = g.teams.iter_mut().find(|t| t.members.len() > 1) {
                     team.shared_life = Some(60);
+                }
+            }
+            Variant::Rumble => {
+                let decks = (0..n).map(|_| oversized()[2].sample(&mut g.rng.draw(), 20).cloned().collect()).collect();
+                g.seat_supervillains(decks);
+            }
+            // At least forty cards or ten a player, two phenomena a player at most.
+            Variant::OnePlanarDeck => {
+                let [planes, phenomena, ..] = oversized();
+                let mut deck: Vec<_> = {
+                    let rng = &mut g.rng.draw();
+                    planes.sample(rng, 40.max(10 * n)).chain(phenomena.sample(rng, 2 * n)).cloned().collect()
+                };
+                deck.shuffle(&mut g.rng.draw());
+                g.seat_communal_planar_deck(deck);
+                g.set_starting_plane(g.active_player_idx);
+            }
+            Variant::Vanguard => {
+                let dealt: Vec<_> = oversized()[3].sample(&mut g.rng.draw(), n).cloned().collect();
+                for (seat, def) in dealt.into_iter().enumerate() {
+                    g.seat_vanguard(seat, def);
                 }
             }
             Variant::Challenge(kind) => {

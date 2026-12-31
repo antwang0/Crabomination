@@ -1,6 +1,6 @@
 //! CR 313 / 902 — Vanguard avatars. Each starts in its owner's command zone
 //! (`GameState::seat_vanguard`), applies its CR 211/212 hand and life
-//! modifiers, and functions from there. Tests in `core_rules/cr_recent_vanguard`.
+//! modifiers, and functions from there. Tests in `core_rules/cr_902`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, SelectionRequirement as R,

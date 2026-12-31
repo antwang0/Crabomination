@@ -150,10 +150,11 @@ impl GameState {
             .iter()
             .filter(|c| !c.definition.static_abilities.is_empty())
             .flat_map(|c| {
+                let near = self.reaches(c.controller, p);
                 let opp_your_turn = self.on_active_team(c.controller) && self.reaches_foe(c.controller, p);
                 let attached_here = c.attached_to == Some(source);
                 self.live_statics(c).iter().map(move |sa| match &sa.effect {
-                    StaticEffect::ActivationTax { amount } => *amount,
+                    StaticEffect::ActivationTax { amount } if near => *amount,
                     StaticEffect::FilteredActivationTax { filter, amount }
                         if self.evaluate_requirement_static(
                             filter,

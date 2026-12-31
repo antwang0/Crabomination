@@ -14,6 +14,12 @@ impl GameState {
         !self.same_team(holder, seat) && (self.range_matrix.is_empty() || self.player_in_range_of(holder, seat))
     }
 
+    /// One that says "players" or "each player" speaks of `seat`: in range (CR 801.10).
+    #[inline]
+    pub(crate) fn reaches(&self, holder: usize, seat: usize) -> bool {
+        self.range_matrix.is_empty() || self.player_in_range_of(holder, seat)
+    }
+
     /// CR 801.10 — each effect of `out` reaches only what is in range of its source's controller.
     pub(super) fn confine_to_ranges(&self, out: &mut Vec<ContinuousEffect>) {
         for i in 0..out.len() {

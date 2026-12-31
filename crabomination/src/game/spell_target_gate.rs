@@ -48,6 +48,26 @@ impl GameState {
         self.spell_quality_rejection(spell, caster, t).map_or(Ok(()), Err)
     }
 
+    /// CR 702.47d / 608.2b — the target of `spell`'s spliced text `i` isn't legal any more. `None`: that text has none.
+    pub(crate) fn spliced_target_illegal(&self, spell: &CardInstance, i: usize, caster: usize, x: u32, targets: &[Target]) -> Option<bool> {
+        let filter = spell.spliced_effects.get(i)?.target_filter_for_slot(0)?.resolve_x(x);
+        let t = targets.get(i)?;
+        let gone = matches!(t, Target::Permanent(id)
+            if self.battlefield_find(*id).is_none() && !self.is_on_stack(*id) && !filter.mentions_offboard_zone());
+        Some(
+            gone || !self.evaluate_requirement_static(&filter, t, caster, Some(spell.id))
+                || self.spell_target_legal(spell, caster, t).is_err(),
+        )
+    }
+
+    /// CR 702.47d — `spell` has no target but in its spliced text, and none of those is legal.
+    pub(crate) fn only_spliced_targets_and_none_legal(&self, spell: &CardInstance, caster: usize, x: u32, targets: &[Target]) -> bool {
+        let mut left = (0..spell.spliced_effects.len())
+            .filter_map(|i| self.spliced_target_illegal(spell, i, caster, x, targets))
+            .peekable();
+        left.peek().is_some() && left.all(|gone| gone)
+    }
+
     /// The auto-picked target for `spell`'s slot 0 that its own qualities can
     /// reach: a protected pick is passed over for the next (the spell's
     /// analogue of `auto_target_for_ability`). `None` when none is left.

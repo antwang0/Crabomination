@@ -356,7 +356,7 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::Sought, GameEvent::Sought { .. }) => true,
         (A::PlanarDieRolled, GameEvent::PlanarDieRolled { .. })
         | (A::PlanarBlankRolled, GameEvent::PlanarDieRolled { face: crate::game::types::PlanarFace::Blank, .. }) => true,
-        (A::PutIntoHandFromLibrary | A::SoughtCard | A::FinalChapterTriggered | A::CrankedContraption, GameEvent::Acted { act: did, .. }) => act == *did,
+        (A::PutIntoHandFromLibrary | A::SoughtCard | A::Devoured | A::FinalChapterTriggered | A::CrankedContraption, GameEvent::Acted { act: did, .. }) => act == *did,
         (A::CountersRemoved, GameEvent::CounterRemoved { .. }) => true,
         (A::Specialized, GameEvent::Specialized { .. }) => true,
         (A::SpecializedFromGraveyard, GameEvent::Specialized { from_graveyard, .. }) => *from_graveyard,

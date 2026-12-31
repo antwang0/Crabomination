@@ -12,7 +12,7 @@ use crate::game::layers::{
     AffectedPermanents, ContinuousEffect, EffectDuration, Layer, Modification, PtSublayer,
 };
 use crate::game::types::{GameError, GameEvent, PendingTriggerPush, PlanarFace, Target};
-use crate::game::GameState;
+use crate::game::{GameState, selector_to_affected};
 
 /// What lasts "until a player planeswalks" (`GameState::planar_holds_end`),
 /// and two holds that outlast that.
@@ -26,6 +26,9 @@ pub(crate) struct PlanarHolds {
     pub(crate) cant_lose: Vec<usize>,
     /// Chaotic Aether.
     pub(crate) blanks_are_chaos: bool,
+    /// CR 901.15 — one planar deck, the planar controller's while they are it.
+    #[serde(default)]
+    pub(crate) communal: bool,
     /// Fixed Point in Time: until this seat's next turn, planeswalking off the
     /// die is chaos.
     pub(crate) walks_are_chaos_until_turn_of: Option<usize>,
@@ -142,12 +145,34 @@ impl GameState {
             return;
         }
         let seat = self.planar_controller();
+        if self.cold.planar.communal {
+            self.pass_planar_deck(seat);
+        }
         for id in self.face_up_planes() {
             if let Some(c) = self.command_card_mut(id) {
                 c.controller = seat;
             }
         }
         self.renew_matrix_permission(seat);
+    }
+
+    /// CR 901.15b — the communal planar deck, and what is face up off it, is `to`'s now.
+    pub(crate) fn pass_planar_deck(&mut self, to: usize) {
+        for q in (0..self.players.len()).filter(|&q| q != to) {
+            let of_the_planes = |c: &CardInstance| c.definition.is_plane() || c.definition.is_phenomenon();
+            if self.players[q].planar_deck.is_empty() && !self.players[q].command.iter().any(of_the_planes) {
+                continue;
+            }
+            let p = &mut self.players[q];
+            let mut deck: Vec<CardInstance> = p.planar_deck.drain(..).collect();
+            let (mut up, rest): (Vec<CardInstance>, Vec<_>) = p.command.drain(..).partition(of_the_planes);
+            p.command.extend(rest);
+            for c in deck.iter_mut().chain(&mut up) {
+                (c.owner, c.controller) = (to, to);
+            }
+            self.players[to].planar_deck.extend(deck);
+            self.players[to].command.extend(up);
+        }
     }
 
     /// A player planeswalks: what was to last until then ends, and what a plane
@@ -548,8 +573,68 @@ impl GameState {
     /// What a plane or a scheme does that the state-blind gather drops: gated and live-filtered keyword
     /// grants, and Two Streams Facility's waterfall (+2/+0 and haste).
     pub(in crate::game) fn push_plane_effects(&self, plane: &CardInstance, out: &mut Vec<ContinuousEffect>) {
-        if !plane.definition.is_plane() && !plane.definition.is_scheme() {
+        if !plane.command_zone_abilities_active() || plane.definition.is_conspiracy() {
             return;
+        }
+        for sa in self.live_statics(plane) {
+            // "Attacking creatures you control get +1/+0" (Goblin Warchief Avatar): who that is, as it stands.
+            if let StaticEffect::PumpPT { applies_to, power, toughness } = &sa.effect
+                && selector_to_affected(applies_to, plane).is_none()
+                && let Some(ids) = self.eager_static_targets(plane, applies_to)
+            {
+                out.push(ContinuousEffect {
+                    timestamp: plane.object_timestamp(),
+                    source: plane.id,
+                    affected: AffectedPermanents::Specific(ids),
+                    layer: Layer::L7PowerTough,
+                    sublayer: Some(PtSublayer::Modify),
+                    duration: EffectDuration::Indefinite,
+                    modification: Modification::ModifyPowerToughness(*power, *toughness),
+                });
+                continue;
+            }
+            if let StaticEffect::NoncreatureArtifactsAreCreatures { yours } = sa.effect {
+                wake_noncreature_artifacts(plane, yours, EffectDuration::Indefinite, out);
+                continue;
+            }
+            // "Creatures you control get +X/+0, where X is the number of cards in your hand" (Multani).
+            if let StaticEffect::PumpPTByValue { applies_to, power, toughness } = &sa.effect {
+                let Some(affected) = selector_to_affected(applies_to, plane) else { continue };
+                let ctx = EffectContext::for_ability(plane.id, plane.controller, None);
+                out.push(ContinuousEffect {
+                    timestamp: plane.object_timestamp(),
+                    source: plane.id,
+                    affected,
+                    layer: Layer::L7PowerTough,
+                    sublayer: Some(PtSublayer::Modify),
+                    duration: EffectDuration::Indefinite,
+                    modification: Modification::ModifyPowerToughness(
+                        self.evaluate_value(power, &ctx),
+                        self.evaluate_value(toughness, &ctx),
+                    ),
+                });
+                continue;
+            }
+            // "Each creature you control gets +1/+1 for each of its colors" (Reaper King Avatar).
+            let StaticEffect::PumpTeamByControlledPermanents { applies_to, per_power, per_toughness, per_own_color: true, .. } = &sa.effect
+            else {
+                continue;
+            };
+            let ids = self.battlefield.iter().filter(|c| c.controller == plane.controller);
+            let ids = ids.filter(|c| self.evaluate_requirement_static_on(applies_to, c, plane.controller, Some(plane.id)));
+            out.push(ContinuousEffect {
+                timestamp: plane.object_timestamp(),
+                source: plane.id,
+                affected: AffectedPermanents::Specific(ids.map(|c| c.id).collect()),
+                layer: Layer::L7PowerTough,
+                sublayer: Some(PtSublayer::Modify),
+                duration: EffectDuration::Indefinite,
+                modification: Modification::ModifyPtPerOwnColor {
+                    power: *per_power,
+                    toughness: *per_toughness,
+                    multicolored_only: false,
+                },
+            });
         }
         // The grants the state-blind path drops: gated ones (Prahv) and those
         // over live board state (Towashi's modified creatures).
@@ -598,4 +683,33 @@ impl GameState {
             out.push(effect(Layer::L7PowerTough, Some(PtSublayer::Modify), Modification::ModifyPowerToughness(2, 0)));
         }
     }
+}
+
+/// March of the Machines, and Karn's avatar for its owner's alone (`yours`): each noncreature artifact is an artifact
+/// creature with power and toughness each equal to its mana value.
+pub(in crate::game) fn wake_noncreature_artifacts(
+    source: &CardInstance,
+    yours: bool,
+    duration: EffectDuration,
+    out: &mut Vec<ContinuousEffect>,
+) {
+    use crate::card::SelectionRequirement as R;
+    let whose = if yours { R::Artifact.and(R::ControlledByYou) } else { R::Artifact };
+    let affected = AffectedPermanents::CardMatch {
+        source_controller: source.controller,
+        requirement: std::sync::Arc::new(whose.and(R::Not(std::sync::Arc::new(R::Creature)))),
+    };
+    let mut push = |layer, sublayer, modification| {
+        out.push(ContinuousEffect {
+            timestamp: source.object_timestamp(),
+            source: source.id,
+            affected: affected.clone(),
+            layer,
+            sublayer,
+            duration: duration.clone(),
+            modification,
+        })
+    };
+    push(Layer::L4Type, None, Modification::AddCardType(crate::card::CardType::Creature));
+    push(Layer::L7PowerTough, Some(PtSublayer::SetValue), Modification::SetPowerToughnessToManaValue);
 }

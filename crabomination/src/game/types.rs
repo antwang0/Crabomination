@@ -3094,6 +3094,11 @@ pub struct PreventedSource {
     pub rider: Option<crate::effect::Effect>,
     #[serde(default)]
     pub rider_controller: usize,
+    /// What the rider is an effect of: it, not the shielded source, deals the rider's damage.
+    #[serde(default)]
+    pub rider_source: Option<CardId>,
+    #[serde(default)]
+    pub rider_targets: Vec<Target>,
     /// As [`PreventionShield::spent`], for a `one_instance` shield.
     #[serde(default)]
     pub spent: bool,
@@ -3110,6 +3115,8 @@ impl PreventedSource {
             to_player: None,
             rider: None,
             rider_controller: 0,
+            rider_source: None,
+            rider_targets: Vec::new(),
             spent: false,
         }
     }

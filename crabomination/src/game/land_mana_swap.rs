@@ -38,7 +38,7 @@ impl GameState {
     /// the player orders them, and the last wins; a Plains Swamp under Naked
     /// Singularity makes either color, ruling 2004-10-04).
     pub(crate) fn land_mana_swap(&self, land: &CardInstance, player: usize) -> Option<LandManaSwap> {
-        let statics = self.board_has_mana_static();
+        let statics = self.board_has_mana_static() || self.command_zone_sources().next().is_some();
         let turn = self.players[player].lands_produce_color_this_turn;
         if !statics && turn.is_none() && self.land_mana_replacements_this_turn.is_empty() {
             return None;
@@ -57,7 +57,7 @@ impl GameState {
             found.push(LandManaSwap(if spares { Takes::Colored } else { Takes::Any }, one(c)));
         }
         if statics {
-            for c in self.battlefield.iter() {
+            for c in self.rule_sources() {
                 for sa in self.live_statics(c) {
                     match &sa.effect {
                         StaticEffect::LandsProduceTypeInstead(rows) => {

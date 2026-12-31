@@ -207,9 +207,9 @@ pub enum Modification {
     /// +N/+0 for each time the permanent has attacked this turn (Moraug).
     ModifyPowerPerTimesAttacked(i32),
     /// 7c — +per_power/+per_toughness for each of the affected creature's own
-    /// colors, only while it has two or more (Knight of New Alara). Reads the
+    /// colors, `multicolored_only` while it has two or more (Knight of New Alara). Reads the
     /// layer-5 computed colors of the same card.
-    ModifyPtPerOwnColorIfMulticolored(i32, i32),
+    ModifyPtPerOwnColor { power: i32, toughness: i32, multicolored_only: bool },
     SwitchPowerToughness,          // 7d
 }
 
@@ -301,7 +301,7 @@ pub fn modification_families(m: &Modification) -> u32 {
         | M::ModifyPowerToughness(..)
         | M::ModifyPtPerOwnCreatureType(..)
         | M::ModifyPowerPerTimesAttacked(_)
-        | M::ModifyPtPerOwnColorIfMulticolored(..)
+        | M::ModifyPtPerOwnColor { .. }
         | M::SwitchPowerToughness => 0,
     };
     let pt = if crate::game::modification_reduces_toughness(m) { F::TOUGHNESS_REDUCE } else { 0 };
@@ -1741,10 +1741,10 @@ fn compute_permanent_pass(
             Modification::ModifyPowerPerTimesAttacked(pp) => {
                 mod_power += pp * i32::from(card.times_attacked_this_turn);
             }
-            Modification::ModifyPtPerOwnColorIfMulticolored(pp, pt) => {
+            Modification::ModifyPtPerOwnColor { power: pp, toughness: pt, multicolored_only } => {
                 // Colors are final at layer 5, before this layer-7 effect.
                 let n = colors.len() as i32;
-                if n >= 2 {
+                if n >= 1 + i32::from(*multicolored_only) {
                     mod_power += pp * n;
                     mod_toughness += pt * n;
                 }
