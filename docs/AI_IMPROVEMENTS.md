@@ -47,7 +47,7 @@ played out. At 64 rollouts that is 1.29x its seat's due over the scored bot (x79
 | 3 | Keep two of the eight attack options for "everyone attacks" and "the best attack on a planeswalker" | With five or more attackers most options are nobody or one creature. 4 of 20 re-asked with 64 options changed to a clearly better attack (09.2) | **On since 2026-12-23** (`-ra`) | Nothing. Passed x66b in one bundle (50.97 +- 1.98, no loss) |
 | 4 | The bot that plays the search's rollouts must not aim removal at its own creatures | Holding removal with no enemy target, the client kept a castable card on 11 of 32 turns, against 0 of 57 when there was a target (01.1) | **On since 2026-12-23** (`-rg`) | Nothing. Passed x66b in one bundle (50.97 +- 1.98, no loss) |
 | 5 | Clean the search's move list (group A) | Junk copies take the eight places searched. 85 of 86 Garruk activations were the +2, and in 7 of 14 re-asked another move read 0.06+ better (07.1) | **On since 2026-12-23** (`-cf`, `-do`; A7 and A8 are in the second round) | Nothing. Passed x66b in one bundle (50.97 +- 1.98, no loss) |
-| 6 | Play the one-ply search against the client | The one-ply pilot won 72 % on a five-list field where the evidence-scored bot won 59 % (`FRA_SEARCH.md`). The two searches were never compared | Both built | Registered as x70b (`.ladder/x70/run.sh`): 400 games each against the same field, after x63b. They share a net slot, so not head to head |
+| 6 | ~~Play the one-ply search against the client~~ | The one-ply pilot won 72 % on a five-list field where the evidence-scored bot won 59 % (`FRA_SEARCH.md`). The two searches had never been compared | **Failed 2026-12-31** (x70b): 74.5 % and, with `--reserve-main`, 74.75 % against the client's 81.25 % on the same field, -6.75 +- 4.23 and -6.5 +- 4.4, for a 29th of its CPU | None: dropped by its rule |
 | 7 | ~~Finish the deck-value gate x63b~~ | Deck values fitted to the client's own games. The current ones come from the scored bot's games | **Failed 2026-12-24**: 47.25 % (44.9 to 49.6) over 600 pools, against a forecast of +2.9 points. The current values stay | None |
 | 8 | Let a better bot play the search's rollouts (`-rh`) | They are played by a bot that picks its spells at random. The scored bot there was never gated with today's search and FRA nets | Built, off; 2.8 times the CPU | Registered as an x69b screen at equal rollouts: 52.0 or it is dropped |
 
@@ -121,7 +121,9 @@ Rules the bot falls back on:
     **Built, off** (`-rw5`): at the 252 of 4,031 recorded reply windows where it changes the answer it gains 3.8 +- 1.9 points, about 0.8
     a game (ML_NOTES x69b). **On in FRA since 2026-12-25** (x74b).
 28. Search what to hold up: compare "cast now" with "keep the mana" through the opponent's turn. One-ply's `--reserve-main` does this
-    for one instant at a time. **Built, off** another way (`-rk-rt`): the playouts hold such cards themselves. Waits for its games (x69b).
+    for one instant at a time; it won one game more in 400 (x70b), which
+    says nothing either way. **Built, off** another way (`-rk-rt`): the playouts hold such cards themselves.
+    Waits for its games (x69b).
 29. Merge creatures into one option only if the pending spell doesn't touch them (seen in `fra_a_body_and_the_trick`). Moot with `-do`:
     no spell of the client's own is pending when it declares.
 30. Mulligans: never bottom a spell with five lands (6 of 16). The wider rule failed at 49.2. 02.4

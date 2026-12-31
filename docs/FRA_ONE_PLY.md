@@ -1,6 +1,6 @@
 # FRA one-ply search
 
-The opt-in `one-ply` pilot in `fra_card_eval` compares every move returned by the concrete decision menu. It runs in the two-player recommendation simulator. The regular recommender, the earlier instant model and the client keep their original defaults.
+The opt-in `one-ply` pilot in `fra_card_eval` compares every move returned by the concrete decision menu. It runs in the two-player recommendation simulator. The regular recommender, the earlier instant model and the client keep their original defaults. Against the client's own search it lost by 6.75 +- 4.23 points on one field (74.5 % to 81.25 %, 400 games each, 2026-12-31; ML_NOTES x70b), so it is not for the client.
 
 ## Which decisions are covered?
 

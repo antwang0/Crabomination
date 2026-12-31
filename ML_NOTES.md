@@ -12442,7 +12442,7 @@ The scored bot plays out both seats, so this favours replies that bot can follow
 *Tried and taken out the same day*: a rule keeping combat pumps out of a searched reply before the fight, made after the first three such
 replies averaged -20 points. Over the 13 replies it would have dropped by then, they gained 6.1 on average.
 
-## x70b / x71b: registered; the one-ply search against the client, and a deck chosen by play (2026-12-23)
+## x70b / x71b: the one-ply search against the client, and a deck chosen by play (registered 2026-12-23; both FAILED)
 
 **x70b** (`.ladder/x70/run.sh`, after x63b): one-ply search (every concrete menu move, three sampled worlds, the scored bot finishing the
 turn; with and without `--reserve-main`) and the client's pilot, each on five corpus decks against one field of 40 opponents, both on the
@@ -12452,6 +12452,19 @@ four FRA nets. It cost 12 CPU-s a game on a first try, against 20-45 for the cli
 the reply fixes (x74b) both on: `P-fp-ea-xs-pf-rw5-rx-cr2-cr3-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16+evid`. The two were adopted on different branches and
 met in the merge; no match has played them together. Field, seeds, both rounds and the rule stand; `.ladder/x70/drive.sh` plays them,
 `read.py` pairs the pilots by opponent.
+
+**x70b, played 2026-12-31: one-ply is dropped.** First round, 400 games a pilot against the same 40 opponents (`+-` is a 95 % interval, the
+opponent as the unit; `.ladder/x70/out.txt`):
+
+| pilot | won of 400 | less the client | CPU-s a game, one side searching |
+|---|---|---|---|
+| the client's | 81.25 % (325) | | 123 |
+| one-ply | 74.50 % (298) | -6.75 +- 4.23 | 4.2 |
+| one-ply with `--reserve-main` | 74.75 % (299) | -6.50 +- 4.41 | 4.5 |
+
+The rule dropped it at more than 3 below, so the second round was not played. The client won more with each of the five decks (4 to 9
+games of 80). `--reserve-main` won one game more in 400, too few to say anything about holding an instant (item 28). It is no verdict on one-ply
+per CPU-second: it had about a 29th of the client's time. It stays a tool of `fra_card_eval`.
 
 **x71b, `deck_race`** (list item E44). The production builder makes about 59 builds of a pool and the deck value picks one on paper.
 `deck_race::raced_sealed_build` takes the best eight by value (at most three a colour pair, each with the value-guided swaps the one pick
