@@ -12707,7 +12707,7 @@ window**. Rough: the games differ between the arms, and single decks read from 0
 From cell 7 on, the cells were played a deck at a time and joined (`join.py`): the container had restarted twice in two hours and a cell took
 four. Field, deck index and seeds are the cell's own, so the games are the registered ones. The order, the groups and the rule did not change.
 
-## x88b: a cheaper double-check for the app's bot, REGISTERED (2026-12-31, before any price and before any game)
+## x88b: a cheaper double-check for the app's bot, REGISTERED, then FAILED: 46.5 % (2026-12-31)
 
 No training. `-vf16-vp` (x76) is most of the time of the moves where it runs, and most of that goes on the scored bot's simulated attacks and
 blocks, each read by all four FRA nets (PERF `(-395)`). Two cheaper readers for those lines, both off by default
@@ -12738,6 +12738,22 @@ have been 19,108, nine hours; settled with no price read), and CPU a move at 72 
 Both readers are under the 0.02 bar, `-v0` is the cheaper, `-vq` joins: **the bundle is `-vq-v0`** (`.ladder/x88b/pieces`). Two cautions. The
 judge is the scored bot on material, the player `-v0` puts in the check, so this price flatters it; the match is what counts. And the whole check
 is only 10 to 20 % of a move's CPU since `(-395)`, so what can be won is 8 to 12 %.
+
+**The match, FAILED at the halfway stop (2026-12-31): 46.53 +- 2.65 over 720 games**, under the 47.0 that ends it, so the other six cells were
+not played. Nothing changes in the app; both switches stay in the code, off.
+
+| seed | 8011 | 8017 | 8039 | 8053 | 8069 | 8081 | all six |
+|---|---|---|---|---|---|---|---|
+| candidate won | 51.7 | 45.8 | 44.2 | 46.7 | 49.2 | 41.7 | **46.53** (35 pairs swept, 60 lost, 265 split) |
+
+- The interval (43.9 to 49.2) leaves out 50, so this is a loss, not just a missing proof: 32 of the 72 decks did worse, 15 better, 25 even. The
+  size is less sure than the sign, since a match that stops on a low reading reads a little low.
+- **The recorded-game price was wrong about this one**, in the way feared above: it said no loss (+0.025 +- 0.055 a decision). Its judge plays the
+  scored bot on material, so it cannot see what reading by the nets is worth. Do not let `corpus_regret` price a change of what a bot reads with.
+- Which half lost was not measured. `-vq` alone changed no answer at 72 positions, so `-v0` is the likely one. `-vq` alone would save about 4 %
+  of a move's CPU and `-vq-v1` about 6 %; neither has played, and the rule allows no second candidate on these seeds.
+- The binary was replaced once, after nine decks, by a profile-trained build of the same commit: two finished decks replayed the same pair for
+  pair. Both sides always played from one binary, with pinned searches.
 
 ## x75 to x80: REGISTERED (2026-12-24, on the user's machine; every rule in `.ladder/xNN/run.sh`, written before its first game)
 

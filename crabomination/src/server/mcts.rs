@@ -568,11 +568,13 @@ pub struct MctsConfig {
     /// checked as well, and taken if it reads better (ladder `-vp`).
     pub verify_close: bool,
     /// Under [`Self::verify`], stop once the first 4, 8 or 12 worlds have
-    /// settled it ([`settled_early`]). Off by default, ladder `-vq`.
+    /// settled it ([`settled_early`]). Off by default, ladder `-vq`; with
+    /// `-v0` it lost its gate (46.5 %, ML_NOTES x88b).
     pub verify_quick: bool,
     /// The scored rollouts' own reader. Under [`Self::verify`] most of the
     /// time goes on their simulated attacks and blocks (PERF `(-395)`).
-    /// [`RolloutReader::Leaf`] (default), ladder `-v1` one member, `-v0` none.
+    /// [`RolloutReader::Leaf`] (default), ladder `-v1` one member, `-v0` none
+    /// (lost its gate with `-vq`, ML_NOTES x88b).
     pub rollout_reader: RolloutReader,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole

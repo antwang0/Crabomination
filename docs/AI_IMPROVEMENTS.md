@@ -142,8 +142,9 @@ Rules the bot falls back on:
 36. A cheaper attack picker that gives the same answer: attacks are 40-53 % of the rollouts' work. Low: cheaper picks deep in a rollout
     were gated and lost (x53, 48.2 and 49.1), and twice the rollouts is worth only about 0.6 points (33).
 36a. A cheaper double-check (`-vf16-vp`): on the moves where it runs it is most of the time, and most of that is its simulated
-    attacks and blocks read by all four nets. The free half is done (2026-12-30, PERF `(-395)`: 36 % less CPU, same moves). Left, each
-    needing its own games: read those simulations with one net, or stop its 16 worlds once the answer is clear.
+    attacks and blocks read by all four nets. The free half is done (2026-12-30, PERF `(-395)`: 36 % less CPU, same moves). **The other
+    half failed 2026-12-31** (ML_NOTES x88b): reading those simulations by material and stopping its worlds early (`-vq-v0`) won only
+    46.5 +- 2.7 % for 8 % less CPU a move. Off. Reading by one net, or only stopping early, would save 4 to 6 % and has not played: low.
 
 ## D. Nets and training (each run needs the user's go-ahead)
 
