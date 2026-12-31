@@ -120,7 +120,7 @@ pub fn load_slot(slot: u8, path: &std::path::Path) -> Result<(), String> {
             if let Some(k) = p.strip_prefix("kappa=") {
                 kappa = k.parse().map_err(|e| format!("{p}: {e}"))?;
             } else {
-                nets.push(load_play_net(std::path::Path::new(p))?);
+                nets.push(Arc::new(load_play_net(std::path::Path::new(p))?));
             }
         }
         set_slot(slot, Some(Arc::new(Ensemble(nets, kappa))));
@@ -141,7 +141,7 @@ pub fn load_slot(slot: u8, path: &std::path::Path) -> Result<(), String> {
 /// `mean − κ · std` (population std of the member probabilities), clamped
 /// to [0, 1]. κ > 0 is pessimistic about positions the nets disagree on,
 /// κ < 0 optimistic; 0 is the plain mean (x28, 2026-12-05).
-pub struct Ensemble(pub Vec<PlayNet>, pub f32);
+pub struct Ensemble(pub Vec<Arc<PlayNet>>, pub f32);
 
 /// `CRAB_ENSEMBLE_CENSUS=1` (2026-12-20, PERF "(V9)" step 0): would one
 /// ensemble member per rollout pick the same move? The ensemble keeps each
@@ -224,6 +224,9 @@ impl NetEvaluator for Ensemble {
         let by_net: Vec<Vec<f32>> = self.0.iter().map(|net| net.forward_batch(states)).collect();
         (0..states.len()).map(|i| self.combine(&by_net.iter().map(|ps| ps[i]).collect::<Vec<_>>())).collect()
     }
+    fn member(&self, k: usize) -> Option<Arc<dyn NetEvaluator>> {
+        Some(self.0[k % self.0.len()].clone())
+    }
     fn eval_policy(&self, s: EncodedState) -> Option<f32> {
         self.0[0].eval_policy(s)
     }
@@ -271,7 +274,26 @@ thread_local! {
         const { RefCell::new((u64::MAX, [None, None, None, None, None, None])) };
 }
 
+/// Slot numbers from here to [`SLOT_TABLE`] name one net of an [`Ensemble`]
+/// ([`member_slot`]).
+const MEMBER_SLOTS: u8 = 16;
+
+/// The slot number of one net of `slot`'s [`Ensemble`], the `k`-th counted
+/// round, for a reader content with a quarter of the forwards; the whole
+/// slot when it holds a single net or none.
+pub fn member_slot(slot: u8, k: usize) -> u8 {
+    if slot == 0 || slot as usize >= NUM_SLOTS {
+        return slot;
+    }
+    MEMBER_SLOTS + (k % 16) as u8 * NUM_SLOTS as u8 + slot
+}
+
 fn net_for(slot: u8) -> Option<Arc<dyn NetEvaluator>> {
+    if (MEMBER_SLOTS..SLOT_TABLE).contains(&slot) {
+        let (k, slot) = ((slot - MEMBER_SLOTS) / NUM_SLOTS as u8, (slot - MEMBER_SLOTS) % NUM_SLOTS as u8);
+        let net = net_for(slot)?;
+        return Some(net.member(usize::from(k)).unwrap_or(net));
+    }
     let generation = GENERATION.load(Ordering::Acquire);
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
@@ -796,13 +818,33 @@ mod tests {
     /// (logits 0 and ln 3: 0.5 and 0.75, mean 0.625), not of their logits.
     #[test]
     fn an_ensemble_averages_member_probabilities() {
-        let e = Ensemble(vec![constant_net(0.0), constant_net(3f32.ln())], 0.0);
+        let e = Ensemble([constant_net(0.0), constant_net(3f32.ln())].map(Arc::new).into(), 0.0);
         let p = e.eval(EncodedState::default());
         assert!((p - 0.625).abs() < 1e-5, "{p}");
         // x28: κ = 1 subtracts the members' std (0.125 here).
-        let e = Ensemble(vec![constant_net(0.0), constant_net(3f32.ln())], 1.0);
+        let e = Ensemble([constant_net(0.0), constant_net(3f32.ln())].map(Arc::new).into(), 1.0);
         let p = e.eval(EncodedState::default());
         assert!((p - 0.5).abs() < 1e-5, "{p}");
+    }
+
+    /// [`member_slot`] reads one net of an ensemble, round and round, and a
+    /// single net or an empty slot as itself.
+    #[test]
+    fn a_member_slot_reads_one_net_of_the_ensemble() {
+        let slot = SLOT_VALUE_B;
+        let g = crate::game::two_player_game();
+        let p = |slot| win_prob(&g, 0, slot);
+        set_slot(slot, None);
+        assert_eq!(p(member_slot(slot, 0)), None);
+        let nets = [constant_net(0.0), constant_net(3f32.ln())].map(Arc::new);
+        set_slot(slot, Some(Arc::new(Ensemble(nets.into(), 0.0))));
+        let each: Vec<i32> = (0..3).map(|k| (p(member_slot(slot, k)).unwrap() * 1e3).round() as i32).collect();
+        assert_eq!(each, [500, 750, 500]);
+        assert!((p(slot).unwrap() - 0.625).abs() < 1e-5);
+        set_slot(slot, Some(Arc::new(constant_net(3f32.ln()))));
+        assert_eq!(p(member_slot(slot, 1)), p(slot));
+        set_slot(slot, None);
+        assert_eq!([0, SLOT_TABLE].map(|s| member_slot(s, 3)), [0, SLOT_TABLE]);
     }
 
     /// An ensemble has the belief head its first net has.
@@ -813,8 +855,8 @@ mod tests {
             0.0,
             vec![("head_opp.weight", vec![n, 1], vec![0.0; n]), ("head_opp.bias", vec![n], vec![0.0; n])],
         );
-        assert!(Ensemble(vec![net], 0.0).has_opp());
-        assert!(!Ensemble(vec![constant_net(0.0)], 0.0).has_opp());
+        assert!(Ensemble(vec![Arc::new(net)], 0.0).has_opp());
+        assert!(!Ensemble(vec![Arc::new(constant_net(0.0))], 0.0).has_opp());
     }
 
     /// Lethal power aimed at a planeswalker takes no player's life.
@@ -944,7 +986,7 @@ mod tests {
             states.push(s);
         }
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let nets: Vec<PlayNet> = FRA_NET.split(',').map(|f| load_play_net(&dir.join(f)).unwrap()).collect();
+        let nets: Vec<Arc<PlayNet>> = FRA_NET.split(',').map(|f| Arc::new(load_play_net(&dir.join(f)).unwrap())).collect();
         let lone: Vec<f32> = states.iter().map(|s| nets[0].forward(s)).collect();
         assert!(lone.iter().any(|p| *p != lone[0]), "the states differ to the net");
         let ensemble = Ensemble(nets, 0.0);

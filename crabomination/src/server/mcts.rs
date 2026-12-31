@@ -353,6 +353,19 @@ impl Drop for PinnedStreams {
     }
 }
 
+/// What the scored bot reads its simulated lines with while it plays a
+/// rollout ([`MctsConfig::heuristic_rollouts`], [`MctsConfig::verify`]). The
+/// rollout's end is the leaf's to score either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RolloutReader {
+    /// The leaf's own net, all of its members.
+    Leaf,
+    /// One member of the leaf's ensemble, another each round of the arms.
+    Member,
+    /// The material evaluation, no net at all.
+    Material,
+}
+
 /// Tunables for [`MctsBot`]. Every one of these trades search quality for
 /// wall clock, and the right setting is a measurement, so none of them are
 /// baked in.
@@ -554,6 +567,13 @@ pub struct MctsConfig {
     /// Under [`Self::verify`], a combat pick that fell inside the margin is
     /// checked as well, and taken if it reads better (ladder `-vp`).
     pub verify_close: bool,
+    /// Under [`Self::verify`], stop once the first 4, 8 or 12 worlds have
+    /// settled it ([`settled_early`]). Off by default, ladder `-vq`.
+    pub verify_quick: bool,
+    /// The scored rollouts' own reader. Under [`Self::verify`] most of the
+    /// time goes on their simulated attacks and blocks (PERF `(-395)`).
+    /// [`RolloutReader::Leaf`] (default), ladder `-v1` one member, `-v0` none.
+    pub rollout_reader: RolloutReader,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole
     /// list in one forward and only its top `menu_cut` moves (plus the
@@ -818,6 +838,8 @@ impl Default for MctsConfig {
             menu_anchor_rules: false,
             verify: 0,
             verify_close: false,
+            verify_quick: false,
+            rollout_reader: RolloutReader::Leaf,
             menu_cut: 0,
             policy_prompts: false,
             target_pick_bonus: 0.0,
@@ -1020,7 +1042,7 @@ impl MctsConfig {
 /// 2026-12-23 on the pilot's weights and `-pf<mask>` some of them
 /// ([`play_fixes`](super::bot::play_fixes)); `-ar` is
 /// [`MctsConfig::menu_anchor_rules`], `-vf<N>` [`MctsConfig::verify`] and
-/// `-vp` `verify_close`.
+/// `-vp` `verify_close`, `-vq` `verify_quick`; `-v1` / `-v0` are [`MctsConfig::rollout_reader`].
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -1055,7 +1077,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let mut cheap_attacks_from = None;
     // 2026-12-23: `ar` the exceptions to a small anchor margin.
     let mut anchor_rules = false;
-    let (mut verify, mut verify_close) = (0u32, false);
+    let (mut verify, mut verify_close, mut verify_quick, mut rollout_reader) = (0u32, false, false, RolloutReader::Leaf);
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -1081,6 +1103,12 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             anchor_rules = true;
         } else if p == "vp" {
             verify_close = true;
+        } else if p == "vq" {
+            verify_quick = true;
+        } else if p == "v1" {
+            rollout_reader = RolloutReader::Member;
+        } else if p == "v0" {
+            rollout_reader = RolloutReader::Material;
         } else if let Some(n) = p.strip_prefix("vf")
             && let Ok(n) = n.parse::<u32>()
         {
@@ -1238,6 +1266,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         menu_anchor_rules: anchor_rules,
         verify,
         verify_close,
+        verify_quick,
+        rollout_reader,
         menu_cut: cut,
         policy_prompts,
         win_discount,
@@ -1987,6 +2017,48 @@ use crate::server::ENGINE_STACK_BYTES as WORKER_STACK_BYTES;
 /// Playout ends the net reads together ([`MctsBot::arm_rollouts_seeded`]).
 const LEAF_BATCH: usize = 8;
 
+/// What may end the double-check before its last world
+/// ([`MctsBot::overrule_gap`]).
+struct Check {
+    /// No world but the first starts after this.
+    until: Option<std::time::Instant>,
+    /// Under [`MctsConfig::verify_quick`], what each playout has read.
+    quick: Option<std::sync::Mutex<Vec<Option<f64>>>>,
+    settled: std::sync::atomic::AtomicBool,
+}
+
+impl Check {
+    fn may_start(&self, job: usize) -> bool {
+        !self.settled.load(std::sync::atomic::Ordering::Relaxed)
+            && (job < 2 || self.until.is_none_or(|t| std::time::Instant::now() < t))
+    }
+
+    fn file(&self, reads: impl Iterator<Item = (usize, Option<f64>)>) {
+        let Some(quick) = &self.quick else { return };
+        let mut all = quick.lock().unwrap();
+        for (j, r) in reads {
+            all[j] = r;
+        }
+        if settled_early(all.as_chunks::<2>().0).is_some() {
+            self.settled.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+/// How many of a double-check's worlds settle it, if the first 4, 8 or 12
+/// do: they put the two moves over two standard errors apart, or none of
+/// them told the moves apart. Read off the worlds in their order, so the
+/// answer does not hang on how many threads played them.
+fn settled_early(worlds: &[[Option<f64>; 2]]) -> Option<usize> {
+    [4, 8, 12].into_iter().filter(|&k| k < worlds.len()).find(|&k| {
+        let Some(gaps) = worlds[..k].iter().map(|w| Some(w[0]? - w[1]?)).collect::<Option<Vec<f64>>>() else { return false };
+        let n = k as f64;
+        let mean = gaps.iter().sum::<f64>() / n;
+        let sd = (gaps.iter().map(|g| (g - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt();
+        gaps.iter().all(|g| g.abs() < 1e-9) || mean.abs() > 2.0 * sd.max(0.02) / n.sqrt()
+    })
+}
+
 /// Where a playout stopped, and the turn it started on.
 struct Leaf {
     g: GameState,
@@ -2112,12 +2184,12 @@ impl MctsBot {
     /// [`rollout`](Self::rollout), with `seat` casting no spell while the
     /// turn number is `hold` (the hold arm, [`MctsConfig::menu_hold_arm`]).
     fn rollout_holding(&self, g: GameState, seat: usize, hold: Option<u32>) -> f64 {
-        self.score_leaf(&self.play_out(g, seat, hold), seat)
+        self.score_leaf(&self.play_out(g, seat, hold, 0), seat)
     }
 
     /// The playout itself: where [`rollout_holding`](Self::rollout_holding)
-    /// ends, unscored.
-    fn play_out(&self, mut g: GameState, seat: usize, hold: Option<u32>) -> Leaf {
+    /// ends, unscored. `round` counts the arms' playouts round by round.
+    fn play_out(&self, mut g: GameState, seat: usize, hold: Option<u32>, round: usize) -> Leaf {
         timing::count(&timing::ROLLOUTS, 1);
         {
             let _t = timing::lap(&timing::DET_NS);
@@ -2138,6 +2210,13 @@ impl MctsBot {
         };
         let start_turn = g.turn_number;
         let stop_turn = g.turn_number + horizon;
+        let own = self.cfg.weights.net_slot;
+        let reader = match self.cfg.rollout_reader {
+            RolloutReader::Leaf => own,
+            RolloutReader::Member => super::net_eval::member_slot(own, round),
+            RolloutReader::Material => 0,
+        };
+        let scored = EvalWeights { net_slot: reader, ..self.cfg.weights };
         let net_rollouts = self.cfg.policy_rollouts && super::net_eval::slot_has_policy(self.cfg.policy_slot);
         let mut policy: Vec<Box<dyn Bot>> = (0..g.players.len())
             .map(|s| -> Box<dyn Bot> {
@@ -2151,7 +2230,7 @@ impl MctsBot {
                         search_draw().unwrap_or_else(|| rng().random::<u64>()) ^ s as u64,
                     ))
                 } else if self.cfg.heuristic_rollouts {
-                    Box::new(HeuristicBot::with_weights(self.cfg.weights))
+                    Box::new(HeuristicBot::with_weights(scored))
                 } else {
                     Box::new(self.uniform_rollout_bot())
                 }
@@ -2202,7 +2281,7 @@ impl MctsBot {
                         super::bot::decide_pending_policy(
                             &g,
                             pending.acting_player(),
-                            &self.cfg.weights,
+                            &scored,
                             &pending.decision,
                             false,
                         )
@@ -2856,7 +2935,7 @@ impl MctsBot {
                     .iter()
                     .map(|&s| {
                         let _pin = PinnedStreams::install(s);
-                        self.arm_rollout(state, seat, a, false).map(|l| self.score_leaf(&l, seat))
+                        self.arm_rollout(state, seat, a, false, 0).map(|l| self.score_leaf(&l, seat))
                     })
                     .collect()
             })
@@ -3246,8 +3325,16 @@ impl MctsBot {
         // search's own: no world starts later, and half a world is no reading.
         let until = (self.cfg.deadline_ms > 0)
             .then(|| std::time::Instant::now() + std::time::Duration::from_millis(u64::from(self.cfg.deadline_ms / 2)));
-        let read = judge.arm_rollouts_seeded(state, seat, &two, holding, &jobs, Some(&seeds), until);
-        for &(i, r) in read.as_chunks::<2>().0.iter().flatten() {
+        let quick = self.cfg.verify_quick.then(|| std::sync::Mutex::new(vec![None; jobs.len()]));
+        let check = Check { until, quick, settled: false.into() };
+        let read = judge.arm_rollouts_seeded(state, seat, &two, holding, &jobs, Some(&seeds), Some(&check));
+        let mut worlds: Vec<[Option<f64>; 2]> = read.as_chunks::<2>().0.iter().map(|w| w.map(|(_, r)| r)).collect();
+        if self.cfg.verify_quick {
+            worlds.resize(self.cfg.verify as usize, [None; 2]);
+            let enough = settled_early(&worlds).unwrap_or(worlds.len());
+            worlds.truncate(enough);
+        }
+        for (i, r) in worlds.iter().flat_map(|w| w.iter().enumerate()) {
             if let Some(r) = r {
                 sum[i] += r;
                 n[i] += 1;
@@ -3256,6 +3343,7 @@ impl MctsBot {
         let gap = (n[0] > 0 && n[1] > 0).then(|| sum[0] / f64::from(n[0]) - sum[1] / f64::from(n[1]));
         if root_log() {
             eprintln!("overrule T{} {:?} p{seat}: {:?} over {:?} reads {gap:+.3?}", state.turn_number, state.step, two[0], two[1]);
+            eprintln!("overrule worlds {worlds:.3?}");
         }
         gap
     }
@@ -3529,7 +3617,7 @@ impl MctsBot {
         hold: Option<usize>,
         jobs: &[usize],
         seeds: Option<&[u64]>,
-        until: Option<std::time::Instant>,
+        check: Option<&Check>,
     ) -> Vec<(usize, Option<f64>)> {
         let base = if seeds.is_none() { search_draw() } else { None };
         let census = super::net_eval::ensemble_census::on();
@@ -3537,7 +3625,7 @@ impl MctsBot {
             let i = jobs[j];
             let pin = seeds.map(|s| s[j]).or_else(|| base.map(|b| crn_seed(b, j as u32)));
             let _pin = pin.map(PinnedStreams::install);
-            self.arm_rollout(state, seat, &arms[i], hold == Some(i))
+            self.arm_rollout(state, seat, &arms[i], hold == Some(i), j / arms.len())
         };
         let score = |j: usize, leaf: Option<Leaf>| {
             let i = jobs[j];
@@ -3561,13 +3649,17 @@ impl MctsBot {
             }
             (i, r, None)
         };
+        let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
+        let workers = threads.min(jobs.len()).max(1);
         // Playouts run first and their ends are read together, `LEAF_BATCH`
         // at a time: the net's weights then load once a batch (PERF `(-395)`).
+        // A check that may stop early needs its first worlds read sooner.
+        let batch = if check.is_some_and(|c| c.quick.is_some()) { (LEAF_BATCH / workers).max(1) } else { LEAF_BATCH };
         let run = |next: &mut dyn FnMut() -> Option<usize>| {
             let mut out = Vec::new();
             loop {
                 let ends: Vec<(usize, Option<Leaf>)> =
-                    std::iter::from_fn(&mut *next).take(LEAF_BATCH).map(|j| (j, play(j))).collect();
+                    std::iter::from_fn(&mut *next).take(batch).map(|j| (j, play(j))).collect();
                 if ends.is_empty() {
                     return out;
                 }
@@ -3576,11 +3668,13 @@ impl MctsBot {
                     let boards = ends.iter().filter_map(|(_, l)| Some(&l.as_ref()?.g));
                     super::net_eval::prime(boards, seat, self.cfg.weights.net_slot);
                 }
+                let from = out.len();
                 out.extend(ends.into_iter().map(|(j, l)| (j, score(j, l))));
+                if let Some(check) = check {
+                    check.file(out[from..].iter().map(|&(j, (_, r, _))| (j, r)));
+                }
             }
         };
-        let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
-        let workers = threads.min(jobs.len()).max(1);
         // Hand each job's census reward to the calling thread's accumulator
         // (`ENSEMBLE_ALT`, read back by `prior_search`).
         let split = |all: Vec<(usize, Option<f64>, Option<f64>)>| -> Vec<(usize, Option<f64>)> {
@@ -3593,7 +3687,7 @@ impl MctsBot {
         let pull = || {
             run(&mut || {
                 let j = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                (j < jobs.len() && (j < 2 || until.is_none_or(|t| std::time::Instant::now() < t))).then_some(j)
+                (j < jobs.len() && check.is_none_or(|c| c.may_start(j))).then_some(j)
             })
         };
         if workers == 1 {
@@ -3620,7 +3714,7 @@ impl MctsBot {
 
     /// One rollout of `arm`: the hidden zones redealt *before* the arm is
     /// applied, a declaration stepped past its window, then played out.
-    fn arm_rollout(&self, state: &GameState, seat: usize, arm: &GameAction, hold: bool) -> Option<Leaf> {
+    fn arm_rollout(&self, state: &GameState, seat: usize, arm: &GameAction, hold: bool, round: usize) -> Option<Leaf> {
         let mut g = state.clone();
         self.determinise(&mut g, seat, &mut draw_rng());
         // A spell or ability played while `seat`'s declaration is still due
@@ -3654,7 +3748,7 @@ impl MctsBot {
         if rollout_log() {
             eprintln!("arm-rollout {arm:?}{}", if hold { " (hold)" } else { "" });
         }
-        Some(self.play_out(g, seat, hold.then_some(state.turn_number)))
+        Some(self.play_out(g, seat, hold.then_some(state.turn_number), round))
     }
 
     /// The round-51 fetch arms: search a pending `SearchLibrary` instead of
@@ -4066,8 +4160,33 @@ mod tests {
         // Out of time it still has the first worlds to go by.
         let hasty = MctsBot::new(MctsConfig { deadline_ms: 1, ..bot.cfg });
         assert!(hasty.overrule_gap(&g, 0, &arms, None, 0, 1).is_some_and(|gap| gap > 0.0));
+        // Cheaper readers and an early stop see the same here, on any number
+        // of threads.
+        for (rollout_reader, verify_quick, menu_threads) in
+            [(RolloutReader::Member, false, 1), (RolloutReader::Material, true, 1), (RolloutReader::Leaf, true, 3)]
+        {
+            let cheap = MctsBot::new(MctsConfig { rollout_reader, verify_quick, menu_threads, verify: 16, ..bot.cfg });
+            assert_eq!(cheap.overrule_gap(&g, 0, &arms, None, 0, 2), Some(0.0));
+            assert!(cheap.overrule_gap(&g, 0, &arms, None, 0, 1).is_some_and(|gap| gap > 0.0));
+        }
         // Waiting wins as surely, so only the bad one is ruled out.
         assert!(bot.menu_window(&g, 0).is_some_and(|a| a != arms[1]));
+    }
+
+    /// `-vq`: the first 4, 8 or 12 worlds settle a check that is one-sided or
+    /// a dead heat, and nothing less does.
+    #[test]
+    fn a_check_stops_once_its_worlds_have_settled_it() {
+        let worlds = |gaps: &[f64]| -> Vec<[Option<f64>; 2]> { gaps.iter().map(|g| [Some(0.5 + g), Some(0.5)]).collect() };
+        assert_eq!(settled_early(&worlds(&[0.0; 16])), Some(4), "nothing tells them apart");
+        assert_eq!(settled_early(&worlds(&[0.2; 16])), Some(4));
+        assert_eq!(settled_early(&worlds(&[0.01; 16])), None, "too close to call");
+        let swing: Vec<f64> = (0..16).map(|k| if k < 4 { [0.3, -0.3][k % 2] } else { -0.3 }).collect();
+        assert_eq!(settled_early(&worlds(&swing)), Some(12), "four mixed worlds, then all one way");
+        assert_eq!(settled_early(&worlds(&[0.2; 4])), None, "the last world is no early stop");
+        let mut some = worlds(&[0.2; 16]);
+        some[3][1] = None;
+        assert_eq!(settled_early(&some), None, "a world not read yet");
     }
 
     /// `-lp` / `-wp`: what a pass of the second main phase leaves unused.
@@ -4567,6 +4686,10 @@ mod tests {
         assert_eq!((ruled.verify, ruled.verify_close), (0, false), "off by default");
         let checked = menu_profile("mcts-net67-menu-mc-df-anm5-ar-pf-vf12-vp").unwrap();
         assert_eq!((checked.verify, checked.verify_close, checked.menu_arms), (12, true, 8));
+        assert_eq!((checked.rollout_reader, checked.verify_quick), (RolloutReader::Leaf, false));
+        assert!(menu_profile("mcts-net67-menu-mc-vf16-vp-vq").unwrap().verify_quick);
+        assert_eq!(menu_profile("mcts-net67-menu-mc-vf16-vp-v1").unwrap().rollout_reader, RolloutReader::Member);
+        assert_eq!(menu_profile("mcts-net67-menu-mc-vf16-vp-v0").unwrap().rollout_reader, RolloutReader::Material);
         let all = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-ts-nn-ks").expect("the 2026-11-12 flags");
         assert!((all.win_discount - 0.02).abs() < 1e-9 && all.two_seat_leaf && all.menu_no_noise && all.menu_state_keys);
         assert!(all.menu_declare_fix && all.menu_anchor_material && (all.menu_anchor - 0.10).abs() < 1e-9);

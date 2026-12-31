@@ -2279,6 +2279,13 @@ pub trait NetEvaluator: Send + Sync {
         states.iter().map(|&s| self.eval(s.clone())).collect()
     }
 
+    /// One of the nets behind this one, the `k`-th counted round, or `None`
+    /// when it is a single net.
+    fn member(&self, k: usize) -> Option<std::sync::Arc<dyn NetEvaluator>> {
+        let _ = k;
+        None
+    }
+
     /// The policy head's logit for the state, or `None` without a policy
     /// head (the default; the search falls back to heuristic priors).
     fn eval_policy(&self, s: EncodedState) -> Option<f32> {
