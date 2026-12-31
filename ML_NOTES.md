@@ -12707,6 +12707,19 @@ window**. Rough: the games differ between the arms, and single decks read from 0
 From cell 7 on, the cells were played a deck at a time and joined (`join.py`): the container had restarted twice in two hours and a cell took
 four. Field, deck index and seeds are the cell's own, so the games are the registered ones. The order, the groups and the rule did not change.
 
+## x88b: a cheaper double-check for the app's bot, REGISTERED (2026-12-31, before any price and before any game)
+
+No training. `-vf16-vp` (x76) is most of the time of the moves where it runs, and most of that goes on the scored bot's simulated attacks and
+blocks, each read by all four FRA nets (PERF `(-395)`). Two cheaper readers for those lines, both off by default
+(`MctsConfig::rollout_reader`); the ends of the worlds stay with the four nets:
+
+- `-v1`: one of the four nets, another each world;
+- `-v0`: the material evaluation, no net.
+
+**The rule** (`.ladder/x88b/run.sh`): both are priced at the 600 recorded games' decisions, same dice on both sides; the cheaper in CPU whose mean
+loss a decision is under 0.02 points plays one match of 1,440 paired FRA sealed games against the app's pilot. Stop and fail after six cells
+under 47.0; PROPOSE at 49.5 or better with no group of three cells under 46.0. The question is "no loss": what it buys is time.
+
 ## x75 to x80: REGISTERED (2026-12-24, on the user's machine; every rule in `.ladder/xNN/run.sh`, written before its first game)
 
 - **x75, training.** Four FRA nets on one shared stream of 250,000 games (0.137 steps a game, seeds 43 / 97 / 151 / 199), then against the client's
