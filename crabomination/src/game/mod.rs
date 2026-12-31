@@ -8550,6 +8550,12 @@ impl GameState {
         }
     }
 
+    /// Is the table sharing one planar deck (CR 901.15)?
+    #[cfg(debug_assertions)]
+    pub(crate) fn planar_deck_is_communal(&self) -> bool {
+        self.cold.planar.communal
+    }
+
     /// CR 901.15 — one planar deck for the whole table, whose owner is whoever the planar controller is.
     pub fn seat_communal_planar_deck(&mut self, planes: Vec<crate::card::CardDefinition>) -> Vec<crate::card::CardId> {
         self.cold.planar.communal = true;

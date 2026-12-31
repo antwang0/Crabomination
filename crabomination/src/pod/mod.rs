@@ -965,6 +965,8 @@ fn owned_card_counts(g: &GameState) -> Vec<Vec<crate::card::CardId>> {
         for part in parts {
             if !part.is_token
                 && !g.is_conjured(part.id)
+                // CR 901.15b — a communal deck is the planar controller's, and passes on.
+                && !((part.definition.is_plane() || part.definition.is_phenomenon()) && g.planar_deck_is_communal())
                 && let Some(slot) = n.get_mut(part.owner)
             {
                 slot.push(part.id);
@@ -1831,7 +1833,7 @@ pub(crate) fn play_pod_game_observed(
                     // into the command zone too: only a hand or library strips them.
                     Off::Graveyard => c.definition.keeps_counters_off_battlefield,
                     // A face-up plane or scheme collects its own (Naar Isle, CR 311.4; Your Inescapable Doom).
-                    Off::Command => c.definition.keeps_counters_off_battlefield || c.definition.is_plane() || c.definition.is_scheme(),
+                    Off::Command => c.definition.keeps_counters_off_battlefield || c.definition.is_plane() || c.definition.is_scheme() || c.definition.is_vanguard(),
                     Off::Hand | Off::Library => false,
                 };
                 // Not `damage`: it is cleared as a card enters, not as it
@@ -1868,6 +1870,8 @@ pub(crate) fn play_pod_game_observed(
                     // the permanent (exile may hold a link's chosen card; a
                     // spell's gift recipient, `chosen_player`, rides along).
                     || (z != Off::Exile
+                        // An avatar chooses where it stands (CR 902.5).
+                        && !c.definition.is_vanguard()
                         && (c.chosen_creature_type.is_some()
                             || c.chosen_land_type.is_some()
                             || c.chosen_number.is_some()
