@@ -1,7 +1,7 @@
 //! Commander: the cards the **Timeless Wisdom** precon (C20, Gavi, Nest
 //! Warden) needed beyond what the catalog had (Descend upon the Sinful
 //! landed first with Desert Bloom, `cmdr_yuma.rs`). Tests in
-//! `tests/recent_b/cmdr_gavi.rs`.
+//! `tests/recent_a/cmdr_gavi.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

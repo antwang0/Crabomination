@@ -1,6 +1,6 @@
 //! Commander: the cards the **Mystic Intellect** precon (C19, Sevinne, the
 //! Chronoclasm) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_sevinne.rs`.
+//! `tests/recent_a/cmdr_sevinne.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EntersAsCopy, EventKind, EventScope, EventSpec,

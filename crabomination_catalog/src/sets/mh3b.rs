@@ -7,7 +7,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, Predicate, SelectionRequirement as R,
     Subtypes, TokenDefinition, TriggeredAbility,
 };
-use crate::effect::shortcut::{adapt, drain, etb, on_attack, on_cast, target_filtered, unearth};
+use crate::effect::shortcut::{both, adapt, drain, etb, on_attack, on_cast, target_filtered, unearth};
 use crate::effect::{LookPick, Duration, Effect, PlayerRef, Selector, StaticEffect, Value, ZoneDest};
 use crate::mana::{Color, b, colorless, cost, g, generic, r, u, w};
 
@@ -552,6 +552,9 @@ pub fn strix_serenade() -> CardDefinition {
 /// As an Aura it grants +1/+1 and afterlife 1.
 pub fn indebted_spirit() -> CardDefinition {
     use crate::effect::shortcut::afterlife;
+    // Its own is heard off a bestowed Aura too.
+    let mut own = afterlife(1);
+    own.event = EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource);
     CardDefinition {
         name: "Indebted Spirit",
         cost: cost(&[w()]),
@@ -562,7 +565,7 @@ pub fn indebted_spirit() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![afterlife(1)],
+        triggered_abilities: vec![own],
         bestow: Some(cost(&[generic(2), w()])),
         equipped_bonus: Some(EquipBonus {
             power: 1,
@@ -1031,16 +1034,19 @@ pub fn corrupted_shapeshifter() -> CardDefinition {
                 power: 3,
                 toughness: 3,
                 keywords: vec![Keyword::Flying], creature_types: vec![],
+                ..Default::default()
             },
             EntersChoiceMode {
                 power: 2,
                 toughness: 5,
                 keywords: vec![Keyword::Vigilance], creature_types: vec![],
+                ..Default::default()
             },
             EntersChoiceMode {
                 power: 0,
                 toughness: 12,
                 keywords: vec![Keyword::Defender], creature_types: vec![],
+                ..Default::default()
             },
         ]),
         ..Default::default()
@@ -1805,19 +1811,16 @@ pub fn essence_reliquary() -> CardDefinition {
             condition: Some(Predicate::IsTurnOf(PlayerRef::You)),
             // "… and all Auras you control attached to it" — the Auras first,
             // while the target still anchors them.
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: Selector::MatchingAmong {
+            effect: Effect::Move {
+                what: both(
+                    Selector::MatchingAmong {
                         inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
                         filter: R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::ControlledByYou),
                     },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-                Effect::Move {
-                    what: target_filtered(R::Permanent.and(R::ControlledByYou).and(R::OtherThanSource)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-            ]),
+                    target_filtered(R::Permanent.and(R::ControlledByYou).and(R::OtherThanSource)),
+                ),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             ..Default::default()
         }],
         ..Default::default()
@@ -1841,9 +1844,11 @@ pub fn etched_slith() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::Seq(vec![
-                Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-                Effect::ReflexiveTrigger {
+            effect: Effect::IfCountersPut {
+                body: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+                kind: CounterType::PlusOnePlusOne,
+                at_least: 1,
+                then: Box::new(Effect::ReflexiveTrigger {
                     body: Box::new(Effect::MayDo {
                         description: "Remove a counter from another target permanent or opponent?".into(),
                         body: Box::new(Effect::RemoveCountersUpTo {
@@ -1852,8 +1857,8 @@ pub fn etched_slith() -> CardDefinition {
                             only_helpful: true,
                         }),
                     }),
-                },
-            ]),
+                }),
+            },
         }],
         ..Default::default()
     }

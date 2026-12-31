@@ -1,6 +1,6 @@
 //! Commander: the cards the **Hail, Caesar** precon (PIP, Caesar, Legion's
 //! Emperor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_caesar.rs`.
+//! `tests/recent_a/cmdr_caesar.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -347,13 +347,11 @@ pub fn craig_boone_novac_guard() -> CardDefinition {
             otherwise: Box::new(Effect::DealDamage { to: target_filtered(R::Creature), amount: quests() }),
         }),
     };
-    // The target rides on the trigger itself rather than a `Reflexive`: a
-    // reflexive body's runtime target isn't carried into the continuation a
-    // prompting controller's answer resumes, so the accept was lost.
-    let mut boone = on_you_attack(Effect::Seq(vec![
+    // "When you do": a trigger of its own, aimed once the counters are there.
+    let mut boone = on_you_attack(crate::effect::shortcut::if_counters(
         Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::Const(2) },
-        shot,
-    ]));
+        Effect::ReflexiveTrigger { body: Box::new(shot) },
+    ));
     boone.event = boone.event.with_filter(Predicate::AttackedWithCountAtLeast { who: PlayerRef::You, at_least: 2 });
     CardDefinition {
         keywords: vec![Keyword::Reach, Keyword::Lifelink],
@@ -704,7 +702,7 @@ pub fn overseer_of_vault_76() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::PowerAtMost(3)) },
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsSource.or(R::Creature.and(R::PowerAtMost(3))) },
                 ),
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::ONE },
             },

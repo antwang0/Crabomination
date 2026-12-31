@@ -30,11 +30,9 @@ impl GameState {
                 let card = self.players[p].library.remove(0);
                 let hit = self.off_battlefield_card_matches(filter, &card, ctx.controller);
                 let cid = card.id;
-                let arrived = !self.route_to_graveyard(card, events);
+                let arrived = self.mill_card(p, card, events);
                 if arrived {
                     left -= 1;
-                    self.note_milled(p, cid);
-                    events.push(GameEvent::CardMilled { player: p, card_id: cid });
                 }
                 self.scratch.last_moved_cards.push(cid);
                 if hit && arrived {

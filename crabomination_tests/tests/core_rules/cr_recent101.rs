@@ -96,7 +96,7 @@ fn mill_then_to_hand_n_takes_the_priciest_eligible_card() {
         amount: Value::Const(5),
         filter: crabomination::card::SelectionRequirement::Creature,
         take: Value::ONE,
-        otherwise: None,
+        otherwise: None, mandatory: false
     };
     g.resolve_effect(&dig, &ctx).unwrap();
     assert!(g.players[0].hand.iter().any(|c| c.id == big), "the 7-drop is taken");

@@ -315,11 +315,21 @@ fn virtues() -> Vec<Keyword> {
         Keyword::ProtectionFromMulticolored,
         Keyword::ProtectionFromMonocolored,
         Keyword::ProtectionFromInstants,
+        Keyword::HexproofFromMonocolored,
+        Keyword::HexproofFromMulticolored,
     ];
     for c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] {
         k.push(Keyword::Protection(c));
         k.push(Keyword::HexproofFromColor(c));
     }
+    // The types some card has protection from.
+    use CreatureType as C;
+    let types = [
+        C::Angel, C::Archon, C::Assassin, C::Beast, C::Cleric, C::Demon, C::Devil, C::Dog,
+        C::Dragon, C::Elf, C::Goblin, C::God, C::Human, C::Kavu, C::Phyrexian, C::Rat,
+        C::Rogue, C::Salamander, C::Spirit, C::Vampire, C::Werewolf, C::Wizard, C::Zombie,
+    ];
+    k.extend(types.map(Keyword::ProtectionFromCreatureType));
     k
 }
 

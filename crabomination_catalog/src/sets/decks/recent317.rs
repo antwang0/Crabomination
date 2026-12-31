@@ -1,5 +1,5 @@
 //! Mirrodin (MRD) gap batch 2 — the Nim, the Shards, the artifact-count
-//! payoffs and the upkeep taxers. Tests in `recent_b/mrd`.
+//! payoffs and the upkeep taxers. Tests in `recent_a/mrd`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt,
@@ -7,7 +7,7 @@ use crate::card::{
     SelectionRequirement as R, Selector, StaticAbility, Subtypes, TokenDefinition,
     TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{etb, target_any, target_filtered};
+use crate::effect::shortcut::{both, etb, target_any, target_filtered};
 use crate::effect::{Duration, Effect, PlayerRef, StaticEffect, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w};
@@ -820,17 +820,17 @@ pub fn soul_nova() -> CardDefinition {
         "Soul Nova",
         cost(&[generic(3), w(), w()]),
         false,
-        Effect::Seq(vec![
-            Effect::Exile {
-                what: Selector::MatchingAmong {
+        Effect::Exile {
+            what: both(
+                Selector::MatchingAmong {
                     inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
-                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(
+                        crate::card::ArtifactSubtype::Equipment,
+                    ),
                 },
-            },
-            Effect::Exile {
-                what: target_filtered(R::Creature.and(R::IsAttacking)),
-            },
-        ]),
+                target_filtered(R::Creature.and(R::IsAttacking)),
+            ),
+        },
     )
 }
 

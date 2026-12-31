@@ -982,9 +982,8 @@ fn worms_of_the_earth_still_costs_two_lands_when_the_sacrifice_suspends() {
     g.step = TurnStep::Upkeep;
     g.fire_step_triggers(TurnStep::Upkeep);
     drain_stack(&mut g);
-    // The controller is offered first and declines; the opponent accepts.
+    // The controller has no lands to offer; the opponent accepts.
     assert!(g.pending_decision.is_some(), "the offer suspended for the UI seat");
-    g.submit_decision(DecisionAnswer::Bool(false)).expect("controller declines");
     g.submit_decision(DecisionAnswer::Bool(true)).expect("opponent accepts");
     // The sacrifice pick then suspends in its turn.
     for _ in 0..4 {

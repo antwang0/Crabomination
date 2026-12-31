@@ -328,12 +328,18 @@ pub fn kai_winn_faithless_leader() -> CardDefinition {
     let punish = |kind: EventKind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::OpponentControl)
             .with_filter(Predicate::EntityMatchesAny { what: Selector::TriggerSource, filter: R::NamedBySource }),
-        effect: Effect::LoseLife { who: Selector::Player(PlayerRef::Triggerer), amount: Value::Const(3) },
+        effect: Effect::LoseLife { who: Selector::Player(PlayerRef::TriggerEventPlayer), amount: Value::Const(3) },
     };
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         as_enters_effect: Some(Effect::NameCard { what: Selector::This, restrict_to: Some(R::Not(std::sync::Arc::new(R::Land))) }),
-        triggered_abilities: vec![punish(EventKind::SpellCast), punish(EventKind::AbilityActivated)],
+        triggered_abilities: vec![
+            punish(EventKind::SpellCast),
+            punish(EventKind::AbilityActivated),
+            // Mana abilities count.
+            punish(EventKind::TappedForMana),
+            punish(EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::ManaWithoutTap)),
+        ],
         ..creature(
             "Kai Winn, Faithless Leader",
             cost(&[generic(1), crate::mana::b()]),

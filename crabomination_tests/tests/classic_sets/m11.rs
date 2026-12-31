@@ -939,6 +939,7 @@ fn phylactery_lich_lives_and_dies_by_its_counter() {
     let mut ev = vec![];
     g.destroy_permanent(rock, false, &mut ev);
     g.check_state_based_actions();
+    drain_stack(&mut g);
     assert!(g.battlefield_find(lich).is_none(), "the anchor is gone, so is the Lich");
 }
 

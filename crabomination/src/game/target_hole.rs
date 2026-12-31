@@ -4,7 +4,7 @@
 //! ids start at 1 (`next_id`), so it names nothing and the slot's effect does
 //! nothing.
 
-use crate::card::CardId;
+use crate::card::{CardId, SelectionRequirement};
 use crate::effect::Effect;
 use crate::game::types::Target;
 
@@ -60,8 +60,8 @@ pub(crate) fn target_departed(
     }
 }
 
-/// [`target_departed`] over a trigger's slots past the first: each departed
-/// one holds its place as a hole, so its part of the effect does nothing
+/// [`target_departed`] over a trigger's slots past the first, with what no longer
+/// fits its slot's filter or can't be targeted (`illegal`): each holds its place as a hole, so its part of the effect does nothing
 /// (Omo's counter reached a commander that had gone home). Returns whether
 /// any of them is still legal.
 pub(crate) fn hole_departed_slots(
@@ -70,13 +70,20 @@ pub(crate) fn hole_departed_slots(
     mode: usize,
     bf_slots: u32,
     targets: &mut [Target],
+    illegal: impl Fn(&SelectionRequirement, &Target) -> bool,
 ) -> bool {
     let mut any_legal = false;
     for (i, t) in targets.iter_mut().enumerate() {
         if is_hole(t) {
             continue;
         }
-        if target_departed(g, effect, mode, bf_slots, i + 1, t) {
+        let refused = || {
+            u8::try_from(i + 1)
+                .ok()
+                .and_then(|slot| effect.target_filter_for_slot_in_mode(slot, Some(mode)))
+                .is_some_and(|f| illegal(f, t))
+        };
+        if target_departed(g, effect, mode, bf_slots, i + 1, t) || refused() {
             *t = TARGET_HOLE;
         } else {
             any_legal = true;

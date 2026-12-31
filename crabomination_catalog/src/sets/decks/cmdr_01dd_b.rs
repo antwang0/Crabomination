@@ -35,7 +35,7 @@ pub fn harpoon_sniper() -> CardDefinition {
             tap_cost: true,
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature.and(R::IsAttacking.or(R::IsBlocking))),
-                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(merfolk()))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::HasCreatureType(CreatureType::Merfolk).and(R::ControlledByYou)))),
             },
             ..Default::default()
         }],

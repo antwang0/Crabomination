@@ -1,6 +1,6 @@
 //! Darksteel completion batch 2 — the rares (Memnarch, Death Cloud, Lich's
 //! Tomb), the remaining artifact-matters uncommons, and the Pulse cycle.
-//! Tests in `recent_b/dst`.
+//! Tests in `recent_a/dst`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

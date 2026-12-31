@@ -1086,7 +1086,11 @@ pub fn kambal_profiteering_mayor() -> CardDefinition {
                 // opponent loses 1 life and you gain 1 life." One life for the
                 // batch — this half carries no once-each-turn rider, unlike
                 // the copy half above, so it pins against the fan-out here.
-                event: EventSpec::new(EventKind::TokenCreated, EventScope::YourControl)
+                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
+                    .with_filter(crate::card::Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: crate::card::SelectionRequirement::IsToken,
+                    })
                     .once_per_batch(),
                 effect: Effect::Seq(vec![
                     Effect::LoseLife {
@@ -1442,12 +1446,10 @@ pub fn oko_the_ringleader() -> CardDefinition {
             },
             crate::card::LoyaltyAbility {
                 loyalty_cost: -5,
-                effect: Effect::CreateTokenCopyOf {
-                    source: Selector::EachPermanent(
-                        R::ControlledByYou
-                            .and(R::Not(std::sync::Arc::new(R::Land)))
-                            .and(R::OtherThanSource),
-                    ),
+                effect: Effect::ForEach { selector: Selector::EachPermanent(
+                    R::ControlledByYou.and(R::Not(std::sync::Arc::new(R::Land))).and(R::OtherThanSource),
+                ), body: Box::new(Effect::CreateTokenCopyOf {
+                    source: Selector::TriggerSource,
                     count: Value::ONE,
                     who: PlayerRef::You,
                     extra_creature_types: vec![],
@@ -1461,7 +1463,7 @@ pub fn oko_the_ringleader() -> CardDefinition {
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
-                },
+                }) },
                 ..Default::default()
             },
         ],

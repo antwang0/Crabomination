@@ -1,6 +1,7 @@
-//! CR 612.1 — creature-type word rewrites over a serialized definition.
+//! CR 612.1 — word rewrites (creature types, colors, basic land types) over a serialized definition.
 
-use crate::card::{CardDefinition, CreatureType};
+use crate::card::{CardDefinition, CounterType, CreatureType, LandType};
+use crate::mana::Color;
 
 /// `def` with every printed instance of `from` rewritten as `to` — type line,
 /// filters and ability bodies alike; `name` is skipped so a card called "Goblin
@@ -39,4 +40,84 @@ fn rewrite_json_words(v: serde_json::Value, from: &str, to: &str) -> serde_json:
         ),
         other => other,
     }
+}
+
+/// Where a color in a definition is a word ("nonblack", "protection from red",
+/// "a 1/1 green"), not a mana symbol or the color of an object (CR 612.2).
+const COLOR_WORDS: &[&str] = &[
+    "HasColor", "Protection", "HexproofFromColor", "HexproofExceptColors", "ShroudExceptColors",
+    "SpellsOfColorCastThisTurn", "DevotionTo", "DevotionToToughness", "ManaValueAtMostDevotion",
+    "ManaValueAtMostDevotionTo", "SelfCostReducedByDevotion", "ColorIsMostCommonAmongPermanents",
+    "TriggerSourceHasColor", "SacrificedWasColor", "LastDiscardedWasColor", "GrantHexproofFromColorThisTurn",
+    "ShieldFromColoredSpellsThisTurn", "BecomeColor", "SetColorOfMatching", "ReduceColorDamageToYouBy",
+    "AddDamageFromColorToPlayers", "YourColorSpellDamageDoubled", "PreventThisDamageToColor",
+    "PreventDamageFromColorsThisTurn", "CopiesAreColor", "gain_life_from_colors", "gain_life_colors",
+    "source_color", "reflect_color", "set_colors", "add_colors", "added_colors", "override_colors",
+];
+
+/// `f` over every color word (`land: false`) or basic land type word of `v`.
+fn each_word(v: &mut serde_json::Value, land: bool, word: bool, f: &mut dyn FnMut(&mut String)) {
+    use serde_json::Value;
+    match v {
+        Value::String(s) if word => f(s),
+        Value::Array(a) => a.iter_mut().for_each(|x| each_word(x, land, word, f)),
+        Value::Object(o) => {
+            // A token's or an animated permanent's colors go with its size.
+            let sized = o.contains_key("power") && !o.contains_key("color_override");
+            for (k, x) in o.iter_mut().filter(|(k, _)| *k != "name" && *k != "description") {
+                let word = land || word || COLOR_WORDS.contains(&k.as_str()) || (sized && k == "colors");
+                each_word(x, land, word, f);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn words(def: &CardDefinition, land: bool, all: &[String]) -> Vec<usize> {
+    let Ok(mut json) = serde_json::to_value(def) else { return Vec::new() };
+    let mut out = Vec::new();
+    each_word(&mut json, land, land, &mut |s| {
+        if let Some(i) = all.iter().position(|w| w == s).filter(|i| !out.contains(i)) {
+            out.push(i);
+        }
+    });
+    out
+}
+
+/// The color words `def` prints, in the order it does (CR 612.2).
+pub fn color_words(def: &CardDefinition) -> Vec<Color> {
+    let all = Color::ALL.map(|c| format!("{c:?}"));
+    words(def, false, &all).into_iter().map(|i| Color::ALL[i]).collect()
+}
+
+/// The basic land types `def` prints, type line and text.
+pub fn basic_land_words(def: &CardDefinition) -> Vec<LandType> {
+    let all = LandType::BASICS.map(|l| format!("{l:?}"));
+    words(def, true, &all).into_iter().map(|i| LandType::BASICS[i]).collect()
+}
+
+fn reworded(def: &CardDefinition, land: bool, from: String, to: String) -> Option<CardDefinition> {
+    let mut json = serde_json::to_value(def).ok()?;
+    each_word(&mut json, land, land, &mut |s| {
+        if *s == from {
+            s.clone_from(&to);
+        }
+    });
+    serde_json::from_value(json).ok()
+}
+
+/// `def` with the color word `from` rewritten as `to`; mana symbols stay.
+pub fn rewrite_color_word(def: &CardDefinition, from: Color, to: Color) -> Option<CardDefinition> {
+    reworded(def, false, format!("{from:?}"), format!("{to:?}"))
+}
+
+/// `def` with the basic land type `from` rewritten as `to`.
+pub fn rewrite_basic_land_type(def: &CardDefinition, from: LandType, to: LandType) -> Option<CardDefinition> {
+    reworded(def, true, format!("{from:?}"), format!("{to:?}"))
+}
+
+/// `def` with counters of kind `from` read as `to` — a frozen card's stand-in put right.
+pub fn rename_counter(def: &CardDefinition, from: CounterType, to: CounterType) -> Option<CardDefinition> {
+    let json = serde_json::to_value(def).ok()?;
+    serde_json::from_value(rewrite_json_words(json, &format!("{from:?}"), &format!("{to:?}"))).ok()
 }

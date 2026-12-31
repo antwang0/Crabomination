@@ -70,7 +70,7 @@ impl GameState {
     ) {
         let p = ctx.controller;
         let n = self.evaluate_value(count, ctx).max(0) as usize;
-        if n == 0 || self.player_cant_be_made_to_discard(p) {
+        if n == 0 || self.shielded_from_discard(p) {
             return;
         }
         let hand = &self.players[p].hand;

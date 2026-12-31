@@ -1,6 +1,6 @@
 //! Commander: the cards the **Paradox Power** precon (WHO, The Thirteenth
 //! Doctor + Yasmin Khan) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_thirteenth.rs`.
+//! `tests/recent_a/cmdr_thirteenth.rs`.
 
 use std::sync::Arc;
 
@@ -251,7 +251,7 @@ pub fn dan_lewis() -> CardDefinition {
             effect: StaticEffect::MatchingArtifactsAreEquipment {
                 filter: yours(R::Artifact),
                 equip: cost(&[generic(1)]),
-                power: 1,
+                power: 1, toughness: 0,
                 filtered_equip: None,
             },
         }],
@@ -880,20 +880,16 @@ pub fn ryan_sinclair() -> CardDefinition {
         // card ends the reveal rather than being skipped.
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
             Effect::ExileTopUntilNonland { who: PlayerRef::You },
-            Effect::If {
-                cond: Predicate::ValueAtMost(
-                    Value::ManaValueOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Nonland })),
-                    Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                ),
-                then: Box::new(Effect::CastWithoutPayingImmediate {
-                    what: Selector::ExiledThisResolution { filter: R::Nonland },
+            Effect::WithX {
+                x: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                body: Box::new(Effect::CastWithoutPayingImmediate {
+                    what: Selector::ExiledThisResolution { filter: R::ManaValueAtMostXFromCost.as_a_spell() },
                     source_zone: Zone::Exile,
                     exile_after: false,
                     copy: false,
                     reduce_generic: 0,
                     pay_own_cost: false,
                 }),
-                else_: Box::new(Effect::Noop),
             },
             Effect::BottomInRandomOrder { what: Selector::ExiledThisResolution { filter: R::Any } },
         ]))],

@@ -2092,6 +2092,7 @@ fn galloping_lizrog_doubles_counters() {
     let b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.battlefield_find_mut(a).unwrap().add_counters(CounterType::PlusOnePlusOne, 2);
     g.battlefield_find_mut(b).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([9; 2].map(crabomination::decision::DecisionAnswer::Amount)));
     let lizrog = g.move_card_to_battlefield_for_test(0, catalog::galloping_lizrog());
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(a).unwrap().counter_count(CounterType::PlusOnePlusOne), 0, "a drained");

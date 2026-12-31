@@ -733,6 +733,7 @@ fn will_scholar_of_frost() -> CardDefinition {
                     min_targets: 0,
                     filter: SelectionRequirement::Permanent,
                     effect: Box::new(Effect::Seq(vec![
+                        Effect::Exile { what: Selector::Target(0) },
                         Effect::CreateToken {
                             who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                             count: Value::ONE,
@@ -749,7 +750,6 @@ fn will_scholar_of_frost() -> CardDefinition {
                                 ..Default::default()
                             }),
                         },
-                        Effect::Exile { what: Selector::Target(0) },
                     ])),
                 },
                 ..Default::default()
@@ -954,12 +954,15 @@ pub fn blex_vexing_pest() -> CardDefinition {
 /// Codie, Vociferous Codex — {3} Legendary Artifact Creature — Book Construct
 /// 1/4. You can't cast permanent spells. {4}, {T}: Add {W}{U}{B}{R}{G}; when
 /// you next cast a spell this turn, exile from the top until an instant or
-/// sorcery with lesser mana value, castable free (filtered Discover).
+/// sorcery with lesser mana value, castable free this turn.
 pub fn codie_vociferous_codex() -> CardDefinition {
     use crate::effect::{ActivatedAbility, ManaPayload, StaticEffect};
     use crate::mana::Color;
     let lesser_is = SelectionRequirement::HasCardType(CardType::Instant)
-        .or(SelectionRequirement::HasCardType(CardType::Sorcery));
+        .or(SelectionRequirement::HasCardType(CardType::Sorcery))
+        .and(SelectionRequirement::ManaValueAtMostXFromCost);
+    let spells_mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource));
+    let found = || Selector::ExiledThisResolution { filter: SelectionRequirement::InExile };
     CardDefinition {
         name: "Codie, Vociferous Codex",
         cost: cost(&[generic(3)]),
@@ -991,12 +994,32 @@ pub fn codie_vociferous_codex() -> CardDefinition {
                     ]),
                 },
                 Effect::OnYourNextSpellCastThisTurn {
-                    body: Box::new(Effect::Discover {
-                        n: Value::Diff(
-                            std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))),
-                            std::sync::Arc::new(Value::Const(1)),
-                        ),
-                        filter: Some(lesser_is),
+                    // Nothing has less than a mana value of 0.
+                    body: Box::new(Effect::If {
+                        cond: crate::effect::Predicate::ValueAtLeast(spells_mv(), Value::ONE),
+                        then: Box::new(Effect::WithX {
+                            x: Value::Diff(std::sync::Arc::new(spells_mv()), std::sync::Arc::new(Value::ONE)),
+                            body: Box::new(Effect::Seq(vec![
+                                Effect::RevealUntilFind {
+                                    who: PlayerRef::You,
+                                    find: lesser_is,
+                                    to: crate::effect::ZoneDest::Exile,
+                                    cap: Value::Const(1000),
+                                    life_per_revealed: 0,
+                                    miss_dest: crate::effect::RevealMissDest::BottomRandom,
+                                },
+                                Effect::GrantMayPlay {
+                                    what: found(),
+                                    duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                                    to_owner: false,
+                                    exile_after: false,
+                                    pay_own_cost: false,
+                                    any_color: false,
+                                },
+                                Effect::RestrictMayPlayToCasting { what: found() },
+                            ])),
+                        }),
+                        else_: Box::new(Effect::Noop),
                     }),
                 },
             ]),
@@ -1172,7 +1195,7 @@ pub fn flamescroll_celebrant() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Triggerer),
+                to: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::Const(1),
             },
         }],

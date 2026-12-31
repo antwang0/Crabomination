@@ -110,11 +110,14 @@ pub fn court_of_garenbrig() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::BecomeMonarch { who: PlayerRef::You }),
             at_your_upkeep(Effect::Seq(vec![
-                Effect::DistributeCounters {
-                    total: Value::Const(2),
-                    counter: CounterType::PlusOnePlusOne,
-                    filter: R::Creature,
-                    max_targets: 2,
+                Effect::OptionalTargets {
+                    min: 0,
+                    body: Box::new(Effect::DistributeCounters {
+                        total: Value::Const(2),
+                        counter: CounterType::PlusOnePlusOne,
+                        filter: R::Creature,
+                        max_targets: 2,
+                    }),
                 },
                 Effect::If {
                     cond: you_are_monarch(),

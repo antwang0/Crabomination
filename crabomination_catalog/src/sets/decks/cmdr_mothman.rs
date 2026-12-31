@@ -1,6 +1,6 @@
 //! Commander: the cards the **Mutant Menace** precon (PIP, The Wise Mothman)
 //! needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_mothman.rs`.
+//! `tests/recent_a/cmdr_mothman.rs`.
 
 use std::sync::Arc;
 
@@ -123,7 +123,7 @@ fn nonland_milled() -> EventSpec {
 }
 
 fn milled_this_turn(filter: R) -> R {
-    filter.and(R::InGraveyard).and(R::PutIntoGraveyardFromLibraryThisTurn)
+    filter.and(R::InGraveyard).and(R::MilledThisTurn)
 }
 
 // ── Commander ───────────────────────────────────────────────────────────────
@@ -172,7 +172,7 @@ pub fn agent_frank_horrigan() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         static_abilities: vec![StaticAbility {
             description: "Indestructible as long as it attacked this turn.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Indestructible,
                 condition: Predicate::SourceAttackedThisTurn,
             },
@@ -496,7 +496,7 @@ pub fn nightkin_ambusher() -> CardDefinition {
         })],
         static_abilities: vec![StaticAbility {
             description: "Can't be blocked as long as defending player has a rad counter.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Unblockable,
                 condition: Predicate::ValueAtLeast(Value::RadCountersAmong(PlayerRef::DefendingPlayer), Value::ONE),
             },
@@ -572,7 +572,7 @@ pub fn raul_trouble_shooter() -> CardDefinition {
             description: "Once during each of your turns, you may cast a spell from among cards in your graveyard milled this turn.",
             effect: StaticEffect::GraveyardCastOncePerTurn {
                 mv_at_most_counters: None,
-                filter: R::Nonland.and(R::PutIntoGraveyardFromLibraryThisTurn),
+                filter: R::Nonland.and(R::MilledThisTurn),
                 exile_after: false,
                 enters_tapped: false, finality: false,
             },

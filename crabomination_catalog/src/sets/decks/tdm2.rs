@@ -93,7 +93,7 @@ pub fn mardu_siegebreaker() -> CardDefinition {
                         enters_with_counters: None,
                         remove_keywords: vec![],
                     },
-                    Effect::JoinCombatAttackingPlayer { what: Selector::LastCreatedTokens, defender: PlayerRef::Triggerer },
+                    Effect::JoinCombatAttackingPlayer { what: Selector::LastCreatedTokens, defender: PlayerRef::Triggerer, or_walker: false },
                     Effect::SacrificeLastCreatedTokensAtNextEndStep,
                 ])),
             }),

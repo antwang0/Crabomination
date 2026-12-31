@@ -1417,6 +1417,7 @@ pub fn fathom_trawl() -> CardDefinition {
             find: R::Nonland,
             count: Value::Const(3),
             to: ZoneDest::Hand(PlayerRef::You),
+            any_order: true,
         },
     )
 }
@@ -1836,7 +1837,7 @@ pub fn tome_anima() -> CardDefinition {
     CardDefinition {
         static_abilities: ab(
             "This creature can't be blocked as long as you've drawn two or more cards this turn.",
-            StaticEffect::SelfHasKeywordIf { keyword: Keyword::Unblockable, condition: drew_two() },
+            StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Unblockable, condition: drew_two() },
         ),
         ..creature("Tome Anima", cost(&[generic(3), u()]), vec![CreatureType::Spirit], 3, 3)
     }

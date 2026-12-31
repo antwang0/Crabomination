@@ -354,14 +354,15 @@ fn veteran_warleader_counts_creatures_and_grants_a_keyword() {
 
     g.clear_sickness(leader);
     g.clear_sickness(ally);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Amount(2)]));
     g.perform_action(GameAction::ActivateAbility {
-        card_id: leader, ability_index: 2, target: None, additional_targets: vec![], x_value: None, mode: None,
+        card_id: leader, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
     })
     .expect("tap the Ally");
     drain_stack(&mut g);
     assert!(
         g.computed_permanent(leader).unwrap().keywords().contains(&Keyword::Trample),
-        "the third ability is trample"
+        "the third choice is trample"
     );
     assert!(g.battlefield_find(ally).unwrap().tapped, "the Ally paid the cost");
 }

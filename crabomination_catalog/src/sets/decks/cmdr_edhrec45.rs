@@ -145,6 +145,7 @@ pub fn depala_pilot_exemplar() -> CardDefinition {
             effect: Effect::MayPayX {
                 description: "Pay {X} to reveal the top X for Dwarves and Vehicles?".into(),
                 body: Box::new(Effect::RevealTopTakeMatchingToHand {
+                    may: false,
                     who: PlayerRef::You,
                     count: Value::XFromCost,
                     filter: dwarf().or(vehicle()),

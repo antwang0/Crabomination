@@ -35,7 +35,7 @@ pub fn pulmonic_sliver() -> CardDefinition {
             StaticAbility {
                 description: "All Slivers may be put on top of their owner's library instead of \
                               a graveyard.",
-                effect: StaticEffect::DiesToLibraryTopInstead { filter: slivers },
+                effect: StaticEffect::DiesToLibraryTopInstead { filter: slivers, may: true },
             },
         ],
         ..Default::default()

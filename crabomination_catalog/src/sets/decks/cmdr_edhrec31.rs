@@ -148,7 +148,7 @@ pub fn spiteful_prankster() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "During your turn, this creature has first strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::FirstStrike,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -226,7 +226,10 @@ pub fn eager_construct() -> CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         triggered_abilities: vec![etb(Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
-            body: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::ONE }),
+            body: Box::new(Effect::MayDo {
+                description: "Scry 1?".into(),
+                body: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::ONE }),
+            }),
         })],
         ..creature("Eager Construct", cost(&[generic(2)]), vec![CreatureType::Construct], 2, 2)
     }
@@ -292,7 +295,7 @@ pub fn teething_wurmlet() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature has deathtouch as long as you control three or more artifacts.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Deathtouch,
                 condition: Predicate::ValueAtLeast(Value::count(yours(R::Artifact)), Value::Const(3)),
             },

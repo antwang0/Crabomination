@@ -179,7 +179,7 @@ fn self_return_loop_in_reach(state: &GameState, seat: usize) -> bool {
     };
     p.hand.iter().chain(p.graveyard.iter()).chain(p.command.iter()).any(returns)
         && state.battlefield.iter().any(|c| {
-            state.live_statics(c).iter().any(|s| matches!(s.effect, StaticEffect::PumpPT { toughness, .. } if toughness < 0))
+            state.live_statics(c).iter().any(|s| matches!(s.effect.ungated(), StaticEffect::PumpPT { toughness, .. } if *toughness < 0))
         })
 }
 

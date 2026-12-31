@@ -1,6 +1,6 @@
 //! Commander: the cards the **Reap the Tides** precon (CMR, Aesi, Tyrant of
 //! Gyre Strait) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
@@ -180,7 +180,7 @@ pub fn slinn_voda_the_rising_deep() -> CardDefinition {
 pub fn sphinx_of_uthuun() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::FactOrFiction { count: Value::Const(5), to_bottom: false, you_split: false })],
+        triggered_abilities: vec![etb(Effect::FactOrFiction { count: Value::Const(5), to_bottom: false, you_split: false, face_down: false })],
         ..creature("Sphinx of Uthuun", cost(&[generic(5), u(), u()]), vec![CreatureType::Sphinx], 5, 6)
     }
 }

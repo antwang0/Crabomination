@@ -14,14 +14,27 @@ pub(crate) struct OffBattlefieldTypes {
     pub every: bool,
     /// Chosen types added (Ashes of the Fallen, Leyline of Transformation).
     pub chosen: smallvec::SmallVec<[CreatureType; 2]>,
+    /// Those alone, whatever is printed (Conspiracy).
+    pub replaced: bool,
 }
 
 impl GameState {
+    /// Can anything here give a permanent other creature types than its printed ones? CR 205.1a — a permanent that stops
+    /// being a creature (The Warring Triad) loses them, so a card-type change counts.
+    pub(crate) fn creature_types_may_change(&self) -> bool {
+        self.creature_type_change_in_scope() || self.card_type_change_in_scope()
+    }
+
+    /// The same of land types: a land that became something else (Darksteel Mutation on a Dryad Arbor) has none.
+    pub(crate) fn land_types_may_change(&self) -> bool {
+        self.land_type_change_in_scope() || self.card_type_change_in_scope()
+    }
+
     /// Whether the permanent `cid` currently has creature type `ct`. Not for
     /// use inside the layer gather (it may compute the layer view).
     pub(crate) fn permanent_has_creature_type(&self, cid: CardId, ct: CreatureType) -> bool {
         let Some(c) = self.battlefield_find(cid) else { return false };
-        if !self.creature_type_change_in_scope() {
+        if !self.creature_types_may_change() {
             return self.permanent_is_changeling(c) || c.definition.subtypes.creature_types.contains(&ct);
         }
         // CR 613.1d — a later layer-4 "set" (Curse of Conformity) overrides
@@ -41,7 +54,7 @@ impl GameState {
         &self,
         c: &CardInstance,
     ) -> Option<(bool, smallvec::SmallVec<[CreatureType; 4]>)> {
-        if self.layer_reads_are_printed() || (!self.creature_type_change_in_scope() && !self.changeling_grant_in_scope()) {
+        if self.layer_reads_are_printed() || (!self.creature_types_may_change() && !self.changeling_grant_in_scope()) {
             return None;
         }
         let cp = self.computed_permanent_on(c)?;
@@ -60,6 +73,9 @@ impl GameState {
         }
         let mut every = c.has_keyword(&Keyword::Changeling);
         if let Some(g) = self.off_battlefield_type_grants(c) {
+            if g.replaced {
+                return (g.every, g.chosen.into_iter().collect());
+            }
             every |= g.every;
             types.extend(g.chosen.into_iter().filter(|t| !c.definition.subtypes.creature_types.contains(t)));
         }
@@ -136,7 +152,7 @@ impl GameState {
     /// layer pass, or for a card off the battlefield, the printed line.
     pub(crate) fn permanent_has_land_type(&self, c: &CardInstance, lt: LandType) -> bool {
         if self.layer_reads_are_printed()
-            || !self.land_type_change_in_scope()
+            || !self.land_types_may_change()
             || self.battlefield.find_by_id(c.id).is_none()
         {
             return c.definition.has_land_type(lt);
@@ -163,9 +179,11 @@ impl GameState {
     /// Printed line or changeling, plus the grants layers can't reach
     /// ([`Self::off_battlefield_type_grants`]).
     pub(crate) fn card_off_battlefield_has_creature_type(&self, card: &CardInstance, ct: CreatureType) -> bool {
-        card.definition.subtypes.creature_types.contains(&ct)
-            || card.has_keyword(&Keyword::Changeling)
-            || self.off_battlefield_type_grants(card).is_some_and(|g| g.every || g.chosen.contains(&ct))
+        let printed = card.definition.subtypes.creature_types.contains(&ct) || card.has_keyword(&Keyword::Changeling);
+        match self.off_battlefield_type_grants(card) {
+            Some(g) => g.every || g.chosen.contains(&ct) || printed && !g.replaced,
+            None => printed,
+        }
     }
 
     /// CR 205.3 — does the land card `card`, off the battlefield, gain land
@@ -205,14 +223,16 @@ impl GameState {
         {
             return out;
         }
-        let who = self.stack_caster_for_card(card.id).unwrap_or(card.owner);
+        let caster = self.stack_caster_for_card(card.id);
+        let who = caster.unwrap_or(card.owner);
         let has = |having: &crate::card::CardType| {
             card.definition.card_types.contains(having)
                 || (*having == crate::card::CardType::Creature && card.definition.creature_off_battlefield)
         };
         for c in self.battlefield.iter().filter(|c| c.controller == who) {
             for sa in &c.definition.static_abilities {
-                if let SE::OwnedCardsOffBattlefieldHaveCardType { having, add, nonland } = &sa.effect
+                if let SE::OwnedCardsOffBattlefieldHaveCardType { having, add, nonland, spells_only } = &sa.effect
+                    && (caster.is_some() || !*spells_only)
                     && has(having)
                     && !(*nonland && card.definition.card_types.contains(&crate::card::CardType::Land))
                     && !card.definition.card_types.contains(add)
@@ -246,7 +266,10 @@ impl GameState {
     /// CR 702.73a / 205.3 — is `card`, off the battlefield, every creature
     /// type (changeling, or Maskwood Nexus's "cards you own")?
     pub(crate) fn card_off_battlefield_is_every_creature_type(&self, card: &CardInstance) -> bool {
-        card.has_keyword(&Keyword::Changeling) || self.off_battlefield_type_grants(card).is_some_and(|g| g.every)
+        match self.off_battlefield_type_grants(card) {
+            Some(g) => g.every || card.has_keyword(&Keyword::Changeling) && !g.replaced,
+            None => card.has_keyword(&Keyword::Changeling),
+        }
     }
 
     /// The creature types an off-battlefield `card` gains from its owner's
@@ -256,7 +279,8 @@ impl GameState {
     /// creature-type changer is on the battlefield, or for a permanent.
     pub(crate) fn off_battlefield_type_grants(&self, card: &CardInstance) -> Option<OffBattlefieldTypes> {
         use crate::effect::StaticEffect as SE;
-        if !self.battlefield.has_creature_type_changer(super::card_can_change_creature_types)
+        let from_command = self.command_zone_changes_creature_types();
+        if (!from_command && !self.battlefield.has_creature_type_changer(super::card_can_change_creature_types))
             || self.battlefield.find_by_id(card.id).is_some()
         {
             return None;
@@ -264,7 +288,13 @@ impl GameState {
         let who = self.stack_caster_for_card(card.id).unwrap_or(card.owner);
         let in_graveyard = self.players.get(card.owner).is_some_and(|p| p.graveyard.iter().any(|c| c.id == card.id));
         let mut out = OffBattlefieldTypes::default();
-        for c in self.battlefield.iter().filter(|c| c.controller == who) {
+        let command = self.players.get(who).filter(|_| from_command).into_iter().flat_map(|p| p.command.iter());
+        let sources = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == who)
+            .chain(command.filter(|c| c.definition.statics_in_command_zone));
+        for c in sources {
             for sa in &c.definition.static_abilities {
                 match &sa.effect {
                     SE::YourGraveyardCreaturesHaveChosenType if in_graveyard => {
@@ -273,6 +303,14 @@ impl GameState {
                     SE::OwnedCardsOffBattlefieldAreChosenTypeToo { filter }
                         if self.evaluate_requirement_on_card(filter, card, who) =>
                     {
+                        out.chosen.extend(c.chosen_creature_type);
+                    }
+                    SE::OwnedCardsOffBattlefieldAreChosenType { filter }
+                        if c.chosen_creature_type.is_some() && self.evaluate_requirement_on_card(filter, card, who) =>
+                    {
+                        out.chosen.clear();
+                        out.every = false;
+                        out.replaced = true;
                         out.chosen.extend(c.chosen_creature_type);
                     }
                     SE::OwnedCardsOffBattlefieldAreTypeToo { filter, creature_type }

@@ -898,7 +898,7 @@ pub fn remedy() -> CardDefinition {
         cost(&[generic(1), w()]),
         Effect::PreventNextDamageDivided {
             total: Value::Const(5),
-            filter: R::Any,
+            filter: R::any_target(),
             max_targets: 5,
         },
     )

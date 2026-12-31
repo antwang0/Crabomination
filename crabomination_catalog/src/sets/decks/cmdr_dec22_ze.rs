@@ -8,7 +8,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, LandType, PlaneswalkerSubtype, SelectionRequirement as R,
     Selector, SoulbondBonus, StaticAbility, Subtypes, TokenDefinition, TriggeredAbility, WardCost,
 };
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     blocks, boast, bolster, cast_during_your_main, dash, etb, etb_explore, intervening_if, on_attack, on_dies,
     on_exert, on_target_opponent, support, target_filtered,
 };
@@ -837,13 +837,13 @@ pub fn essence_filter() -> CardDefinition {
         "Essence Filter",
         cost(&[generic(1), g(), g()]),
         CardType::Sorcery,
-        Effect::ChooseMode(vec![
-            Effect::Destroy {
+        crate::effect::shortcut::your_choice_of([
+            ("All enchantments", Effect::Destroy {
                 what: each(R::Enchantment),
-            },
-            Effect::Destroy {
+            }),
+            ("Nonwhite enchantments", Effect::Destroy {
                 what: each(R::Enchantment.and(R::HasColor(Color::White).negate())),
-            },
+            }),
         ]),
     )
 }
@@ -1552,6 +1552,7 @@ pub fn elite_headhunter() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Artifact.or(R::Creature.and(R::OtherThanSource)), 1)),
+            sac_other_may_be_source: true,
             ..act(
                 cost(&[
                     hybrid(Color::Black, Color::Red),
@@ -1601,18 +1602,15 @@ pub fn snow_hound() -> CardDefinition {
             tap_cost: true,
             ..act(
                 cost(&[generic(1)]),
-                Effect::Seq(vec![
-                    Effect::Move {
-                        what: target_filtered(yours(
+                Effect::Move {
+                    what: both(
+                        target_filtered(yours(
                             R::Creature.and(R::HasColor(Color::Green).or(R::HasColor(Color::Blue))),
                         )),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                    },
-                    Effect::Move {
-                        what: Selector::This,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                    },
-                ]),
+                        Selector::This,
+                    ),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                },
             )
         }],
         ..creature("Snow Hound", cost(&[generic(2), w()]), vec![CreatureType::Dog], 1, 1)
@@ -1701,6 +1699,7 @@ pub fn lair_delve() -> CardDefinition {
         cost(&[generic(2), g()]),
         CardType::Sorcery,
         Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(2),
             filter: R::Creature.or(R::Land),
@@ -1877,10 +1876,10 @@ pub fn public_execution() -> CardDefinition {
         cost(&[generic(5), b()]),
         CardType::Instant,
         Effect::Seq(vec![
-            pump(others_of_its_controller(), -2, 0),
             Effect::Destroy {
                 what: opposing(R::Creature),
             },
+            pump(others_of_its_controller(), -2, 0),
         ]),
     )
 }

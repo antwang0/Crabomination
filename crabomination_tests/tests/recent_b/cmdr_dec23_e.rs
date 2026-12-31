@@ -396,7 +396,11 @@ fn quenchable_fire_burns_twice_unless_paid() {
         assert_eq!(life(&g, 1), 17);
         until(&mut g, 2, TurnStep::End);
         ready(&mut g, 1, catalog::island());
-        script(&mut g, [DecisionAnswer::Bool(pays)]);
+        if pays {
+            g.priority.player_with_priority = 1;
+            let way = g.compute_hand_affordances(1).play_ways.into_iter().find(|w| matches!(w.action, GameAction::PayNow { .. }));
+            g.perform_action(way.expect("on offer").action).unwrap();
+        }
         until(&mut g, 0, TurnStep::Draw);
         assert_eq!(life(&g, 1), if pays { 17 } else { 14 });
     }

@@ -5,10 +5,19 @@
 //! between attach and choice, as an "as" replacement requires.
 
 use super::{GameState, TempCopy};
-use crate::card::CardId;
+use crate::card::{CardId, CardInstance};
 use super::types::GameEvent;
 use crate::effect::{Effect, StaticEffect};
 use crate::game::effects::EffectContext;
+
+/// A creature card that is no creature just now by what became of it: bestowed (CR 702.103b), attached with reconfigure (CR 702.151b),
+/// impending (CR 702.176a). For a read made while the layers that say so are being gathered.
+pub(crate) fn set_aside_as_creature(c: &CardInstance) -> bool {
+    use crate::card::{CounterType, Keyword};
+    c.bestowed
+        || c.attached_to.is_some() && c.definition.has_reconfigure().is_some()
+        || c.counter_count(CounterType::Time) > 0 && c.definition.keywords.iter().any(|k| matches!(k, Keyword::Impending(_)))
+}
 
 impl GameState {
     /// Does `attachment` make an "as attached" choice ([`apply_as_attached_choices`](Self::apply_as_attached_choices))?
@@ -34,6 +43,21 @@ impl GameState {
             StaticEffect::AttachedIsNamed { name } => Some(name),
             _ => None,
         })
+    }
+
+    /// An `AuraAttached` for each Aura an `AttachmentMoved` put on a permanent.
+    pub(crate) fn moved_aura_events(&self, events: &[GameEvent]) -> Vec<GameEvent> {
+        events
+            .iter()
+            .filter_map(|e| match *e {
+                GameEvent::AttachmentMoved { attachment, attached_to: Some(host) }
+                    if self.battlefield_find(attachment).is_some_and(|c| c.is_aura_now()) =>
+                {
+                    Some(GameEvent::AuraAttached { aura: attachment, attached_to: host })
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     pub(crate) fn apply_as_attached_choices(&mut self, events: &[GameEvent]) {
@@ -131,9 +155,9 @@ impl GameState {
         // A re-attach to the same host replaces the earlier copy.
         self.revert_temporary_copies_where(|tc| tc.card == host && tc.source == Some(aura));
         let Some(h) = self.battlefield.find_by_id_mut(host) else { return };
-        let original = h.copiable_definition();
+        let original = h.own_definition();
         h.set_definition(model);
-        self.temporary_copies.push(TempCopy {
+        self.temporary_copies.push(TempCopy { in_pile: false,
             card: host,
             original_name: original.name.to_string(),
             original: Some(original),

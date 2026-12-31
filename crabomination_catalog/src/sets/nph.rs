@@ -1,5 +1,5 @@
 //! New Phyrexia (NPH) — Phyrexian mana, Infect, Living weapon and the Shrine
-//! cycle. Tests in `recent_b/nph`.
+//! cycle. Tests in `recent_a/nph`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -1932,7 +1932,7 @@ pub fn cathedral_membrane() -> CardDefinition {
                 ]),
             ),
             effect: Effect::DealDamage {
-                to: Selector::CreaturesBlockedBySourceThisTurn,
+                to: Selector::CreaturesBlockedBySourceThisCombat,
                 amount: Value::Const(6),
             },
         }],
@@ -2277,8 +2277,7 @@ pub fn omen_machine() -> CardDefinition {
             // "that player exiles the top card. If it's a land card, the player
             // puts it onto the battlefield. Otherwise, the player casts it
             // without paying its mana cost if able" — one card, cast during
-            // the resolution (it exiled until a nonland and granted a turn-long
-            // may-play). The cast is offered as a may (headless seats accept).
+            // the resolution, whether they like it or not.
             effect: Effect::AsPlayer {
                 who: PlayerRef::ActivePlayer,
                 body: Box::new(Effect::Seq(vec![
@@ -2297,14 +2296,7 @@ pub fn omen_machine() -> CardDefinition {
                             what: Selector::ExiledThisResolution { filter: R::Land },
                             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                         }),
-                        else_: Box::new(Effect::CastWithoutPayingImmediate {
-                            what: Selector::ExiledThisResolution { filter: R::Any },
-                            source_zone: crate::card::Zone::Exile,
-                            exile_after: false,
-                            copy: false,
-                            reduce_generic: 0,
-                            pay_own_cost: false,
-                        }),
+                        else_: Box::new(Effect::CastFreeIfAble { what: Selector::ExiledThisResolution { filter: R::Any } }),
                     },
                 ])),
             },
@@ -2398,9 +2390,7 @@ pub fn invader_parasite() -> CardDefinition {
                         filter: R::Land.and(R::SameNameAsExiledWithSource),
                     }),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
-                        Selector::TriggerSource,
-                    ))),
+                    to: Selector::Player(PlayerRef::TriggerEventPlayer),
                     amount: Value::Const(2),
                 },
             },

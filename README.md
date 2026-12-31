@@ -77,7 +77,7 @@ For a server of your own there is
 ```sh
 cargo play                  # the client, with the engine optimized (alias in .cargo/config.toml)
 cargo run -p crabomination_server            # a LAN lobby server on :7777
-cargo nextest run --workspace --exclude crabomination_client   # the test suite
+scripts/suite.sh   # the test suite (needs cargo-nextest)
 ```
 
 `cargo play` is `cargo run --profile play -p crabomination_client`. A plain
@@ -92,7 +92,8 @@ joining games.
 - **Cards** says what a 60-card deck may have: Standard, Pioneer, Modern, Legacy,
   Vintage, Pauper, or any card there is.
 - **Variant** adds planes with rules of their own (**Planechase**), one player
-  against all the others (**Archenemy**), or two teams of three (**Emperor**).
+  against all the others (**Archenemy**), two teams of three (**Emperor**), or everyone against
+  a deck that plays itself: **Face the Hydra**, **Battle the Horde** and **Defeat a God**, each easy, normal or hard.
 - **Cube** drafts the game's own cube or one of yours: paste its card list.
 
 <br clear="right">

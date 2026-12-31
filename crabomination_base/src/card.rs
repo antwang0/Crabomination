@@ -43,6 +43,9 @@ pub enum CardType {
     /// CR 312 — a Phenomenon. Like a Plane, but its "when you encounter this"
     /// trigger leaving the stack makes its controller planeswalk (CR 704.6f).
     Phenomenon,
+    /// The Hero's Path — a Hero card: a permanent its player starts a game
+    /// against a challenge deck with (`game/challenge.rs`).
+    Hero,
 }
 
 /// A set of [`CardType`]s as a bitmask (one `u16`), so a struct carrying a
@@ -61,7 +64,7 @@ impl CardTypeSet {
     /// Every variant, in declaration order. The index into this table **is**
     /// the bit, so appending a `CardType` means appending here too — and
     /// nothing else.
-    const ALL: [CardType; 14] = [
+    const ALL: [CardType; 15] = [
         CardType::Land,
         CardType::Creature,
         CardType::Artifact,
@@ -76,6 +79,7 @@ impl CardTypeSet {
         CardType::Conspiracy,
         CardType::Plane,
         CardType::Phenomenon,
+        CardType::Hero,
     ];
 
     /// The bit for one variant. ⚠ Must agree with [`Self::ALL`]'s order —
@@ -98,6 +102,7 @@ impl CardTypeSet {
             CardType::Conspiracy => 11,
             CardType::Plane => 12,
             CardType::Phenomenon => 13,
+            CardType::Hero => 14,
         }
     }
 
@@ -163,6 +168,10 @@ pub enum Supertype {
     /// CR 904.11 — an Ongoing scheme stays face up in the command zone until
     /// something abandons it, rather than being swept by the CR 904.10 SBA.
     Ongoing,
+    /// Unstable — a creature a card with augment can be combined with.
+    Host,
+    /// Face the Hydra — the greater Heads.
+    Elite,
 }
 
 /// Creature subtypes (race/class).
@@ -326,6 +335,8 @@ pub enum CreatureType {
     Reflection,
     // Ikoria Brushwagg (Almighty Brushwagg).
     Brushwagg,
+    // New Coopenna's tokens.
+    Pigeon,
     // Warhammer 40,000 Tyranids (Ravenous — CR 702.156).
     Tyranid,
     // Final Fantasy Job Select Hero token (CR 702.182).
@@ -478,6 +489,24 @@ pub enum CreatureType {
     Tetravite,
     // Marvel (Rise from the Nether's tokens).
     MindlessOne,
+    // Unknown Event playtest cards.
+    Koala, Judge, Hawk, Chef, Artist, Critter,
+    // Unstable (the four Killbots).
+    Killbot,
+    // Unglued (Clambassadors).
+    Clamfolk,
+    // Maître Tree.
+    Tree,
+    // Unstable (its Riggers and Knights).
+    Cyborg,
+    // Unfinity and Unsanctioned tokens; Gorilla Tactics.
+    Teddy, Gorilla,
+    // Curse of the Fire Penguin.
+    Penguin,
+    // The Theros challenge decks.
+    Head, Reveler,
+    // Heroes of the Realm (Optimus Prime, Inspiring Leader).
+    Autobot,
 }
 
 impl CreatureType {
@@ -561,6 +590,8 @@ pub enum ArtifactSubtype {
     Infinity, Stone,
     // Star Trek: Starfleet Communicator.
     Communicator,
+    // Unknown Event (The Countess of Counterspells).
+    Nail,
 }
 
 /// Enchantment subtypes.
@@ -579,10 +610,11 @@ pub enum SpellSubtype {
     Adventure, Lesson, Trap, Arcane, Chorus,
 }
 
-/// Battle subtypes (CR 310.4). Siege is the only printed one.
+/// Battle subtypes (CR 310.4). Siege is the only one the rules know; a playtest Control Point goes to whoever defeats it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BattleSubtype {
     Siege,
+    ControlPoint,
 }
 
 /// Declares [`PlaneswalkerSubtype`] and its [`PlaneswalkerSubtype::ALL`] list
@@ -684,7 +716,7 @@ planeswalker_subtypes! {
     // Grand Master of Flowers (Rashida Scalebane's deck).
     Bahamut,
     // Minsc & Boo, Timeless Heroes.
-    Minsc,
+    Minsc, Duck,
 }
 
 /// All subtype categories collected into one struct for CardDefinition.
@@ -740,7 +772,7 @@ impl CounterType {
     pub fn counted(self, n: u32) -> String {
         let label = self.label().to_lowercase();
         match n {
-            1 if label.starts_with(['a', 'e', 'i', 'o', 'u']) => format!("an {label} counter"),
+            1 if label.starts_with(['a', 'e', 'i', 'o', 'u']) || label == "hour" => format!("an {label} counter"),
             1 => format!("a {label} counter"),
             n => format!("{n} {label} counters"),
         }
@@ -761,6 +793,31 @@ impl CounterType {
             CounterType::Paralyzation => "Paralyzation",
             CounterType::Reprieve => "Reprieve",
             CounterType::Sleight => "Sleight",
+            CounterType::Stroopwafel => "Stroopwafel",
+            CounterType::AcquiredTaste => "Acquired Taste",
+            CounterType::Art => "Art",
+            CounterType::Day => "Day",
+            CounterType::Gravy => "Gravy",
+            CounterType::Rebuilding => "Rebuilding",
+            CounterType::Milk => "Milk",
+            CounterType::Arm => "Arm",
+            CounterType::Leg => "Leg",
+            CounterType::Globe => "Globe",
+            CounterType::Primeval => "Primeval",
+            CounterType::Eyestalk => "Eyestalk",
+            CounterType::Manabond => "Manabond",
+            CounterType::Loot => "Loot",
+            CounterType::Recording => "Recording",
+            CounterType::Mining => "Mining",
+            CounterType::Tower => "Tower",
+            CounterType::Javelin => "Javelin",
+            CounterType::Treasure => "Treasure",
+            CounterType::Husk => "Husk",
+            CounterType::Foreshadow => "Foreshadow",
+            CounterType::Crystal => "Crystal",
+            CounterType::Isolation => "Isolation",
+            CounterType::Arrowhead => "Arrowhead",
+            CounterType::Traffic => "Traffic",
             CounterType::Wreck => "Wreck",
             CounterType::Velocity => "Velocity",
             CounterType::Vitality => "Vitality",
@@ -805,6 +862,7 @@ impl CounterType {
             CounterType::Blood => "Blood",
             CounterType::Plague => "Plague",
             CounterType::Fuse => "Fuse",
+            CounterType::Funk => "Funk",
             CounterType::Omen => "Omen",
             CounterType::Age => "Age",
             CounterType::Level => "Level",
@@ -819,6 +877,8 @@ impl CounterType {
             CounterType::Dread => "Dread",
             CounterType::Skewer => "Skewer",
             CounterType::Odor => "Odor",
+            CounterType::Shy => "Shy",
+            CounterType::Glass => "Glass",
             CounterType::Music => "Music",
             CounterType::Collection => "Collection",
             CounterType::Intel => "Intel",
@@ -848,6 +908,9 @@ impl CounterType {
             CounterType::Hone => "Hone",
             CounterType::Burden => "Burden",
             CounterType::Fate => "Fate",
+            CounterType::Scroll => "Scroll",
+            CounterType::Exposure => "Exposure",
+            CounterType::Eruption => "Eruption",
             CounterType::Ice => "Ice",
             CounterType::Soot => "Soot",
             CounterType::Void => "Void",
@@ -1036,6 +1099,8 @@ pub enum CounterType {
     /// Fuse counter — Goblin Bomb's upkeep coin-flip tally; remove five to
     /// deal 20. Distinct from `Charge` so the two don't share a pool.
     Fuse,
+    /// Funk counter — Temp of the Damned.
+    Funk,
     /// Wind counter — Cyclone's escalating upkeep tally.
     Wind,
     /// Cube counter — Delif's Cube banks one per unblocked attack; spend one to regenerate.
@@ -1173,6 +1238,12 @@ pub enum CounterType {
     /// Fate counter — Oblivion Stone's bookkeeping marker; permanents with
     /// one survive its destroy-everything activation.
     Fate,
+    /// Scroll counter — Aretopolis.
+    Scroll,
+    /// Exposure counter — Aplan Mortarium.
+    Exposure,
+    /// Eruption counter — Pompeii.
+    Eruption,
     /// Soot counter — Smokestack's per-upkeep sacrifice tally.
     Soot,
     /// Void counter — Dauthi Voidwalker's stamp on opponents' cards its
@@ -1186,8 +1257,7 @@ pub enum CounterType {
     /// a coin-countered creature dies, its card returns under Athreos's
     /// controller's control.
     Coin,
-    /// Tide counter — Ominous Seas accrues one on your first draw each turn;
-    /// at four or more they're removed to mint an 8/8 Kraken.
+    /// Tide counter — Homarid, Tidal Influence.
     Tide,
     /// CR 122 — a flood counter (Quicksilver Fountain: a land with one is an
     /// Island).
@@ -1201,9 +1271,7 @@ pub enum CounterType {
     /// Oil counter — a generic resource counter on Phyrexian permanents,
     /// spent by activated abilities (Glistener Seer, Migloz).
     Oil,
-    /// Blight counter — Ultima, Origin of Oblivion. A blighted land loses
-    /// all land types and abilities and has "{T}: Add {C}" while the
-    /// counter remains (`StaticEffect::BlightedLandsNeutralized`).
+    /// Blight counter (Ultima, Origin of Oblivion; Rottenmouth Viper).
     Blight,
     /// Valor counter — the MID/VOW Adversary cycle's "pay-any-number-of-times"
     /// counter, scaling a `PumpPTPerCounterOnSource` team anthem (Intrepid
@@ -1483,6 +1551,10 @@ pub enum CounterType {
     Skewer,
     /// Olinda the Oblivious's odor counters.
     Odor,
+    /// Shy Town's shy counters.
+    Shy,
+    /// Sky Deck's glass counters.
+    Glass,
     /// Musician's music counters (the granted upkeep toll reads them).
     Music,
     /// Evelyn, the Covetous's collection counters, on the cards she exiles.
@@ -1534,6 +1606,55 @@ pub enum CounterType {
     Sleight,
     /// Spectacle of Destruction.
     Wreck,
+    /// Bag of Stroopwafels.
+    Stroopwafel,
+    /// Moth Herb Elixir.
+    AcquiredTaste,
+    /// Famous Museum.
+    Art,
+    /// The Knight of Weeks.
+    Day,
+    /// The Radioactive Gravymaker.
+    Gravy,
+    /// Slobad, Actually Just Fine.
+    Rebuilding,
+    /// Dairy Cow.
+    Milk,
+    /// The Fallen Apart.
+    Arm,
+    Leg,
+    /// Snow Mercy.
+    Globe,
+    /// Muraganda Eldrazi.
+    Primeval,
+    /// Underdark Beholder.
+    Eyestalk,
+    /// Wrath of Sod.
+    Manabond,
+    /// Bandit's Haul.
+    Loot,
+    /// Critter, Behind the Camera.
+    Recording,
+    /// Gemstone Mine.
+    Mining,
+    /// Helix Pinnacle.
+    Tower,
+    /// Icatian Javelineers.
+    Javelin,
+    /// Legacy's Allure.
+    Treasure,
+    /// Necropolis of Azar.
+    Husk,
+    /// Ominous Seas.
+    Foreshadow,
+    /// Prism Array.
+    Crystal,
+    /// Quarantine Field.
+    Isolation,
+    /// Serrated Arrows.
+    Arrowhead,
+    /// Spaghetti Junction.
+    Traffic,
 }
 
 /// Every zone a card can occupy.
@@ -1747,6 +1868,10 @@ pub enum MayPlayDuration {
     /// "...for as long as it remains exiled" — never sweeps; the
     /// permission dies with the card's zone change (Hostage Taker, Gonti).
     WhileExiled,
+    /// [`Self::WhileExiled`], and colorless mana spends as any color on it (Abstruse Appropriation, CR 609.4b).
+    WhileExiledColorlessAsAny,
+    /// CR 702.185a — "then you may cast it from exile on a later turn" (warp).
+    WhileExiledFromALaterTurn,
     /// CR 702.94 — the Miracle window: cast it now or lose the chance.
     /// Cleared at the next step/phase transition (`advance_step`), so the
     /// reveal-on-draw offer can't be banked for a later phase with more
@@ -2311,6 +2436,14 @@ pub enum Keyword {
     Vigilance,
     FirstStrike,
     DoubleStrike,
+    /// Unstable's last strike: it deals combat damage in a step after the
+    /// regular one, which happens only for it.
+    LastStrike,
+    /// Unstable's triple strike: first-strike, regular and last-strike damage.
+    TripleStrike,
+    /// Unfinity's alpha strike: first strike while blocking or blocked by a
+    /// creature that comes after it alphabetically.
+    AlphaStrike,
     Trample,
     /// CR 702.19c — "trample over planeswalkers" (Thrasta): excess combat
     /// damage past an attacked planeswalker's loyalty hits its controller.
@@ -2477,6 +2610,9 @@ pub enum Keyword {
     /// countered" (Dragonlord's Prerogative: a Dragon revealed or controlled
     /// as it was cast). Read off `CardInstance.cast_condition_held`.
     CantBeCounteredIfCastCondition,
+    /// "If [the as-cast condition], this spell can't be countered", asked as something would counter it (spell mastery:
+    /// Exquisite Firecraft; CR 611.3a).
+    CantBeCounteredWhileCastCondition,
     /// CR 702.16 — "has protection from its colors" (Earnest Fellowship).
     /// Resolved against the bearer's own computed colours at check time, so a
     /// colour change tracks.
@@ -2499,6 +2635,9 @@ pub enum Keyword {
     Regenerate(u32),
     Persist,
     Undying,
+    /// Unstable — "has augment", on the card and on the creature it is part
+    /// of. The ability itself is `shortcut::augment`.
+    Augment,
     Recursion,
     Flash,
     Flashback(crate::mana::ManaCost),
@@ -2677,6 +2816,12 @@ pub enum Keyword {
     /// dealt by a single source is marked on it" (Ogre Enforcer). Read against
     /// `CardInstance::max_damage_from_single_source` in the lethal-damage SBA.
     SurvivesSplitLethalDamage,
+    /// "Can't be anything other than 1/1" (Just a Li'l Guy).
+    StaysOneOne,
+    /// Commander ninjutsu that commander tax applies to (Monet, Sensei of the Sewers).
+    CommanderNinjutsuTaxed,
+    /// "Doesn't go to the graveyard for having 0 toughness" (Everlasting Lich).
+    SurvivesZeroToughness,
     /// "If damage would be dealt to this creature, put that many -1/-1
     /// counters on it instead" (Lichenthrope). The receiver-side twin of
     /// Wither — checked on the *victim* in the damage funnel.
@@ -2783,6 +2928,9 @@ pub enum Keyword {
     /// because the rule is the label equality and nothing else. Deck
     /// construction only, like the rest of the family.
     PartnerLabel(String),
+    /// "If this is your commander, a [filter] card can also be your commander" (the Pride secret lair's pairs): it leads
+    /// beside this and needs no permission of its own.
+    AlsoCommander(std::sync::Arc<SelectionRequirement>),
     /// CR 702.124k — "Choose a Background". This commander may be paired
     /// with a legendary Background enchantment as its second commander.
     ChooseABackground,
@@ -3063,6 +3211,8 @@ pub enum Keyword {
     /// See Me's chapter II, while the Saga remains); read off the source's
     /// computed keywords in the damage funnel.
     DealsNoDamage,
+    /// "Can't become tapped unless it's being declared as an attacker" (Ood Sphere).
+    TapsOnlyToAttack,
     /// "You may assign this creature's combat damage divided as you choose
     /// among defending player and/or any number of creatures they control"
     /// (Butcher Orgg). Read off the *computed* keyword set in `combat.rs`:
@@ -3084,6 +3234,8 @@ pub enum Keyword {
     /// The comparison is made on the computed body as damage is assigned: a
     /// layer-6 grant can't see layer 7.
     AssignsCombatDamageByGreaterToughness,
+    /// "Assigns combat damage equal to its mana value rather than its power" (Narod, the Beige Flower).
+    AssignsCombatDamageByManaValue,
     /// CR 510.1a — "If this creature's power is negative, it assigns combat
     /// damage as though its power were positive" (Loot, the Anomaly): read off
     /// the computed keyword set in `combat.rs`, the bearer assigns |power|.
@@ -3134,6 +3286,9 @@ pub enum Keyword {
     /// enforced as `MustAttack` on the bearer's controller's turn and as
     /// `MustBlock` otherwise.
     MustAttackOrBlock,
+    /// "It blocks each attacking creature this turn if able" (Blaze of Glory):
+    /// CR 509.1c, one requirement an attacker, as far as its block capacity goes.
+    MustBlockEach,
     /// CR 726 — "can't attack unless defending player is the monarch"
     /// (Crown-Hunter Hireling).
     CantAttackUnlessDefenderIsMonarch,
@@ -3426,6 +3581,50 @@ pub enum Keyword {
 }
 
 impl Keyword {
+    /// The keyword as a sentence names it: "first strike", "protection from black", "ward".
+    pub fn words(&self) -> String {
+        if let Self::Protection(c) = self {
+            return format!("protection from {}", format!("{c:?}").to_lowercase());
+        }
+        if let Self::Landwalk(l) = self {
+            return format!("{l:?}walk").to_lowercase();
+        }
+        if let Self::CantBeBlockedExceptBy(f) = self {
+            return format!("can't be blocked except by {}s", f.target_noun().unwrap_or_else(|| "some creature".into()));
+        }
+        let them = |f: &SelectionRequirement| crate::effect::words::plural(&f.target_noun().unwrap_or_else(|| "matching permanent".into()));
+        match self {
+            Self::ProtectionFromMatching(f) => return format!("protection from {}", them(f)),
+            Self::PreventDamageFromMatching(f) => return format!("can't be dealt damage by {}", them(f)),
+            Self::CantBeBlockedBy(f) => return format!("can't be blocked by {}", them(f)),
+            Self::CantBeBlockedByPowerAtMost(n) => return format!("can't be blocked by creatures with power {n} or less"),
+            Self::CantBeBlockedByPowerAtLeast(n) => return format!("can't be blocked by creatures with power {n} or greater"),
+            Self::CantBeBlockedByCreatureType(t) => return format!("can't be blocked by {}", crate::effect::words::plural(&format!("{t:?}"))),
+            Self::CantBeBlockedExceptByN(n) => return format!("can't be blocked except by {n} or more creatures"),
+            Self::CantBeBlockedByMoreThanOne => return "can't be blocked by more than one creature".into(),
+            Self::CanBlockAdditional(1) => return "can block an additional creature".into(),
+            Self::CanBlockAdditional(n) => return format!("can block an additional {n} creatures"),
+            Self::CanBlockAnyNumber => return "can block any number of creatures".into(),
+            Self::CantBlockMatching(f) => return format!("can't block {}", them(f)),
+            Self::ProtectionFromCardType(t) => return format!("protection from {}", crate::effect::words::plural(&format!("{t:?}").to_lowercase())),
+            _ => {}
+        }
+        let debug = format!("{self:?}");
+        let (name, rest) = debug.split_at(debug.find(['(', ' ', '{']).unwrap_or(debug.len()));
+        let mut out = String::new();
+        for ch in name.chars() {
+            if ch.is_uppercase() && !out.is_empty() {
+                out.push(' ');
+            }
+            out.extend(ch.to_lowercase());
+        }
+        // A plain number is part of the name ("toxic 2"); a cost or a filter isn't.
+        if let Some(n) = rest.strip_prefix('(').and_then(|r| r.strip_suffix(')')).filter(|n| n.parse::<i32>().is_ok()) {
+            out = format!("{out} {n}");
+        }
+        out.replace("cant ", "can't ").replace("doesnt ", "doesn't ")
+    }
+
     /// Two instances do more than one: each triggers or applies on its own
     /// (CR 113.2c; 702.180b toxic, 702.21c ward, 702.108b prowess, 702.25c
     /// flanking, 702.45b bushido, 702.23c rampage, 702.86b annihilator,
@@ -3453,6 +3652,33 @@ impl Keyword {
                 | K::FirebendingCreaturesYouControl
                 | K::FirebendingExperience
         )
+    }
+
+    /// Adds this to what `keywords` has: another instance where one counts ([`Self::instances_add`]), else the one.
+    pub fn join(&self, keywords: &mut Vec<Keyword>) {
+        if self.instances_add() || !keywords.contains(self) {
+            keywords.push(self.clone());
+        }
+    }
+
+    /// "Loses hexproof", "can't have hexproof": does it take `self` too? "Hexproof from [quality]" is hexproof (CR 702.11d);
+    /// "all 'bands with other' abilities" (CR 702.22) are lost whatever their quality.
+    pub fn is_a(&self, named: &Keyword) -> bool {
+        self == named
+            || matches!((self, named), (Keyword::BandsWithOther(_), Keyword::BandsWithOther(_)))
+            || matches!(named, Keyword::Hexproof)
+                && matches!(
+                    self,
+                    Keyword::HexproofFromColor(_)
+                        | Keyword::HexproofFromMonocolored
+                        | Keyword::HexproofFromMulticolored
+                        | Keyword::HexproofFromItsColors
+                        | Keyword::HexproofExceptColors(_)
+                        | Keyword::HexproofFromCardTypes(_)
+                        | Keyword::HexproofFromAbilities
+                        | Keyword::HexproofFromInstants
+                        | Keyword::HexproofUnlessAttackingOrBlocking
+                )
     }
 
     /// "As long as [a card] has [keyword], this has [keyword]": does `self`
@@ -3556,6 +3782,7 @@ impl Keyword {
             Keyword::Partner
                 | Keyword::PartnerWith(_)
                 | Keyword::PartnerLabel(_)
+                | Keyword::AlsoCommander(_)
                 | Keyword::ChooseABackground
                 | Keyword::DoctorsCompanion
         )
@@ -3762,6 +3989,8 @@ pub enum SelectionRequirement {
     /// The *player* target was dealt damage by the evaluating source this turn
     /// (Wicked Akuba's "target player dealt damage by this creature this turn").
     PlayerDamagedBySourceThisTurn,
+    /// The same, by combat damage alone (Hope of Ghirapur).
+    PlayerCombatDamagedBySourceThisTurn,
     /// The *player* target was dealt damage by the evaluating source at any
     /// time this game (Diseased Vermin's "previously dealt damage by it").
     PlayerDamagedBySourceThisGame,
@@ -3784,6 +4013,8 @@ pub enum SelectionRequirement {
     /// Has protection of any kind (CR 702.16) — Akroma, Vision of Ixidor's
     /// "+1/+1 if it has … protection".
     HasProtection,
+    /// Hexproof, "from [quality]" included (CR 702.11d).
+    HasHexproof,
     /// Has partner or "partner with" (CR 702.124) — the same card's "and
     /// partner".
     HasPartner,
@@ -3796,6 +4027,12 @@ pub enum SelectionRequirement {
     /// The card has any cycling ability (Cycling / CyclingLife /
     /// Landcycling — CR 702.29). Zenith Flare's graveyard count.
     HasCyclingAbility,
+    /// Has affinity for anything (Sojourner's Enforcermite).
+    HasAffinity,
+    /// Has shared its feelings (The Sad Creaturez): the harnessed mark.
+    IsHarnessed,
+    /// One creature of two cards: a host with its augment, or two mashed together (Grusilda).
+    IsCombined,
     /// CR 702.33 — the card has a kicker ability (any kicker, a "kicker and/or"
     /// pair, or a non-mana kicker cost). Murasa Sproutling's return.
     HasKickerAbility,
@@ -3844,6 +4081,8 @@ pub enum SelectionRequirement {
     /// The card has madness (CR 702.35), printed or granted (Anje
     /// Falkenrath's "if it has madness").
     HasMadness,
+    /// The card has warp (Blade of the Swarm's "exiled card with warp").
+    HasWarp,
     /// A permanent that was cast from its owner's hand on its way to the
     /// battlefield (Chainer's "if you didn't cast it from your hand").
     /// False for anything that entered without being cast.
@@ -3891,16 +4130,14 @@ pub enum SelectionRequirement {
     /// (Vedalken Shackles' Islands) — the power-side mirror of
     /// `ToughnessAtMostYourCount`.
     PowerAtMostYourCount(std::sync::Arc<SelectionRequirement>),
+    /// "Power less than or equal to the number of creature cards in its
+    /// controller's graveyard" (Neural Network).
+    PowerAtMostItsControllersBuriedCreatures,
     /// "…with power less than or equal to the number of [kind] counters on
     /// this" (Legacy's Allure). Reads the *source's* counters, not the
     /// candidate's.
     PowerAtMostSourceCounters(CounterType),
     WithCounter(CounterType),
-    /// The permanent gained one or more counters this turn
-    /// (`TurnRegistries::permanents_gained_counter_this_turn`) — Kid Loki's
-    /// "creatures you've put +1/+1 counters on this turn", paired with
-    /// `WithCounter`. Live state, so a layer leaf (`requirement_live_leaves`).
-    GainedCounterThisTurn,
     /// "…that you've put one or more +1/+1 counters on this turn" (Kid Loki,
     /// Beast): "you" placed one, read off the dispatched `CounterAdded`
     /// (`TurnRegistries::p1p1_put_this_turn`). A layer leaf, as above.
@@ -4060,6 +4297,10 @@ pub enum SelectionRequirement {
     /// CR 702.185 — the permanent was cast for its warp cost (its `warped` flag
     /// is set). Backs Full Bore's "if it was cast for its warp cost" rider.
     Warped,
+    /// The exiled card is there because it was warped (CR 702.185a), and may be cast on a later turn (Frie, Displaced in Time).
+    ExiledByWarp,
+    /// The spell was cast bargained (CR 702.166; Dan, Shrewd Trader).
+    Bargained,
     /// The permanent's mana value ties the lowest among all nonland permanents
     /// on the battlefield (Culling Scales' "with the lowest mana value").
     LowestManaValueAmongNonland,
@@ -4221,6 +4462,8 @@ pub enum SelectionRequirement {
     /// ("target player and any number of target attacking creatures **their
     /// opponents** control" — Portal Manipulator). Vacuously true while unchosen.
     ControlledByOpponentOfTargetSlot(u8),
+    /// Controlled by a player slot `.0`'s creature dealt combat damage this turn (Glen Elendra).
+    ControllerCombatDamagedByTargetSlot(u8),
     /// The permanent's mana value equals the evaluating player's unspent
     /// (floating) mana — Glissa Sunseeker.
     ManaValueEqualsYourUnspentMana,
@@ -4230,6 +4473,8 @@ pub enum SelectionRequirement {
     PlayerAttackedThisTurn,
     /// A player who lost life this turn (Rix Maadi Guildmage's target).
     PlayerLostLifeThisTurn,
+    /// "Target player with exactly seven poison counters" (Hidetsugu's Poison Rite).
+    PlayerWithPoison(u32),
     /// A player who attacked the source's controller during that player's most
     /// recent turn (O-Kagachi, Vengeful Kami). Reads
     /// `Player::attacked_players_this_turn`, cleared as their next turn begins.
@@ -4315,12 +4560,12 @@ pub enum SelectionRequirement {
     /// known information) the blocks it declared, while combat lasts. Tinder
     /// Wall's "{R}, Sacrifice: 2 damage to target creature it's blocking".
     BlockedBySourceNowOrAsItLeft,
-    /// The mirror: "creatures that blocked [source] this turn". Reads
+    /// The mirror: "creatures that blocked [source] this combat". Reads
     /// `GameState.blocks_declared_this_turn`, not the candidate's own field,
     /// so it still answers after `resolve_combat` has dropped `block_map` —
     /// which is where every "whenever this becomes blocked … at end of combat"
     /// body needs it (Tolarian Entrancer, Infernal Medusa).
-    BlockedSourceThisTurn,
+    BlockedSourceThisCombat,
     /// "that blocked or was blocked by a [filter] this turn" (You Cannot
     /// Pass!): a block pair in this turn's log with the candidate on one
     /// side and a permanent matching the inner filter on the other.
@@ -4406,6 +4651,8 @@ pub enum SelectionRequirement {
     /// `GameState.entered_from_hand_this_turn` (The Lost and the Damned's
     /// "enters from anywhere other than your hand").
     EnteredFromHandThisTurn,
+    /// A hand card that is the last its owner drew this turn (Jandor's Ring's cost).
+    LastDrawnThisTurn,
     /// The candidate has an Aura attached (CR 303, "enchanted permanent"):
     /// battlefield-only, scans for an enchantment whose `attached_to` is the
     /// candidate (Kestia's "whenever an enchanted creature you control
@@ -4438,10 +4685,12 @@ pub enum SelectionRequirement {
     /// (Storrev, Devkarin Lich's "that wasn't put there this combat").
     /// Backed by `Player.graveyard_ids_at_combat`.
     PutIntoGraveyardThisCombat,
-    /// The card was milled this turn — put into a graveyard from a library
-    /// (Captain N'ghathrod's "put there from their library this turn").
-    /// Backed by `Player.milled_ids_this_turn`; surveil isn't counted.
+    /// The card was put into a graveyard from a library this turn, milled or
+    /// not (Captain N'ghathrod). Backed by `Player.binned_from_library_this_turn`.
     PutIntoGraveyardFromLibraryThisTurn,
+    /// The card was milled this turn (Raul, Trouble Shooter): a surveil or a
+    /// look's leftovers aren't (CR 701.13).
+    MilledThisTurn,
     /// True when the candidate permanent has an Equipment attached
     /// (CR 301.5 "equipped"). Battlefield-only. Kor Duelist.
     IsEquipped,
@@ -4552,6 +4801,8 @@ pub enum SelectionRequirement {
     /// every player's `creatures_that_damaged_me_this_turn` and every
     /// permanent's `damaged_by_this_turn`. Battlefield-only.
     DealtDamageThisTurnAsSource,
+    /// The permanent dealt combat damage to a creature this turn (Thirsting Axe).
+    CombatDamagedACreatureThisTurn,
     /// CR 506.5 — attacking alone: the only creature declared as an attacker
     /// ("whenever this creature attacks alone" payoffs). True when the card is
     /// in `GameState.attacking` and `attacking.len() == 1`.
@@ -4583,6 +4834,8 @@ pub enum SelectionRequirement {
     /// controls — either a mass destroy whose filter can catch one, or a
     /// targeted destroy pointed at one (Equinox).
     SpellWouldDestroyALandYouControl,
+    /// A face-down permanent whose card is a creature card (Hauntwoods Shrieker).
+    FaceDownCreatureCard,
     /// A *player* who cast one or more sorcery spells this turn (Backdraft).
     CastSorceryThisTurn,
     /// A spell *or ability* on the stack with a permanent the evaluating
@@ -4608,6 +4861,8 @@ pub enum SelectionRequirement {
     /// `SpellWithSingleTarget` narrowed to "targets only a single permanent or
     /// player" (Radiant Performer): a battlefield permanent or a player.
     SpellTargetsSinglePermanentOrPlayer,
+    /// A stack spell that targets only one creature, however many times it names it (Muck Drubb).
+    SpellTargetsOnlyOneCreature,
     /// A stack spell that targets only a single opponent of the evaluating
     /// player or a single permanent one controls (Zevlor, Elturel Exile).
     /// Read by the card walk too, so a "when you next cast" gate sees it.
@@ -4655,6 +4910,8 @@ pub enum SelectionRequirement {
     /// MV at most the evaluating player's devotion to a color (Grim Servant —
     /// "search for a card with mana value ≤ your devotion to black").
     ManaValueAtMostDevotion(crate::mana::Color),
+    /// "… with mana value X or less, where X is your devotion to [these colors]" (Devoted Sultai).
+    ManaValueAtMostDevotionTo(Vec<crate::mana::Color>),
     /// Mana value ≤ the mana spent to cast the source permanent's spell
     /// (`CardInstance.cast_mana_spent`). Read source-relative at filter time —
     /// Astelli Reclaimer's "with mana value X or less, where X is the amount of
@@ -4672,6 +4929,11 @@ pub enum SelectionRequirement {
     /// dying source). Sandbender Scavengers' "return a creature with mana value
     /// ≤ this creature's power" reflexive death reanimation.
     ManaValueAtMostSourcePower,
+    /// The same against its *base* power (Kodama of the Center Tree's X, its own
+    /// characteristic-defining count): pumps and counters aside.
+    ManaValueAtMostSourceBasePower,
+    /// An alternative cost that is blitz (CR 702.152).
+    HasBlitz,
     /// Mana value < the source's power (Sisay, Weatherlight Captain's "with
     /// mana value less than Sisay's power"). Concretized like its sibling.
     ManaValueLessThanSourcePower,
@@ -4906,6 +5168,12 @@ pub enum SelectionRequirement {
     /// name as that spell" (Harness the Storm). Same stamp as
     /// `OtherThanTriggerSubject`; a nameless subject matches nothing.
     SameNameAsTriggerSubject,
+    /// CR 205.2 — shares a card type with the trigger's subject (Confusion in the Ranks). Same stamp.
+    SharesCardTypeWithTriggerSubject,
+    /// "Another player controls": not controlled by the controller, last known, of the trigger's subject. Same stamp.
+    ControlledByOtherThanTriggerSubjects,
+    /// An opponent of the trigger subject's controller, last known, controls it (Necrotic Plague). Same stamp.
+    ControlledByOpponentOfTriggerSubjects,
     /// Excludes the permanent stamped on the source's `chosen_permanent` slot
     /// — the "creatures other than this and the chosen creature" half of an
     /// ETB choose-a-creature rider (Zenos yae Galvus).
@@ -5072,6 +5340,28 @@ pub enum SelectionRequirement {
     HasName(String),
     /// "…with 'Familiar' in its name" (Chea).
     NameContains(String),
+    /// "…whose name begins with 'The'" (The Sabertooth Wizard).
+    NameStartsWith(String),
+    /// "…with three or more words in its name" (The Karfell Rocker).
+    NameWordsAtLeast(u8),
+    /// "…if its name contains fifteen or more letters" (Chic).
+    NameLettersAtLeast(u8),
+    /// "Two or more capitalized words in its name that begin with the same
+    /// letter": alliterative (Treacherous Trapezist).
+    NameAlliterative,
+    /// Its name has as many words as the source's chosen number (Ineffable
+    /// Blessing).
+    NameWordsAreChosenNumber,
+    /// Its name has / begins with the letter an `Effect::PickLetterThen` in
+    /// progress chose (Gray Merchant of Alphabet, Leading Performance).
+    NameHasPickedLetter,
+    NameStartsWithPickedLetter,
+    /// An ability that isn't a keyword is printed on it (TL;DR).
+    HasNonKeywordAbility,
+    /// "A playtest card" (Rinta, Magic Designer).
+    IsPlaytest,
+    /// "A card that creates a token" (The Brewing Chef), of this name if one is given.
+    CreatesToken(Option<String>),
     /// True when the candidate's printed name was originally printed in the
     /// named expansion (CR 201.3 — Golgothian Sylex's "a name originally
     /// printed in the Antiquities expansion"). Matched against a static name
@@ -5131,6 +5421,10 @@ pub enum SelectionRequirement {
     And(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Or(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Not(std::sync::Arc<SelectionRequirement>),
+    /// CR 601.3e — "cast a [filter] spell from among [cards]": a card some face of which is such a spell, for a seat that is
+    /// asked which (`game/free_face.rs`); its front alone for one that isn't. As the filter of what an immediate cast casts,
+    /// the faces it allows.
+    CastAs(std::sync::Arc<SelectionRequirement>),
     /// The player the effect's source is attached to, as a player target — a
     /// Curse's "target players other than that player" is
     /// `Player.and(Not(SourceEnchantedPlayer))` (Curse of Surveillance).
@@ -5199,6 +5493,10 @@ impl SelectionRequirement {
     pub fn negate(self) -> Self {
         Self::Not(std::sync::Arc::new(self))
     }
+    /// [`Self::CastAs`]: a card that may be cast as such a spell.
+    pub fn as_a_spell(self) -> Self {
+        Self::CastAs(std::sync::Arc::new(Self::Nonland.and(self)))
+    }
 
     /// This filter, restricted to a card in your graveyard. The filter language
     /// has no implicit zone: `legal_targets_for_filter` applies a requirement
@@ -5250,6 +5548,11 @@ impl SelectionRequirement {
                 except.extend(card_of(*n));
                 Self::Any
             }
+            // The player a `ForEach` is at (Stand or Fall).
+            Self::ControlledByTriggerPlayer => match seat_of(u8::MAX) {
+                Some(seat) => Self::ControlledBySeat(seat),
+                None => Self::Any.negate(),
+            },
             Self::And(a, b) => a.bind_target_slots(seat_of, card_of, except).and(b.bind_target_slots(seat_of, card_of, except)),
             other => other.clone(),
         }
@@ -5277,9 +5580,15 @@ impl SelectionRequirement {
         }
     }
 
-    /// Concretize `NameNotedForSource` against the names the controller
-    /// noted for the source (CR 905.2b) — an `Or` chain of `HasName`, or
-    /// "matches nothing" when no name was noted.
+    /// Is `leaf` anywhere in this And / Or / Not tree?
+    pub fn mentions(&self, leaf: &Self) -> bool {
+        match self {
+            Self::And(a, b) | Self::Or(a, b) => a.mentions(leaf) || b.mentions(leaf),
+            Self::Not(a) => a.mentions(leaf),
+            _ => self == leaf,
+        }
+    }
+
     /// True when this requirement tree has a `NameNotedForSource` leaf, so a
     /// source-blind matcher knows it must resolve the notes first.
     pub fn mentions_noted_names(&self) -> bool {
@@ -5293,6 +5602,9 @@ impl SelectionRequirement {
         }
     }
 
+    /// Concretize `NameNotedForSource` against the names the controller
+    /// noted for the source (CR 905.2b) — an `Or` chain of `HasName`, or
+    /// "matches nothing" when no name was noted.
     pub fn resolve_noted_names(&self, names: &[String]) -> Self {
         match self {
             Self::NameNotedForSource => names
@@ -5692,7 +6004,7 @@ impl SelectionRequirement {
             Self::And(a, b) | Self::Or(a, b) => {
                 a.names_x_or_converge() || b.names_x_or_converge()
             }
-            Self::Not(inner) => inner.names_x_or_converge(),
+            Self::Not(inner) | Self::CastAs(inner) => inner.names_x_or_converge(),
             _ => false,
         }
     }
@@ -5718,6 +6030,7 @@ impl SelectionRequirement {
             Self::And(a, b) => Self::And(std::sync::Arc::new(a.resolve_x(x)), std::sync::Arc::new(b.resolve_x(x))),
             Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.resolve_x(x)), std::sync::Arc::new(b.resolve_x(x))),
             Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_x(x))),
+            Self::CastAs(inner) => Self::CastAs(std::sync::Arc::new(inner.resolve_x(x))),
             other => other.clone(),
         }
     }
@@ -5816,6 +6129,16 @@ impl SelectionRequirement {
             | Self::Planeswalker
             | Self::Land
             | Self::Nonland
+            // CR 109.2 — so does a subtype: "target Vehicle", "target Goblin".
+            | Self::HasCreatureType(_)
+            | Self::HasArtifactSubtype(_)
+            | Self::HasEnchantmentSubtype(_)
+            | Self::HasLandType(_)
+            | Self::HasPlaneswalkerType(_)
+            | Self::IsBasicLand
+            | Self::IsNonbasicLand
+            // "Target spell or permanent".
+            | Self::IsSpellOnStack
             // "Any target" (CR 115.4): a player is no card either.
             | Self::Player
             | Self::OpponentPlayer => true,
@@ -5894,6 +6217,28 @@ impl SelectionRequirement {
     /// True when the filter holds an atom answered against the ability's
     /// source (its chosen color, its exiled card, its host) — the atoms the
     /// source-less card walker answers `false`. Recurses through And/Or/Not.
+    /// "Unless a [filter] also attacks" (Scarred Puma), written `CanAttackOnlyIfYouControl` of an
+    /// attacking creature: the partner's own filter, to be asked of the declared batch.
+    pub fn attack_partner(&self) -> Option<Self> {
+        fn strip(r: &SelectionRequirement, found: &mut bool) -> Option<SelectionRequirement> {
+            match r {
+                SelectionRequirement::IsAttacking => {
+                    *found = true;
+                    None
+                }
+                SelectionRequirement::OtherThanSource => None,
+                SelectionRequirement::And(a, b) => match (strip(a, found), strip(b, found)) {
+                    (Some(a), Some(b)) => Some(a.and(b)),
+                    (a, b) => a.or(b),
+                },
+                r => Some(r.clone()),
+            }
+        }
+        let mut found = false;
+        let rest = strip(self, &mut found);
+        found.then(|| rest.unwrap_or(Self::Any))
+    }
+
     pub fn mentions_source_context(&self) -> bool {
         match self {
             Self::HasChosenColorOfSource
@@ -5920,6 +6265,9 @@ impl SelectionRequirement {
             | Self::ToughnessLessThanTriggerSubject
             | Self::ManaValueEqualsTriggerSubject
             | Self::SameNameAsTriggerSubject
+            | Self::SharesCardTypeWithTriggerSubject
+            | Self::ControlledByOtherThanTriggerSubjects
+            | Self::ControlledByOpponentOfTriggerSubjects
             | Self::ControlledByTriggerSubjectsDefender => true,
             Self::And(a, b) | Self::Or(a, b) => a.mentions_trigger_subject() || b.mentions_trigger_subject(),
             Self::Not(a) => a.mentions_trigger_subject(),
@@ -5948,9 +6296,11 @@ impl SelectionRequirement {
                 | Self::SpellTargetsCreature
                 | Self::SpellTargetsMatching(_)
                 | Self::SpellWouldDestroyALandYouControl
+                | Self::FaceDownCreatureCard
                 | Self::SpellTargetsOnlySource
                 | Self::SpellWithSingleTarget
                 | Self::SpellTargetsSinglePermanentOrPlayer
+                | Self::SpellTargetsOnlyOneCreature
                 | Self::SpellTargetsOnlyOneOpponentOrTheirs
                 | Self::SpellWithAnyTarget
                 | Self::SpellNotCastFromHand
@@ -5984,6 +6334,7 @@ impl SelectionRequirement {
             | Self::SpellTargetsOnlySource
             | Self::SpellWithSingleTarget
             | Self::SpellTargetsSinglePermanentOrPlayer
+            | Self::SpellTargetsOnlyOneCreature
             | Self::SpellTargetsOnlyOneOpponentOrTheirs
             | Self::SpellNotCastFromHand
             | Self::SpellNoManaSpent => true,
@@ -6016,6 +6367,7 @@ impl SelectionRequirement {
             | Self::SameGraveyardAsTargetSlot(_)
             | Self::InGraveyardOfTargetSlotController(_)
             | Self::ControlledByOpponentOfTargetSlot(_)
+            | Self::ControllerCombatDamagedByTargetSlot(_)
             | Self::SlotsTotalManaValueAtMost(_)
             | Self::SlotsTotalManaValueAtMostX
             | Self::SlotsTotalPowerAtMost(_)
@@ -6048,6 +6400,7 @@ impl SelectionRequirement {
             | Self::SameGraveyardAsTargetSlot(_)
             | Self::InGraveyardOfTargetSlotController(_)
             | Self::ControlledByOpponentOfTargetSlot(_)
+            | Self::ControllerCombatDamagedByTargetSlot(_)
             | Self::SlotsTotalManaValueAtMost(_)
             | Self::SlotsTotalManaValueAtMostX
             | Self::SlotsTotalPowerAtMost(_)
@@ -6076,6 +6429,7 @@ impl SelectionRequirement {
             Self::SharesCardTypeWithTargetSlot(n) => Self::SharesCardTypeWithTargetSlot(s(n)),
             Self::SameGraveyardAsTargetSlot(n) => Self::SameGraveyardAsTargetSlot(s(n)),
             Self::InGraveyardOfTargetSlotController(n) => Self::InGraveyardOfTargetSlotController(s(n)),
+            Self::ControllerCombatDamagedByTargetSlot(n) => Self::ControllerCombatDamagedByTargetSlot(s(n)),
             Self::ControlledByOpponentOfTargetSlot(n) => Self::ControlledByOpponentOfTargetSlot(s(n)),
             Self::DifferentControllerFromTargetSlot(n) => Self::DifferentControllerFromTargetSlot(s(n)),
             Self::And(a, b) => Self::And(std::sync::Arc::new(a.shift_target_slots(by)), std::sync::Arc::new(b.shift_target_slots(by))),
@@ -6098,6 +6452,7 @@ impl SelectionRequirement {
                 Self::Or(std::sync::Arc::new(a.resolve_converge(n)), std::sync::Arc::new(b.resolve_converge(n)))
             }
             Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_converge(n))),
+            Self::CastAs(inner) => Self::CastAs(std::sync::Arc::new(inner.resolve_converge(n))),
             other => other.clone(),
         }
     }
@@ -6140,6 +6495,7 @@ impl SelectionRequirement {
         use SelectionRequirement as S;
         let base = match self {
             S::Player => "player",
+            S::OpponentPlayer => "opponent",
             S::IsSpellOnStack => "spell",
             S::Creature => "creature",
             S::Artifact => "artifact",
@@ -6151,20 +6507,132 @@ impl SelectionRequirement {
             S::Noncreature => "noncreature permanent",
             S::IsBasicLand => "basic land",
             S::IsNonbasicLand => "nonbasic land",
-            // A type noun plus a "you control / an opponent controls"
-            // modifier — the common targeting combo (e.g. "creature you
-            // control"). If neither side names a type, give up.
-            S::And(a, b) => {
-                let noun = a.target_noun().or_else(|| b.target_noun())?;
-                let suffix = controller_suffix(a).or_else(|| controller_suffix(b));
-                return Some(match suffix {
-                    Some(s) => format!("{noun} {s}"),
-                    None => noun,
-                });
+            S::IsToken => "token",
+            S::IsCommander => "commander",
+            S::HasCreatureType(t) => return Some(spaced(&format!("{t:?}"))),
+            S::HasArtifactSubtype(t) => return Some(spaced(&format!("{t:?}"))),
+            S::HasEnchantmentSubtype(t) => return Some(spaced(&format!("{t:?}"))),
+            S::HasLandType(t) => return Some(spaced(&format!("{t:?}"))),
+            S::HasPlaneswalkerType(t) => return Some(format!("{t:?} planeswalker")),
+            S::HasCardType(t) => return Some(spaced(&format!("{t:?}")).to_lowercase()),
+            // "artifact or enchantment", when both sides have words.
+            S::Or(a, b) => {
+                let (a, b) = (a.target_noun()?, b.target_noun()?);
+                let either = match a.split_once(' ') {
+                    // "creature you control or artifact you control".
+                    Some((noun, rest)) if b.ends_with(rest) => format!("{noun} or {b}"),
+                    _ => format!("{a} or {b}"),
+                };
+                return Some(either);
+            }
+            // A type noun, what is said of it before and after, and whose it is. What has no words is left out; without
+            // a noun there is nothing to say.
+            S::And(..) => {
+                let mut parts = Vec::new();
+                self.conjuncts(&mut parts);
+                let kind = |r: &&&S| matches!(r, S::HasCreatureType(_));
+                let token = parts.iter().any(|r| matches!(r, S::IsToken));
+                let noun = parts.iter().filter(|r| !kind(r) && !(token && matches!(r, S::IsToken))).find_map(|r| r.target_noun());
+                let noun = match noun {
+                    Some(noun) if token => Some(format!("{noun} token")),
+                    None if token => Some("token".to_string()),
+                    noun => noun,
+                };
+                // "another target white creature" leads with it.
+                parts.sort_by_key(|r| !matches!(r, S::OtherThanSource));
+                let mut out: Vec<String> = parts.iter().filter_map(|r| r.quality_before()).collect();
+                if noun.is_some() || parts.iter().any(|r| kind(&r)) {
+                    out.extend(parts.iter().filter(kind).filter_map(|r| r.target_noun()));
+                }
+                match noun {
+                    Some(noun) => out.push(noun),
+                    None if !parts.iter().any(|r| kind(&r)) => return None,
+                    None => {}
+                }
+                out.extend(parts.iter().find_map(|r| controller_suffix(r)));
+                out.extend(parts.iter().filter_map(|r| r.quality_after()));
+                return Some(out.join(" "));
             }
             _ => return None,
         };
         Some(base.to_string())
+    }
+
+    /// Whether [`target_noun`](Self::target_noun) leaves nothing out.
+    pub fn is_fully_named(&self) -> bool {
+        match self {
+            Self::And(a, b) => a.is_fully_named() && b.is_fully_named(),
+            one => {
+                one.target_noun().is_some()
+                    || one.quality_before().is_some()
+                    || one.quality_after().is_some()
+                    || controller_suffix(one).is_some()
+            }
+        }
+    }
+
+    fn conjuncts<'a>(&'a self, out: &mut Vec<&'a Self>) {
+        match self {
+            Self::And(a, b) => {
+                a.conjuncts(out);
+                b.conjuncts(out);
+            }
+            one => out.push(one),
+        }
+    }
+
+    /// The word this puts before a noun: "tapped", "red", "nontoken".
+    fn quality_before(&self) -> Option<String> {
+        use SelectionRequirement as S;
+        Some(match self {
+            S::Tapped => "tapped".into(),
+            S::Untapped => "untapped".into(),
+            S::IsAttacking => "attacking".into(),
+            S::IsBlocking => "blocking".into(),
+            S::NotToken => "nontoken".into(),
+            S::OtherThanSource => "other".into(),
+            S::Colorless => "colorless".into(),
+            S::IsSnow => "snow".into(),
+            S::IsModified => "modified".into(),
+            S::IsEquipped => "equipped".into(),
+            S::IsEnchanted => "enchanted".into(),
+            S::Multicolored => "multicolored".into(),
+            S::HasColor(c) => format!("{c:?}").to_lowercase(),
+            S::HasSupertype(t) => format!("{t:?}").to_lowercase(),
+            S::Not(inner) => match &**inner {
+                S::HasColor(_) | S::HasSupertype(_) => format!("non{}", inner.quality_before()?),
+                S::HasCreatureType(_) => format!("non-{}", inner.target_noun()?),
+                S::IsToken => "nontoken".into(),
+                S::Artifact | S::Creature | S::Enchantment | S::Land => format!("non{}", inner.target_noun()?),
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+
+    /// What this puts after a noun: "with power 2 or less".
+    fn quality_after(&self) -> Option<String> {
+        use SelectionRequirement as S;
+        Some(match self {
+            S::PowerAtMost(n) => format!("with power {n} or less"),
+            S::PowerAtLeast(n) => format!("with power {n} or greater"),
+            S::ToughnessAtMost(n) => format!("with toughness {n} or less"),
+            S::ToughnessAtLeast(n) => format!("with toughness {n} or greater"),
+            S::ManaValueAtMost(n) => format!("with mana value {n} or less"),
+            S::ManaValueAtLeast(n) => format!("with mana value {n} or greater"),
+            S::HasKeyword(k) => format!("with {}", k.words()),
+            S::HasName(name) => format!("named {name}"),
+            S::WithCounter(kind) => format!("with {} on it", kind.counted(1)),
+            S::WithAnyCounter => "with a counter on it".into(),
+            S::EnteredThisTurn => "that entered this turn".into(),
+            S::AttackedThisTurn => "that attacked this turn".into(),
+            S::FoughtThisTurn => "that fought this turn".into(),
+            S::AttachedToThisSource => "attached to this".into(),
+            S::InYourGraveyard => "in your graveyard".into(),
+            S::InGraveyard => "in a graveyard".into(),
+            S::InOpponentGraveyard => "in an opponent's graveyard".into(),
+            _ => return None,
+        })
     }
 
     /// Whether a player could satisfy this requirement, for targeting
@@ -6198,6 +6666,18 @@ impl SelectionRequirement {
     }
 }
 
+/// A variant's name in words: "ArtifactCreature" is "Artifact Creature".
+fn spaced(name: &str) -> String {
+    let mut out = String::new();
+    for ch in name.chars() {
+        if ch.is_uppercase() && !out.is_empty() {
+            out.push(' ');
+        }
+        out.push(ch);
+    }
+    out
+}
+
 /// The "you control" / "an opponent controls" clause for a controller-scoped
 /// requirement, used by [`SelectionRequirement::target_noun`] to build phrases
 /// like "creature you control". `None` for non-controller requirements.
@@ -6211,6 +6691,10 @@ fn controller_suffix(r: &SelectionRequirement) -> Option<String> {
         SelectionRequirement::ControlledByDefendingPlayer
         | SelectionRequirement::ControlledByTriggerSubjectsDefender => {
             Some("defending player controls".to_string())
+        }
+        SelectionRequirement::ControlledByOtherThanTriggerSubjects => Some("another player controls".to_string()),
+        SelectionRequirement::ControlledByOpponentOfTriggerSubjects => {
+            Some("one of that player's opponents controls".to_string())
         }
         _ => None,
     }
@@ -6526,12 +7010,6 @@ pub struct CardDefinition {
     /// effect (Sephiroth, One-Winged Angel's Super Nova emblem).
     #[serde(default)]
     pub as_transforms_effect: Option<crate::effect::Effect>,
-    /// CR 603.8 state trigger — "When [condition], sacrifice this permanent."
-    /// Checked once per state-based-action pass against the permanent's
-    /// controller; the sacrifice happens immediately (no stack), which matches
-    /// the observable outcome for the cards that use it (Phylactery Lich).
-    #[serde(default)]
-    pub sacrifice_when: Option<crate::effect::Predicate>,
     /// CR 603.8 state trigger — "When [condition], [effect]." Checked once per
     /// state-based-action pass; the ability goes on the stack and doesn't
     /// trigger again until the condition has been false (`CardInstance
@@ -7015,8 +7493,8 @@ pub struct CardDefinition {
     #[serde(default)]
     pub ante_only: bool,
     /// "Cast this spell only before attackers are declared" (Master Warcraft).
-    /// Gated in the cast-timing check: legal until the Declare Attackers step
-    /// has produced attackers.
+    /// Gated in the cast-timing check: legal until the turn's first declare
+    /// attackers step begins (CR 506.8a, 506.8d).
     #[serde(default)]
     pub cast_only_before_attackers: bool,
     /// "Cast this spell only before combat or during combat before blockers
@@ -7515,6 +7993,9 @@ pub struct EntersChoiceMode {
     /// Creature types gained in addition to its own (Primal Clay's Wall).
     #[serde(default)]
     pub creature_types: Vec<CreatureType>,
+    /// A coin picks, heads for the first of the two modes (Molten Sentry). Read off the first.
+    #[serde(default)]
+    pub by_coin: bool,
 }
 
 /// CR 614 — one arm of a `CardDefinition.enter_modes` persistent mode choice.
@@ -8141,6 +8622,16 @@ pub struct EquipBonus {
 }
 
 impl EquipBonus {
+    /// Whether the host is better for wearing it: a bot puts it on its own.
+    pub fn is_a_gift(&self) -> bool {
+        self.power >= 0
+            && self.toughness >= 0
+            && !self.remove_abilities
+            && self.remove_keywords.is_empty()
+            && self.set_base_pt.is_none()
+            && self.keywords.iter().all(crate::effect::Effect::keyword_is_friendly)
+    }
+
     /// The (source, controller) a `triggered_abilities` entry fires with: the
     /// host and its controller (CR 702.6e, a granted ability), or under
     /// `triggers_on_equipment` the attachment and its controller — the
@@ -8213,6 +8704,9 @@ pub struct EquipScale {
     /// this Equipment") rather than the controlled-permanent count by `filter`.
     #[serde(default)]
     pub count_self_counters: Option<CounterType>,
+    /// Every counter on the source, of whatever kind (Luxior, Ignited).
+    #[serde(default)]
+    pub count_all_self_counters: bool,
     /// When set, the count is the number of cards matching this filter in the
     /// source's controller's graveyard (Avatar Destiny — "+1/+1 for each
     /// creature card in your graveyard") rather than the battlefield count.
@@ -8907,31 +9401,45 @@ pub struct AlternativeCost {
 /// predicate.
 pub(crate) mod debug_flag {
     /// The card's text reads the converge count.
-    pub const CONVERGE: u8 = 1 << 0;
+    pub const CONVERGE: u16 = 1 << 0;
     /// The card asks how many spells with its own name were cast this game.
-    pub const OWN_NAME_CASTS: u8 = 1 << 1;
+    pub const OWN_NAME_CASTS: u16 = 1 << 1;
     /// The card asks which players and planeswalkers **it** has damaged this
     /// game (`Selector::DamagedBySourceThisGame` — The Fallen).
-    pub const DAMAGE_VICTIMS: u8 = 1 << 2;
+    pub const DAMAGE_VICTIMS: u16 = 1 << 2;
     /// The card asks how much damage sources **sharing its name** have dealt
     /// it this turn (`Value::DamageToSourceThisTurnFromOthersNamedSame` —
     /// Blazing Effigy).
-    pub const DAMAGE_BY_NAME: u8 = 1 << 3;
+    pub const DAMAGE_BY_NAME: u16 = 1 << 3;
     /// The card's "choose a color" is read off the **opponents'** side — a
     /// protection grant, a cast lock, a damage prevention or redirect, a P/T
     /// counting their permanents of the colour.
-    pub const CHOSEN_COLOR_HOSTILE: u8 = 1 << 4;
+    pub const CHOSEN_COLOR_HOSTILE: u16 = 1 << 4;
     /// The card asks which players creatures **sharing its name** have dealt
     /// combat damage this game (`Selector::OpponentsCombatDamagedByOwnName` —
     /// Gollum, Obsessed Stalker).
-    pub const COMBAT_VICTIMS_BY_NAME: u8 = 1 << 5;
+    pub const COMBAT_VICTIMS_BY_NAME: u16 = 1 << 5;
     /// The card asks whether it has dealt damage yet
     /// (`Predicate::SourceHasDealtDamage` — Ratonhnhaké꞉ton).
-    pub const OWN_DAMAGE: u8 = 1 << 6;
+    pub const OWN_DAMAGE: u16 = 1 << 6;
     /// The same question about **combat** damage only
     /// (`Predicate::SourceHasDealtCombatDamage` — Ruric Thar, Magecrusher).
-    pub const OWN_COMBAT_DAMAGE: u8 = 1 << 7;
+    pub const OWN_COMBAT_DAMAGE: u16 = 1 << 7;
+    /// The card asks what mana was spent on it (`asked_mana`).
+    pub const ASKS_MANA: u16 = 1 << 8;
+    /// An ability of the card counts the colors spent on it (Paragon of Modernity).
+    pub const ABILITY_CONVERGE: u16 = 1 << 9;
 }
+
+/// The questions [`CardDefinition::asked_mana`] reads, as `Debug` prints them.
+const ASKS: [&str; 6] = [
+    "ManaSpentOfColorAtLeast { color: ",
+    "SourceCastWithColorSpent { color: ",
+    "SourceCastWithOneColorSpent { at_least: ",
+    "ColorlessManaSpentAtLeast(",
+    "CastSpellColorlessManaSpent { spent: true",
+    "SourceCastInOneColorAtMost",
+];
 
 /// CR 202.3b / 712.6d — `front`'s back face as a face-up one: a nonmodal
 /// (costless) back has its front's mana value, carried as generic mana. The
@@ -8942,6 +9450,17 @@ fn back_face_with_mana_value(front: &CardDefinition) -> Option<Arc<CardDefinitio
 }
 
 impl CardDefinition {
+    /// What its perpetual "gets +X/+Y"s come to: they are in the printed size already, and over any base size set since.
+    /// None on a characteristic-defining size, where each is a static of its own.
+    pub fn perpetual_pump(&self) -> (i32, i32) {
+        if self.dynamic_pt.is_some() {
+            return (0, 0);
+        }
+        let fixed = |v: &crate::effect::Value| if let crate::effect::Value::Const(n) = v { *n } else { 0 };
+        let pumps = self.perpetual_changes.iter().filter_map(|c| c.pump.as_ref());
+        pumps.fold((0, 0), |(p, t), (dp, dt)| (p + fixed(dp), t + fixed(dt)))
+    }
+
     /// CR 202.3b-c — this costless face with the mana value its other faces
     /// give it (a melded permanent's two fronts'); a copy of it has none.
     pub fn with_mana_value(self: Arc<Self>, mana_value: u32) -> Arc<Self> {
@@ -8952,6 +9471,11 @@ impl CardDefinition {
         face.cost.symbols.push(crate::mana::ManaSymbol::Generic(mana_value));
         face.unmodified = Some(self);
         Arc::from(face)
+    }
+
+    /// A modal double-faced card with a land on its back (CR 712.11).
+    pub fn has_modal_land_back(&self) -> bool {
+        self.back_face.as_ref().is_some_and(|b| b.is_land()) && !self.is_transforming_dfc()
     }
 
     /// CR 712.1 — a transforming double-faced card, told apart from a modal one
@@ -9015,9 +9539,137 @@ impl CardDefinition {
     #[inline] pub fn is_instant(&self) -> bool { self.card_types.contains(&CardType::Instant) }
     #[inline] pub fn is_sorcery(&self) -> bool { self.card_types.contains(&CardType::Sorcery) }
     #[inline] pub fn is_artifact(&self) -> bool { self.card_types.contains(&CardType::Artifact) }
+    /// A card with augment: it has the keyword and no mana cost.
+    pub fn is_augment_card(&self) -> bool {
+        self.cost.symbols.is_empty() && self.keywords.has_kw(&Keyword::Augment)
+    }
+
+    /// The creature this host and `augment` make: the names run together over
+    /// the host's last word, the augment's modifiers, colors, types and
+    /// abilities are added, and "When this creature enters" becomes the
+    /// augment's condition or cost ([`Effect::HostsAbility`](crate::effect::Effect)).
+    pub fn augmented(&self, augment: &CardDefinition) -> CardDefinition {
+        use crate::effect::{Effect, EventKind, EventScope};
+        let mut def = self.clone();
+        let last = self.name.rsplit(' ').next().unwrap_or(self.name);
+        let gap = if augment.name.ends_with('-') { "" } else { " " };
+        def.name = crate::static_str_serde::intern(format!("{}{gap}{last}", augment.name));
+        def.power += augment.power;
+        def.toughness += augment.toughness;
+        def.supertypes.retain(|s| *s != Supertype::Host);
+        for t in &augment.card_types {
+            if !def.card_types.contains(t) {
+                def.card_types.push(t.clone());
+            }
+        }
+        for t in &augment.subtypes.creature_types {
+            if !def.subtypes.creature_types.contains(t) {
+                def.subtypes.creature_types.push(*t);
+            }
+        }
+        for c in &augment.color_indicator {
+            if !def.color_indicator.contains(c) {
+                def.color_indicator.push(*c);
+            }
+        }
+        for kw in &augment.keywords {
+            kw.join(&mut def.keywords);
+        }
+        let hosts = def
+            .triggered_abilities
+            .iter()
+            .position(|t| t.event.kind == EventKind::EntersBattlefield && matches!(t.event.scope, EventScope::SelfSource))
+            .map(|at| def.triggered_abilities.remove(at).effect)
+            .unwrap_or(Effect::Noop);
+        def.triggered_abilities.extend(augment.triggered_abilities.iter().cloned().map(|mut t| {
+            if matches!(t.effect, Effect::HostsAbility) {
+                t.effect = hosts.clone();
+            }
+            t
+        }));
+        def.activated_abilities.extend(augment.activated_abilities.iter().filter(|a| !a.from_hand && !a.from_graveyard).cloned().map(|mut a| {
+            if matches!(a.effect, Effect::HostsAbility) {
+                a.effect = hosts.clone();
+            }
+            a
+        }));
+        def.static_abilities.extend(augment.static_abilities.iter().cloned());
+        def
+    }
+
+    /// Two creature cards as one (Monster Mash-Up): total power and toughness, and both cards' names, costs, types and
+    /// text.
+    pub fn mashed_with(&self, other: &CardDefinition) -> CardDefinition {
+        fn union<T: Clone + PartialEq>(to: &mut Vec<T>, from: &[T]) {
+            for t in from {
+                if !to.contains(t) {
+                    to.push(t.clone());
+                }
+            }
+        }
+        let mut def = self.clone();
+        def.name = crate::static_str_serde::intern(format!("{} and {}", self.name, other.name));
+        def.power += other.power;
+        def.toughness += other.toughness;
+        def.cost.symbols.extend(other.cost.symbols.iter().cloned());
+        for t in &other.card_types {
+            if !def.card_types.contains(t) {
+                def.card_types.push(t.clone());
+            }
+        }
+        for s in &other.supertypes {
+            if !def.supertypes.contains(s) {
+                def.supertypes.push(*s);
+            }
+        }
+        union(&mut def.subtypes.creature_types, &other.subtypes.creature_types);
+        union(&mut def.subtypes.artifact_subtypes, &other.subtypes.artifact_subtypes);
+        for c in &other.color_indicator {
+            if !def.color_indicator.contains(c) {
+                def.color_indicator.push(*c);
+            }
+        }
+        for kw in &other.keywords {
+            kw.join(&mut def.keywords);
+        }
+        def.triggered_abilities.extend(other.triggered_abilities.iter().cloned());
+        def.activated_abilities.extend(other.activated_abilities.iter().cloned());
+        def.static_abilities.extend(other.static_abilities.iter().cloned());
+        def.enters_with_counters = def.enters_with_counters.or_else(|| other.enters_with_counters.clone());
+        def.dynamic_pt = def.dynamic_pt.or_else(|| other.dynamic_pt.clone());
+        def
+    }
+
+    /// CR 702.140e — the abilities of a component `below` in a merged pile that are fields of their own here, where the pile
+    /// shows none of its kind yet.
+    fn take_abilities_beneath(&mut self, below: &CardDefinition) {
+        macro_rules! first {
+            ($($f:ident),*) => { $(if self.$f.is_none() { self.$f.clone_from(&below.$f); })* };
+        }
+        macro_rules! any {
+            ($($f:ident),*) => { $(self.$f |= below.$f;)* };
+        }
+        first!(
+            soulbond_bonus, state_trigger, sacrifice_when_you_control_no_other, sacrifice_and_burn_when_stolen, exile_countdown,
+            opponent_discard_deploys, as_turned_face_up, max_counters_of_kind
+        );
+        any!(shuffles_into_library_instead, dies_to_exile, dies_to_library_bottom, legend_pair_exempt);
+        self.loyalty_abilities.extend(below.loyalty_abilities.iter().cloned());
+        // A `*` is an ability that sets the pile's size (CR 604.3, 613.4a); "gets +1/+1 for each" is told by its printed size.
+        if self.dynamic_pt.is_none() && (below.power == 0 || below.toughness == 0) {
+            self.dynamic_pt.clone_from(&below.dynamic_pt);
+        }
+    }
+
+    /// A card of a Contraption deck: a Contraption with no mana cost.
+    #[inline] pub fn is_contraption_card(&self) -> bool {
+        self.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Contraption) && self.cost.symbols.is_empty()
+    }
     #[inline] pub fn is_enchantment(&self) -> bool { self.card_types.contains(&CardType::Enchantment) }
     #[inline] pub fn is_planeswalker(&self) -> bool { self.card_types.contains(&CardType::Planeswalker) }
     #[inline] pub fn is_battle(&self) -> bool { self.card_types.contains(&CardType::Battle) }
+    /// A battle its own controller protects.
+    pub fn is_control_point(&self) -> bool { self.subtypes.battle_subtypes.contains(&BattleSubtype::ControlPoint) }
     pub fn is_vanguard(&self) -> bool { self.card_types.contains(&CardType::Vanguard) }
     pub fn is_conspiracy(&self) -> bool { self.card_types.contains(&CardType::Conspiracy) }
     /// CR 314.1 — a scheme card.
@@ -9031,6 +9683,8 @@ impl CardDefinition {
     pub fn has_command_zone_trigger(&self) -> bool {
         self.triggered_abilities.iter().any(|t| t.event.zone.in_command_zone())
     }
+    /// The Hero's Path — a Hero card.
+    pub fn is_hero(&self) -> bool { self.card_types.contains(&CardType::Hero) }
     /// CR 312.1 — a phenomenon card.
     pub fn is_phenomenon(&self) -> bool { self.card_types.contains(&CardType::Phenomenon) }
     /// CR 904.11 — an "Ongoing Scheme", exempt from the 904.10 sweep.
@@ -9056,6 +9710,12 @@ impl CardDefinition {
             && self.activated_abilities.is_empty()
             && self.state_trigger.is_none()
     }
+    /// CR 707.9d — a copy given its own power and toughness drops the ability that defined them.
+    pub fn drop_defining_pt(&mut self) {
+        self.dynamic_pt = None;
+        self.static_abilities.retain(|s| !matches!(s.effect, StaticEffect::SelfBasePtFromValue { .. }));
+    }
+
     pub fn is_permanent(&self) -> bool {
         self.card_types.iter().any(|t| {
             matches!(
@@ -9066,6 +9726,7 @@ impl CardDefinition {
                     | CardType::Artifact
                     | CardType::Planeswalker
                     | CardType::Battle
+                    | CardType::Hero
             )
         })
     }
@@ -9148,9 +9809,6 @@ impl CardDefinition {
         }
         if self.flip_when_predicate.is_some() {
             m |= b::FLIP_PREDICATE;
-        }
-        if self.sacrifice_when.is_some() {
-            m |= b::SACRIFICE_WHEN;
         }
         if self.state_trigger.is_some() {
             m |= b::STATE_TRIGGER;
@@ -9492,8 +10150,9 @@ impl CardDefinition {
     pub fn is_legendary(&self) -> bool { self.supertypes.contains(&Supertype::Legendary) }
     pub fn is_basic(&self) -> bool { self.supertypes.contains(&Supertype::Basic) }
     pub fn is_snow(&self) -> bool { self.supertypes.contains(&Supertype::Snow) }
+    /// As printed; a changeling is of every type (CR 702.73a).
     pub fn has_creature_type(&self, ct: CreatureType) -> bool {
-        self.subtypes.creature_types.contains(&ct)
+        self.subtypes.creature_types.contains(&ct) || self.keywords.contains(&Keyword::Changeling)
     }
     pub fn has_land_type(&self, lt: LandType) -> bool {
         self.subtypes.land_types.contains(&lt)
@@ -9510,6 +10169,37 @@ impl CardDefinition {
     /// question had rotted in both directions.
     pub fn wants_converge(&self) -> bool {
         self.debug_flags() & debug_flag::CONVERGE != 0
+    }
+
+    /// What the text asks of the mana spent to cast it ("if at least three red mana was spent to cast
+    /// this spell", CR 702.137): the most of each kind.
+    pub fn asked_mana(&self) -> crate::mana::AskedMana {
+        use std::collections::HashMap;
+        use std::sync::{OnceLock, RwLock};
+        let mut out = crate::mana::AskedMana::default();
+        if self.debug_flags() & debug_flag::ASKS_MANA == 0 {
+            return out;
+        }
+        static CACHE: OnceLock<RwLock<HashMap<String, crate::mana::AskedMana>>> = OnceLock::new();
+        let cache = CACHE.get_or_init(Default::default);
+        if let Some(hit) = cache.read().unwrap().get(self.name) {
+            return *hit;
+        }
+        let dbg = format!("{self:?}");
+        let [spell, source, one, colorless, eldrazi, few] = ASKS;
+        let number = |t: &str| t.split(|c: char| !c.is_ascii_digit()).next().and_then(|n| n.parse().ok()).unwrap_or(0);
+        for tail in dbg.split(spell).skip(1).chain(dbg.split(source).skip(1)) {
+            let (color, n) = tail.split_once(", at_least: ").unwrap_or_default();
+            if let Some(i) = Color::ALL.iter().position(|c| format!("{c:?}") == color) {
+                out.colors[i] = out.colors[i].max(number(n));
+            }
+        }
+        out.one_color = dbg.split(one).skip(1).map(number).max().unwrap_or(0);
+        out.colorless = dbg.split(colorless).skip(1).map(number).max().unwrap_or(0).max(u8::from(dbg.contains(eldrazi)));
+        out.snow = dbg.contains("SnowManaSpentToCastSource");
+        out.few_colors = dbg.contains(few);
+        cache.write().unwrap().insert(self.name.to_string(), out);
+        out
     }
 
     /// Whether this card's text asks how many spells with its name were cast
@@ -9582,7 +10272,7 @@ impl CardDefinition {
     /// the name's pointer (catalog names are `&'static str`; a multiply instead
     /// of a SipHash), L2 the process-wide map, so `format!` runs at most once
     /// per name per process and the steady state never takes the lock.
-    fn debug_flags(&self) -> u8 {
+    fn debug_flags(&self) -> u16 {
         use std::cell::RefCell;
         use std::collections::HashMap;
         use std::sync::{OnceLock, RwLock};
@@ -9591,7 +10281,7 @@ impl CardDefinition {
         // "present": a definition with no flags set stores 0 and must still
         // hit. The key is the discriminator, as it always was.
         thread_local! {
-            static NEAR: RefCell<[(usize, u8); L1]> =
+            static NEAR: RefCell<[(usize, u16); L1]> =
                 const { RefCell::new([(0, 0); L1]) };
         }
         let key = self.name.as_ptr() as usize;
@@ -9603,7 +10293,7 @@ impl CardDefinition {
         }) {
             return hit;
         }
-        static CACHE: OnceLock<RwLock<HashMap<String, u8>>> = OnceLock::new();
+        static CACHE: OnceLock<RwLock<HashMap<String, u16>>> = OnceLock::new();
         let cache = CACHE.get_or_init(|| RwLock::new(HashMap::new()));
         let name: &str = self.name;
         let hit = cache.read().unwrap().get(name).copied();
@@ -9611,9 +10301,17 @@ impl CardDefinition {
             Some(v) => v,
             None => {
                 let dbg = format!("{self:?}");
-                let mut v = 0u8;
-                if dbg.contains("ConvergedValue") || dbg.contains("ManaValueAtMostConverged") {
+                let mut v = 0u16;
+                if dbg.contains("ConvergedValue") || dbg.contains("ManaValueAtMostConverged")
+                    || self.keywords.contains(&Keyword::Sunburst)
+                {
                     v |= debug_flag::CONVERGE;
+                }
+                if ASKS.iter().any(|a| dbg.contains(a)) || dbg.contains("SnowManaSpentToCastSource") {
+                    v |= debug_flag::ASKS_MANA;
+                }
+                if dbg.contains("DistinctColorsSpent") {
+                    v |= debug_flag::ABILITY_CONVERGE;
                 }
                 if dbg.contains("CastOwnNameThisGameAtLeast") {
                     v |= debug_flag::OWN_NAME_CASTS;
@@ -9686,6 +10384,7 @@ impl CardDefinition {
             not_a_cast_or_activation: false,
             freerunning: self.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
             wants_converge: self.wants_converge(),
+            asked: self.asked_mana(),
             instant_or_sorcery: self.is_instant() || self.is_sorcery(),
             artifact,
             creature_types: if creature || kindred {
@@ -9757,6 +10456,7 @@ impl CardDefinition {
             changeling: (creature || kindred) && self.keywords.has_kw(&Keyword::Changeling),
             kindred,
             activating_ability: true,
+            wants_converge: self.debug_flags() & debug_flag::ABILITY_CONVERGE != 0,
             // "abilities of colorless [type]" (Eldrazi Temple).
             colorless: self.printed_color_set().is_empty(),
             equipment: self.is_equipment(),
@@ -9824,14 +10524,16 @@ impl CardDefinition {
     /// (Pacifism) or a triggered ability (Animate Dead). Read by the CR 704.5m
     /// orphan-Aura sweep: an Aura the engine can't attach is an approximation
     /// (Ossification's "enchant basic land you control"), and binning it on
-    /// entry is worse than leaving it in play. Walks one level into `Seq`;
-    /// deeper nesting reads `false`, the safe answer (it spares the Aura).
+    /// entry is worse than leaving it in play. Walks `Seq` and an "if it's on
+    /// the battlefield" (Animate Dead); other nesting reads `false`, the safe
+    /// answer (it spares the Aura).
     pub fn attaches_itself(&self) -> bool {
         fn is_self_attach(e: &crate::effect::Effect) -> bool {
             use crate::effect::{Effect, Selector};
             match e {
                 Effect::Attach { what: Selector::This, .. } => true,
                 Effect::Seq(inner) => inner.iter().any(is_self_attach),
+                Effect::If { then, .. } => is_self_attach(then),
                 _ => false,
             }
         }
@@ -9916,11 +10618,15 @@ impl CardDefinition {
     pub fn has_activated_ability(&self) -> bool {
         !self.activated_abilities.is_empty()
             || !self.loyalty_abilities.is_empty()
-            || self.has_cycling_ability()
-            || self
-                .keywords
-                .iter()
-                .any(|k| matches!(k, Keyword::Equip(_) | Keyword::Crew(_) | Keyword::Reconfigure(_)))
+            || self.has_keyword_activated_ability()
+    }
+
+    /// CR 702 — a keyword that is an activated ability (cycling, equip, crew, saddle …).
+    pub fn has_keyword_activated_ability(&self) -> bool {
+        self.has_cycling_ability()
+            || self.keywords.iter().any(|k| {
+                matches!(k, Keyword::Equip(_) | Keyword::Crew(_) | Keyword::Reconfigure(_) | Keyword::Saddle(_) | Keyword::Ninjutsu(_))
+            })
     }
 
     /// CR 702.128 / 702.129 — does this card print embalm or eternalize?
@@ -9933,6 +10639,19 @@ impl CardDefinition {
     pub fn has_kicker_ability(&self) -> bool {
         !self.keywords.has_kw(&Keyword::PaidNotKicked)
             && (self.has_kicker().is_some() || !self.kicker_options.is_empty() || self.kicker_action_cost.is_some())
+    }
+
+    /// "Affinity for [quality]", whichever way the card spells it.
+    pub fn has_affinity(&self) -> bool {
+        self.affinity_filter.is_some()
+            || self.affinity_graveyard_filter.is_some()
+            || self.static_abilities.iter().any(|sa| {
+                matches!(
+                    sa.effect,
+                    crate::effect::StaticEffect::SelfCostReducedPerPermanentMatching { .. }
+                        | crate::effect::StaticEffect::GrantAffinityToSpells { .. }
+                )
+            })
     }
 
     pub fn has_cycling_ability(&self) -> bool {
@@ -9970,6 +10689,14 @@ impl CardDefinition {
     pub fn has_flashback(&self) -> Option<&ManaCost> {
         self.keywords.iter().find_map(|kw| {
             if let Keyword::Flashback(cost) = kw { Some(cost) } else { None }
+        })
+    }
+    /// CR 702.138 — how many card types an escape's exiled cards must show
+    /// among them, where that is the cost (Nethergoyf).
+    pub fn escape_card_types(&self) -> Option<usize> {
+        self.static_abilities.iter().find_map(|sa| match sa.effect {
+            crate::effect::StaticEffect::EscapeExilesCardTypes(n) => Some(n as usize),
+            _ => None,
         })
     }
     /// Returns the number of creatures that must be tapped to flashback
@@ -10036,9 +10763,7 @@ impl CardDefinition {
         def.triggered_abilities.extend(mode.triggered_abilities.iter().cloned());
         def.static_abilities.extend(mode.static_abilities.iter().cloned());
         for kw in &mode.keywords {
-            if !def.keywords.contains(kw) {
-                def.keywords.push(kw.clone());
-            }
+            kw.join(&mut def.keywords);
         }
         Some(def)
     }
@@ -10092,6 +10817,17 @@ impl CardDefinition {
         d.triggered_abilities.extend(case.solved_triggered.iter().cloned());
         d.activated_abilities.extend(case.solved_activated.iter().cloned());
         d.static_abilities.extend(case.solved_static.iter().cloned());
+        d
+    }
+    /// [`Self::case_definition_solved`] undone: the "Solved —" abilities it appended, dropped.
+    pub fn case_definition_unsolved(&self) -> CardDefinition {
+        let mut d = self.clone();
+        if let Some(case) = self.case.as_deref() {
+            let (t, a, s) = (&mut d.triggered_abilities, &mut d.activated_abilities, &mut d.static_abilities);
+            t.truncate(t.len().saturating_sub(case.solved_triggered.len()));
+            a.truncate(a.len().saturating_sub(case.solved_activated.len()));
+            s.truncate(s.len().saturating_sub(case.solved_static.len()));
+        }
         d
     }
     pub fn has_kicker(&self) -> Option<&ManaCost> {
@@ -10495,6 +11231,9 @@ pub enum GoadHold {
 /// in `CardData`.
 #[derive(Debug, Clone, Default)]
 pub struct CardCold {
+    /// CR 712.21c / 730.3c — the merged permanent (its id then) this exiled card was
+    /// one of: "return that card" finds all of them. Cleared as it leaves exile.
+    pub pile_left: Option<CardId>,
     /// How many times it has attacked since it entered, counted only for a
     /// card that reads it (Rampaging Ursaguana).
     pub times_attacked_this_game: u16,
@@ -10864,7 +11603,6 @@ pub fn static_grant_seen() -> bool {
 pub mod sba_bits {
     pub const FLIP_KEYWORD: u64 = 1 << 8;
     pub const FLIP_PREDICATE: u64 = 1 << 9;
-    pub const SACRIFICE_WHEN: u64 = 1 << 10;
     pub const STATE_TRIGGER: u64 = 1 << 11;
     pub const STEAL_PENALTY: u64 = 1 << 12;
     pub const NO_OTHER: u64 = 1 << 13;
@@ -10886,8 +11624,7 @@ pub mod sba_bits {
     pub const LETHAL_BY_POWER: u64 = 1 << 29;
 
     /// Set by the definition alone.
-    pub const UNCONDITIONAL: u64 = SACRIFICE_WHEN
-        | STATE_TRIGGER
+    pub const UNCONDITIONAL: u64 = STATE_TRIGGER
         | NO_OTHER
         | MAX_COUNTERS
         | SAGA
@@ -10938,7 +11675,6 @@ pub mod gather_spec {
     pub const PUMP_SELF_BY_EXILED_WITH_STATS: u64 = 1 << 13;
     pub const PROTECTION_FROM_EXILED_WITH_CARD_TYPES: u64 = 1 << 14;
     pub const NAMED_LANDS_NEUTRALIZED: u64 = 1 << 15;
-    pub const BLIGHTED_LANDS_NEUTRALIZED: u64 = 1 << 16;
     pub const PUMP_SELF_BY_CONTROLLED_PERMANENTS: u64 = 1 << 17;
     pub const PUMP_SELF_BY_VALUE: u64 = 1 << 18;
     pub const PUMP_TEAM_PER_ATTACHMENT_ON_SOURCE: u64 = 1 << 19;
@@ -10954,7 +11690,6 @@ pub mod gather_spec {
     pub const GRANT_KEYWORD_TO_CHOSEN_TYPE: u64 = 1 << 29;
     pub const ANTHEM_FOR_COLOR_SHARED_WITH_LIBRARY_TOP: u64 = 1 << 30;
     pub const SET_BASE_PT_FOR_FILTER: u64 = 1 << 31;
-    pub const SELF_HAS_KEYWORD_IF: u64 = 1 << 32;
     pub const SELF_HAS_DRAFT_NOTED_KEYWORDS: u64 = 1 << 33;
     pub const SELF_IS_CREATURE_IF: u64 = 1 << 34;
     pub const ANNIHILATOR_PER_PLUS_ONE_COUNTER: u64 = 1 << 35;
@@ -11058,7 +11793,6 @@ pub fn static_effect_gather_bits(effect: &crate::effect::StaticEffect) -> u64 {
         SE::PumpSelfByExiledWithStats => g::PUMP_SELF_BY_EXILED_WITH_STATS,
         SE::ProtectionFromExiledWithCardTypes => g::PROTECTION_FROM_EXILED_WITH_CARD_TYPES,
         SE::NamedLandsNeutralized => g::NAMED_LANDS_NEUTRALIZED,
-        SE::BlightedLandsNeutralized => g::BLIGHTED_LANDS_NEUTRALIZED,
         SE::PumpSelfByControlledPermanents { .. } => g::PUMP_SELF_BY_CONTROLLED_PERMANENTS,
         SE::PumpSelfByValue { .. } => g::PUMP_SELF_BY_VALUE,
         SE::PumpTeamPerAttachmentOnSource { .. } => g::PUMP_TEAM_PER_ATTACHMENT_ON_SOURCE,
@@ -11068,7 +11802,7 @@ pub fn static_effect_gather_bits(effect: &crate::effect::StaticEffect) -> u64 {
         SE::GrantPumpSelfIf { .. } => g::GRANT_PUMP_SELF_IF,
         SE::PumpPTByValue { .. } => g::PUMP_PT_BY_VALUE,
         SE::PumpTeamIf { .. } => g::PUMP_TEAM_IF,
-        SE::PumpPerBushido { .. } => g::PUMP_PER_BUSHIDO,
+        SE::PumpPerBushido { .. } | SE::CountersWorkBackwards => g::PUMP_PER_BUSHIDO,
         SE::AnthemForChosenType { .. } => g::ANTHEM_FOR_CHOSEN_TYPE,
         SE::AnthemForChosenColor { .. } => g::ANTHEM_FOR_CHOSEN_COLOR,
         SE::GrantKeywordToChosenType { .. } => g::GRANT_KEYWORD_TO_CHOSEN_TYPE,
@@ -11081,7 +11815,6 @@ pub fn static_effect_gather_bits(effect: &crate::effect::StaticEffect) -> u64 {
         // The player-scoped form is live-resolved beside them; the
         // `EachPermanent` form keeps its static path.
         SE::MatchingLoseAllAbilities { applies_to: crate::effect::Selector::ControlledBy { .. } } => g::SET_BASE_PT_FOR_FILTER,
-        SE::SelfHasKeywordIf { .. } => g::SELF_HAS_KEYWORD_IF,
         SE::SelfHasDraftNotedKeywords => g::SELF_HAS_DRAFT_NOTED_KEYWORDS,
         SE::SelfIsCreatureIf { .. } => g::SELF_IS_CREATURE_IF,
         SE::AnnihilatorPerPlusOneCounter => g::ANNIHILATOR_PER_PLUS_ONE_COUNTER,
@@ -12099,6 +12832,10 @@ pub struct CardData {
     /// CR 702.158b — this permanent's sector designation, assigned by the
     /// space-sculptor state-based action (CR 704.5u).
     pub sector: Option<Sector>,
+    /// The sprocket (1-3) this Contraption is on; 0 for everything else.
+    pub sprocket: u8,
+    /// Half of two creature cards made one (Monster Mash-Up): both show (`CardDefinition::mashed_with`).
+    pub mashed: bool,
     /// CR 702.112 — true once this creature has become renowned. Persistent;
     /// gates the once-only Renown counter add.
     pub renowned: bool,
@@ -12338,7 +13075,25 @@ impl CardData {
     /// and without what [`Self::bake_grant`] wrote into it: a granted ability
     /// is an effect, not a copiable value (CR 707.2).
     pub fn copiable_definition(&self) -> Arc<CardDefinition> {
+        // CR 710.3 — flipped is a status: what is copied is the top half.
+        match self.unflipped_def.as_ref().filter(|_| self.flipped) {
+            Some(top) => top.copiable(),
+            // CR 719.3c — so is solved: a copy of a solved Case isn't.
+            None if self.case_solved => Arc::new(self.own_definition().case_definition_unsolved()),
+            None => self.own_definition(),
+        }
+    }
+
+    /// [`Self::copiable_definition`] with the face it shows, for what gives it back later.
+    pub fn own_definition(&self) -> Arc<CardDefinition> {
         self.pre_grant_definition.as_ref().unwrap_or(&self.definition.arc()).copiable()
+    }
+
+    /// CR 707.8a — a token copying a transformed permanent has both faces, and
+    /// `front` is the one it isn't showing.
+    pub fn copy_shows_back(&mut self, front: Arc<CardDefinition>) {
+        self.front_face = Some(front);
+        self.transformed = true;
     }
 
     /// [`Self::definition_make_mut`] for a grant that lasts as long as this
@@ -12349,6 +13104,15 @@ impl CardData {
             self.pre_grant_definition = Some(self.definition.arc());
         }
         self.definition_make_mut()
+    }
+
+    /// `def` written into the copiable values of a token, which has no others; onto a card for as long as it is in play (CR 400.7).
+    pub fn amend_definition(&mut self, def: CardDefinition) {
+        if self.is_token {
+            self.set_definition(Arc::new(def));
+        } else {
+            *self.bake_grant() = def;
+        }
     }
 
     /// Take `face` as the definition under the abilities the permanent gained
@@ -12934,6 +13698,12 @@ impl CardInstance {
     #[inline]
     /// "You may cast this card from exile" (`Keyword::ExileCast`): a
     /// face-up, nonland card in exile its owner may cast for its own cost.
+    /// CR 715.3d — on an adventure, waiting for `p`: whoever cast the Adventure spell, which
+    /// needn't be the card's owner.
+    pub fn adventure_of(&self, p: usize) -> bool {
+        self.on_adventure && self.controller == p
+    }
+
     pub fn self_exile_castable(&self) -> bool {
         !self.face_down
             && !self.definition.is_land()
@@ -12963,8 +13733,8 @@ impl CardInstance {
             }
         };
         // CR 702.103b — a bestowed spell is an Aura enchantment spell, not a
-        // creature spell, with no creature types.
-        if on_stack && self.bestowed {
+        // creature spell, with no creature types: as it is cast and priced, before it is on the stack, too.
+        if self.bestowed {
             v.card_types.retain(|t| *t != CardType::Creature);
             if !v.card_types.contains(&CardType::Enchantment) {
                 v.card_types.push(CardType::Enchantment);
@@ -13177,6 +13947,8 @@ impl CardInstance {
             chosen_color: None,
             monstrous: false,
             sector: None,
+            sprocket: 0,
+            mashed: false,
             renowned: false,
             harnessed: false,
             suspected: false,
@@ -13552,12 +14324,19 @@ impl CardInstance {
 
     /// CR 708 — flip this permanent face down: stash the real definition in
     /// CR 902.5 / 315.5 — this command-zone card's abilities function from
-    /// there. A Vanguard avatar always does; a Conspiracy only while it is
+    /// there. A Vanguard avatar, a plane and a scheme always do; a Conspiracy only while it is
     /// face up (CR 315.5b — a face-down conspiracy has no characteristics).
     pub fn command_zone_abilities_active(&self) -> bool {
         self.definition.is_vanguard()
             || self.definition.is_plane()
+            || self.definition.is_scheme()
             || (self.definition.is_conspiracy() && !self.face_down)
+    }
+
+    /// This plane's statics give every player what they give one
+    /// (`StaticEffect::EachPlayerHasThese`).
+    pub fn statics_for_each_player(&self) -> bool {
+        self.definition.static_abilities.iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::EachPlayerHasThese))
     }
 
     /// CR 113.6b — whether this card's *static* abilities function from the
@@ -13597,6 +14376,15 @@ impl CardInstance {
     /// be turned face down.
     pub fn is_double_faced(&self) -> bool {
         self.definition.back_face.is_some() || self.front_face.is_some() || !self.meld_parts.is_empty()
+            || self.mutate_stack.iter().any(|c| c.is_double_faced())
+    }
+
+    /// The cards this permanent is made of when it is more than one (CR 712.4 / 730.2):
+    /// a melded pair, a mutated pile, or a pile with a melded pair in it.
+    pub fn component_cards(&self) -> impl Iterator<Item = &CardInstance> {
+        self.meld_parts.iter().chain(self.mutate_stack.iter().flat_map(|c| {
+            c.meld_parts.iter().chain(c.meld_parts.is_empty().then_some(c))
+        }))
     }
 
     /// Turn this card face down as a 2/2 of creature type `t`
@@ -13701,17 +14489,8 @@ impl CardInstance {
     pub fn reset_case(&mut self) {
         if self.case_solved && self.definition.case.is_some() {
             self.case_solved = false;
-            // Rebuild from the case data on the current (solved) def by dropping
-            // the appended solved abilities: re-derive from the un-appended base.
-            // The base always-on abilities are those minus the solved set.
-            if let Some(case) = self.definition.case.clone() {
-                let mut d = (**self.definition).clone();
-                let (t, a, s) = (&mut d.triggered_abilities, &mut d.activated_abilities, &mut d.static_abilities);
-                t.truncate(t.len().saturating_sub(case.solved_triggered.len()));
-                a.truncate(a.len().saturating_sub(case.solved_activated.len()));
-                s.truncate(s.len().saturating_sub(case.solved_static.len()));
-                self.set_definition(Arc::new(d));
-            }
+            let unsolved = Arc::new(self.definition.case_definition_unsolved());
+            self.set_definition(unsolved);
         }
     }
 
@@ -13794,6 +14573,23 @@ impl CardInstance {
     /// again.
     ///
     /// [`make_licid_aura`]: Self::make_licid_aura
+    pub fn unchoose_entry_mode(&mut self) {
+        let Some(modes) = self.definition.enters_as_choice.as_deref().filter(|m| {
+            let d = &self.definition;
+            m.iter().any(|m| (m.power, m.toughness) == (d.power, d.toughness))
+        }) else {
+            return;
+        };
+        let (keywords, types): (Vec<_>, Vec<_>) =
+            modes.iter().map(|m| (m.keywords.clone(), m.creature_types.clone())).unzip();
+        let (keywords, types) = (keywords.concat(), types.concat());
+        let def = self.definition_make_mut();
+        // (Every such card is printed */*.)
+        (def.power, def.toughness) = (0, 0);
+        def.keywords.retain(|k| !keywords.contains(k));
+        def.subtypes.creature_types.retain(|t| !types.contains(t));
+    }
+
     pub fn undo_licid_aura(&mut self) {
         if self.licid_creature_def.is_none() {
             return;
@@ -13832,6 +14628,11 @@ impl CardInstance {
         if let Some((kind, n)) = counters {
             self.add_counters(kind, n);
         }
+        // CR 730.2e — turned face up over the cards beneath it.
+        if !self.mutate_stack.is_empty() {
+            self.mutate_stack[0].turn_face_up();
+            self.rebuild_mutate_definition();
+        }
         Some(name)
     }
 
@@ -13863,7 +14664,7 @@ impl CardInstance {
         if !self.has_stickers() {
             return;
         }
-        let base = self.copiable_definition();
+        let base = self.own_definition();
         self.stickers.clear();
         self.borrowed_stickers.clear();
         self.set_definition(base);
@@ -13895,6 +14696,15 @@ impl CardInstance {
         true
     }
 
+    /// CR 712.11 — play or cast a modal double-faced card as its back face. It hasn't
+    /// transformed; [`revert_transform`](Self::revert_transform) turns it front up again
+    /// in the next zone (CR 712.8a) or when the play is refused.
+    pub fn play_back_face(&mut self) {
+        let Some(back) = self.definition.back_face.clone() else { return };
+        self.front_face = Some(self.definition.arc());
+        self.set_definition(Arc::new(*back));
+    }
+
     pub fn revert_transform(&mut self) {
         if self.front_face.is_none() {
             return;
@@ -13918,6 +14728,70 @@ impl CardInstance {
         }
     }
 
+    /// Does it remember damage it dealt or was dealt, this turn or this game?
+    pub fn has_damage_history(&self) -> bool {
+        self.dealt_damage_this_turn
+            || self.has_dealt_damage
+            || self.dealt_deathtouch_damage
+            || self.damage_dealt_to_this_turn != 0
+            || self.excess_damage_this_turn != 0
+            || self.combat_damager_controller.is_some()
+            || !self.damaged_by_this_turn.is_empty()
+            || !self.damage_by_source_this_turn.is_empty()
+            || !self.damaged_players_this_game.is_empty()
+            || !self.damaged_permanents_this_game.is_empty()
+            || !self.damage_by_source_name_this_turn.is_empty()
+    }
+
+    /// CR 400.7 — a permanent that enters dealt none and was dealt none. (Until then it is last known information.)
+    pub fn forget_damage_history(&mut self) {
+        if !self.has_damage_history() {
+            return;
+        }
+        self.dealt_damage_this_turn = false;
+        self.dealt_noncombat_damage_this_turn = false;
+        self.has_dealt_damage = false;
+        self.dealt_deathtouch_damage = false;
+        self.damage_dealt_to_this_turn = 0;
+        self.excess_damage_this_turn = 0;
+        self.combat_damager_controller = None;
+        self.damaged_by_this_turn = Default::default();
+        self.damage_by_source_this_turn = Default::default();
+        self.damaged_players_this_game = Default::default();
+        self.damaged_permanents_this_game = Default::default();
+        self.damage_by_source_name_this_turn = Default::default();
+    }
+
+    /// CR 702.103b — an Aura in play: printed one, or a creature that is bestowed.
+    #[inline]
+    pub fn is_aura_now(&self) -> bool {
+        self.bestowed || self.definition.is_aura()
+    }
+
+    /// [`Self::is_aura_now`] for any enchantment subtype.
+    #[inline]
+    pub fn is_enchantment_kind(&self, kind: &EnchantmentSubtype) -> bool {
+        self.definition.subtypes.enchantment_subtypes.contains(kind) || *kind == EnchantmentSubtype::Aura && self.bestowed
+    }
+
+    /// CR 708.9 / 712.6a / 718.3 — a spell that leaves the stack for anywhere but the battlefield is the printed card again: face up,
+    /// by its front, not prototyped.
+    pub fn leave_the_stack(&mut self) {
+        if let Some(real) = &self.face_up_def {
+            let bonus = real.turned_face_up_counters;
+            self.turn_face_up();
+            // (It wasn't turned up: no megamorph counter.)
+            if let Some((kind, n)) = bonus {
+                self.remove_counters(kind, n);
+            }
+        }
+        self.revert_transform();
+        self.revert_prototype();
+        // CR 400.7 — nor kicked, nor of any X, nor what the cast wrote on it (an overload's "each").
+        self.forget_cast_history();
+        self.revert_baked_grants();
+    }
+
     /// CR 702.140e — merge `incoming` onto this host permanent. `on_top`
     /// puts the incoming card's characteristics on top of the merged pile.
     /// The host keeps its id, counters, damage, and summoning sickness; only
@@ -13926,18 +14800,79 @@ impl CardInstance {
         if self.mutate_stack.is_empty() {
             // Seed the pile with a bare component carrying the host's printed
             // card, so leaving the battlefield can scatter every component.
-            let mut host = CardInstance::new(self.id, self.definition.arc(), self.owner);
+            // It keeps what it was showing and what lies under that: a melded
+            // pair's halves, a front face, a face-down card, a prototype's card.
+            let face = self.pre_grant_definition.clone().unwrap_or_else(|| self.definition.arc());
+            let mut host = CardInstance::new(self.id, face, self.owner);
             host.is_token = self.is_token;
+            host.meld_parts = std::mem::take(&mut self.meld_parts);
+            host.front_face = self.front_face.clone();
+            host.transformed = self.transformed;
+            host.face_up_def = self.face_up_def.clone();
+            host.face_down = self.face_down;
+            host.unflipped_def = self.unflipped_def.clone();
+            host.flipped = self.flipped;
+            host.prototype_printed = self.prototype_printed.clone();
+            host.cast_as_prototype = self.cast_as_prototype;
             self.mutate_stack.push(host);
         }
         let mut incoming = incoming;
         incoming.mutate_onto = None;
         if on_top {
+            // CR 730.2a — only the topmost card's characteristics show.
+            self.front_face = None;
+            self.transformed = false;
+            self.face_up_def = None;
+            self.face_down = false;
+            self.cloaked = false;
+            self.unflipped_def = None;
+            self.flipped = false;
+            self.prototype_printed = None;
+            self.cast_as_prototype = false;
             self.mutate_stack.insert(0, incoming);
         } else {
             self.mutate_stack.push(incoming);
         }
         self.rebuild_mutate_definition();
+    }
+
+    /// Unstable — combine this host with a card with augment, as one creature
+    /// of two cards ([`CardDefinition::augmented`]).
+    pub fn combine(&mut self, augment: CardInstance) {
+        self.apply_mutate(augment, false);
+    }
+
+    pub fn is_combined(&self) -> bool {
+        self.mutate_stack.iter().skip(1).any(|c| c.mashed || c.definition.is_augment_card())
+    }
+
+    /// Make this and `other` one creature that shows both cards.
+    pub fn mash(&mut self, mut other: CardInstance) {
+        other.mashed = true;
+        self.apply_mutate(other, false);
+    }
+
+    /// CR 731.2i — a pile transforms by its double-faced cards, each of them. False if it has none that can.
+    pub fn transform_pile(&mut self) -> bool {
+        let mut turned = false;
+        for c in &mut self.mutate_stack {
+            let spell = |d: &CardDefinition| d.is_instant() || d.is_sorcery();
+            if c.transformed {
+                let Some(front) = c.front_face.clone().filter(|f| !spell(f)) else { continue };
+                c.front_face = None;
+                c.set_face_under_grants(front);
+                c.transformed = false;
+                turned = true;
+            } else if c.definition.back_face.as_ref().is_some_and(|b| !spell(b)) {
+                turned |= c.turn_back_face_up();
+            }
+        }
+        if turned {
+            let top = &self.mutate_stack[0];
+            (self.front_face, self.transformed) = (top.front_face.clone(), top.transformed);
+            self.rebuild_mutate_definition();
+        }
+        turned
     }
 
     /// Recompute the merged permanent's live `definition`: the top card's
@@ -13946,6 +14881,14 @@ impl CardInstance {
         let Some(top) = self.mutate_stack.first() else { return };
         let mut def = (**top.definition).clone();
         for comp in self.mutate_stack.iter().skip(1) {
+            if comp.definition.is_augment_card() {
+                def = def.augmented(&comp.definition);
+                continue;
+            }
+            if comp.mashed {
+                def = def.mashed_with(&comp.definition);
+                continue;
+            }
             def.triggered_abilities
                 .extend(comp.definition.triggered_abilities.iter().cloned());
             def.activated_abilities
@@ -13953,15 +14896,14 @@ impl CardInstance {
             def.static_abilities
                 .extend(comp.definition.static_abilities.iter().cloned());
             for kw in &comp.definition.keywords {
-                if !def.keywords.contains(kw) {
-                    def.keywords.push(kw.clone());
-                }
+                kw.join(&mut def.keywords);
             }
+            def.take_abilities_beneath(&comp.definition);
         }
         // CR 731.2d — the merged permanent is a token only if its *topmost*
         // component is one.
         let top_is_token = top.is_token;
-        self.set_definition(Arc::new(def));
+        self.set_face_under_grants(Arc::new(def));
         self.is_token = top_is_token;
     }
 
@@ -14180,6 +15122,13 @@ impl CardInstance {
         if self.may_play_until.is_some() {
             self.may_play_until = None;
         }
+        // What it could be cast for where it was (Gonti's any mana), and what more.
+        if self.granted_alt_cast_cost_eot.is_some() {
+            self.granted_alt_cast_cost_eot = None;
+        }
+        if self.granted_cast_surcharge_eot.is_some() {
+            self.granted_cast_surcharge_eot = None;
+        }
     }
 
     /// True if any `cast_history!` field holds a cast's stamp.
@@ -14249,6 +15198,15 @@ impl CardInstance {
             || self.split_cast == Some(1) && self.definition.split.as_ref().is_some_and(|s| s.aftermath)
     }
 
+    /// "Doesn't untap for as long as …" is over.
+    pub fn release_untap_lock(&mut self) {
+        if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {
+            self.untap_locked_by = None;
+            self.untap_locked_while_present = None;
+            self.untap_lock_controller = None;
+        }
+    }
+
     /// CR 400.7 — the leave-side half: what an object's next zone must not
     /// inherit and no later entry can tell apart from a change made to the
     /// spell it becomes (CR 400.7d): the permanent-duration pump, both
@@ -14258,6 +15216,12 @@ impl CardInstance {
     /// `clear_effects_on_zone_change`'s; damage is the entry's (`stack.rs`).
     pub fn leave_battlefield_state(&mut self) {
         self.forget_spell_choices();
+        // CR 400.7 — a Licid that was an Aura is a creature card, and what a Primal Clay was is chosen anew.
+        self.undo_licid_aura();
+        self.unchoose_entry_mode();
+        if self.chosen_mode.is_some() {
+            self.chosen_mode = None;
+        }
         if self.perm_power_bonus != 0 || self.perm_toughness_bonus != 0 {
             self.perm_power_bonus = 0;
             self.perm_toughness_bonus = 0;
@@ -14311,6 +15275,9 @@ impl CardInstance {
             self.suspected = false;
             self.harnessed = false;
         }
+        if self.sprocket != 0 {
+            self.sprocket = 0;
+        }
         // CR 400.7 — "hasn't dealt damage yet" asks of this object only.
         if self.has_dealt_damage {
             self.has_dealt_damage = false;
@@ -14344,11 +15311,7 @@ impl CardInstance {
             self.untap_skip_seat = None;
             self.untap_skips_after_next = 0;
         }
-        if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {
-            self.untap_locked_by = None;
-            self.untap_locked_while_present = None;
-            self.untap_lock_controller = None;
-        }
+        self.release_untap_lock();
         if self.must_block.is_some() {
             self.must_block = None;
         }
@@ -14891,6 +15854,9 @@ struct CardInstanceWire {
     /// [`CardInstance::hand_evidence`]; absent in older snapshots.
     #[serde(default)]
     hand_evidence: u8,
+    /// CR 712.11 — the back face was played as itself: front stashed, not `transformed`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    played_as_back: bool,
     /// The definition the other fields apply over, where `name` alone gives
     /// a different one or none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15085,6 +16051,7 @@ impl CardInstance {
             borrowed_stickers: self.borrowed_stickers.clone(),
             known_to: self.known_to,
             hand_evidence: self.hand_evidence,
+            played_as_back: self.front_face.is_some() && !self.transformed,
             base_def: None,
             live_def: None,
             rest: crate::card_rest::CardRest::of(self),
@@ -15147,6 +16114,8 @@ impl CardInstance {
         if wire.transformed
         {
             c.turn_back_face_up();
+        } else if wire.played_as_back {
+            c.play_back_face();
         }
         // CR 710 — restore a flipped permanent: stash the top, swap the active
         // definition to the flip face.

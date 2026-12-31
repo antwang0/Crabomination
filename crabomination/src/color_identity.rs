@@ -68,6 +68,26 @@ fn basic_land_identity(def: &CardDefinition, out: &mut ColorSet) {
     }
 }
 
+/// Can `def` create a token, one named `name` if given? Its abilities are walked as serialized: a token's definition is
+/// the object with `card_types` and `colors` below the card's own.
+pub fn creates_token(def: &CardDefinition, name: Option<&str>) -> bool {
+    fn makes(v: &Value, name: Option<&str>) -> bool {
+        match v {
+            Value::Object(m) => {
+                let token = m.contains_key("colors") && m.contains_key("card_types");
+                if token && name.is_none_or(|n| m.get("name").and_then(Value::as_str) == Some(n)) {
+                    return true;
+                }
+                m.iter().any(|(tag, p)| name.is_none() && tag.contains("Token") && tag.contains("Cop") || makes(p, name))
+            }
+            Value::Array(a) => a.iter().any(|p| makes(p, name)),
+            _ => false,
+        }
+    }
+    let abilities = (&def.effect, &def.triggered_abilities, &def.activated_abilities, &def.loyalty_abilities, &def.static_abilities);
+    serde_json::to_value(abilities).is_ok_and(|v| makes(&v, name))
+}
+
 /// Serde tags that carry a color contributing to identity. Each name is
 /// unique across the crate's enums (checked by `tag_names_are_unambiguous`),
 /// so a tag match cannot pick up `Keyword::Protection(Color)` or
@@ -103,8 +123,16 @@ fn walk(v: &Value, out: &mut ColorSet) {
             // ("It's a {3}{W}{W} … Baneslayer Angel" leaves Balefang mono-red).
             // `colors` + `card_types` is a `TokenDefinition`'s shape.
             let token = m.contains_key("colors") && m.contains_key("card_types");
+            let exempt = m.get("static_abilities").and_then(Value::as_array).is_some_and(|sas| {
+                let text = |sa: &Value| sa.get("description").and_then(Value::as_str).map(str::to_string);
+                sas.iter().filter_map(text).any(|d| d.contains("doesn't affect its color identity"))
+            });
             for (tag, p) in m {
                 if token && tag == "cost" {
+                    continue;
+                }
+                // Fallaji Wayfarer's all five, which "doesn't affect its color identity".
+                if tag == "color_override" && exempt {
                     continue;
                 }
                 // Emblazoned Golem prints "Kicker {X}. Spend only colored mana

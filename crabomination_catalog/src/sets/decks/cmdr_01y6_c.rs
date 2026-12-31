@@ -28,16 +28,6 @@ fn non_wall() -> R {
     R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))
 }
 
-/// "Activate only before attackers are declared" (with `DeclareAttackers`
-/// too: "before blockers are declared").
-fn before_attackers(and_attackers: bool) -> Predicate {
-    let mut steps = vec![TurnStep::Untap, TurnStep::Upkeep, TurnStep::Draw, TurnStep::PreCombatMain, TurnStep::BeginCombat];
-    if and_attackers {
-        steps.push(TurnStep::DeclareAttackers);
-    }
-    Predicate::Any(steps.into_iter().map(Predicate::CurrentStepIs).collect())
-}
-
 /// "{2}: Target [color] creature gains [keyword] until end of turn."
 fn skulkin(name: &'static str, mana: crate::mana::ManaCost, p: i32, t: i32, color: Color, keyword: Keyword) -> CardDefinition {
     CardDefinition {
@@ -117,9 +107,9 @@ pub fn ronom_serpent() -> CardDefinition {
         toughness: 6,
         keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(snow_land()))],
         // CR 603.8 — a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             snow_land().and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         ..Default::default()
     }
 }
@@ -206,7 +196,7 @@ pub fn arcums_whistle() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             tap_cost: true,
-            condition: Some(before_attackers(false)),
+            condition: Some(crate::sets::before_attackers()),
             effect: Effect::UnlessPlayerPays {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: WardCost::GenericTargetManaValue,
@@ -254,7 +244,7 @@ pub fn acidic_dagger() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4)]),
             tap_cost: true,
-            condition: Some(before_attackers(true)),
+            condition: Some(crate::sets::before_blockers()),
             effect: Effect::Seq(vec![
                 Effect::GrantTriggeredAbility {
                     what: target_filtered(R::Creature),

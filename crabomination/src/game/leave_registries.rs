@@ -10,6 +10,17 @@ impl GameState {
     /// Forget `id`'s per-object registries as it leaves the battlefield. Each is
     /// read before it's written: they sit in CoW groups a `retain` would unshare.
     pub(crate) fn forget_object_registries(&mut self, id: CardId) {
+        // "For as long as this remains" names that object, not the one that comes back (Suncleanser).
+        for i in 0..self.battlefield.len() {
+            if self.battlefield[i].chosen_permanent == Some(id)
+                && self
+                    .live_statics(&self.battlefield[i])
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CantHaveCountersPutOn { .. }))
+            {
+                self.battlefield[i].chosen_permanent = None;
+            }
+        }
         if self.shroud_waivers.iter().any(|(c, _)| *c == id) {
             self.shroud_waivers.retain(|(c, _)| *c != id);
         }
@@ -31,8 +42,10 @@ impl GameState {
         if self.face_down_revealed_to.iter().any(|(c, _)| *c == id) {
             self.face_down_revealed_to.retain(|(c, _)| *c != id);
         }
-        if self.turn.permanents_gained_counter_this_turn.contains(&id) {
-            self.turn.permanents_gained_counter_this_turn.remove(&id);
+        // "Until end of turn" of the spell it was (`effects/reword.rs`).
+        if self.turn.recolored_spells.contains(&id) || self.turn.reworded_spells.contains(&id) {
+            self.turn.recolored_spells.retain(|c| *c != id);
+            self.turn.reworded_spells.retain(|c| *c != id);
         }
         // A redirect from it or onto it (Karona's Zealot, Soltari Guerrillas).
         let names = |from: CardId, to: Option<CardId>| from == id || to == Some(id);
@@ -101,8 +114,8 @@ impl GameState {
         // Ith, Chain of Silence), and what its abilities had done.
         drop_ids!(all_damage_prevented_by_this_turn assigns_no_combat_damage_this_turn attack_despite_defender_this_turn
             doubled_damage_sources_this_turn combat_damage_prevented_creatures combat_damage_prevented_to_this_turn
-            combat_damage_prevented_by_this_turn damage_exiles_victim_eot damage_denies_regen_eot
-            permanents_amplified_counter_this_turn sources_marked_this_turn targeting_damage_prevented_this_turn);
+            combat_damage_prevented_by_this_turn damage_exiles_victim_eot healed_instead_of_destroyed_eot damage_denies_regen_eot
+            sources_marked_this_turn targeting_damage_prevented_this_turn);
         macro_rules! drop_pairs {
             ($($f:ident)*) => {$(
                 if self.$f.iter().any(|(c, _)| *c == id) {
@@ -123,6 +136,29 @@ impl GameState {
         if self.prevent_combat_damage_except == Some(crate::card::SelectionRequirement::IsObject(id)) {
             self.prevent_combat_damage_except = Some(crate::card::SelectionRequirement::IsObject(CardId(0)));
         }
+        // A once-each-turn permission, a tax paid, a source named, a lure: all the old one's
+        // (Lurrus, Leonin Arbiter, Dark Sphere, Gideon Jura).
+        for p in 0..self.players.len() {
+            let lure = |l: &(CardId, CardId, u32)| l.0 == id || l.1 == id;
+            if self.players[p].graveyard_sac_cast_sources_this_turn.contains(&id) {
+                self.players[p].graveyard_sac_cast_sources_this_turn.retain(|c| *c != id);
+            }
+            if self.players[p].statics_ignored_this_turn.contains(&id) {
+                self.players[p].statics_ignored_this_turn.retain(|c| *c != id);
+            }
+            if self.players[p].halved_sources.contains(&id) {
+                self.players[p].halved_sources.retain(|c| *c != id);
+            }
+            if self.players[p].mirrored_sources.iter().any(|(c, _)| *c == id) {
+                self.players[p].mirrored_sources.retain(|(c, _)| *c != id);
+            }
+            if self.players[p].attack_lure.is_some_and(|(c, _)| c == id) {
+                self.players[p].attack_lure = None;
+            }
+            if self.players[p].creature_attack_lures.iter().any(lure) {
+                self.players[p].creature_attack_lures.retain(|l| !lure(l));
+            }
+        }
         if self.ability_resolutions_this_turn.contains_key(&id) {
             self.ability_resolutions_this_turn.remove(&id);
         }
@@ -133,6 +169,10 @@ impl GameState {
             c.attacked_this_turn
                 || c.times_attacked_this_turn != 0
                 || c.blocked_this_turn
+                || c.attacked_own_turn
+                || c.attacked_last_turn
+                || c.tapped_this_turn
+                || c.has_damage_history()
                 || c.cold_any(|k| k.combat_defenders.is_some() || k.times_attacked_this_game != 0)
         };
         if self.battlefield_find(id).is_some_and(acted)
@@ -145,6 +185,11 @@ impl GameState {
             }
             c.attacked_players = 0;
             c.blocked_this_turn = false;
+            c.attacked_own_turn = false;
+            c.attacked_last_turn = false;
+            c.tapped_this_turn = false;
+            c.tapped_again_this_turn = false;
+            c.forget_damage_history();
             if c.combat_defenders.is_some() {
                 c.combat_defenders = None;
             }
@@ -161,7 +206,9 @@ impl GameState {
             || t.combat_damage_becomes_draws.contains(&id)
             || t.double_next_damage_from.contains(&id)
             || t.next_combat_damage.iter().any(|(c, _)| *c == id)
-            || t.mirrormind_used.contains(&id);
+            || t.mirrormind_used.contains(&id)
+            || t.battle_attackers_this_turn.contains(&id)
+            || t.more_loyalty_uses.iter().any(|(c, _)| *c == id);
         if !stale {
             return;
         }
@@ -179,5 +226,7 @@ impl GameState {
         t.double_next_damage_from.retain(|c| *c != id);
         t.next_combat_damage.retain(|(c, _)| *c != id);
         t.mirrormind_used.retain(|c| *c != id);
+        t.battle_attackers_this_turn.retain(|c| *c != id);
+        t.more_loyalty_uses.retain(|(c, _)| *c != id);
     }
 }

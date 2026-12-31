@@ -101,7 +101,7 @@ pub fn mundungu() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::CounterUnless {
-                what: Selector::Target(0),
+                what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack),
                 cost: WardCost::ManaAndLife(cost(&[generic(1)]), 1),
             },
             ..Default::default()
@@ -582,9 +582,16 @@ pub fn teferis_realm() -> CardDefinition {
             effect: Effect::EachPlayerDoes {
                 who: PlayerRef::ActivePlayer,
                 body: Box::new(Effect::Seq(vec![
-                    Effect::ChooseCardTypeForSource,
+                    Effect::ChooseCardTypeFromForSource {
+                        options: vec![CardType::Artifact, CardType::Creature, CardType::Land, CardType::Enchantment],
+                    },
                     Effect::PhaseOut {
-                        what: Selector::EachPermanent(R::IsSourceChosenCardType.and(R::NotToken)),
+                        what: Selector::EachPermanent(
+                            R::IsSourceChosenCardType
+                                .and(R::NotToken)
+                                // "Or non-Aura enchantment."
+                                .and(R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).negate()),
+                        ),
                         until_source_leaves: false,
                     },
                 ])),
@@ -594,47 +601,29 @@ pub fn teferis_realm() -> CardDefinition {
     }
 }
 
-/// Equipoise — each upkeep, the opponent's excess of each type phases out.
-/// "You choose": the most valuable go (greatest mana value artifacts,
-/// greatest power creatures; lands in board order).
+/// Equipoise — each upkeep, the opponent's excess of each type phases out,
+/// which of them yours to choose.
 pub fn equipoise() -> CardDefinition {
-    #[derive(Clone, Copy)]
-    enum Pick {
-        Board,
-        ManaValue,
-        Power,
-    }
-    let excess = |filter: R, pick: Pick| {
-        let theirs = Value::CountMatching {
-            sel: std::sync::Arc::new(Selector::ControlledBy {
-                who: PlayerRef::Target(0),
-                filter: filter.clone(),
+    let excess = |filter: R| {
+        let count = |sel: Selector| std::sync::Arc::new(Value::CountMatching { sel: std::sync::Arc::new(sel), filter: filter.clone() });
+        let theirs = Selector::ControlledBy { who: PlayerRef::Target(0), filter: filter.clone() };
+        let yours = Selector::EachPermanent(filter.clone().and(R::ControlledByYou));
+        Effect::ChooseSomeAmong {
+            what: theirs.clone(),
+            chooser: PlayerRef::You,
+            count: Value::NonNeg(std::sync::Arc::new(Value::Diff(count(theirs), count(yours)))),
+            up_to: false,
+            chosen: Box::new(Effect::PhaseOut {
+                what: Selector::SeparatedPile { chosen: true },
+                until_source_leaves: false,
             }),
-            filter: filter.clone(),
-        };
-        let yours = Value::CountMatching {
-            sel: std::sync::Arc::new(Selector::EachPermanent(filter.clone().and(R::ControlledByYou))),
-            filter: filter.clone(),
-        };
-        let inner = std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter });
-        let count = std::sync::Arc::new(Value::NonNeg(std::sync::Arc::new(Value::Diff(std::sync::Arc::new(theirs), std::sync::Arc::new(yours)))));
-        Effect::PhaseOut {
-            what: match pick {
-                Pick::Board => Selector::Take { inner, count },
-                Pick::ManaValue => Selector::TakeGreatestManaValue { inner, count },
-                Pick::Power => Selector::TakeGreatestPower { inner, count },
-            },
-            until_source_leaves: false,
+            other: Box::new(Effect::Noop),
         }
     };
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: your_upkeep(),
-            effect: Effect::Seq(vec![
-                excess(R::Land, Pick::Board),
-                excess(R::Artifact, Pick::ManaValue),
-                excess(R::Creature, Pick::Power),
-            ]),
+            effect: Effect::Seq(vec![excess(R::Land), excess(R::Artifact), excess(R::Creature)]),
         }],
         ..enchantment("Equipoise", cost(&[generic(2), w()]))
     }
@@ -1059,7 +1048,7 @@ pub fn song_of_blood() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Mill { who: Selector::You, amount: Value::Const(4) },
             Effect::PumpAttackersThisTurn {
-                power: Value::CreatureCardsMilledThisEffect,
+                power: Value::CardsMilledThisEffectMatching { filter: R::Creature.and(R::InGraveyard) },
                 toughness: Value::Const(0),
             },
         ]),

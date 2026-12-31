@@ -560,13 +560,7 @@ pub fn angus_mackenzie() -> CardDefinition {
             tap_cost: true,
             mana_cost: cost(&[g(), w(), u()]),
             effect: Effect::PreventAllCombatDamageThisTurn,
-            // "Activate only before the combat damage step."
-            condition: Some(Predicate::Any(
-                [TurnStep::Upkeep, TurnStep::Draw, TurnStep::PreCombatMain, TurnStep::BeginCombat, TurnStep::DeclareAttackers, TurnStep::DeclareBlockers]
-                    .into_iter()
-                    .map(Predicate::CurrentStepIs)
-                    .collect(),
-            )),
+            condition: Some(crate::sets::before_combat_damage()),
             ..Default::default()
         }],
         ..legend(

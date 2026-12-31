@@ -1,4 +1,4 @@
-//! Bloomburrow (BLB) gap batch. Tests in `tests/recent_b/blb.rs`.
+//! Bloomburrow (BLB) gap batch. Tests in `tests/recent_a/blb.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, EnchantmentSubtype, EquipBonus,

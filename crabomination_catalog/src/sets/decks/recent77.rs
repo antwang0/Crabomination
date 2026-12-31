@@ -366,7 +366,12 @@ pub fn merfolk_assassin() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Destroy {
                 what: target_filtered(
-                    R::Creature.and(R::HasKeyword(Keyword::Landwalk(LandType::Island))),
+                    // Snow islandwalk is islandwalk (ruling).
+                    R::Creature.and(R::HasKeyword(Keyword::Landwalk(LandType::Island)).or(R::HasKeyword(
+                        Keyword::LandwalkFiltered(std::sync::Arc::new(
+                            R::IsSnow.and(R::HasLandType(LandType::Island)),
+                        )),
+                    ))),
                 ),
             },
             ..Default::default()

@@ -73,24 +73,19 @@ fn survivor(
 }
 
 /// Acrobatic Cheerleader — {1}{W} 2/2 Human Survivor. Survival: put a flying
-/// counter on it (the "triggers only once" rider is modeled by gating on it
-/// not already having flying).
+/// counter on it, once ever.
 pub fn acrobatic_cheerleader() -> CardDefinition {
-    survivor(
+    let mut d = survivor(
         "Acrobatic Cheerleader",
         cost(&[generic(1), w()]),
         vec![CreatureType::Human, CreatureType::Survivor],
         2,
         2,
-        Effect::If {
-            cond: Predicate::Not(Box::new(Predicate::SourceTriggeredOnce)),
-            then: Box::new(Effect::Seq(vec![
-                Effect::MarkTriggeredOnce,
-                Effect::AddKeywordCounter { what: Selector::This, keyword: Keyword::Flying, amount: Value::Const(1) },
-            ])),
-            else_: Box::new(Effect::Noop),
-        },
-    )
+        Effect::AddKeywordCounter { what: Selector::This, keyword: Keyword::Flying, amount: Value::Const(1) },
+    );
+    let t = &mut d.triggered_abilities[0];
+    t.event = t.event.clone().only_once();
+    d
 }
 
 /// Cautious Survivor — {3}{G} 4/4. Survival: gain 2 life.

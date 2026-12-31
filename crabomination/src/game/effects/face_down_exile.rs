@@ -60,13 +60,10 @@ impl GameState {
             affinity_for_artifacts: false,
             enters_tapped: false,
         });
-        // CR 609.4b — "mana of any type can be spent": paying the
-        // mana value as generic is the same set of payments; "of any
-        // color" turns only the coloured pips generic.
+        // CR 609.4b — "mana of any type" turns {C} generic too, "of any
+        // color" only the coloured pips; {X} is still chosen.
         card.granted_alt_cast_cost_eot = match spend {
-            ExiledPlaySpend::AnyType => {
-                Some(crate::mana::ManaCost::new(vec![crate::mana::generic(card.definition.cost.cmc())]))
-            }
+            ExiledPlaySpend::AnyType => Some(card.definition.cost.payable_with_any_type()),
             ExiledPlaySpend::AnyColor => Some(card.definition.cost.colored_as_generic()),
             // Stamped, not left unset: an unset cost is a free cast.
             ExiledPlaySpend::Own => Some(card.definition.cost.clone()),

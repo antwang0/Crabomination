@@ -1,6 +1,6 @@
 //! Commander: the cards the **Planar Portal** precon (AFC, Prosper,
 //! Tome-Bound) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_prosper.rs`.
+//! `tests/recent_a/cmdr_prosper.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardId, CardType, CreatureType, EnchantmentSubtype, EquipBonus,
@@ -206,12 +206,11 @@ pub fn danse_macabre() -> CardDefinition {
         cost(&[generic(3), b(), b()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::SacrificeAndRemember { who: PlayerRef::You, filter: fodder() },
-            // Your creature's toughness, read before the opponents' go.
+            // All at once, each choice made first.
+            Effect::Sacrifice { who: Selector::Player(PlayerRef::EachPlayer), count: Value::ONE, filter: fodder() },
             Effect::WithX {
-                x: Value::SacrificedToughness,
+                x: Value::ToughnessOf(Arc::new(Selector::SacrificedThisResolution { filter: R::Creature.and(R::ControlledByYou) })),
                 body: Box::new(Effect::Seq(vec![
-                    Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOpponent), count: Value::ONE, filter: fodder() },
                     Effect::RollDie {
                         sides: 20,
                         count: Value::ONE,
@@ -401,7 +400,7 @@ pub fn hellish_rebuke() -> CardDefinition {
                     who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(it()))),
                     amount: Value::Const(2),
                 },
-                Effect::SacrificePermanent { what: it() },
+                Effect::SacrificeSelected { what: it() },
             ])),
         },
     )
@@ -628,14 +627,18 @@ pub fn share_the_spoils() -> CardDefinition {
     // each upkeep and as it enters mid-turn, shut as this leaves (ruling).
     let open = || Effect::AsPlayer {
         who: PlayerRef::ActivePlayer,
-        body: Box::new(Effect::GrantMayPlay {
-            what: Selector::CardExiledWithSource,
-            duration: MayPlayDuration::HolderTurnsWhileSource { holder: 0, source: CardId(0), flash: false },
-            to_owner: false,
-            exile_after: false,
-            pay_own_cost: true,
-            any_color: true,
-        }),
+        body: Box::new(Effect::Seq(vec![
+            Effect::GrantMayPlay {
+                what: Selector::CardExiledWithSource,
+                duration: MayPlayDuration::HolderTurnsWhileSource { holder: 0, source: CardId(0), flash: false },
+                to_owner: false,
+                exile_after: false,
+                pay_own_cost: true,
+                any_color: true,
+            },
+            // One a turn from the moment it is played, not from the refill's resolution.
+            Effect::OneCastPerTurnAmongGranted { what: Selector::CardExiledWithSource },
+        ])),
     };
     CardDefinition {
         name: "Share the Spoils",

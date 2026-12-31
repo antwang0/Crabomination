@@ -1,13 +1,13 @@
 //! The one-primitive backlog — each card here was blocked on a single engine
 //! primitive, or is the FIRST card for one the engine already had and nothing
 //! built (Nuclear Fallout, rad counters). Mostly BLB/DSK/OTJ.
-//! Tests in `tests/recent_b/recent329.rs`.
+//! Tests in `tests/recent_a/recent329.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType,
     LoyaltyAbility,
     CreatureType, Keyword, PlaneswalkerSubtype, SelectionRequirement as R, StaticAbility,
-    Subtypes, Supertype, TokenDefinition, TriggeredAbility, WardCost,
+    Subtypes, Supertype, TriggeredAbility, WardCost,
 };
 use crate::effect::shortcut::{eerie, etb, on_attack, target_filtered};
 use crate::effect::{
@@ -212,24 +212,6 @@ pub fn portent_of_calamity() -> CardDefinition {
     }
 }
 
-/// An enchantment token that cashes itself in for a scry-and-draw.
-fn shard_token() -> TokenDefinition {
-    TokenDefinition {
-        name: "Shard".into(),
-        card_types: vec![CardType::Enchantment],
-        activated_abilities: vec![ActivatedAbility {
-            mana_cost: cost(&[generic(2)]),
-            sac_cost: true,
-            effect: Effect::Seq(vec![
-                Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
-                Effect::Draw { who: Selector::You, amount: Value::ONE },
-            ]),
-            ..Default::default()
-        }],
-        ..Default::default()
-    }
-}
-
 /// Niko, Light of Hope — {2}{W}{U} 3/4. Two Shards on entry, and a blink that
 /// turns every Shard into a copy of the blinked creature.
 pub fn niko_light_of_hope() -> CardDefinition {
@@ -237,7 +219,7 @@ pub fn niko_light_of_hope() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::Const(2),
-            definition: std::sync::Arc::new(shard_token()),
+            definition: std::sync::Arc::new(crate::sets::shard_token()),
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -249,7 +231,8 @@ pub fn niko_light_of_hope() -> CardDefinition {
                         filter: R::HasName("Shard".into()),
                     },
                     source: Selector::Target(0),
-                    duration: Duration::EndOfTurn,
+                    // Until the next end step, not cleanup: the trigger below ends them.
+                    duration: Duration::Permanent,
                     non_legendary: false,
                 },
                 Effect::Exile {
@@ -259,13 +242,13 @@ pub fn niko_light_of_hope() -> CardDefinition {
                 },
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextEndStep,
-                    body: Box::new(Effect::Move {
+                    body: Box::new(Effect::Seq(vec![Effect::EndCopiesFromThis, Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
                             controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: false,
                         },
-                    }),
+                    }])),
                 },
             ]),
             ..Default::default()
@@ -338,6 +321,7 @@ pub fn valgavoth_terror_eater() -> CardDefinition {
                     colors: None,
                     card_types: None,
                     void_counter: false,
+                    tokens: false,
                     stamp_source: true,
                 },
             },
@@ -463,7 +447,7 @@ pub fn kaito_bane_of_nightmares() -> CardDefinition {
             },
             StaticAbility {
                 description: "…and has hexproof.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Hexproof,
                     condition: live,
                 },

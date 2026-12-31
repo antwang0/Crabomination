@@ -3,11 +3,15 @@
 //! plays Free-for-All Commander, so the team, range, plane and scheme code met
 //! no bot. A seat count a variant can't hold plays the plain pod.
 
-use rand::seq::SliceRandom;
+use std::sync::OnceLock;
+
+use rand::Rng;
+use rand::seq::{IndexedRandom, SliceRandom};
 
 use crate::card::CardDefinition;
 use crate::catalog;
 use crate::format::Format;
+use crate::game::challenge::ChallengeKind;
 use crate::game::{AttackOption, GameState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +37,8 @@ pub(crate) enum Variant {
     Planechase,
     /// CR 904, seat 0 the archenemy.
     Archenemy,
+    /// A Theros challenge deck in the last seat (`game/challenge.rs`).
+    Challenge(ChallengeKind),
 }
 
 const ALL: &[(&str, Variant)] = &[
@@ -47,6 +53,9 @@ const ALL: &[(&str, Variant)] = &[
     ("deploy", Variant::DeployCreatures),
     ("planechase", Variant::Planechase),
     ("archenemy", Variant::Archenemy),
+    ("hydra", Variant::Challenge(ChallengeKind::Hydra)),
+    ("horde", Variant::Challenge(ChallengeKind::Horde)),
+    ("xenagos", Variant::Challenge(ChallengeKind::Xenagos)),
 ];
 
 /// Read once; an unknown name stops the run rather than sweeping plain pods.
@@ -61,39 +70,28 @@ pub(crate) fn from_env() -> Option<Variant> {
     })
 }
 
-fn planes() -> Vec<CardDefinition> {
-    vec![
-        catalog::academy_at_tolaria_west(),
-        catalog::krosa(),
-        catalog::lethe_lake(),
-        catalog::panopticon(),
-        catalog::sanctum_of_serra(),
-        catalog::the_eon_fog(),
-        catalog::the_fourth_sphere(),
-        catalog::the_hippodrome(),
-        catalog::goldmeadow(),
-        catalog::shiv(),
-        catalog::fields_of_summer(),
-        catalog::naar_isle(),
-        catalog::undercity_reaches(),
-        catalog::planewide_disaster(),
-        catalog::mutual_epiphany(),
-    ]
+/// Every plane, phenomenon and scheme in the catalog, in catalog order.
+fn oversized() -> &'static [Vec<CardDefinition>; 3] {
+    static ALL: OnceLock<[Vec<CardDefinition>; 3]> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut piles = [vec![], vec![], vec![]];
+        for f in catalog::sets::all_factories::all_catalog_card_factories() {
+            let def = f();
+            let kind = [def.is_plane(), def.is_phenomenon(), def.is_scheme()].iter().position(|k| *k);
+            if let Some(k) = kind {
+                piles[k].push(def);
+            }
+        }
+        piles
+    })
 }
 
-fn schemes() -> Vec<CardDefinition> {
-    let one = [
-        catalog::i_delight_in_your_convulsions(),
-        catalog::delight_in_the_hunt(),
-        catalog::evil_comes_to_fruition(),
-        catalog::kneel_before_my_legions(),
-        catalog::all_in_good_time(),
-        catalog::embrace_my_diabolical_vision(),
-        catalog::fear_my_authority(),
-        catalog::i_bask_in_your_silent_awe(),
-    ];
-    // CR 904.3 — at least twenty, no more than two of one name.
-    one.iter().chain(&one).cloned().collect()
+/// CR 901.3 — a planar deck: fifteen of any planes and at most two phenomena.
+fn planar_deck(rng: &mut impl Rng) -> Vec<CardDefinition> {
+    let [planes, phenomena, _] = oversized();
+    let mut deck: Vec<_> = planes.sample(rng, 13).chain(phenomena.sample(rng, 2)).cloned().collect();
+    deck.shuffle(rng);
+    deck
 }
 
 impl Variant {
@@ -132,15 +130,14 @@ impl Variant {
             }
             Variant::Planechase => {
                 for seat in 0..n {
-                    let mut deck = planes();
-                    deck.shuffle(&mut g.rng.draw());
+                    let deck = planar_deck(&mut g.rng.draw());
                     g.seat_planar_deck(seat, deck);
                 }
                 g.set_starting_plane(g.active_player_idx);
             }
             Variant::Archenemy if n >= 3 => {
-                let mut deck = schemes();
-                deck.shuffle(&mut g.rng.draw());
+                // CR 904.3 — at least twenty, no more than two of one name.
+                let deck: Vec<_> = oversized()[2].sample(&mut g.rng.draw(), 20).cloned().collect();
                 g.seat_archenemy(0, deck);
                 // CR 904.13b — Archenemy Commander: 60 life a side.
                 for p in &mut g.players {
@@ -150,6 +147,13 @@ impl Variant {
                 }
                 if let Some(team) = g.teams.iter_mut().find(|t| t.members.len() > 1) {
                     team.shared_life = Some(60);
+                }
+            }
+            Variant::Challenge(kind) => {
+                g.seat_challenge(kind, crate::variant::Difficulty::Normal, n - 1);
+                let heroes = crate::variant::draw_heroes(kind, n - 1, n, &mut g.rng.draw());
+                for (seat, def) in heroes {
+                    g.seat_hero(seat, def);
                 }
             }
             _ => {}

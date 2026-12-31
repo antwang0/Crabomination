@@ -1,6 +1,6 @@
 //! Commander: the cards the **Eldrazi Incursion** precon (M3C, Azlask, the
 //! Swelling Scourge) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_azlask.rs`.
+//! `tests/recent_a/cmdr_azlask.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype,
@@ -372,7 +372,7 @@ pub fn twins_of_discord() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl),
-                effect: Effect::ChooseMode(vec![cant_block(true), cant_block(false)]),
+                effect: crate::effect::shortcut::your_choice_of([("Odd", cant_block(true)), ("Even", cant_block(false))]),
             },
         ],
         static_abilities: vec![StaticAbility {

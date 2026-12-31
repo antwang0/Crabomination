@@ -6,6 +6,7 @@ use crate::card::{
     LandType, SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes, Supertype,
     TriggeredAbility, Value,
 };
+use crate::effect::shortcut::both;
 use crate::card::{Predicate, WardCost};
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest,
@@ -646,16 +647,10 @@ pub fn wizard_mentor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-                Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-            ]),
+            effect: Effect::Move {
+                what: both(target_filtered(R::Creature.and(R::ControlledByYou)), Selector::This),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             ..Default::default()
         }],
         ..creature(
@@ -2244,7 +2239,7 @@ fn stands_up(
     } else {
         Predicate::All(conds)
     });
-    TriggeredAbility {
+    crate::effect::shortcut::recheck_if(TriggeredAbility {
         event,
         effect: Effect::BecomeCreatureLosingTypes {
             what: Selector::This,
@@ -2253,7 +2248,7 @@ fn stands_up(
             creature_types: types,
             keywords,
         },
-    }
+    })
 }
 
 fn opal(
@@ -2319,6 +2314,7 @@ pub fn opal_titan() -> CardDefinition {
             duration: Duration::Permanent,
         },
     ]);
+    def.triggered_abilities[0] = crate::effect::shortcut::recheck_if(def.triggered_abilities[0].clone());
     def
 }
 
@@ -2463,7 +2459,7 @@ pub fn veiled_serpent() -> CardDefinition {
 /// Veiled Sentry — {U}. An Illusion the size of the spell that woke it.
 pub fn veiled_sentry() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(
                 Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
             ),
@@ -2474,7 +2470,7 @@ pub fn veiled_sentry() -> CardDefinition {
                 creature_types: vec![CreatureType::Illusion],
                 keywords: vec![],
             },
-        }],
+        })],
         ..enchantment("Veiled Sentry", cost(&[u()]))
     }
 }
@@ -2580,9 +2576,10 @@ pub fn catastrophe() -> CardDefinition {
     sorcery(
         "Catastrophe",
         cost(&[generic(4), w(), w()]),
-        Effect::ChooseMode(vec![
-            Effect::DestroyNoRegen { what: Selector::EachPermanent(R::Land) },
-            Effect::DestroyNoRegen { what: Selector::EachPermanent(R::Creature) },
+        crate::effect::shortcut::your_choice_of([
+            // Only the creatures can't be regenerated.
+            ("Lands", Effect::Destroy { what: Selector::EachPermanent(R::Land) }),
+            ("Creatures", Effect::DestroyNoRegen { what: Selector::EachPermanent(R::Creature) }),
         ]),
     )
 }

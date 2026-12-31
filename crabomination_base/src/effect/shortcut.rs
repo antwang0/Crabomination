@@ -3,10 +3,19 @@ use super::*;
 
 pub fn you() -> Selector { Selector::You }
 pub fn this() -> Selector { Selector::This }
+/// A delayed trigger's body: "[`unpaid`] unless [`who`] pays [`cost`] before that step".
+pub fn unless_paid_before(who: PlayerRef, cost: crate::mana::ManaCost, unpaid: Effect) -> Effect {
+    Effect::PayAnyTime { who, cost, paid: Box::new(Effect::Noop), unpaid: Box::new(unpaid), again: false }
+}
 pub fn target() -> Selector { Selector::Target(0) }
 pub fn target_n(n: u8) -> Selector { Selector::Target(n) }
 pub fn target_filtered(filter: SelectionRequirement) -> Selector {
     Selector::TargetFiltered { slot: 0, filter }
+}
+/// "X and Y" under one verb (CR 608.2c): both go at once. Two effects in a
+/// `Seq` go one after the other, and the first doesn't see the second.
+pub fn both(a: Selector, b: Selector) -> Selector {
+    Selector::Both(std::sync::Arc::new(a), std::sync::Arc::new(b))
 }
 /// "Any target" — creature, player or planeswalker; the burn-spell filter
 /// (Lightning Bolt).
@@ -321,8 +330,7 @@ pub fn surge(mana_cost: crate::mana::ManaCost, with_rider: bool) -> crate::card:
     }
 }
 
-/// The "animate a land" rider shared by Awaken (CR 702.113) and
-/// Wall of Resurgence / Cyclone Sire / Noyan Dar: put `counters` +1/+1 counters on the
+/// The "animate a land" rider of Awaken (CR 702.113): put `counters` +1/+1 counters on the
 /// land in target slot `slot` and it becomes a 0/0 Elemental creature with
 /// haste that's still a land.
 pub fn animate_land(slot: u8, counters: i32) -> Effect {
@@ -343,6 +351,25 @@ pub fn animate_land(slot: u8, counters: i32) -> Effect {
             duration: Duration::Permanent,
         },
     ])
+}
+
+/// [`animate_land`] whose land wakes only if the counters went on it ("you may put three +1/+1 counters …. If you do").
+pub fn animate_land_if_countered(slot: u8, counters: u32) -> Effect {
+    let Effect::Seq(mut both) = animate_land(slot, counters as i32) else { unreachable!() };
+    let then = both.pop().unwrap();
+    if_counters(both.pop().unwrap(), then)
+}
+
+/// "[Put counters on something]. If you do, [then]": nothing under a Solemnity, or once its host has left.
+/// An `If` around both, which every walker of targets sees through.
+pub fn if_counters(put: Effect, then: Effect) -> Effect {
+    let Effect::AddCounter { what, kind, amount } = &put else { panic!("`if_counters` puts counters") };
+    let what = match what {
+        Selector::TargetFiltered { slot, .. } => Selector::Target(*slot),
+        other => other.clone(),
+    };
+    let cond = Predicate::CanTakeCounters { what, kind: *kind, amount: amount.clone() };
+    Effect::If { cond, then: Box::new(Effect::Seq(vec![put, then])), else_: Box::new(Effect::Noop) }
 }
 
 /// "Target land [you control] becomes an N/N [Elemental] creature [with
@@ -524,7 +551,8 @@ pub fn control_enchanted() -> crate::card::StaticAbility {
 
 /// CR 603.4 — an intervening "if": a trigger whose body is `If { cond, … }`
 /// also checks `cond` as the event happens (no trigger when false), not only
-/// on resolution. Composes with an existing filter.
+/// on resolution. Composes with an existing filter; a bare body under a filter
+/// takes the "if" from there ([`recheck_if`]).
 pub fn intervening_if(mut t: TriggeredAbility) -> TriggeredAbility {
     if let Effect::If { cond, .. } = &t.effect {
         t.event.filter = Some(match t.event.filter.take() {
@@ -534,8 +562,11 @@ pub fn intervening_if(mut t: TriggeredAbility) -> TriggeredAbility {
             Some(f) => Predicate::All(vec![f, cond.clone()]),
             None => cond.clone(),
         });
+        t
+    } else {
+        // The "if" is in the filter alone: ask it again on resolution.
+        recheck_if(t)
     }
-    t
 }
 
 /// CR 603.4 — the reverse of [`intervening_if`]: a trigger whose "if" is its
@@ -576,6 +607,20 @@ pub fn recheck_if(mut t: TriggeredAbility) -> TriggeredAbility {
         let body = std::mem::replace(&mut t.effect, Effect::Noop);
         t.effect = Effect::If { cond, then: Box::new(body), else_: Box::new(Effect::Noop) };
     }
+    t
+}
+
+/// Eminence — "…, if this is in the command zone or on the battlefield, …":
+/// functions from both, and asks where the card is again on resolution (CR 603.4).
+pub fn eminence(mut t: TriggeredAbility) -> TriggeredAbility {
+    t.event = t.event.in_command_zone();
+    let there = Predicate::EntityMatches { what: Selector::This, filter: SelectionRequirement::InCommandZone };
+    let body = std::mem::replace(&mut t.effect, Effect::Noop);
+    t.effect = Effect::If {
+        cond: Predicate::Any(vec![Predicate::SourceOnBattlefield, there]),
+        then: Box::new(body),
+        else_: Box::new(Effect::Noop),
+    };
     t
 }
 
@@ -1184,6 +1229,14 @@ pub fn etb_loot() -> TriggeredAbility {
             random: false,
         },
     ]))
+}
+
+/// "An instant or sorcery spell that targets only [this]".
+pub fn cast_targets_only_this() -> Predicate {
+    Predicate::All(vec![
+        cast_is_instant_or_sorcery(),
+        Predicate::CastSpellTargetsOnlyOneMatching(SelectionRequirement::OtherThanSource.negate()),
+    ])
 }
 
 /// Predicate matching "the just-cast spell is an instant or a sorcery".
@@ -2511,10 +2564,22 @@ pub fn extort() -> TriggeredAbility {
 
 /// Tribute N (CR 702.104): "As this creature enters, an opponent of your
 /// choice may put N +1/+1 counters on it. When it enters, if tribute
-/// wasn't paid, `otherwise`." The opponent answers via the synchronous
-/// decider; AutoDecider declines, so the trigger half fires.
+/// wasn't paid, `otherwise`." One trigger; [`tribute_as_it_enters`] splits it.
 pub fn tribute(n: u32, otherwise: Effect) -> TriggeredAbility {
     etb(Effect::Tribute { n, otherwise: Box::new(otherwise) })
+}
+
+/// CR 702.104a/b — a creature whose first trigger is [`tribute`], asked as the
+/// creature enters: the counters are on it from the start, and the "if tribute
+/// wasn't paid" half triggers (and aims) only once nobody paid.
+pub fn tribute_as_it_enters(d: &mut crate::card::CardDefinition) {
+    let trigger = &mut d.triggered_abilities[0];
+    let Effect::Tribute { n, otherwise } = std::mem::replace(&mut trigger.effect, Effect::Noop) else {
+        unreachable!("{} has no tribute", d.name)
+    };
+    trigger.effect = *otherwise;
+    trigger.event.filter = Some(Predicate::ValueAtLeast(Value::ChosenNumberOfSource, Value::ONE));
+    d.as_enters_effect = Some(Effect::Tribute { n, otherwise: Box::new(Effect::SetSourceChosenNumber(1)) });
 }
 
 /// Exploit (CR 702.110a): "When this creature enters, you may sacrifice
@@ -2559,7 +2624,7 @@ pub fn devour(n: i32) -> Effect {
 }
 
 /// Typed Devour — "Devour land N" (Famished Worldsire) sacrifices `filter`
-/// permanents instead of creatures. Same counter math as [`devour`].
+/// permanents instead of creatures; the counters are one placement.
 pub fn devour_filter(n: i32, filter: SelectionRequirement) -> Effect {
     use crate::card::CounterType;
     Effect::SacrificeAnyNumber {
@@ -2672,7 +2737,7 @@ pub fn recover(cost: crate::mana::ManaCost) -> TriggeredAbility {
     TriggeredAbility {
         // CR 702.59a — "put into *your* graveyard": only a creature you own
         // arms recover, not any creature dying anywhere.
-        event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyard)
+        event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer)
             .with_filter(recover_subject_is_yours(false)),
         effect: Effect::MayPay {
             description: "Recover".into(),
@@ -2742,6 +2807,21 @@ pub fn forecast(mana_cost: crate::mana::ManaCost, effect: Effect) -> ActivatedAb
             Predicate::IsTurnOf(PlayerRef::You),
         ])),
         effect,
+        ..Default::default()
+    }
+}
+
+/// Unstable's augment: "[cost], Reveal this card from your hand: Combine it
+/// with target host. Augment only as a sorcery."
+pub fn augment(mana_cost: crate::mana::ManaCost) -> ActivatedAbility {
+    ActivatedAbility {
+        mana_cost,
+        sorcery_speed: true,
+        from_hand: true,
+        effect: Effect::CombineWithHost {
+            card: Selector::This,
+            host: target_filtered(SelectionRequirement::HasSupertype(crate::card::Supertype::Host)),
+        },
         ..Default::default()
     }
 }
@@ -3296,6 +3376,7 @@ pub fn craft(cost: crate::mana::ManaCost, filter: SelectionRequirement, count: u
         mana_cost: cost,
         sorcery_speed: true,
         craft_exile_cost: Some((filter, count)),
+        exile_self_cost: true,
         effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }
@@ -3308,6 +3389,7 @@ pub fn craft_each(cost: crate::mana::ManaCost, each: Vec<SelectionRequirement>) 
         mana_cost: cost,
         sorcery_speed: true,
         craft_exile_each: each,
+        exile_self_cost: true,
         effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }
@@ -3320,6 +3402,7 @@ pub fn craft_sharing_type(cost: crate::mana::ManaCost, count: u32) -> ActivatedA
         mana_cost: cost,
         sorcery_speed: true,
         craft_exile_sharing_type: Some(count),
+        exile_self_cost: true,
         effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }
@@ -3426,7 +3509,7 @@ pub fn recover_paying_half_life() -> TriggeredAbility {
     use crate::card::{EventKind, EventScope, EventSpec};
     use crate::effect::ZoneDest;
     TriggeredAbility {
-        event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyard)
+        event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer)
             .with_filter(recover_subject_is_yours(true)),
         effect: Effect::MayPayLife {
             description: "Recover: pay half your life, rounded up?".into(),
@@ -3537,6 +3620,23 @@ pub fn enchant_buried_creature(tapped: bool) -> Effect {
     }
 }
 
+/// "Fossilize [cost] (Return this card from your graveyard to the battlefield with a finality counter on it. It's an artifact and
+/// not a creature.)"
+pub fn fossilize(mana_cost: crate::mana::ManaCost) -> ActivatedAbility {
+    use crate::card::{CardType, CounterType};
+    let me = || Selector::This;
+    ActivatedAbility {
+        mana_cost,
+        from_graveyard: true,
+        effect: Effect::Seq(vec![
+            Effect::SpellEntersWithCounters { what: me(), kind: CounterType::Finality, amount: Value::ONE },
+            Effect::Move { what: me(), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } },
+            Effect::SetCardTypesTo { what: me(), card_types: vec![CardType::Artifact] },
+        ]),
+        ..Default::default()
+    }
+}
+
 /// "`chooser` chooses one of `what`, then `body`" — a choice made on
 /// resolution (CR 608.2d), not a target; `body` reads the pick as
 /// [`chosen_one`] (God-Pharaoh's Gift, The Mending of Dominaria).
@@ -3563,6 +3663,17 @@ pub fn search_their_library_up_to(
 }
 
 /// The card(s) or permanent(s) [`choose_one_then`] / [`choose_some_then`] picked.
+/// CR 705.2 — `flips` that nobody calls: "comes up heads" is no win.
+pub fn uncalled(flips: Effect) -> Effect {
+    Effect::BindScratch { scratch: crate::effect::ScratchBinding::UncalledFlips, body: Box::new(flips) }
+}
+
+/// The cards of `what` that may be cast as a spell matching `fits`, by whichever face (CR 601.3e): what "cast a [fits] spell
+/// from among them" chooses from, and the `what` of the cast, which is held to those faces.
+pub fn castable_as(what: Selector, fits: crate::card::SelectionRequirement) -> Selector {
+    Selector::MatchingAmong { inner: std::sync::Arc::new(what), filter: fits.as_a_spell() }
+}
+
 pub fn chosen_one() -> Selector { Selector::SeparatedPile { chosen: true } }
 
 /// [`choose_one_then`] for `count` picks (`up_to`: any number to `count`);

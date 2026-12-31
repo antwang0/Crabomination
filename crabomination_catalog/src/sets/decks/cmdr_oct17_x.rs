@@ -41,17 +41,17 @@ fn creature(
 /// Ant-Man's Army — {2}{G} 3/2 Insect. Enters: create a Food or a Treasure.
 pub fn ant_mans_army() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
-            Effect::CreateToken {
+        triggered_abilities: vec![etb(crate::effect::shortcut::your_choice_of([
+            ("A Food token", Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ONE,
                 definition: Arc::new(food_token()),
-            },
-            Effect::CreateToken {
+            }),
+            ("A Treasure token", Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ONE,
                 definition: Arc::new(treasure_token()),
-            },
+            }),
         ]))],
         ..creature(
             "Ant-Man's Army",

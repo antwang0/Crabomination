@@ -1,6 +1,6 @@
 //! Commander: the cards the **Jump Scare!** precon (DSC, Zimone, Mystery
 //! Unraveler) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_zimone.rs`.
+//! `tests/recent_a/cmdr_zimone.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,
@@ -311,11 +311,11 @@ pub fn kefnet_the_mindful() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Kefnet can't attack unless you have seven or more cards in hand.",
-                effect: StaticEffect::SelfHasKeywordIf { keyword: Keyword::CantAttack, condition: short_handed() },
+                effect: StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::CantAttack, condition: short_handed() },
             },
             StaticAbility {
                 description: "Kefnet can't block unless you have seven or more cards in hand.",
-                effect: StaticEffect::SelfHasKeywordIf { keyword: Keyword::CantBlock, condition: short_handed() },
+                effect: StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::CantBlock, condition: short_handed() },
             },
         ],
         activated_abilities: vec![ActivatedAbility {
@@ -414,7 +414,7 @@ pub fn shriekwood_devourer() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl),
             effect: Effect::Untap {
-                what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Land.and(R::Tapped) },
+                what: Selector::EachPermanent(R::Land.and(R::Tapped)),
                 up_to: Some(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(
                     // Not one that entered attacking.
                     R::IsAttacking.and(R::AttackedThisTurn).and(R::ControlledByYou),
@@ -567,7 +567,7 @@ pub fn zimones_hypothesis() -> CardDefinition {
                     other: Box::new(Effect::Noop),
                 }),
             },
-            Effect::ChooseMode(vec![bounce(true), bounce(false)]),
+            crate::effect::shortcut::your_choice_of([("Odd", bounce(true)), ("Even", bounce(false))]),
         ]),
         ..Default::default()
     }

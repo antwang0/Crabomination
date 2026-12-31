@@ -1,7 +1,7 @@
 //! Commander: the cards that stood between a most-built commander's EDHREC
 //! average deck and a complete pod seat — one or two per deck, gathered here
 //! rather than beside a commander of their own. Tests in
-//! `tests/recent_b/cmdr_edhrec.rs`.
+//! `tests/recent_a/cmdr_edhrec.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CreatureType, EventKind,
@@ -433,6 +433,7 @@ pub fn protean_hydra() -> CardDefinition {
                 single: false,
                 even_without: true,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
@@ -2730,7 +2731,7 @@ pub fn reality_acid() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: Selector::TargetFiltered { slot: 0, filter: R::Permanent } },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
-            effect: Effect::SacrificePermanent { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
+            effect: Effect::SacrificeSelected { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         ..Default::default()
     }
@@ -2888,7 +2889,14 @@ pub fn tinybones_bauble_burglar() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDiscarded, EventScope::OpponentControl),
                 effect: Effect::Seq(vec![
-                    Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Exile },
+                    Effect::ClearLastMoved,
+                    Effect::Move {
+                        what: Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::TriggerSource),
+                            filter: R::InGraveyard,
+                        },
+                        to: ZoneDest::Exile,
+                    },
                     Effect::AddCounter { what: Selector::LastMoved, kind: CounterType::Stash, amount: Value::ONE },
                     grant(Selector::LastMoved),
                 ]),
@@ -3298,7 +3306,7 @@ pub fn welcome_to() -> CardDefinition {
                 pool: ManaPayload::OfColor(
                     Color::Green,
                     Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                        R::Creature.and(R::HasCreatureType(CreatureType::Dinosaur)).and(R::ControlledByYou),
+                        R::HasCreatureType(CreatureType::Dinosaur).and(R::ControlledByYou),
                     ))),
                 ),
             },
@@ -4008,7 +4016,7 @@ pub fn muxus_goblin_grandee() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::Const(6),
                 filter: R::Creature.and(R::HasCreatureType(CreatureType::Goblin)).and(R::ManaValueAtMost(5)),
-                all_tapped: false,
+                all_tapped: false, all: true,
             }),
             on_attack(Effect::PumpPT { what: Selector::This, power: others(), toughness: others(), duration: Duration::EndOfTurn }),
         ],
@@ -5167,7 +5175,7 @@ pub fn unwind() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Noncreature)) },
             Effect::Untap {
-                what: Selector::EachPermanent(R::Land.and(R::ControlledByYou).and(R::Tapped)),
+                what: Selector::EachPermanent(R::Land.and(R::Tapped)),
                 up_to: Some(Value::Const(3)),
             },
         ]),
@@ -5946,7 +5954,7 @@ pub fn hope_of_ghirapur() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             effect: Effect::CantCastNoncreatureUntilYourNextTurn {
-                who: target_filtered(R::Player.and(R::PlayerDamagedBySourceThisTurn)),
+                who: target_filtered(R::Player.and(R::PlayerCombatDamagedBySourceThisTurn)),
             },
             ..Default::default()
         }],
@@ -6622,6 +6630,9 @@ pub fn realms_uncharted() -> CardDefinition {
             chosen_to: ZoneDest::Graveyard,
             rest_to: ZoneDest::Hand(PlayerRef::You),
             filter: Some(R::Land),
+            exact: false,
+            any_names: false,
+            unlike: false,
         },
         ..Default::default()
     }
@@ -7151,7 +7162,7 @@ pub fn phyrexian_dragon_engine() -> CardDefinition {
         keywords: vec![Keyword::DoubleStrike],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
-                .with_filter(Predicate::TriggerSourceEnteredFromGraveyard),
+                .with_filter(Predicate::TriggerSourceEnteredStraightFromGraveyard),
             effect: Effect::MayDo {
                 description: "Discard your hand and draw three?".into(),
                 body: Box::new(Effect::Seq(vec![

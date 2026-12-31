@@ -253,7 +253,7 @@ pub fn burning_tree_shaman() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::AnyPlayer),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Triggerer),
+                to: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::ONE,
             },
         }],

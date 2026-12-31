@@ -24,11 +24,14 @@ READ = re.compile(r"\.definition\s*\.static_abilities|\bbonus\s*\.triggered_abil
 LIVE = re.compile(r"live_|active_static|static_active|statics_live|lost_all_abilities|strip")
 FN = re.compile(r"^(\s*)(?:pub(?:\([a-z]+\))? )?(?:const )?fn (\w+)")
 
+ARM = re.compile(r"^            (?:\| )?Effect::(\w+)")
+
 SCAN = "a presence gate or mask, over-approximate on purpose"
 CARD = "asks a card that isn't on the battlefield, or one definition"
 LAYER4 = "a type or control change starts before layer 6 (CR 613.6)"
 REVIEWED = {
     "note_covercast": CARD,
+    "reduction_fodder": CARD,
     "attack_static_scan": SCAN,
     "carries_cost_static": SCAN,
     "cast_cost_scan": SCAN,
@@ -37,7 +40,9 @@ REVIEWED = {
     "mint_reads_co_arrivals": SCAN,
     "prevent_static_scan": SCAN,
     "goaders": SCAN,  # `board_goads` asks
+    "sba_board_walk": SCAN,  # memoized on the zone's writes, which a strip isn't; the sweep behind the flag asks
     "stopped_by": SCAN,  # a dry run without them does
+    "Learn": CARD,
     "entry_cost": CARD,
     "has_entry_cost": CARD,
     "off_battlefield_pt": CARD,
@@ -61,7 +66,12 @@ def functions(text):
             if lines[j] == close:
                 end = j + 1
                 break
-        yield m.group(2), i + 1, "\n".join(x for x in lines[i:end] if not x.lstrip().startswith("//"))
+        parts = [(i, m.group(2))]
+        if m.group(2).startswith("run_effects_"):
+            # An effect's arm is a function of its own here.
+            parts += [(j, a.group(1)) for j in range(i, end) if (a := ARM.match(lines[j]))]
+        for (at, name), (stop, _) in zip(parts, parts[1:] + [(end, "")]):
+            yield name, at + 1, "\n".join(x for x in lines[at:stop] if not x.lstrip().startswith("//"))
 
 
 def main():

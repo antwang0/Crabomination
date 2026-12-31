@@ -1,6 +1,6 @@
 //! Small gap batch — a removal-and-token instant, a lifelink dork, a vanilla
 //! Cat, a power-matters Boar, and a kicker pump, all on existing primitives.
-//! Tests in `tests/recent_b/recent266.rs`.
+//! Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

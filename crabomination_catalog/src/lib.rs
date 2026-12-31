@@ -2,7 +2,7 @@
 //! Cards are grouped by the set in which they first appeared.
 //!
 //! This crate was split out of the monolithic `crabomination` crate, and is
-//! itself now a facade over nine part crates (`parts/*`) that compile the card
+//! itself now a facade over the part crates (`parts/*`) that compile the card
 //! files in parallel; `sets/mod.rs` has the layout and the measurements. It
 //! depends solely on `crabomination_base` (the card/mana/effect data model) and
 //! its parts. The name→factory registry used by snapshot deserialization lives in
@@ -170,6 +170,10 @@ pub use sets::cns3::*;
 pub use sets::drk::*;
 pub use sets::drk2::*;
 pub use sets::ohop::*;
+pub use sets::planes_moc::*;
+pub use sets::planes_opca::*;
+pub use sets::planes_who::*;
+pub use sets::planes_unk::*;
 pub use sets::hml::*;
 pub use sets::hml2::*;
 pub use sets::hml3::*;

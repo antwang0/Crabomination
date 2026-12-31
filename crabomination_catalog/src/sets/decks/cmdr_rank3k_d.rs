@@ -78,19 +78,6 @@ fn elf_knight() -> Arc<TokenDefinition> {
     token("Elf Knight", vec![Color::Green, Color::White], vec![CreatureType::Elf, CreatureType::Knight], 2, 2, vec![Keyword::Vigilance])
 }
 
-/// "Your turn, before attackers are declared" (CR 507/508 timing riders).
-fn before_attackers() -> Predicate {
-    Predicate::All(vec![
-        Predicate::IsTurnOf(PlayerRef::You),
-        Predicate::Any(vec![
-            Predicate::CurrentStepIs(TurnStep::Upkeep),
-            Predicate::CurrentStepIs(TurnStep::Draw),
-            Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-            Predicate::CurrentStepIs(TurnStep::BeginCombat),
-        ]),
-    ])
-}
-
 // ── Tolsimir Wolfblood ───────────────────────────────────────────────────────
 
 /// Conclave Cavalier — {G}{G}{W}{W} 4/4 vigilant Centaur Knight; dies: two 2/2
@@ -326,7 +313,7 @@ pub fn cunning_advisor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(before_attackers()),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::Discard { who: target_filtered(R::OpponentPlayer), amount: Value::ONE, random: false },
             ..Default::default()
         }],

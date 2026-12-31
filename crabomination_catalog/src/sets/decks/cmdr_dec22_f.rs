@@ -10,7 +10,7 @@ use crate::card::{
     LoyaltyAbility, MayPlayDuration, PlaneswalkerSubtype, SelectionRequirement as R, Selector, StaticAbility, Subtypes,
     Supertype, TokenDefinition, TriggeredAbility,
 };
-use crate::effect::shortcut::{blocks, etb, on_attack, on_dies, target_filtered};
+use crate::effect::shortcut::{both, blocks, etb, on_attack, on_dies, target_filtered};
 use crate::effect::{
     Duration, Effect, LookPick, PlayerRef, Predicate, StaticEffect, Value, ZoneDest,
 };
@@ -209,7 +209,7 @@ pub fn nissa_natures_artisan() -> CardDefinition {
                     who: PlayerRef::You,
                     count: Value::Const(2),
                     take: Some(Value::Const(2)),
-                    picked_lands_to_battlefield: true,
+                    picked_matching_to_battlefield: Some(R::Land),
                     ..Default::default()
                 })),
             ),
@@ -535,19 +535,16 @@ pub fn retrieve() -> CardDefinition {
             CardType::Sorcery,
             Effect::OptionalTargets {
                 min: 0,
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: target_filtered(R::Creature.from_your_graveyard()),
-                        to: ZoneDest::Hand(PlayerRef::You),
-                    },
-                    Effect::Move {
-                        what: Selector::TargetFiltered {
+                body: Box::new(Effect::Move {
+                    what: both(
+                        target_filtered(R::Creature.from_your_graveyard()),
+                        Selector::TargetFiltered {
                             slot: 1,
                             filter: R::PermanentCard.and(R::Creature.negate()).from_your_graveyard(),
                         },
-                        to: ZoneDest::Hand(PlayerRef::You),
-                    },
-                ])),
+                    ),
+                    to: ZoneDest::Hand(PlayerRef::You),
+                }),
             },
         )
     }

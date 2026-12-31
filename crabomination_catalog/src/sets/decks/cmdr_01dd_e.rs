@@ -52,6 +52,7 @@ pub fn tyrannical_pitlord() -> CardDefinition {
         toughness: 6,
         keywords: vec![Keyword::Flying, Keyword::Trample],
         as_enters_effect: Some(Effect::ChoosePermanentForSource {
+            optional: false,
             filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
         }),
         static_abilities: vec![

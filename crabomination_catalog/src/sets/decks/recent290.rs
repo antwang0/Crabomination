@@ -6,7 +6,7 @@
 //! (Grove Rumbler), an ETB -1/-1 (Blister Beetle), tapped-only removal (Swift
 //! Response), delirium-scaled counters (Might Beyond Reason), and a Convoke
 //! Aura (Astral Wingspan).
-//! Tests in `recent_b/recent290`.
+//! Tests in `recent_a/recent_283_290`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

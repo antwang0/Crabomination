@@ -7,7 +7,6 @@ use crate::card::{
 };
 use crate::effect::shortcut::{blocks, etb, on_attack, target_filtered};
 use crate::effect::{Duration, Effect, PlayerRef, Predicate, Selector, Value, ZoneDest};
-use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, generic, r};
 use std::sync::Arc;
 
@@ -150,15 +149,7 @@ pub fn stone_catapult() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(vec![
-                    Predicate::CurrentStepIs(TurnStep::Upkeep),
-                    Predicate::CurrentStepIs(TurnStep::Draw),
-                    Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::Destroy {
                 what: target_filtered(R::Creature.and(R::Tapped).and(R::HasColor(Color::Black).negate())),
             },

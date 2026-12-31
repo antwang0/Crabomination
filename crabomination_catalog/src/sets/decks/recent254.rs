@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — Izzy/Rakdos legends and the
-//! variable collect-evidence dragon. Tests in `tests/recent_b/recent254.rs`.
+//! variable collect-evidence dragon. Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, DynamicPt, Keyword, SelectionRequirement as R,

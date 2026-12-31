@@ -111,6 +111,9 @@ impl GameState {
         let item = self.stack[index].clone();
         let (effect, made) = parts(&item);
         let Some(pick) = nth_pick(effect, made.into()) else { return false };
+        if let StackItem::Trigger { trigger_source, .. } = &item {
+            self.stamp_trigger_subject(Some(pick.filter), *trigger_source);
+        }
         let (me, source, ctx, player) = match &item {
             StackItem::Spell { card, caster, target, .. } => {
                 (*caster, card.id, EffectContext::for_ability(card.id, *caster, target.clone()), None)
@@ -191,7 +194,7 @@ impl GameState {
         let decision = Decision::ChooseTarget {
             source,
             legal: legal.clone(),
-            source_name: String::new(),
+            source_name: self.find_card_anywhere(source).map_or(String::new(), |c| c.definition.name.to_string()),
             description: prompt.into(),
             optional: false,
             extra_cast_slot: false,
@@ -266,6 +269,7 @@ impl GameState {
         any_target: bool,
         ctx: &EffectContext,
     ) -> Option<(Option<Target>, usize)> {
+        self.stamp_trigger_subject(Some(filter), ctx.trigger_source);
         let picks = &self.scratch.resolving_opponent_picks;
         let n = usize::from(self.scratch.opponent_picks_read);
         let t = picks.get(n)?.clone();

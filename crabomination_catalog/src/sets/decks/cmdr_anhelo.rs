@@ -1,6 +1,6 @@
 //! Commander: the cards the **Maestros Massacre** precon (NCC, Anhelo, the
 //! Painter) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_anhelo.rs`.
+//! `tests/recent_a/cmdr_anhelo.rs`.
 
 use std::sync::Arc;
 

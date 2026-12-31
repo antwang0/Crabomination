@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — Ravnica guild legends.
-//! Tests in `tests/recent_b/recent253.rs`.
+//! Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, Subtypes, Supertype,

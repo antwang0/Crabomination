@@ -23,7 +23,7 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 | Set / topic | Status | Lines |
 | --- | --- | --- |
 | [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | closed — 794 in, approximations only | 45 |
-| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 261 in, next candidates listed | 25 |
+| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 840 in, next candidates listed | 45 |
 | [The 2026-12-21 oracle refresh — CLOSED 2026-12-22](#the-2026-12-21-oracle-refresh--closed-2026-12-22) | closed — 1 residual | 15 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
@@ -180,17 +180,40 @@ on the first entrant; Covercast is read in the hand, the graveyard and on the st
 Opened 2026-12-24 (two-hundred-twentieth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
 no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorthand, `token_of` a printed card as a token.
 
-**In:** 261 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers). The last 62
+**In:** 840 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
+`unknown_event_{a,b,c,d,e}.rs` hold 102 of the Unknown Event's (`unk`, two-hundred-thirty-fourth). The 62 before them
 (two-hundred-thirty-second): `playtest_d.rs`, the Astral and Dreamcast cards, all random numbers (`Effect::ChooseModeAtRandom` per outcome,
 `CastRandomCopyFree`, `PreventRandomEachTimeThisTurn`), and `playtest_e.rs`, Mystery Booster 2's that needed one small rule each.
+Two-hundred-thirty-third: 79 more, `playtest_{f,g}.rs`: the "Unknown Event" cards (Scryfall's `unk`, 431 of them; about 160 in), promos and
+what the un-sets had left that no rule stood against. Two-hundred-thirty-fifth: 34, `playtest_{h,i}.rs`, the Pride cards (`punk`:
+"a [name] card can also be your commander") and what convention promos had left. "A token that's a copy of [a card]" is `TokenOfRandomCard { filter: named(..) }`.
+Two-hundred-thirty-sixth: 145 more, `playtest_{j,k,l,m,n}.rs`. **Contraptions** (Unstable, `game/contraptions.rs`): a deck of their own
+(`Player.contraption_deck`), three sprockets (`CardInstance.sprocket`), a CRANK! counter that moves as the upkeep begins, a scrapyard; the 45
+Contraptions and the 23 cards that assemble, reassemble or count them (`Effect::{AssembleContraptions, ReassembleContraption, CrankNextSprocket}`,
+`KeywordAct::CrankedContraption`). **Hosts and augment** (`game/augment.rs`, 20 and 14): the two cards are one merged permanent
+(`CardInstance::combine`), its definition `CardDefinition::augmented`, the augment's condition written with `Effect::HostsAbility`. ⚠ Scryfall lays
+hosts and augments out as `host` / `augment`, which `preview_gaps.py` skipped: that is why nobody saw them missing. Last and triple strike
+(a combat damage step after the regular one), names by their words and letters (`effects/names.rs`), and dice raised, doubled or rolled twice.
+**Of a card printed in six versions** the one the oracle cache holds is written where it can be (Garbage Elemental, Very Cryptic Command).
+Two-hundred-thirty-seventh: 73 more, `playtest_{o,p}.rs` and `unknown_event_{f,g}.rs`: the commander enchantments (Taught by ...), mono eminence
+(Theopholos, Lorthos), rebound on a creature, lands with a mana cost (`play_land_with_face` bills it), damage by mana value.
+Two-hundred-thirty-eighth: 19 from Unglued to Unfinity, `unsets_a.rs`: alpha strike, a library that empties without losing, instants with casualty.
+Two-hundred-fiftieth: 34 of the "Unknown Planechase" (`ounk`), `sets/planes_unk.rs` (in the sets part, beside the other planes; `ohop::planes()` doesn't deal them). Left of its 100, the ones
+that need a rule nobody else uses: evoke, miracle or mutate given to a hand, nonbasic lands that are Wastes, Station on a plane, clans and colleges joined, pawprints, Fleem.
+Two-hundred-fifty-second: 13 more, `unknown_event_h.rs`: the ones that ask which of the event's teams you are on (`Predicate::OnEventTeam`, by seat).
 **Left out on purpose:** anything that reads the player, the room, the artist, the art, the watermark, the collector number, a
 booster, another game, or a sideboard; and what would need a rule nobody else uses. Next candidates that need one small thing
-each: a target bounded by a devotion (Devoted Sultai, Devoted Jeskai), last strike (Extremely Slow Zombie, Three-Headed Goblin,
-Garbage Elemental), fractions (the Unhinged ½s), a card with several faces (Who // What // When // Where // Why), rebound and
-splice on permanents (Jeskai Baller, Lifening Elemental), a new mana symbol ({C/P}, {L}, {D}: Kozilek Compleated, Keeper of the
-Crown, Boulder Jockey), combat damage by mana value (Narod), a count of distinct mana values played this turn (Friarball), a
+each: "opponent dredge" (Trash Panda), a ransom its owner may pay (Squidnapper), player "spark" counters (Blood Poet), an Aura on two creatures
+(Soulmates), {Z} (rainbow mana, five cards), offspring and squad granted by type (Proud Parent, Robby), Contraption riders (Kindly Cognician reads rules text), combining two creature cards
+(Grusilda), fractions (the Unhinged ½s), a card with several faces (Who // What // When // Where // Why),
+splice on permanents (Lifening Elemental), a new mana symbol ({C/P}, {L}, {D}: Kozilek Compleated, Keeper of the
+Crown, Boulder Jockey), a
 card that changes in the library (Plant a Sapling), "way behind" and "afraid of you" watchers (Knight of Lost Causes, Creepy
 Crawler). `scripts/preview_gaps.py` lists what is missing; it doesn't see a card whose name a token shares (Faerie Dragon).
+Two-hundred-fifty-first: 37 more, `playtest_{q,r}.rs` and `unsets_b.rs`. Two-hundred-fifty-third: the Theros challenge decks and the Heroes, 65 cards (`challenge_decks.rs`; the modes are `game/challenge.rs`, the deck counts
+mtg.wtf's `deck/tfth|tbth|tdag`), and nine more in `playtest_s.rs`. The Horde's own Unquenchable Fury shares its name with another card and is no factory.
+Looked at and left: Keeper of the Crown // Coronation of the Wilds ({L}), the "Team Cloudspire / Team Speed Demons" instants whose two halves target different things (a cast would have to know its
+team's slots), Oddric, Lunar Marquis (tantrum, and a shared activated ability), Wheel of Not Ideal (a card goes to its owner's hand).
 
 **The last paper gaps, closed:** the banned and restricted cards that every earlier list skipped (`decks/restricted.rs`: Balance,
 Fastbond, Paradox Engine, Time Vault, Jeweled Lotus, Hullbreacher), ten new Arena cards (`decks/alchemy_p.rs`), and Hall of
@@ -5487,7 +5510,7 @@ Carried over, still open:
 ## Mirrodin Besieged — closed
 
 `set_gaps.py mbs` is at **0** (98 → 5 → 0; `sets::mbs`, 98 cards, tests in
-`recent_b/mbs`). The closing wave added `Effect::AnyPlayerMayAccept` (the
+`recent_a/mbs`). The closing wave added `Effect::AnyPlayerMayAccept` (the
 general "any player may …, if no one does …" shape, with
 `PlayerRef::AcceptingPlayer` — Judgment's punisher family now rides it),
 `Effect::KnowledgePool`, `StaticEffect::HasActivatedAbilitiesOfExiledWithSelf`
@@ -5562,7 +5585,7 @@ Residuals in what shipped:
 ## New Phyrexia — closed
 
 `set_gaps.py nph` is at **zero** (111 → 30 → 10 → 2 → 0; `sets::nph`, 111
-cards, tests in `recent_b/nph`). Phyrexian mana, Infect, Living weapon,
+cards, tests in `recent_a/nph`). Phyrexian mana, Infect, Living weapon,
 Metalcraft, the five Shrines and the Chancellor cycle's opening-hand reveal
 (`OpeningHandEffect::RevealForDelayedTrigger`) all rode existing primitives.
 New across the four waves: `Effect::PermanentsEnterTappedThisTurn` (CR 614 —
@@ -5661,21 +5684,16 @@ Remaining known approximations (each noted on its factory doc):
 
 ## Planechase — shipped, with the corners left open
 
-CR 311 / 312 / 901 ship (`sets::ohop`, 41 cards), and the menu plays them
-(`crabomination::variant`). Deliberately not modelled:
+CR 311 / 312 / 901 ship (`sets::ohop` and `sets::planes_{opca,moc,who}`, all 151 planes and phenomena), and the
+menu plays them (`crabomination::variant`). `Effect::Planar(PlanarAct)` holds what only a plane does (`game/effects/planar.rs`), and
+`PlanarHolds` what lasts "until a player planeswalks". Several planes may be face up at once (Spatial Merging, Norn's Seedcore). Tests
+`classic_sets/ohop`, `recent_b::planes`. Deliberately not modelled:
 
-- **Grand Melee multi-plane** (CR 901.14) — `planeswalk` assumes at most one
-  face-up plane per planar controller.
-- **Single communal planar deck** (CR 901.15) — each seat has its own deck.
-- **Leaving the game** (CR 901.10) — a departing owner's face-up plane isn't
-  swapped out for the new planar controller's.
-- Chaos abilities that want "until a player planeswalks" as a duration
-  (Agyrem, Eloren Wilds) need a `Duration::UntilAPlayerPlaneswalks`, so those
-  planes aren't in the catalog yet.
-- Pools of Becoming's "reveal the top three of your planar deck and trigger
-  each of their chaos abilities" needs a planar-deck peek effect.
-- The bot takes only the turn's one free roll; it never buys a later one, and
-  it doesn't evaluate whether the face-up plane favours it.
+- **Grand Melee multi-plane** (CR 901.14) and the **single communal planar deck** (CR 901.15): each seat has its own deck.
+- **Leaving the game** (CR 901.10): a departing owner's face-up plane isn't swapped out for the new planar controller's.
+- Talon Gates of Madara's "{4}: put it onto the battlefield from your hand" is an activated ability, not a special action.
+- The bot rolls for free first and buys up to three more with idle mana (`server/planar_die.rs`); it doesn't weigh whether the face-up plane
+  favours it.
 
 ## Planeshift — closed
 

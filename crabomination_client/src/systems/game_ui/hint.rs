@@ -34,6 +34,7 @@ pub fn update_hint(
         } else {
             ""
         };
+        let none = if super::input::may_aim_at_nothing(cv, &targeting) { format!(" {pass}: no target.") } else { String::new() };
         let (msg, hint_color, hint_size) = if targeting.pending_decision_target {
             let src = if legal_targets.source_name.is_empty() {
                 "A triggered ability".to_string()
@@ -53,7 +54,7 @@ pub fn update_hint(
             )
         } else if legal_targets.description.is_empty() {
             (
-                format!("Click / Enter on a target.{player_tip} Tab / ← →: select. Esc cancels."),
+                format!("Click / Enter on a target.{player_tip}{none} Tab / ← →: select. Esc cancels."),
                 theme::ACCENT_GOLD,
                 13.0_f32,
             )
@@ -62,7 +63,7 @@ pub fn update_hint(
             // player which half of a multi-target spell they are aiming.
             (
                 format!(
-                    "🎯 {}: {}. Click / Enter on a target.{} Tab / ← →: select. Esc cancels.",
+                    "🎯 {}: {}. Click / Enter on a target.{}{none} Tab / ← →: select. Esc cancels.",
                     legal_targets.source_name, legal_targets.description, player_tip,
                 ),
                 theme::ACCENT_GOLD,
@@ -136,6 +137,8 @@ pub fn update_hint(
     if viewer_is_defending {
         let msg = if blocking.selected_blocker.is_some() {
             "Click / Enter on an attacker to assign the block. Esc cancels.".to_string()
+        } else if !blocking.assignments.is_empty() {
+            format!("{pass}: block like this. Click a blocker to move it, right-click to take the blocks back.")
         } else {
             format!("Click / Enter on a creature to block with it. Tab / ← →: select. {pass} skip.")
         };

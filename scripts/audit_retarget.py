@@ -38,6 +38,7 @@ import os
 import pathlib
 import re
 import sys
+import rust_blocks
 
 import printed_name
 
@@ -56,7 +57,7 @@ COPY_PRINTED = re.compile(r"\bcopy\b|\bcopies\b", re.I)
 
 # Effects that move an object already on the stack.
 MOVES = re.compile(
-    r"Effect::(ChooseNewTargetsForSpell|ChooseNewTargetsForAnyNumber|ChangeSpellTarget|ChangeTargetOfAbility"
+    r"Effect::(ChooseNewTargetsForSpell|ChangeTargetsOfSpell|ExchangeControlWithTriggeringSpell|ChooseNewTargetsForAnyNumber|ChangeSpellTarget|ChangeTargetOfAbility"
     r"|RedirectSpellTargetToSelf|RevealTopGreatestMayChangeTargets"
     # Captured by the Consulate: the spell's one target becomes the host.
     r"|RedirectSpellTargetToHost"
@@ -82,17 +83,7 @@ def _factory_body(src, start):
     hidden that way. Brace matching also drops the trailing doc comment that
     belongs to the next card, which had read as a shipped ability.
     """
-    i = src.index("{", start)
-    depth = 0
-    while i < len(src):
-        if src[i] == "{":
-            depth += 1
-        elif src[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[start : i + 1]
-        i += 1
-    return src[start:]
+    return rust_blocks.body(src, start)
 
 def card_bodies():
     """{printed name: (factory, path, source body)} for every card factory."""

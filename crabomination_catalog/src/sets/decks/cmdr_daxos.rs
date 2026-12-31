@@ -1,6 +1,6 @@
 //! Commander: the cards the **Call the Spirits** precon (C15, Daxos the
 //! Returned) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_daxos.rs`.
+//! `tests/recent_a/cmdr_daxos.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

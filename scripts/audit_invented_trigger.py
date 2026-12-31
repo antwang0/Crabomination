@@ -42,6 +42,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter
+import rust_blocks
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = os.path.join(ROOT, "crabomination_catalog", "src")
@@ -171,8 +172,7 @@ ALLOW = {
     # Documented approximations, each with its note in the factory.
     ("zaffai_and_the_tempests", "StepBegins(PreCombatMain)"): "'once each of your turns' as a main-phase grant",
     # Devices for printed behaviour the engine has no event for:
-    ("intet_the_dreamer", "PermanentLeavesBattlefield"): "ends 'for as long as you control Intet' on its departure",
-    ("the_day_of_the_doctor", "PermanentLeavesBattlefield"): "ends 'for as long as this Saga remains on the battlefield'",
+    ("kai_winn_faithless_leader", "TappedForMana"): "a {T} mana ability activated (no AbilityActivated event)",
     ("share_the_spoils", "StepBegins(Upkeep)"): "grants each player's per-turn play from among the exiled cards",
     ("ian_malcolm_chaotician", "StepBegins(Upkeep)"): "grants 'during each player's turn' plays from the exiled cards",
     ("tinybones_bauble_burglar", "StepBegins(Upkeep)"): "grants 'during your turn' plays of the stashed cards",
@@ -195,15 +195,7 @@ def defs_in(path):
     src = open(path, encoding="utf-8").read()
     for m in re.finditer(r"pub fn (\w+)\(\) -> CardDefinition \{", src):
         start = m.end() - 1
-        depth, i = 0, start
-        while i < len(src):
-            if src[i] == "{":
-                depth += 1
-            elif src[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            i += 1
+        i = rust_blocks.close(src, start)
         body = src[start : i + 1]
         fn = m.group(1)
         keyed = re.findall(r'name:\s*"((?:[^"\\]|\\.)*)"', body)

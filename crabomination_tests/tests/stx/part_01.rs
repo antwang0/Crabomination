@@ -1563,7 +1563,7 @@ fn multiple_choice_x2_bounces_for_one_chosen_player() {
     let b = g.add_card_to_battlefield(2, catalog::grizzly_bears());
     let mc = g.add_card_to_hand(0, catalog::multiple_choice());
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-        crabomination::decision::DecisionAnswer::Bool(true),
+        crabomination::decision::DecisionAnswer::Amount(1),
     ]));
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(2);
@@ -3095,13 +3095,13 @@ fn mercurial_transformation_frog_mode_makes_blue_one_one() {
         "becomes mono-blue");
 }
 
-/// Mode 1: target becomes a blue Octopus 4/4.
+/// The second choice, made on resolution: a blue Octopus 4/4.
 #[test]
 fn mercurial_transformation_octopus_mode_makes_four_four() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears()); // 2/2
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(1)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
     let id = g.add_card_to_hand(0, catalog::mercurial_transformation());
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(2);
@@ -3109,7 +3109,7 @@ fn mercurial_transformation_octopus_mode_makes_four_four() {
         card_id: id,
         target: Some(Target::Permanent(bear)),
         additional_targets: vec![],
-        mode: Some(1),
+        mode: None,
         x_value: None,
     })
     .expect("Mercurial Transformation castable");
@@ -5685,7 +5685,7 @@ fn devastating_mastery_alt_cost_lets_opponent_save_two() {
 fn multiple_choice_x2_opponent_returns_their_own_creature() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
     let mine = g.add_card_to_battlefield(0, catalog::serra_angel());
     let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let id = g.add_card_to_hand(0, catalog::multiple_choice());

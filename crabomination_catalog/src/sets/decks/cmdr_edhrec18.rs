@@ -1132,6 +1132,8 @@ fn ian_turn_grant() -> Effect {
                 any_color: true,
             },
             Effect::GrantedCastOnly { what: theirs() },
+            // "A spell": one of them each turn.
+            Effect::OneCastPerTurnAmongGranted { what: theirs() },
         ])),
     }
 }

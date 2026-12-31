@@ -48,6 +48,7 @@ import json
 import pathlib
 import re
 import sys
+import rust_blocks
 
 import printed_name
 
@@ -72,6 +73,8 @@ CONTEXT = re.compile(r"Predicate::|condition:|Gift \{|gifted_effect")
 # card name -> why the mismatch is not a gap. Keep this to cases a gate cannot
 # express; a reason that is really a code property belongs in the code.
 ALLOW = {
+    "Swallow the Hero Whole": "a challenge deck's 'each player' is each hero, its opponents",
+    "Shroomsday, Feast Spoiler": "a trigger scope too; the `EachOpponent` counts poison among players",
     "Roiling Vortex": (
         "the printed 'each player' is a TRIGGER SCOPE (at the beginning of "
         "each player's upkeep), which the event system already fires once a "
@@ -91,17 +94,7 @@ def _factory_body(src, start):
     hidden that way. Brace matching also drops the trailing doc comment that
     belongs to the next card, which had read as a shipped ability.
     """
-    i = src.index("{", start)
-    depth = 0
-    while i < len(src):
-        if src[i] == "{":
-            depth += 1
-        elif src[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[start : i + 1]
-        i += 1
-    return src[start:]
+    return rust_blocks.body(src, start)
 
 def card_bodies():
     out = {}

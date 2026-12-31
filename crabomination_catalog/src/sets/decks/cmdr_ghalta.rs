@@ -1,6 +1,6 @@
 //! Commander: the cards the **Tramplesaurus Rex** precon (FDC, Ghalta, Primal
 //! Hunger) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_nghathrod.rs`, after the Mind Flayarrrs batch.
+//! `tests/recent_a/cmdr_nghathrod.rs`, after the Mind Flayarrrs batch.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

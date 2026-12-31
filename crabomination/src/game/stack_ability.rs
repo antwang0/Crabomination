@@ -59,6 +59,8 @@ impl GameState {
         if let StackItem::Spell { card, .. } = &mut item {
             card.unmute();
         }
+        self.pin_lender_on_push(&mut item);
+        self.pin_host_on_push(&mut item);
         self.choose_unchosen_mode_on_push(&mut item);
         self.stamp_ability_id(&mut item);
         self.mark_battlefield_targets(&mut item);
@@ -70,10 +72,19 @@ impl GameState {
 
     /// CR 400.7 — mark a trigger whose subject is a card in a graveyard right
     /// now (`new_object::SUBJECT_IN_GY`). Graveyards are push-only, so
-    /// the back-to-front scan hits a card that just arrived first.
+    /// the back-to-front scan hits a card that just arrived first. And one
+    /// whose source died with its subject (a Magus of the Bridge beside a Bear)
+    /// is about another's death: "exile this creature" finds nothing. An Aura
+    /// that went the way of its host is found (CR 400.7f).
     fn stamp_trigger_source_in_graveyard(&self, item: &mut StackItem) {
-        let StackItem::Trigger { trigger_source: Some(ts), gone, .. } = item else { return };
+        let StackItem::Trigger { source, trigger_source: Some(ts), gone, .. } = item else { return };
         let Some(id) = ts.as_card_id() else { return };
+        if *source != id
+            && self.died_card_snapshots.get(source).is_some_and(|c| c.attached_to != Some(id))
+            && self.battlefield_find(*source).is_none()
+        {
+            *gone |= super::new_object::SOURCE_GONE;
+        }
         if self.players.iter().any(|p| p.graveyard.iter().rev().any(|c| c.id == id)) {
             *gone |= super::new_object::SUBJECT_IN_GY;
         }
@@ -200,7 +211,29 @@ impl GameState {
         let gone = self.stack.remove(pos);
         if matches!(gone, StackItem::Trigger { activated: true, .. }) {
             self.countered_activations_this_turn.push(gone);
+        } else if let StackItem::Trigger { source, .. } = gone {
+            self.rearm_state_triggers(source);
         }
+    }
+
+    /// CR 603.8 — a state trigger of `id` triggers again if its condition still
+    /// holds: the last one was countered, or `id` is a new object.
+    pub(crate) fn rearm_state_triggers(&mut self, id: CardId) {
+        macro_rules! drop_id {
+            ($($f:ident)*) => {$(
+                if self.$f.contains(&id) {
+                    self.$f.remove(&id);
+                }
+            )*};
+        }
+        drop_id!(state_trigger_armed no_other_sacrifice_armed steal_penalty_armed);
+    }
+
+    /// CR 603.8 — `id`'s state trigger doing `effect` hasn't left the stack yet.
+    pub(crate) fn state_trigger_waits(&self, id: CardId, effect: &crate::effect::Effect) -> bool {
+        self.stack.iter().any(|si| {
+            matches!(si, StackItem::Trigger { source, activated: false, effect: e, .. } if *source == id && **e == *effect)
+        })
     }
 
     /// `counter_stack_ability_at` for every stack ability `hit` accepts; returns

@@ -1,13 +1,14 @@
 //! Commander: the cards the **Open Hostility** precon (C16, Saskia the
 //! Unyielding) needed beyond what the catalog had (Dauntless Escort landed with
 //! Token Triumph first). Tests in
-//! `tests/recent_b/cmdr_saskia.rs`.
+//! `tests/recent_a/cmdr_saskia.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind,
     EventScope, EventSpec, Keyword, SelectionRequirement as R, Selector, StaticAbility, StaticEffect, Subtypes,
     Supertype, TokenDefinition, TriggeredAbility, Value,
 };
+use crate::effect::shortcut::both;
 use crate::effect::shortcut::target_filtered;
 use crate::effect::{Duration, Effect, PlayerRef, PlayerStaticTarget, Predicate, RevealMissDest, ZoneDest};
 use crate::game::TurnStep;
@@ -196,8 +197,18 @@ pub fn divergent_transformations() -> CardDefinition {
             cost(&[generic(6), r()]),
             CardType::Instant,
             Effect::Seq(vec![
-                Effect::Exile { what: Selector::TargetFiltered { slot: 0, filter: R::Creature } },
-                Effect::Exile { what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) } },
+                Effect::Exile {
+                    what: both(
+                        Selector::TargetFiltered {
+                            slot: 0,
+                            filter: R::Creature,
+                        },
+                        Selector::TargetFiltered {
+                            slot: 1,
+                            filter: R::Creature.and(R::OtherThanTargetSlot(0)),
+                        },
+                    ),
+                },
                 reveal(0),
                 reveal(1),
             ]),

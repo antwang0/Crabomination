@@ -116,7 +116,8 @@ pub fn smugglers_surprise() -> CardDefinition {
                         filter: R::Creature.or(R::Land),
                         take: Value::Const(2),
                         otherwise: None,
-                    },
+mandatory: false,
+},
                 ),
                 spree_mode(
                     cost(&[generic(4), g()]),

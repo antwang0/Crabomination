@@ -3081,6 +3081,34 @@ fn blade_of_the_swarm_etb_counters() {
         "ETB added two +1/+1 counters");
 }
 
+/// Blade's second mode finds any exiled card with warp, however it got there.
+#[test]
+fn blade_of_the_swarm_bottoms_an_exiled_warp_card() {
+    let mut g = two_player_game();
+    let warp = g.add_card_to_exile(1, catalog::weftstalker_ardent());
+    let plain = g.add_card_to_exile(1, catalog::grizzly_bears());
+    let want = crabomination::card::SelectionRequirement::HasWarp;
+    let hits = |id| g.evaluate_requirement_static(&want, &Target::Permanent(id), 0, None);
+    assert!(hits(warp) && !hits(plain));
+}
+
+/// CR 702.185 — the permanent stays "cast for its warp cost" (Full Bore).
+#[test]
+fn a_warped_creature_remembers_its_warp() {
+    let mut g = two_player_game();
+    let id = g.add_card_to_hand(0, catalog::weftstalker_ardent());
+    g.step = TurnStep::PreCombatMain;
+    for c in Color::ALL {
+        g.players[0].mana_pool.add(c, 5);
+    }
+    g.perform_action(GameAction::CastSpellAlternative {
+        card_id: id, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("warp");
+    drain_stack(&mut g);
+    resolve_targeted(&mut g, 0, catalog::full_bore().effect, &[id]);
+    assert!(g.computed_permanent(id).unwrap().keywords().contains(&Keyword::Trample));
+}
+
 /// Tractor Beam steals control of the enchanted creature, taps it, and keeps it
 /// tapped through its (new) controller's untap step. Control reverts when the
 /// Aura leaves.

@@ -1,12 +1,11 @@
 //! Commander: the cards the **Sneak Attack** precon (ZNC, Anowon, the Ruin
 //! Thief) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EquipBonus,
     EventKind, EventScope, EventSpec, Keyword, SelectionRequirement as R, Selector,
     StaticAbility, StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
-    Zone,
 };
 use crate::effect::shortcut::{etb, on_attack, prowl, target_filtered};
 use crate::effect::{Duration, Effect, PlayerRef, Predicate, ZoneDest};
@@ -375,7 +374,6 @@ pub fn sure_footed_infiltrator() -> CardDefinition {
 /// Whispersteel Dagger — +2/+0, and a hit lets you cast one creature spell
 /// from the damaged player's graveyard this turn, paying with any-color mana.
 pub fn whispersteel_dagger() -> CardDefinition {
-    let theirs = || Selector::CardsInZone { who: PlayerRef::Target(0), zone: Zone::Graveyard, filter: R::Creature };
     CardDefinition {
         name: "Whispersteel Dagger",
         cost: cost(&[generic(2), b()]),
@@ -389,17 +387,10 @@ pub fn whispersteel_dagger() -> CardDefinition {
             // The Equipment's own trigger (CR 603.3a): "you" is its controller.
             triggers_on_equipment: true,
             power: 2,
-            triggered_abilities: vec![on_combat_damage(Effect::Seq(vec![
-                Effect::GrantMayPlay {
-                    what: theirs(),
-                    duration: crate::card::MayPlayDuration::EndOfThisTurn,
-                    to_owner: false,
-                    exile_after: false,
-                    pay_own_cost: true,
-                    any_color: true,
-                },
-                Effect::OneCastAmongGranted { what: theirs() },
-            ]))],
+            triggered_abilities: vec![on_combat_damage(Effect::CastOneFromGraveyardThisTurn {
+                who: PlayerRef::Target(0),
+                filter: R::Creature,
+            })],
             ..Default::default()
         }),
         ..Default::default()

@@ -1,5 +1,5 @@
 //! Guildpact gap batch: Bloodthirst bodies, evasion, land removal, and a
-//! discard payoff on existing primitives. Tests in `recent_b/recent_305`.
+//! discard payoff on existing primitives. Tests in `recent_a/recent_305`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

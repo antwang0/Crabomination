@@ -106,7 +106,7 @@ pub fn dread_summons() -> CardDefinition {
             },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CreatureCardsMilledThisEffect,
+                count: Value::CardsMilledThisEffectMatching { filter: R::Creature.and(R::InGraveyard) },
                 definition: std::sync::Arc::new(zombie_2_2_tapped()),
             },
         ]),

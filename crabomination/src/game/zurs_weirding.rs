@@ -28,7 +28,7 @@ impl GameState {
         use crate::decision::{Decision, DecisionAnswer, OptionalKind, PayFor};
         let Some((src, life)) = self.others_may_bin_draw() else { return false };
         let Some(top) = self.players[p].library.first() else { return false };
-        let (id, name) = (top.id, top.definition.name);
+        let name = top.definition.name;
         let others: Vec<usize> = self.living_seats().filter(|&q| q != p).collect();
         for q in self.apnap_sort(others) {
             if !self.can_pay_life(q, life) {
@@ -47,9 +47,7 @@ impl GameState {
             }
             self.pay_life_cost(q, life);
             let card = self.players[p].library.remove(0);
-            if !self.route_to_graveyard(card, events) {
-                events.push(GameEvent::CardRevealedIntoGraveyard { player: p, card_id: id });
-            }
+            self.bin_off_library(p, card, events);
             return true;
         }
         false

@@ -158,10 +158,8 @@ pub fn sentinel() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         activated_abilities: vec![ActivatedAbility {
-            effect: Effect::SetBasePT {
+            effect: Effect::SetBaseToughness {
                 what: Selector::This,
-                // Only toughness changes: keep the base power, not the pumped one.
-                power: Value::BasePowerOf(std::sync::Arc::new(Selector::This)),
                 toughness: Value::Sum(vec![
                     Value::Const(1),
                     Value::PowerOf(std::sync::Arc::new(Selector::TargetFiltered {
@@ -204,9 +202,7 @@ pub fn halfdane() -> CardDefinition {
                     what: Selector::This,
                     power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
-                    // "Until the end of your next upkeep": ends as it begins (the
-                    // next trigger re-sets it), so no target then means a 3/3.
-                    duration: Duration::UntilYourNextUpkeep,
+                    duration: Duration::UntilEndOfYourNextUpkeep,
                 }),
             },
         }],
@@ -429,6 +425,7 @@ pub fn eureka() -> CardDefinition {
         effect: Effect::EachPlayerMayPutPermanentFromHand {
             filter: R::Any,
             others_only: false,
+            opponents_only: false,
             repeat: true,
             step: 0,
             put_this_round: false,
@@ -645,15 +642,7 @@ pub fn johan() -> CardDefinition {
                         keyword: Keyword::CantAttack,
                         duration: Duration::EndOfCombat,
                     },
-                    Effect::If {
-                        cond: Predicate::EntityMatches { what: Selector::This, filter: R::Untapped },
-                        then: Box::new(Effect::GrantKeyword {
-                            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                            keyword: Keyword::Vigilance,
-                            duration: Duration::EndOfCombat,
-                        }),
-                        else_: Box::new(Effect::Noop),
-                    },
+                    Effect::AttackingDoesntTapThisCombat,
                 ])),
             },
         }],
@@ -893,14 +882,7 @@ pub fn quarum_trench_gnomes() -> CardDefinition {
 
 /// Juxtapose — swap the biggest creature, then the biggest artifact.
 pub fn juxtapose() -> CardDefinition {
-    let biggest = |who: PlayerRef, filter: R| Selector::GreatestManaValueControlledMatching {
-        who,
-        filter,
-    };
-    let swap = |filter: R| Effect::ExchangeControl {
-        a: biggest(PlayerRef::You, filter.clone()),
-        b: biggest(PlayerRef::Target(0), filter),
-    };
+    let swap = |filter: R| Effect::ExchangeGreatest { with: PlayerRef::Target(0), filter };
     CardDefinition {
         name: "Juxtapose",
         cost: cost(&[generic(3), u()]),

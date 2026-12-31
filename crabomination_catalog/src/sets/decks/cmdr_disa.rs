@@ -1,6 +1,6 @@
 //! Commander: the cards the **Graveyard Overdrive** precon (M3C, Disa the
 //! Restless) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_disa.rs`.
+//! `tests/recent_a/cmdr_disa.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt,
@@ -105,7 +105,7 @@ pub fn disa_the_restless() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
-                    .once_per_batch_across_players(),
+                    .once_per_batch(),
                 effect: make(Value::ONE, tarmogoyf_token()),
             },
         ],
@@ -134,7 +134,8 @@ pub fn barrowgoyf() -> CardDefinition {
                     filter: R::Creature,
                     take: Value::ONE,
                     otherwise: None,
-                }),
+mandatory: false,
+}),
             }) },
         }],
         ..goyf("Barrowgoyf", cost(&[generic(2), b()]))

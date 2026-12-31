@@ -1,6 +1,6 @@
 //! Commander: the cards the **Desert Bloom** precon (OTC, Yuma, Proud
 //! Protector) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_yuma.rs`.
+//! `tests/recent_a/cmdr_yuma.rs`.
 
 use std::sync::Arc;
 
@@ -444,7 +444,10 @@ pub fn winding_way() -> CardDefinition {
         name: "Winding Way",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ChooseMode(vec![take(R::Creature), take(R::Land)]),
+        effect: crate::effect::shortcut::your_choice_of([
+            ("Creature", take(R::Creature)),
+            ("Land", take(R::Land)),
+        ]),
         ..Default::default()
     }
 }

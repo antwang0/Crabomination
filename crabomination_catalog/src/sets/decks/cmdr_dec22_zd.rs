@@ -502,10 +502,10 @@ pub fn aggression() -> CardDefinition {
                 EventScope::AnyPlayer,
                 when(
                     Predicate::EntityMatches {
-                        what: enchanted(),
+                        what: Selector::HostAsTriggered,
                         filter: R::AttackedThisTurn.negate(),
                     },
-                    Effect::Destroy { what: enchanted() },
+                    Effect::Destroy { what: Selector::HostAsTriggered },
                 ),
             ),
             Predicate::IsTurnOf(PlayerRef::ControllerOf(Arc::new(enchanted()))),

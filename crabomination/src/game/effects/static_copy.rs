@@ -26,6 +26,27 @@ impl GameState {
             .collect()
     }
 
+    /// `StaticEffect::CreaturesEnterAsCopyOfNamed`: the last such static wins, as below.
+    fn enters_as_named(&mut self, card_id: CardId, controller: usize) -> bool {
+        let named = self
+            .battlefield
+            .iter()
+            .filter(|src| src.controller == controller && src.id != card_id)
+            .flat_map(|src| self.live_statics(src).iter().map(move |sa| (src.id, sa)))
+            .filter_map(|(src, sa)| match &sa.effect {
+                StaticEffect::CreaturesEnterAsCopyOfNamed { filter, name }
+                    if self.evaluate_requirement_static(filter, &Target::Permanent(card_id), controller, Some(src)) =>
+                {
+                    crate::card_registry::factory_by_name(name)
+                }
+                _ => None,
+            })
+            .last();
+        let Some(card) = self.battlefield_find_mut(card_id).filter(|_| named.is_some()) else { return false };
+        card.set_definition(std::sync::Arc::new(named.expect("checked")()));
+        true
+    }
+
     /// Apply a `StaticEffect::CreaturesEnterAsCopyOf` that `controller`'s
     /// permanents hold over the entering `card_id`. With several, the last one
     /// found is applied last and wins (CR 616.1 — the controller's order).
@@ -65,7 +86,7 @@ impl GameState {
                 model = Some(id);
             }
         }
-        let Some(model) = model else { return false };
+        let Some(model) = model else { return self.enters_as_named(card_id, controller) };
         let ctx = EffectContext::for_trigger(card_id, controller, Some(Target::Permanent(model)), 0);
         if let Ok(evs) = self.resolve_effect_driven(
             &Effect::BecomeCopyOf {
@@ -157,7 +178,12 @@ impl GameState {
                     new_def.subtypes.creature_types.push(*t);
                 }
             }
-            let own = printed.unwrap_or_else(|| c.definition.arc());
+            // A Clone that entered as one has the ability from what it copied, not from its own card.
+            let own = printed
+                .filter(|p| {
+                    !(keep_own_triggered && p.triggered_abilities.is_empty() || keep_own_activated && p.activated_abilities.is_empty())
+                })
+                .unwrap_or_else(|| c.definition.arc());
             if keep_own_triggered {
                 for t in &own.triggered_abilities {
                     if !new_def.triggered_abilities.contains(t) {
@@ -184,13 +210,13 @@ impl GameState {
             }
             // CR 123.6c — the copier's own name stickers stay
             // on over its new copiable values.
-            let original = c.copiable_definition();
+            let original = c.own_definition();
             c.set_definition(std::sync::Arc::new(new_def));
             // CR 400.7 — in its next zone the object is its
             // printed card again; `revert_copy_on_leave`
             // restores this (a dead Clone is a Clone in the
             // graveyard, so Vizier's embalm stays available).
-            self.temporary_copies.push(crate::game::TempCopy {
+            self.temporary_copies.push(crate::game::TempCopy { in_pile: false,
     until_turn_of: None,
     shapeshifter: false,
                 card: cid,

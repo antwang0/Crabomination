@@ -450,7 +450,7 @@ pub fn in_the_trenches() -> CardDefinition {
 /// control. Suspend X—{X}{W}{W}, X can't be 0. Whenever a time counter is
 /// removed from it while it's exiled, a 1/1 white Soldier.
 pub fn benalish_commander() -> CardDefinition {
-    let soldiers = || Value::count(yours(R::Creature.and(R::HasCreatureType(CreatureType::Soldier))));
+    let soldiers = || Value::count(yours(R::HasCreatureType(CreatureType::Soldier)));
     CardDefinition {
         keywords: vec![Keyword::Suspend(0, cost(&[x(), w(), w()]))],
         static_abilities: vec![StaticAbility {

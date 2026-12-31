@@ -148,6 +148,8 @@ fn name_index() -> &'static HashMap<&'static str, CardFactory> {
             if def.name.contains(" // ") {
                 halves.extend(def.name.split(" // ").map(|h| (h, f)));
             }
+            // CR 715.2a — an Adventure's (or an Omen's) name is one that can be chosen.
+            halves.extend(def.adventure.iter().chain(def.omen.iter()).map(|a| (a.name, f)));
         }
         // After every whole name, which wins a collision.
         for (h, f) in halves {
@@ -181,6 +183,28 @@ pub fn lookup_by_name(name: &str) -> Option<CardDefinition> {
         return Some(def);
     }
     name_index().get(name).map(|f| f())
+}
+
+/// The characteristics that go with `name` (CR 201.4): the back face's, or the Adventure's,
+/// when that is whose name it is.
+pub fn lookup_face(name: &str) -> Option<CardDefinition> {
+    let def = lookup_by_name(name)?;
+    if def.name == name {
+        return Some(def);
+    }
+    if let Some(back) = def.back_face.as_ref().filter(|b| b.name == name) {
+        return Some((**back).clone());
+    }
+    match def.adventure.iter().chain(def.omen.iter()).find(|a| a.name == name) {
+        Some(a) => Some(CardDefinition {
+            name: a.name,
+            cost: a.cost.clone(),
+            card_types: a.card_types.clone(),
+            effect: a.effect.clone(),
+            ..CardDefinition::default()
+        }),
+        None => Some(def),
+    }
 }
 
 fn lookup_token_by_name(name: &str) -> Option<CardDefinition> {

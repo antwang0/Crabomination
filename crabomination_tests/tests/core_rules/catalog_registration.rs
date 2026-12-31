@@ -121,7 +121,7 @@ fn every_card_factory_in_the_catalog_is_registered() {
 
 /// Every card file is compiled by exactly one catalog part.
 ///
-/// The card files live under `crabomination_catalog/src/sets/`, but nine
+/// The card files live under `crabomination_catalog/src/sets/`, but the
 /// crates under `crabomination_catalog/parts/` compile them, each naming its
 /// files with `#[path]` (see `sets/mod.rs` for why). A file no part names is
 /// silently dead — `all_factories.rs` would not compile if it registered one
@@ -131,23 +131,7 @@ fn every_card_factory_in_the_catalog_is_registered() {
 #[test]
 fn every_card_file_is_compiled_by_exactly_one_catalog_part() {
     let sets = catalog_src();
-    let parts = sets.join("../../parts");
-    let prefix = "../../../src/sets/";
-    let mut declared: Vec<(String, String)> = Vec::new();
-    for entry in fs::read_dir(&parts).expect("parts dir") {
-        let dir = entry.unwrap().path();
-        let part = dir.file_name().unwrap().to_string_lossy().to_string();
-        for list in ["sets.rs", "decks.rs"] {
-            let Ok(src) = fs::read_to_string(dir.join("src").join(list)) else { continue };
-            for (i, _) in src.match_indices("#[path = \"") {
-                let rest = &src[i + "#[path = \"".len()..];
-                let target = &rest[..rest.find('"').unwrap()];
-                if let Some(rel) = target.strip_prefix(prefix) {
-                    declared.push((rel.trim_end_matches("/mod.rs").to_string(), part.clone()));
-                }
-            }
-        }
-    }
+    let declared = files_of_the_catalog_parts();
 
     let mut expected: Vec<String> = Vec::new();
     for entry in fs::read_dir(&sets).expect("sets dir") {
@@ -187,6 +171,56 @@ fn every_card_file_is_compiled_by_exactly_one_catalog_part() {
         problems.is_empty(),
         "card files not compiled by exactly one part (see crabomination_catalog/src/sets/mod.rs \
          for where a file goes): {problems:?}"
+    );
+}
+
+/// Each file or set directory the catalog parts name, under `sets/`, with the
+/// part that names it.
+fn files_of_the_catalog_parts() -> Vec<(String, String)> {
+    let parts = catalog_src().join("../../parts");
+    let prefix = "../../../src/sets/";
+    let mut declared = Vec::new();
+    for entry in fs::read_dir(&parts).expect("parts dir") {
+        let dir = entry.unwrap().path();
+        let part = dir.file_name().unwrap().to_string_lossy().to_string();
+        for list in ["sets.rs", "decks.rs"] {
+            let Ok(src) = fs::read_to_string(dir.join("src").join(list)) else { continue };
+            for (i, _) in src.match_indices("#[path = \"") {
+                let rest = &src[i + "#[path = \"".len()..];
+                let target = &rest[..rest.find('"').unwrap()];
+                if let Some(rel) = target.strip_prefix(prefix) {
+                    declared.push((rel.trim_end_matches("/mod.rs").to_string(), part.clone()));
+                }
+            }
+        }
+    }
+    declared
+}
+
+/// A card edit rebuilds the part its file is in, so what the edit costs is the
+/// part's size. New `decks/` files all go to the newest decks part, and nothing
+/// said when to open another: `decks4` took them for twelve weeks and reached
+/// 371,000 lines, four times its siblings (PERF "`decks4` cut in five").
+#[test]
+fn no_catalog_part_outgrows_its_siblings() {
+    fn lines(path: &std::path::Path) -> usize {
+        if path.is_dir() {
+            fs::read_dir(path).unwrap().map(|entry| lines(&entry.unwrap().path())).sum()
+        } else {
+            fs::read_to_string(path).unwrap().lines().count()
+        }
+    }
+    const MOST: usize = 125_000;
+    let mut sizes = std::collections::BTreeMap::<String, usize>::new();
+    for (file, part) in files_of_the_catalog_parts() {
+        *sizes.entry(part).or_default() += lines(&catalog_src().join(file));
+    }
+    assert!(sizes.len() >= 13, "found only the parts {sizes:?} — did the tree move?");
+    let over: Vec<_> = sizes.iter().filter(|(_, lines)| **lines > MOST).collect();
+    assert!(
+        over.is_empty(),
+        "catalog parts over {MOST} lines: {over:?}. Open the next decks part, as \
+         crabomination_catalog/src/sets/mod.rs says, and put new files there."
     );
 }
 
@@ -548,7 +582,8 @@ fn no_card_carries_a_mechanic_keyword_it_does_not_print() {
 /// card given a pass: a name the cache does not hold; a card it spells over
 /// two faces (`card_faces`, or ` // ` in the name, cost or type line), since
 /// the body here is the front face alone; a cost the cache leaves empty (a
-/// land, where the engine writes `{0}`); and a `*` power or toughness.
+/// land, where the engine writes `{0}`). A `*` is 0 (CR 208.2a): what is left
+/// of `1+*` once "loses all abilities" takes the rest.
 #[test]
 fn every_card_has_the_cost_and_body_its_printing_has() {
     let cache_path =
@@ -633,11 +668,16 @@ fn every_card_has_the_cost_and_body_its_printing_has() {
         // and every one is correct.
         //
         // `power`/`toughness` are strings in the cache and may be `*`, `1+*`
-        // or absent; only a plain integer is comparable.
+        // or absent.
+        let star_is_zero = |k: &str| {
+            let printed = field(k);
+            let digits = printed.trim_matches(['*', '\u{b2}', '+', '-']);
+            if printed.contains('*') && digits.is_empty() { Some(0) } else if printed.contains('*') { digits.parse::<i32>().ok() } else { printed.parse().ok() }
+        };
         if def.station.is_empty()
             && let (Some(p), Some(t)) = (
-            field("power").parse::<i32>().ok(),
-            field("toughness").parse::<i32>().ok(),
+            star_is_zero("power"),
+            star_is_zero("toughness"),
         )
         {
             bodies += 1;
@@ -911,6 +951,10 @@ fn every_card_has_the_subtypes_its_printing_has() {
                 // "Is also a Cleric, Rogue, Warrior, and Wizard", in every zone (CR 604.3).
                 | "Stonework Packbeast"
                 | "Veteran Adventurer"
+                | "Tajuru Paragon"
+                | "Burakos, Party Leader"
+                // Rangeling: "this card is every land type", in every zone too.
+                | "Nearby Planet"
                 // The types are the animation: "during your turn, Gideon
                 // Blackblade is a 4/4 Human Soldier that's still a
                 // planeswalker", wired as `StaticEffect::SelfIsCreatureIf`.
@@ -1018,6 +1062,7 @@ const FREE_ACTIVATION_ALLOWED: &[(&str, &str)] = &[
     ("Reconnaissance", "printed `{0}: Remove target attacking creature … from combat`"),
     ("Sentinel", "printed `{0}: Change this creature's base toughness …`"),
     ("Shaman en-Kor", "printed `{0}:` damage-shift (the en-Kor cycle)"),
+    ("Shellephant", "printed `{0}: Choose one.` A base size, set again."),
     ("Soltari Guerrillas", "printed `{0}: The next time this creature would deal …`"),
     ("Spirit Mirror", "printed `{0}: Destroy target Reflection.`"),
     ("Spirit en-Kor", "printed `{0}:` damage-shift (the en-Kor cycle)"),
@@ -1372,6 +1417,7 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
 /// ability wants a primitive the engine does not have. **An entry is a filed
 /// card job, not a pass** — the card is missing an ability until it is done.
 const PRINTED_TAP_ALLOWED: &[(&str, &str)] = &[
+    ("Mijo, the Bull", "the {1}, {T} ability is the Rock token's to give"),
     ("Sarpadian Empires, Vol. VII", "the {3}, {T} ability is on each entry mode's own static, one per token"),
     ("Biomancer's Familiar", "\"the next time target creature adapts this turn, it \
       adapts as though it had no +1/+1 counters\" — adapt is an `Effect::If` on a \
@@ -2564,13 +2610,14 @@ fn every_creature_carries_its_printed_subtypes() {
         .collect();
 
     // The cache holds the Vanguard avatar under this name, not the creature; the
-    // other two are "also" four more types in their text (CR 604.3).
-    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Stonework Packbeast", "Veteran Adventurer"];
+    // others are "also" four more types in their text (CR 604.3).
+    const HOMONYMS: &[&str] =
+        &["Maraxus of Keld", "Stonework Packbeast", "Veteran Adventurer", "Tajuru Paragon", "Burakos, Party Leader"];
     // CR 205.3m — "Time Lord" is the one creature type printed as two words,
     // so the whitespace split below would read it as two types it has never
     // heard of. Glue it back into the enum's spelling first.
-    // Elvish Impersonators prints the plural.
-    const MULTI_WORD: &[(&str, &str)] = &[("Time Lord", "TimeLord"), ("Elves", "Elf")];
+    // Elvish Impersonators prints the plural; every Cephalid was made an Octopus (2021), a playtest card by nobody.
+    const MULTI_WORD: &[(&str, &str)] = &[("Time Lord", "TimeLord"), ("Elves", "Elf"), ("Cephalid", "Octopus")];
     let normalize = |w: &str| w.replace(['-', '\'', '\u{2019}'], "");
 
     let mut checked = 0usize;
@@ -2715,6 +2762,7 @@ fn every_self_source_trigger_kind_reaches_a_dispatcher() {
         ("PlaneswalkedAwayFrom", "stack.rs planar_trigger_pushes"),
         // CR 701.25 — a scheme set in motion, a turn-based action.
         ("SetInMotion", "stack.rs, the scheme turn-based action"),
+        ("CardLeftGraveyard", "mod.rs, the walk over what left a graveyard"),
     ];
 
     let engine = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../crabomination/src/game");
@@ -2855,8 +2903,9 @@ fn every_card_carries_its_printed_type_line() {
         .filter(|(_, v)| v.is_object())
         .map(|(k, v)| (k.to_lowercase(), v))
         .collect();
-    // Swarm of Locus prints a land type on a creature, which the family check reads as invented.
-    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Resurgent Belief", "Swarm of Locus"];
+    // Swarm of Locus prints a land type on a creature, which the family check reads as invented;
+    // Nearby Planet is every land type by its own keyword.
+    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Resurgent Belief", "Swarm of Locus", "Nearby Planet"];
     let normalize = |w: &str| match w.replace(['-', '\'', '\u{2019}'], "").as_str() {
         // `{:?}` spellings the printed words do not match letter for letter.
         "Urzas" => "Urza".to_string(),
@@ -3499,11 +3548,11 @@ fn every_standard_artifact_token_is_the_shared_one() {
         ("Powerstone", crabomination_base::tokens::powerstone_token),
         ("Map", crabomination_base::tokens::map_token),
     ];
-    // The allow-list is empty, and it is worth saying why: **Goldspan
-    // Dragon** was on it until its printed static was built. It minted a
+    // **Goldspan Dragon** was on the allow-list until its printed static was built. It minted a
     // bespoke two-mana Treasure; the card grants the two-mana ability to
     // *every* Treasure you control, and `GrantActivatedAbility` says so.
-    const ALLOWED: &[&str] = &[];
+    // Shroomsday's prints vanishing 2 and what happens when it goes bad.
+    const ALLOWED: &[&str] = &["Shroomsday, Feast Spoiler"];
 
     let mut checked = 0usize;
     let mut wrong: Vec<String> = Vec::new();
@@ -3760,15 +3809,9 @@ fn every_granted_trigger_kind_reaches_a_walk_that_reads_its_bucket() {
 
     let mut unread: Vec<String> = Vec::new();
     for ((kind, scope, bucket), names) in &found {
-        // A static grant's once-each-turn is keyed apart (Folk Hero); only
-        // the timed and attachment grants still carry the sentinel.
-        if kind == "once_per_turn" && *bucket != 's' {
-            unread.push(format!(
-                "a granted trigger with `once_per_turn` via bucket '{bucket}' ({} cards, e.g. {:?}) — \
-                 the dispatcher's CR 603.3d key is the printed index, a grant gets the sentinel",
-                names.len(),
-                names.iter().take(4).collect::<Vec<_>>()
-            ));
+        // CR 603.3d — a printed, static, timed and attachment grant each key their
+        // once-each-turn apart (Folk Hero, Well Rested).
+        if kind == "once_per_turn" {
             continue;
         }
         let pushed = PUSH_KINDS.contains(&kind.as_str())
@@ -3871,14 +3914,18 @@ fn cr_903_4_computed_color_identity_matches_scryfall() {
 /// card that starts computing correctly must be removed, and a card that
 /// starts computing wrongly fails the test. Mirrored in `INCOMPLETE_CARDS.md`.
 const KNOWN_IDENTITY_GAPS: &[(&str, &str)] = &[
-    // Approximated text drops a printed colored symbol.
-    ("Balduvian Fallen", "the \"+1/+0 for each {R} spent\" cumulative-upkeep payoff is dropped"),
+    ("The Waffle Restaurant", "Scryfall writes its deck rule as five colors; here it is `RulebreakerCards::CreatingToken`"),
+    // "One mana of each of the chosen colors": every pair is a mode, no symbol is printed.
+    ("Guild Pact", "colors chosen as it resolves"),
+    // A symbol in the text that no cost carries.
+    ("Balduvian Fallen", "\"for each {B} or {R} spent this way\" is read off the payment, not a mana cost"),
     // A meld result is never a deck's card; Scryfall gives it its halves' {B}.
     ("Chittering Host", "colorless meld result, no color of its own"),
     // A printed face the catalog has not implemented at all.
     // No primitive for "pay {W}{U}{B}{R}{G} rather than the mana cost".
     // Scryfall's playtest rows leave out symbols the text prints (CR 903.4 counts them).
     ("Char-Dog", "\"{G}, {T}, Sacrifice this creature\" is a green symbol"),
+    ("Item Crate", "the Banana's quoted {R} or {G}"),
     ("Kibo's Bananamobile", "the Banana's quoted {R} or {G}"),
     ("Peel Out", "the Banana's quoted {R} or {G}"),
 ];

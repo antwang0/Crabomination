@@ -224,7 +224,7 @@ impl GameState {
                 extra_cast_slot: false,
                 source: id,
                 legal: legal.clone(),
-                source_name: String::new(),
+                source_name: self.find_card_anywhere(id).map_or(String::new(), |c| c.definition.name.to_string()),
                 description: "Choose what it's attacking".into(),
             });
             match answer {
@@ -266,7 +266,8 @@ impl GameState {
     /// `id` (a permanent, or a spell by its caster) is controlled by the
     /// player `source` chose.
     pub(crate) fn controlled_by_chosen_player_of(&self, id: CardId, source: Option<CardId>) -> bool {
-        let Some(p) = source.and_then(|s| self.battlefield_find(s)).and_then(|c| c.chosen_player) else {
+        let chooser = |s| self.battlefield_find(s).or_else(|| self.command_card(s));
+        let Some(p) = source.and_then(chooser).and_then(|c| c.chosen_player) else {
             return false;
         };
         match self.battlefield_find(id) {

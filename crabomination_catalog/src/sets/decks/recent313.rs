@@ -1,5 +1,5 @@
 //! Darksteel completion batch 3 — the artifact-hate commons, the Entwine
-//! modal spells, and the white/green rares. Tests in `recent_b/dst`.
+//! modal spells, and the white/green rares. Tests in `recent_a/dst`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EquipBonus,

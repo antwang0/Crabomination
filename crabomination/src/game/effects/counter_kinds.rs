@@ -27,8 +27,8 @@ impl CounterKind {
         match self {
             CounterKind::Plain(CounterType::PlusOnePlusOne) => "+1/+1".into(),
             CounterKind::Plain(CounterType::MinusOneMinusOne) => "-1/-1".into(),
-            CounterKind::Plain(k) => format!("{k:?}").to_lowercase(),
-            CounterKind::Keyword(k) => format!("{k:?}").to_lowercase(),
+            CounterKind::Plain(k) => k.label().to_lowercase(),
+            CounterKind::Keyword(k) => k.words(),
         }
     }
 
@@ -89,7 +89,7 @@ impl GameState {
         let _ = self.run_effect(&effect, &c, events);
     }
 
-    fn permanents_of(&self, sel: &Selector, ctx: &EffectContext) -> Vec<CardId> {
+    pub(super) fn permanents_of(&self, sel: &Selector, ctx: &EffectContext) -> Vec<CardId> {
         self.resolve_selector(sel, ctx).into_iter().filter_map(|e| e.as_permanent_id()).collect()
     }
 
@@ -190,7 +190,7 @@ impl GameState {
                 Target::Player(p) => {
                     let pl = &self.players[*p];
                     let good = [pl.energy > 0, pl.experience > 0, pl.tickets > 0].into_iter().filter(|b| *b).count() as i32;
-                    (*p, good - 3 * i32::from(pl.poison_counters > 0) - i32::from(pl.rad_counters > 0))
+                    (*p, good - 3 * i32::from(self.effective_poison(*p) > 0) - i32::from(pl.rad_counters > 0))
                 }
             };
             if self.same_team(seat, controller) { gain } else { -gain }
@@ -480,9 +480,29 @@ impl GameState {
             }
         }
         self.clear_answer_log();
+        self.take_counters(removals, events);
+    }
+
+    /// `Effect::RemoveAnyCounter`: one counter of a kind the controller picks (keyword counters
+    /// too, CR 122.1b) off each; headless, the first kind.
+    pub(super) fn remove_any_counter(&mut self, what: &Selector, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+        for id in self.permanents_of(what, ctx) {
+            let mut kinds = self.counter_kinds_on(id);
+            if self.stun_locked_on(id) {
+                kinds.retain(|k| *k != CounterKind::Plain(CounterType::Stun));
+            }
+            let names = || kinds.iter().map(|k| k.label()).collect();
+            let i = self.person_picks_option(ctx.controller, ctx.source, "Remove which kind of counter?", kinds.len(), names);
+            if let Some(kind) = kinds.get(i.unwrap_or(0)).cloned() {
+                self.take_counters(vec![(id, kind, 1)], events);
+            }
+        }
+    }
+
+    /// Those counters come off, each with its event.
+    fn take_counters(&mut self, removals: Vec<(CardId, CounterKind, u32)>, events: &mut Vec<GameEvent>) {
         for (id, kind, n) in removals {
             let Some(c) = self.battlefield_find_mut(id) else { continue };
-            let ctrl = c.controller;
             match kind {
                 CounterKind::Plain(k) => {
                     let removed = c.remove_counters(k, n);
@@ -491,9 +511,6 @@ impl GameState {
                     }
                     events.push(GameEvent::CounterRemoved { card_id: id, counter_type: k, count: removed });
                     self.counters_removed_this_effect += removed;
-                    if k == CounterType::Oil {
-                        self.players[ctrl].oil_activity_this_turn = true;
-                    }
                 }
                 CounterKind::Keyword(k) => {
                     let removed = c.keyword_counters.remove_up_to(&k, n);

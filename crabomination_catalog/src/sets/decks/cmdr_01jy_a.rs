@@ -195,6 +195,7 @@ pub fn covenant_of_minds() -> CardDefinition {
                 who: PlayerRef::Target(0),
                 prompt: "Put the three revealed cards into their hand (else they bin them and draw five)?".into(),
                 accepted: Box::new(Effect::RevealTopTakeMatchingToHand {
+                    may: false,
                     who: PlayerRef::You,
                     count: Value::Const(3),
                     filter: R::Any,
@@ -875,6 +876,7 @@ pub fn ajani_valiant_protector() -> CardDefinition {
                     find: R::Creature,
                     count: Value::ONE,
                     to: ZoneDest::Hand(PlayerRef::You),
+                    any_order: false,
                 },
             ),
             loyalty(
@@ -1317,11 +1319,11 @@ pub fn grand_master_of_flowers() -> CardDefinition {
             },
             StaticAbility {
                 description: "…with flying…",
-                effect: StaticEffect::SelfHasKeywordIf { keyword: Keyword::Flying, condition: big() },
+                effect: StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Flying, condition: big() },
             },
             StaticAbility {
                 description: "…and indestructible.",
-                effect: StaticEffect::SelfHasKeywordIf { keyword: Keyword::Indestructible, condition: big() },
+                effect: StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Indestructible, condition: big() },
             },
         ],
         loyalty_abilities: vec![
@@ -1365,7 +1367,10 @@ pub fn endling() -> CardDefinition {
             self_grant(cost(&[b()]), Keyword::Undying),
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
-                effect: Effect::ChooseMode(vec![pump_each(Selector::This, 1, -1), pump_each(Selector::This, -1, 1)]),
+                effect: crate::effect::shortcut::your_choice_of([
+                    ("+1/-1", pump_each(Selector::This, 1, -1)),
+                    ("-1/+1", pump_each(Selector::This, -1, 1)),
+                ]),
                 ..Default::default()
             },
         ],
@@ -1687,7 +1692,7 @@ pub fn goldmeadow_nomad() -> CardDefinition {
 /// control attacks alone, it gets +X/+X until end of turn, X the Kithkin you
 /// control.
 pub fn thoughtweft_imbuer() -> CardDefinition {
-    let x = || Value::PermanentCountControlledByMatching(PlayerRef::You, R::Creature.and(kithkin()));
+    let x = || Value::PermanentCountControlledByMatching(PlayerRef::You, kithkin());
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(Predicate::AttackingAlone),

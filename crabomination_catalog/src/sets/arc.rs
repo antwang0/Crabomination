@@ -10,7 +10,7 @@ use crate::card::{
 };
 use crate::effect::shortcut::target_filtered;
 use crate::effect::{Duration, Effect, PlayerRef, Selector, StaticEffect, Value, ZoneDest};
-use crate::mana::Color;
+use crate::mana::{Color, b, cost};
 use crate::game::types::TurnStep;
 
 /// A scheme shell: the card type plus the "when you set this scheme in
@@ -179,7 +179,10 @@ pub fn kneel_before_my_legions() -> CardDefinition {
 pub fn all_in_good_time() -> CardDefinition {
     scheme(
         "All in Good Time",
-        Effect::TakeExtraTurn { who: PlayerRef::You, count: Value::ONE },
+        Effect::Seq(vec![
+            Effect::TakeExtraTurn { who: PlayerRef::You, count: Value::ONE },
+            Effect::NoSchemesDuringExtraTurn { who: PlayerRef::You },
+        ]),
     )
 }
 
@@ -346,6 +349,28 @@ pub fn look_skyward_and_despair() -> CardDefinition {
     let dragon =
         token("Dragon", 5, 5, vec![Color::Red], vec![CreatureType::Dragon], vec![Keyword::Flying]);
     scheme("Look Skyward and Despair", make(1, dragon))
+}
+
+/// Choose Your Demise — a face-up pile and a face-down one off your top four; an opponent hands you one.
+pub fn choose_your_demise() -> CardDefinition {
+    scheme(
+        "Choose Your Demise",
+        Effect::FactOrFiction { count: Value::Const(4), to_bottom: true, you_split: true, face_down: true },
+    )
+}
+
+/// Every Hope Shall Vanish — a nonland card out of each opponent's hand.
+pub fn every_hope_shall_vanish() -> CardDefinition {
+    scheme(
+        "Every Hope Shall Vanish",
+        Effect::ForEachOpponent {
+            body: Box::new(Effect::DiscardChosen {
+                from: Selector::Player(PlayerRef::Triggerer),
+                count: Value::ONE,
+                filter: R::Nonland,
+            }),
+        },
+    )
 }
 
 /// Make Yourself Useful — kill a creature for its toughness in life.
@@ -571,6 +596,8 @@ pub fn schemes() -> Vec<CardDefinition> {
         introductions_are_in_order(),
         know_naught_but_fire(),
         look_skyward_and_despair(),
+        choose_your_demise(),
+        every_hope_shall_vanish(),
         make_yourself_useful(),
         my_genius_knows_no_bounds(),
         my_wealth_will_bury_you(),
@@ -587,4 +614,20 @@ pub fn schemes() -> Vec<CardDefinition> {
         whats_yours_is_now_mine(),
         you_are_unworthy_of_mercy(),
     ]
+}
+
+/// The Archenemy's Charm — {B}{B}{B} instant. One of three schemes, set in motion.
+pub fn the_archenemys_charm() -> CardDefinition {
+    let set = |d: CardDefinition| d.triggered_abilities[0].effect.clone();
+    CardDefinition {
+        name: "The Archenemy's Charm",
+        cost: cost(&[b(), b(), b()]),
+        card_types: vec![CardType::Instant],
+        effect: Effect::ChooseMode(vec![
+            set(choose_your_demise()),
+            set(every_hope_shall_vanish()),
+            set(make_yourself_useful()),
+        ]),
+        ..Default::default()
+    }
 }

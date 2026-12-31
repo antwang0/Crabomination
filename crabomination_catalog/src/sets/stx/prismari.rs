@@ -2425,7 +2425,7 @@ pub fn prismari_sparkpainter() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             },
             Effect::MayDo {
-                description: "Loot 1".to_string(),
+                description: "Draw a card, then discard a card?".to_string(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Draw {
                         who: Selector::You,
@@ -4300,7 +4300,7 @@ pub fn prismari_riftspark() -> CardDefinition {
         power: 2,
         toughness: 2,
         triggered_abilities: vec![magecraft(Effect::MayDo {
-            description: "Loot".to_string(),
+            description: "Discard a card, then draw a card?".to_string(),
             body: Box::new(Effect::Seq(vec![
                 Effect::Discard {
                     who: Selector::You,

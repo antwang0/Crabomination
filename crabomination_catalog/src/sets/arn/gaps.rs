@@ -170,8 +170,14 @@ pub fn war_elephant() -> CardDefinition {
 pub fn camel() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Banding],
-        // "As long as this creature is attacking" (the creatures banded with it aren't covered).
+        // "This creature and creatures banded with this creature" (bands are attackers).
         static_abilities: vec![crate::card::StaticAbility {
+            description: "While this is attacking, prevent all damage Deserts would deal to creatures banded with it.",
+            effect: crate::effect::StaticEffect::GrantKeyword {
+                applies_to: crate::effect::Selector::BandedWith(std::sync::Arc::new(crate::effect::Selector::This)),
+                keyword: Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
+            },
+        }, crate::card::StaticAbility {
             description: "While attacking, prevent all damage Deserts would deal to this creature.",
             effect: crate::effect::StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
@@ -791,14 +797,18 @@ pub fn old_man_of_the_sea() -> CardDefinition {
 /// Ghazbán Ogre — always defects to whoever's winning on life.
 pub fn ghazban_ogre() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::SelfSource),
-            effect: Effect::GainControl {
-                what: Selector::This,
-                to: Some(PlayerRef::PlayerWithMostLife),
-                duration: Duration::Permanent,
+            effect: Effect::If {
+                cond: Predicate::PlayerValueExceedsEachOther { who: PlayerRef::EachPlayer, value: Value::LifeOf(PlayerRef::You) },
+                then: Box::new(Effect::GainControl {
+                    what: Selector::This,
+                    to: Some(PlayerRef::PlayerWithMostLife),
+                    duration: Duration::Permanent,
+                }),
+                else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..creature("Ghazbán Ogre", cost(&[g()]), vec![CreatureType::Ogre], 2, 2)
     }
 }
@@ -825,9 +835,9 @@ pub fn oubliette() -> CardDefinition {
 pub fn merchant_ship() -> CardDefinition {
     CardDefinition {
         // CR 603.8 — "when you control no …, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             R::HasLandType(LandType::Island).and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         keywords: vec![Keyword::CantAttackUnlessDefenderControlsLandType(LandType::Island)],
         triggered_abilities: vec![
             TriggeredAbility {
@@ -843,9 +853,9 @@ pub fn merchant_ship() -> CardDefinition {
 pub fn island_fish_jasconius() -> CardDefinition {
     CardDefinition {
         // CR 603.8 — "when you control no …, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             R::HasLandType(LandType::Island).and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         keywords: vec![Keyword::CantAttackUnlessDefenderControlsLandType(LandType::Island)],
         static_abilities: vec![crate::card::StaticAbility {
             description: "This creature doesn't untap during your untap step.",
@@ -873,9 +883,9 @@ pub fn island_fish_jasconius() -> CardDefinition {
 pub fn serendib_djinn() -> CardDefinition {
     CardDefinition {
         // CR 603.8 — "when you control no …, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             R::Land.and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
             upkeep(Effect::Seq(vec![
@@ -958,11 +968,8 @@ pub fn jandors_ring() -> CardDefinition {
         vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
-            condition: Some(Predicate::SelectorExists(Selector::LastCardYouDrew)),
-            effect: Effect::Seq(vec![
-                Effect::DiscardThese { what: Selector::LastCardYouDrew, exile: false },
-                Effect::Draw { who: Selector::You, amount: Value::ONE },
-            ]),
+            discard_cost: Some((R::LastDrawnThisTurn, 1)),
+            effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()
         }],
     )
@@ -998,7 +1005,7 @@ pub fn pyramids() -> CardDefinition {
                         R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::AttachedToLand),
                     ),
                 },
-                Effect::Regenerate { what: target_filtered(R::Land) },
+                Effect::HealInsteadOfDestroyedThisTurn { what: target_filtered(R::Land) },
             ]),
             ..Default::default()
         }],
@@ -1097,9 +1104,9 @@ pub fn drop_of_honey() -> CardDefinition {
             )),
         ],
         // A state trigger (CR 603.8), not an upkeep check.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(R::Creature),
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         ..Default::default()
     }
 }
@@ -1234,16 +1241,11 @@ pub fn nafs_asp() -> CardDefinition {
             effect: Effect::DelayUntilWithCapture {
                 kind: crate::effect::DelayedTriggerKind::TargetsNextDrawStep,
                 capture: Selector::Player(PlayerRef::TriggerEventPlayer),
-                body: Box::new(Effect::MayPayBy {
-                    who: PlayerRef::Target(0),
-                    description: "Pay {1} to shake off the asp's venom?".into(),
-                    mana_cost: cost(&[generic(1)]),
-                    body: Box::new(Effect::Noop),
-                    else_: Some(Box::new(Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::Target(0)),
-                        amount: Value::ONE,
-                    })),
-                }),
+                body: Box::new(crate::effect::shortcut::unless_paid_before(
+                    PlayerRef::Target(0),
+                    cost(&[generic(1)]),
+                    Effect::LoseLife { who: Selector::Player(PlayerRef::Target(0)), amount: Value::ONE },
+                )),
             },
         }],
         ..creature("Nafs Asp", cost(&[g()]), vec![CreatureType::Snake], 1, 1)

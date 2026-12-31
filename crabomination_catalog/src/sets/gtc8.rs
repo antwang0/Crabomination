@@ -139,10 +139,10 @@ pub fn angelic_skirmisher() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::AnyPlayer,
             ),
-            effect: Effect::ChooseMode(vec![
-                grant(Keyword::FirstStrike),
-                grant(Keyword::Vigilance),
-                grant(Keyword::Lifelink),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("First strike", grant(Keyword::FirstStrike)),
+                ("Vigilance", grant(Keyword::Vigilance)),
+                ("Lifelink", grant(Keyword::Lifelink)),
             ]),
         }],
         ..Default::default()

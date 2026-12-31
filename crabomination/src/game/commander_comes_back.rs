@@ -113,6 +113,7 @@ fn names(what: &Selector, id: CardId, named: Named) -> bool {
         Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } => named.target,
         Selector::TriggerSource => named.subject,
         Selector::ExactObjects(v) => v.contains(&id),
+        Selector::MatchingAmong { inner, .. } => names(inner, id, named),
         _ => false,
     }
 }

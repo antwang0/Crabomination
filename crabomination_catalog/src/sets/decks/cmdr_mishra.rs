@@ -1,6 +1,6 @@
 //! Commander: the cards the **Mishra's Burnished Banner** precon (BRC,
 //! Mishra, Eminent One) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_mishra.rs`.
+//! `tests/recent_a/cmdr_mishra.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, CardDefinition, CardType, CounterType, CreatureType,

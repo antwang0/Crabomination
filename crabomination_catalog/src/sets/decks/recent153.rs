@@ -73,7 +73,7 @@ pub fn conductive_machete() -> CardDefinition {
 /// another creature or artifact: draw a card.
 pub fn baron_bertram_graywater() -> CardDefinition {
     let vampire = TokenDefinition {
-        name: "Vampire".into(),
+        name: "Vampire Rogue".into(),
         power: 1,
         toughness: 1,
         card_types: vec![CardType::Creature],

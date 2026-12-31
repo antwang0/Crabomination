@@ -1,6 +1,6 @@
 //! Commander: the cards the **The Ruinous Powers** precon (40K, Abaddon the
 //! Despoiler) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_abaddon.rs`.
+//! `tests/recent_a/cmdr_abaddon.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,
@@ -548,7 +548,7 @@ pub fn knight_rampager() -> CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::MustAttackChosenPlayer],
         triggered_abilities: vec![
             step(TurnStep::BeginCombat, Effect::RememberPlayerOnSource { who: PlayerRef::RandomOpponent }),
-            on_dies(Effect::DealDamage { to: Selector::Player(PlayerRef::RandomOpponent), amount: Value::Const(4) }),
+            on_dies(Effect::DealDamage { to: Selector::TargetFiltered { slot: 0, filter: R::OpponentPlayer.and(R::TargetChosenAtRandom) }, amount: Value::Const(4) }),
         ],
         ..artifact_creature("Knight Rampager", cost(&[generic(4), r()]), vec![CreatureType::Knight], 6, 5)
     }

@@ -181,7 +181,8 @@ pub fn serpentine_curve() -> CardDefinition {
                     Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Exile,
-                        filter: is_filter(),
+                        // Face down, a card has no types.
+                        filter: is_filter().and(SelectionRequirement::FaceDown.negate()),
                     })),
                 ]))),
             },
@@ -507,7 +508,7 @@ pub fn semesters_end() -> CardDefinition {
             filter: SelectionRequirement::Creature
                 .or(SelectionRequirement::Planeswalker)
                 .and(SelectionRequirement::ControlledByYou),
-            effect: Box::new(Effect::ExileReturnNextEndStep { loyalty: true,
+            effect: Box::new(Effect::ExileReturnNextEndStep { loyalty: true, any_type: false,
                 what: Selector::Target(0),
             }),
         },

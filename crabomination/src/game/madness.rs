@@ -52,6 +52,10 @@ impl GameState {
     /// it adds.
     pub(crate) fn madness_offer(&self, p: usize, card: &crate::card::CardInstance) -> Option<(ManaCost, u32)> {
         match card.definition.madness_cost() {
+            // Two madness costs: the cheaper, where its own is mana alone.
+            Some(own) if card.definition.madness_life_cost == 0 => {
+                Some((self.cheaper_payable(p, own.clone(), self.granted_madness(p, card)), 0))
+            }
             Some(cost) => Some((cost.clone(), card.definition.madness_life_cost)),
             None => self.granted_madness(p, card).map(|cost| (cost, 0)),
         }
@@ -117,21 +121,29 @@ impl GameState {
         if !self.cost_life_payable(p, life) {
             return false;
         }
-        let cost = &x_value.map_or_else(|| cost.clone(), |x| cost.with_x_value(x));
+        // CR 601.2f — a madness cast is taxed and discounted like any other.
+        let Some(card) = self.find_card_anywhere(card_id) else { return false };
+        let at = (aim.target.as_ref(), &aim.more[..]);
+        let cost = &self.immediate_cast_bill(card, p, crate::card::Zone::Exile, cost, 0, at, x_value.unwrap_or(0));
+        let kind = self.spell_kind_for(p, card);
         // Pre-flight: try paying. On failure (unaffordable), decline.
         // Snapshot first — a failed cast must refund the madness payment,
         // the lands it tapped included (CR 601.2h atomicity).
         let snapshot = self.snapshot_payment_state(p);
         let forced_only = self.players[p].manual_mana;
-        let mut tap_events = match self.try_pay_with_auto_tap_mode(p, cost, forced_only) {
+        let paid;
+        let mut tap_events = match self.try_pay_with_auto_tap_kind(p, cost, forced_only, &kind) {
             Ok(receipt) => {
+                self.note_cast_payment_riders(p, &receipt, &kind);
+                self.stamp_spent_colors(p, card_id, &receipt);
+                paid = receipt.pool_before.floating().saturating_sub(self.players[p].mana_pool.floating());
                 self.pay_life_cost(p, receipt.side_effects.life_lost);
                 receipt.auto_events
             }
             Err(_) => return false,
         };
         self.pay_life(p, life, events);
-        match self.cast_card_aimed(p, card_id, crate::card::Zone::Exile, aim, x_value, false) {
+        match self.cast_card_aimed_billed(p, card_id, crate::card::Zone::Exile, aim, x_value, false, Some(paid)) {
             // Still exiled: a lock or the target gate forbade the cast.
             Ok(mut ev) if self.find_card_zone(card_id) != Some(crate::card::Zone::Exile) => {
                 events.append(&mut tap_events);

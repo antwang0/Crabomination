@@ -26,12 +26,7 @@ use crate::sets::enters_tapped;
 
 /// "This ability triggers only once."
 fn only_once(mut t: TriggeredAbility) -> TriggeredAbility {
-    let fresh = || not(Predicate::SourceTriggeredOnce);
-    t.event.filter = Some(match t.event.filter.take() {
-        Some(f) => Predicate::All(vec![fresh(), f]),
-        None => fresh(),
-    });
-    t.effect = when(fresh(), seq(vec![Effect::MarkTriggeredOnce, t.effect]));
+    t.event = t.event.only_once();
     t
 }
 
@@ -306,11 +301,14 @@ pub fn shoreline_scout() -> CardDefinition {
         static_abilities: vec![stat(
             "As long as another Merfolk or an Island entered under your control this turn, this gets +1/+0.",
             super::cmdr_kit::self_if(
-                control(
-                    R::EnteredThisTurn.and(
-                        kind(C::Merfolk).and(R::OtherThanSource).or(R::HasLandType(LandType::Island)),
-                    ),
-                ),
+                // The Merfolk counts though it has left since.
+                Predicate::Any(vec![
+                    Predicate::CreatureEnteredThisTurnMatching {
+                        who: PlayerRef::You,
+                        filter: kind(C::Merfolk).and(R::OtherThanSource),
+                    },
+                    control(R::EnteredThisTurn.and(R::HasLandType(LandType::Island))),
+                ]),
                 1,
                 0,
                 vec![],

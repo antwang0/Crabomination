@@ -30,6 +30,13 @@ impl GameState {
         let Some(id) = self.choose_commander_in_command_zone(seat, source, "Cast which commander?") else {
             return;
         };
+        // CR 101.2 — a lock on the zone or the moment beats the offer.
+        let locked = self.players[seat].command.iter().find(|c| c.id == id).is_some_and(|c| {
+            self.cast_from_zone_blocked(seat, &c.definition, crate::card::Zone::Command) || self.resolution_cast_locked(seat, c)
+        });
+        if locked {
+            return;
+        }
         if let Ok(mut evs) = self.cast_from_command_zone_as(seat, id, None, vec![]) {
             events.append(&mut evs);
         }
@@ -362,7 +369,9 @@ impl GameState {
     /// graveyard-cast permission hopped it into hand or it is being cast out
     /// of exile (CR 601.2a).
     pub fn spell_kind_for(&self, seat: usize, card: &CardInstance) -> SpellKind {
-        let mut kind = card.definition.spell_kind();
+        // CR 702.103b — a bestowed spell is no creature spell to creature-only mana.
+        let face = if card.bestowed { card.face_view(true) } else { None };
+        let mut kind = face.as_ref().unwrap_or(card).definition.spell_kind();
         kind.card = Some(card.id.0);
         kind.from_graveyard =
             self.casting_hop == Some((card.id, crate::game::HopFrom::Graveyard));
@@ -375,7 +384,19 @@ impl GameState {
             .players
             .get(seat)
             .is_some_and(|p| !p.commanders.is_empty() && p.commanders.contains(&card.id));
+        kind.wants_converge = kind.wants_converge || kind.artifact && self.artifact_spells_gain_sunburst(seat, kind.creature);
         kind
+    }
+
+    /// Lux Artillery is out, or Solar Array was tapped for this spell (CR 702.44).
+    fn artifact_spells_gain_sunburst(&self, seat: usize, creature: bool) -> bool {
+        let gains = |e: &Effect| matches!(e, Effect::SpellGainsSunburst { .. });
+        creature
+            && self
+                .battlefield
+                .iter()
+                .any(|c| c.controller == seat && self.live_triggers(c).iter().any(|t| gains(&t.effect)))
+            || self.delayed_triggers.iter().any(|d| d.controller == seat && gains(&d.effect))
     }
 
     /// Apply the cast-time half of the commander mana riders and report how
@@ -914,7 +935,12 @@ impl GameState {
         if candidates.is_empty() {
             return;
         }
-        let chosen: Vec<CardId> = if self.seat_prompts(ctrl) && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+        let ids: Vec<CardId> = candidates.iter().map(|c| c.0).collect();
+        let named =
+            self.person_picks(ctrl, Some(cid), "Devour: sacrifice any number of creatures", &ids, (0, ids.len()), crate::decision::PickValue::Cost);
+        let chosen: Vec<CardId> = if let Some(ids) = named {
+            ids
+        } else if self.seat_prompts(ctrl) && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             match self.decider.decide(&Decision::ChooseCards {
                 source: cid,
                 prompt: "Devour: sacrifice any number of creatures".to_string(),
@@ -1216,6 +1242,9 @@ pub(crate) fn effect_is_modal(effect: &crate::effect::Effect) -> bool {
         | E::ChooseModesCast { .. }
         | E::ChooseModesByPoints { .. }
         | E::ChooseN { .. }
+        | E::Spree { .. }
+        | E::Tiered { .. }
+        | E::Escalate { .. }
         | E::ChooseUnchosenMode { .. }
         | E::ChooseUnchosenModeThisTurn { .. } | E::ChooseModeNotLastCombat { .. } => true,
         E::Seq(steps) => steps.iter().any(effect_is_modal),

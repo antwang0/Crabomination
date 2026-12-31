@@ -242,13 +242,6 @@ pub fn okiba_salvage() -> CardDefinition {
 /// attackers: a non-Wall creature of the active player's that didn't enter
 /// this turn must attack, and is destroyed at the next end step unless it did.
 pub fn norritt() -> CardDefinition {
-    let before_attackers = Predicate::Any(vec![
-        Predicate::CurrentStepIs(TurnStep::Untap),
-        Predicate::CurrentStepIs(TurnStep::Upkeep),
-        Predicate::CurrentStepIs(TurnStep::Draw),
-        Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-        Predicate::CurrentStepIs(TurnStep::BeginCombat),
-    ]);
     CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
@@ -261,7 +254,7 @@ pub fn norritt() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_cost: true,
-                condition: Some(before_attackers),
+                condition: Some(crate::sets::before_attackers()),
                 effect: Effect::Seq(vec![
                     Effect::GrantKeyword {
                         what: target_filtered(

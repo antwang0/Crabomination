@@ -16,6 +16,11 @@ use crate::game::{GameError, GameState};
 /// hand or battlefield.
 fn pick_is_gain(e: &Effect) -> bool {
     match e {
+        // "One of them", then who gets it (Gilgamesh).
+        Effect::WithTargets { body, .. } => match &**body {
+            Effect::ChooseOneAmong { chosen, .. } => pick_is_gain(chosen),
+            b => pick_is_gain(b),
+        },
         Effect::TurnFaceUpFree { .. }
         | Effect::GrantMayPlay { .. }
         | Effect::BecomeCopyOf { .. }
@@ -124,8 +129,9 @@ impl GameState {
     /// an imprint of your own card (Prototype Portal's from hand, Idris's
     /// artifact) banks the best one.
     fn pick_cuts_as_gain(&self, ids: &[CardId], seat: usize, chosen: &Effect) -> (bool, bool) {
-        // Bouncing your own permanents is a cost, not a card back (Stormfront Riders).
-        if matches!(chosen, Effect::Move { to: ZoneDest::Hand(_), .. })
+        // Bouncing your own permanents is a cost, not a card back (Stormfront Riders, Skyline Savior).
+        let first = if let Effect::Seq(v) = chosen { v.first().unwrap_or(chosen) } else { chosen };
+        if matches!(first, Effect::Move { to: ZoneDest::Hand(_), .. })
             && ids.iter().all(|id| self.battlefield_find(*id).is_some_and(|c| c.controller == seat))
         {
             return (false, false);
@@ -186,11 +192,17 @@ impl GameState {
         {
             ids.retain(|&h| !self.attach_hosts_for(aura, Some(h), false, ctx.controller).is_empty());
         }
+        // The Aura coming back is attached to one it can enchant (Reins of the Vinesteed).
+        if let Effect::ReturnSelfAttachedTo { host: Selector::SeparatedPile { .. } } = chosen
+            && let Some(aura) = ctx.source
+        {
+            ids.retain(|&h| !self.attach_hosts_for(aura, Some(h), false, ctx.controller).is_empty());
+        }
         // CR 701.3b — "attach target Aura to another creature": one it isn't on and can enchant (Crown of the Ages).
         if let Effect::Attach { what, to: Selector::SeparatedPile { .. } } = chosen {
             let moved = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id());
             let auras: Vec<CardId> =
-                moved.filter(|&id| self.battlefield_find(id).is_some_and(|c| c.definition.is_aura())).collect();
+                moved.filter(|&id| self.battlefield_find(id).is_some_and(|c| c.is_aura_now())).collect();
             if !auras.is_empty() {
                 ids.retain(|&h| auras.iter().any(|&a| self.aura_can_move_to(a, h)));
             }
@@ -225,6 +237,10 @@ impl GameState {
                 self.computed_permanent(*id).map_or(0, |cp| cp.power.saturating_add(cp.toughness))
             };
             default.sort_by_key(|id| std::cmp::Reverse(size(id)));
+        }
+        // Goliath Hatchery draws for the most toxic.
+        if let Effect::Draw { amount: crate::effect::Value::TotalToxicOf(_), .. } = chosen {
+            default.sort_by_key(|id| std::cmp::Reverse(self.total_toxic(*id)));
         }
         // A survivor pick never spares an opponent's permanent by default.
         if keeps {
@@ -272,6 +288,89 @@ impl GameState {
         }
         self.separated_piles = (picked, rest);
         self.run_piles_then_clear(chosen, other, ctx, events)
+    }
+
+    /// The front of a transformed permanent (CR 707.8a), as it is or last was.
+    pub(super) fn other_face_of(&self, id: CardId) -> Option<std::sync::Arc<crate::card::CardDefinition>> {
+        self.source_or_last_known(id).filter(|c| c.transformed).and_then(|c| c.front_face.clone())
+    }
+
+    /// [`Self::give_other_face`] for every token just made copying `source`.
+    pub(super) fn copy_faces_of(&mut self, source: CardId, minted: &[CardId]) {
+        if let Some(front) = self.other_face_of(source) {
+            for &token in minted {
+                self.give_other_face(token, Some(&front));
+            }
+        }
+    }
+
+    pub(super) fn give_other_face(&mut self, token: CardId, front: Option<&std::sync::Arc<crate::card::CardDefinition>>) {
+        if let Some(front) = front
+            && let Some(c) = self.battlefield_find_mut(token)
+        {
+            c.copy_shows_back(front.clone());
+        }
+    }
+
+    /// CR 702.164b — a creature's total toxic value.
+    pub(super) fn total_toxic(&self, id: CardId) -> i32 {
+        self.computed_permanent(id).map_or(0, |c| {
+            c.keywords().iter().map(|k| if let crate::card::Keyword::Toxic(n) = k { *n as i32 } else { 0 }).sum()
+        })
+    }
+
+    /// `Effect::ExchangeGreatest` — each of the two players' greatest-mana-value
+    /// `filter` permanent; its controller picks among ties (Juxtapose).
+    pub(super) fn exchange_greatest(
+        &mut self,
+        with: &PlayerRef,
+        filter: &crate::card::SelectionRequirement,
+        ctx: &EffectContext,
+        effect: &Effect,
+    ) -> Result<(), GameError> {
+        let me = ctx.controller;
+        let Some(them) = self.resolve_player(with, ctx).filter(|&q| q != me) else { return Ok(()) };
+        let mut cursor = 0;
+        let mut pair = [CardId(0); 2];
+        for (slot, seat) in [me, them].into_iter().enumerate() {
+            let mine: Vec<(CardId, u32)> = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == seat && self.evaluate_requirement_static_on(filter, c, me, ctx.source))
+                .map(|c| (c.id, c.definition.cost.cmc()))
+                .collect();
+            let Some(top) = mine.iter().map(|m| m.1).max() else { return Ok(()) };
+            let tied: Vec<CardId> = mine.iter().filter(|m| m.1 == top).map(|m| m.0).collect();
+            // The least of them is the one to give away.
+            let default = self.rank_picks(&tied, seat, false, seat);
+            pair[slot] = if let [only] = tied[..] {
+                only
+            } else {
+                let candidates = tied
+                    .iter()
+                    .filter_map(|id| self.battlefield_find(*id).map(|c| (*id, c.definition.name.to_string())))
+                    .collect();
+                let Some(pick) = self.ask_seat_cards_logged(
+                    &mut cursor,
+                    seat,
+                    "Choose which of your greatest to exchange".into(),
+                    ctx.source.unwrap_or(CardId(0)),
+                    candidates,
+                    1,
+                    1,
+                    PickValue::Cost,
+                    effect,
+                    default.first().copied().into_iter().collect(),
+                ) else {
+                    return Ok(());
+                };
+                pick.first().copied().unwrap_or(tied[0])
+            };
+        }
+        self.clear_answer_log();
+        self.layer_control(pair[0], them, None);
+        self.layer_control(pair[1], me, None);
+        Ok(())
     }
 
     /// `Effect::ChoosePerDistinctPower` — the controller picks, power by power

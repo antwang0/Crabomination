@@ -10,7 +10,7 @@
 
 use super::GameState;
 use super::effects::EntityRef;
-use super::types::{StackItem, Target};
+use super::types::{DelayedKind, StackItem, Target};
 use crate::card::{CardId, CardInstance};
 use crate::effect::{Effect, EventKind, EventScope};
 
@@ -41,6 +41,18 @@ fn names(item: &StackItem, id: CardId) -> (bool, bool) {
                 || matches!(&**effect, Effect::WithTriggerBatch { ids, .. } | Effect::OverTriggerBatch { ids, .. } if ids.contains(&id)),
         ),
     }
+}
+
+/// Whether `kind` waits on something the permanent `id` will do. Its leaving is not
+/// among them: a blink is that very event.
+fn watches(kind: &DelayedKind, id: CardId) -> bool {
+    use DelayedKind as K;
+    matches!(kind,
+        K::WhenTokenDies(c) | K::WhenHauntedCreatureDies(c) | K::WhenCardAttacksOpponentThisTurn(c)
+        | K::WhenCardAttacksUnblockedThisTurn(c) | K::SourceDealsDamageThisTurn(c) | K::WhenCardDealtDamageThisTurn(c)
+        | K::WhenCardDealtDamageByAttackerThisTurn(c)
+        | K::SourceDealsCombatDamageToPlayerThisTurn(c) | K::SourceDealsCombatDamageUntilYourNextTurn(c)
+        | K::SourceDealsCombatDamageToPlayerUntilYourNextTurn(c) if *c == id)
 }
 
 impl GameState {
@@ -84,8 +96,71 @@ impl GameState {
         if self.temporary_control.iter().any(|tc| tc.card == card.id) {
             self.temporary_control.retain(|tc| tc.card != card.id);
         }
-        if !self.stack.is_empty() {
-            self.part_from_old_object_slow(card);
+        // What named the old object — a choice (Coffin Queen, Tyrannical Pitlord), a
+        // "doesn't untap" of its own (Dungeon Geists) — says nothing of this one.
+        let id = card.id;
+        self.forget_ring_bearer(id);
+        self.rearm_state_triggers(id);
+        // "Sacrifice it at end of combat" named the one that attacked (decayed).
+        if self.attacking_token_cleanup.iter().any(|(c, _)| *c == id) {
+            self.attacking_token_cleanup.retain(|(c, _)| *c != id);
+        }
+        // Nor the one a haunt, or "when that creature attacks / is dealt damage", waits on.
+        if self.delayed_triggers.iter().any(|t| watches(&t.kind, id)) {
+            self.delayed_triggers.retain(|t| !watches(&t.kind, id));
+        }
+        // It is no longer the card that was discarded (Shadow of the Grave).
+        if self.players[card.owner].discarded_this_turn.contains(&id) {
+            self.players[card.owner].discarded_this_turn.retain(|d| *d != id);
+        }
+        for i in 0..self.battlefield.len() {
+            let c = &self.battlefield[i];
+            let locks = c.untap_locked_while_present == Some(id) || c.untap_locked_by == Some(id);
+            if c.chosen_permanent == Some(id) {
+                self.battlefield[i].chosen_permanent = None;
+            }
+            if locks {
+                self.battlefield[i].release_untap_lock();
+            }
+        }
+        // CR 702.26i — an Aura or Equipment phased out alone was on the old one.
+        for i in 0..self.phased_out.len() {
+            if self.phased_out[i].attached_to == Some(id) {
+                self.phased_out[i].attached_to = None;
+            }
+        }
+        let old = if self.stack.is_empty() { None } else { self.part_from_old_object_slow(card) };
+        self.part_from_turn_logs(id, old);
+    }
+
+    /// What the old object `id` dealt this turn stays in the logs under a name of its own
+    /// (`old`, if the stack gave it one): the new one has dealt nothing (Sengir Vampire, blinked).
+    fn part_from_turn_logs(&mut self, id: CardId, old: Option<CardId>) {
+        let dealt = self.turn.damage_by_source_this_turn.iter().any(|(s, _)| *s == id)
+            || self.players.iter().any(|p| p.creatures_that_damaged_me_this_turn.contains(&id));
+        if !dealt {
+            return;
+        }
+        let old = old.unwrap_or_else(|| self.next_id());
+        let turn = |c: &mut CardId| {
+            if *c == id {
+                *c = old;
+            }
+        };
+        self.turn.damage_by_source_this_turn.iter_mut().for_each(|(s, _)| turn(s));
+        self.turn.damage_sources_this_turn.iter_mut().for_each(|(_, s, _)| turn(s));
+        self.turn.creature_damage_sources.iter_mut().for_each(turn);
+        self.turn.combat_damaged_a_creature_this_turn.iter_mut().for_each(turn);
+        for p in 0..self.players.len() {
+            let pl = &mut self.players[p];
+            pl.creatures_that_damaged_me_this_turn.iter_mut().for_each(turn);
+            pl.creatures_that_combat_damaged_me_this_turn.iter_mut().for_each(turn);
+            pl.damage_by_source_this_turn.iter_mut().for_each(|(s, _)| turn(s));
+        }
+        for i in 0..self.battlefield.len() {
+            if self.battlefield[i].damaged_by_this_turn.contains(&id) {
+                self.battlefield[i].damaged_by_this_turn.iter_mut().for_each(turn);
+            }
         }
     }
 
@@ -119,7 +194,8 @@ impl GameState {
         }
     }
 
-    fn part_from_old_object_slow(&mut self, card: &CardInstance) {
+    /// The id the old one goes by from here, if anything on the stack names it.
+    fn part_from_old_object_slow(&mut self, card: &CardInstance) -> Option<CardId> {
         let id = card.id;
         let (mut aimed, mut read) = (false, false);
         for item in self.stack.iter() {
@@ -139,7 +215,7 @@ impl GameState {
             .filter(|s| self.leaves_bf_lki.get(s).is_some_and(|a| a.attached_to == Some(id)))
             .collect();
         if !aimed && !read && hosted.is_empty() {
-            return;
+            return None;
         }
         let old = self.next_id();
         let kept = self.leaves_bf_lki.remove(&id);
@@ -149,6 +225,12 @@ impl GameState {
                 .unwrap_or_else(|| card.clone());
             was.id = old;
             self.leaves_bf_lki.insert(old, was);
+            // What was attached to it rode the old one (Hateful Eidolon, Cass).
+            if self.auras_at_death.contains_key(&id)
+                && let Some(riders) = self.auras_at_death.remove(&id)
+            {
+                self.auras_at_death.insert(old, riders);
+            }
         }
         for s in hosted {
             if let Some(a) = self.leaves_bf_lki.get_mut(&s) {
@@ -210,5 +292,6 @@ impl GameState {
                 }
             }
         }
+        Some(old)
     }
 }

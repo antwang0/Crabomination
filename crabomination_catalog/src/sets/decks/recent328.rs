@@ -1,5 +1,5 @@
 //! Bloomburrow (BLB) gaps — the Season cycle plus the legends. Tests in
-//! `tests/recent_b/recent328.rs`.
+//! `tests/recent_a/recent328.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind,
@@ -240,9 +240,9 @@ pub fn season_of_gathering() -> CardDefinition {
                         },
                     ]),
                 ),
-                Effect::ChooseMode(vec![
-                    Effect::Destroy { what: Selector::EachPermanent(R::Artifact) },
-                    Effect::Destroy { what: Selector::EachPermanent(R::Enchantment) },
+                crate::effect::shortcut::your_choice_of([
+                    ("Artifacts", Effect::Destroy { what: Selector::EachPermanent(R::Artifact) }),
+                    ("Enchantments", Effect::Destroy { what: Selector::EachPermanent(R::Enchantment) }),
                 ]),
                 Effect::Draw {
                     who: Selector::Player(PlayerRef::You),

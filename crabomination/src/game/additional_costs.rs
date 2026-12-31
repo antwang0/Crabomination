@@ -118,7 +118,8 @@ impl GameState {
                 }
                 // CR 601.2b — the caster picks one option now (Dusk Mangler).
                 crate::card::AdditionalCastCost::OneOf(options) => {
-                    if let Some(pick) = self.pick_one_of_cost(p, options) {
+                    let options = std::mem::take(options);
+                    if let Some(pick) = self.choose_one_of_cost(p, &options) {
                         *c = pick;
                     }
                 }
@@ -134,6 +135,14 @@ impl GameState {
             return true;
         }
         let mut costs = c.definition.additional_cast_cost.clone();
+        // Nobody is asked: one payable option is enough here.
+        for c in costs.iter_mut() {
+            if let AdditionalCastCost::OneOf(options) = c
+                && let Some(pick) = self.pick_one_of_cost(p, options)
+            {
+                *c = pick;
+            }
+        }
         self.settle_additional_costs(p, &mut costs, x_value, named);
         self.additional_costs_payable(p, &costs)
     }
@@ -199,6 +208,22 @@ impl GameState {
             {
                 c.exiled_with = Some(card.id);
             }
+            // "Put each card exiled with it into its owner's hand" (Fear of
+            // Abduction): the one its cost exiled too.
+            if self.live_statics(card).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))
+                && costs.iter().any(|c| matches!(c, crate::card::AdditionalCastCost::ExilePermanent { .. }))
+            {
+                for id in self.cost_exiled_cards.to_vec() {
+                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == id) {
+                        c.exiled_by = Some(crate::card::ExileLink {
+                            source: card.id,
+                            return_to: crate::card::ExileReturnZone::Hand,
+                            monarch_guard: None,
+                        });
+                        c.exiled_with = Some(card.id);
+                    }
+                }
+            }
             // CR 601.2h — remember the permanent tapped for the cost (Swallow
             // Whole's counter goes on it).
             if let Some(id) = self.cost_tapped_for_cast.take()
@@ -223,7 +248,7 @@ impl GameState {
                 card.definition.effect,
                 Effect::WithCastDiscards { .. } | Effect::WithRevealedForCost { .. } | Effect::WithSacrificedPt { .. }
             ) {
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 while let Effect::WithCastDiscards { body, .. }
                 | Effect::WithRevealedForCost { body, .. }
                 | Effect::WithSacrificedPt { body, .. } = &mut def.effect
@@ -255,7 +280,7 @@ impl GameState {
                 } else {
                     Some(discarded.iter().filter_map(|&id| self.find_card_anywhere(id)).map(|c| self.zone_mana_value(c)).sum())
                 };
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 def.effect = Effect::WithCastDiscards {
                     nonland,
                     body: Box::new(def.effect.clone()),
@@ -267,7 +292,7 @@ impl GameState {
             if costs.iter().any(|c| matches!(c, crate::card::AdditionalCastCost::RevealFromHand { .. }))
                 && let Some((power, mana_value)) = self.revealed_for_cost
             {
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 def.effect = Effect::WithRevealedForCost { power, mana_value, body: Box::new(def.effect.clone()) };
             }
             // Carry the cost-sacrifice's stats into the spell's resolution
@@ -283,7 +308,7 @@ impl GameState {
                 self.sacrificed_mana_value,
             ) {
                 let sac_card = self.sacrificed_card;
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 def.effect = Effect::WithSacrificedPt {
                     power: pw,
                     total_power: self.sacrificed_total_power,

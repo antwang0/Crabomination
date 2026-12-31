@@ -189,7 +189,7 @@ pub fn ib_halfheart_goblin_tactician() -> CardDefinition {
                         to: Selector::CreaturesBlockingTriggerSource,
                         amount: Value::Const(4),
                     },
-                    Effect::SacrificeSelected { what: Selector::TriggerSource },
+                    Effect::SacrificePermanent { what: Selector::TriggerSource },
                 ])),
                 else_: Box::new(Effect::Noop),
             },
@@ -1404,26 +1404,13 @@ pub fn wu_light_cavalry() -> CardDefinition {
     CardDefinition { keywords: vec![Keyword::Horsemanship], ..soldier("Wu Light Cavalry", cost(&[generic(1), u()]), 1, 2) }
 }
 
-fn before_attackers_on_your_turn() -> Predicate {
-    use crate::game::types::TurnStep as S;
-    Predicate::All(vec![
-        Predicate::IsTurnOf(PlayerRef::You),
-        Predicate::Any(vec![
-            Predicate::CurrentStepIs(S::Upkeep),
-            Predicate::CurrentStepIs(S::Draw),
-            Predicate::CurrentStepIs(S::PreCombatMain),
-            Predicate::CurrentStepIs(S::BeginCombat),
-        ]),
-    ])
-}
-
 /// Wu Longbowman — {2}{U} 1/1 Human Soldier Archer. {T}: 1 damage to any
 /// target; only during your turn, before attackers are declared.
 pub fn wu_longbowman() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(before_attackers_on_your_turn()),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::ONE },
             ..Default::default()
         }],
@@ -2152,8 +2139,8 @@ pub fn assembled_alphas() -> CardDefinition {
 pub fn engulfing_slagwurm() -> CardDefinition {
     let engulf = |them: Selector| {
         Effect::Seq(vec![
-            Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(Arc::new(them.clone())) },
-            Effect::Destroy { what: them },
+            Effect::Destroy { what: them.clone() },
+            Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(Arc::new(them)) },
         ])
     };
     CardDefinition {

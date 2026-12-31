@@ -1,6 +1,6 @@
 //! Commander: the cards the **Silverquill Influence** precon (SOC, Killian,
 //! Decisive Mentor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_killian.rs`.
+//! `tests/recent_a/cmdr_killian.rs`.
 
 use std::sync::Arc;
 

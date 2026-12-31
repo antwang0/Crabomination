@@ -782,3 +782,54 @@ fn cr_608_2d_choices_wait_for_the_resolution() {
     drain_stack(&mut g);
     assert!(g.computed_permanent(dino).unwrap().keywords().contains(&Keyword::Haste));
 }
+
+/// CR 702.104a/b — tribute is asked as the creature enters: paid, the counters are on it before anything
+/// can be cast; unpaid, the other half is a trigger.
+#[test]
+fn cr_702_104_tribute_is_paid_on_entry() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let tributaries = [
+        (printed(catalog::fanatic_of_xenagos), 1),
+        (printed(catalog::nessian_demolok), 3),
+        (printed(catalog::nessian_wilds_ravager), 6),
+        (printed(catalog::oracle_of_bones), 2),
+        (printed(catalog::pharagax_giant), 2),
+        (printed(catalog::snake_of_the_golden_grove), 3),
+        (printed(catalog::thunder_brute), 3),
+        (catalog::flame_wreathed_phoenix(), 2),
+        (catalog::ornitharch(), 2),
+        (catalog::shrike_harpy(), 2),
+        (catalog::siren_of_the_fanged_coast(), 3),
+    ];
+    for (def, n) in tributaries {
+        for paid in [true, false] {
+            let mut g = multi_player_game(2);
+            ready(&mut g, 1, catalog::sol_ring());
+            ready(&mut g, 1, catalog::grizzly_bears());
+            g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(paid)]));
+            let id = g.add_card_to_hand(0, def.clone());
+            let ctx = EffectContext::for_ability(id, 0, None);
+            let to = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+            let ev = g.resolve_effect(&Effect::Move { what: Selector::This, to }, &ctx).unwrap();
+            g.dispatch_triggers_for_events(&ev);
+            g.check_state_based_actions();
+            let counters = g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
+            assert_eq!((counters, g.stack.len()), if paid { (n, 0) } else { (0, 1) }, "{} paid: {paid}", def.name);
+        }
+    }
+}
+
+/// Fractal Tender counts what *you* put on it.
+#[test]
+fn fractal_tender_wants_your_counter() {
+    for giver in [0, 1] {
+        let mut g = pod();
+        let id = ready(&mut g, 0, printed(catalog::fractal_tender));
+        let gift = Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: crabomination::effect::Value::ONE };
+        let ev = g.resolve_effect(&gift, &EffectContext::for_ability(id, giver, None)).unwrap();
+        g.dispatch_triggers_for_events(&ev);
+        g.step = TurnStep::End;
+        g.fire_step_triggers(TurnStep::End);
+        assert_eq!(g.stack.len(), usize::from(giver == 0));
+    }
+}

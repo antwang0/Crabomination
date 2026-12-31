@@ -159,7 +159,8 @@ impl Deck {
             commanders: pile(&parsed.commanders),
             main: pile(&parsed.main),
             side: pile(&parsed.sideboard),
-            attractions: pile(&parsed.attractions),
+            // Contraptions share the pile: both go in a deck of their own.
+            attractions: pile(&[parsed.attractions, parsed.contraptions].concat()),
             unknown: parsed.unknown,
         }
     }

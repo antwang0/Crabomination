@@ -112,7 +112,6 @@ enum DeathSweep {
 struct SbaBoardScan {
     flip_keyword: bool,
     flip_predicate: bool,
-    sacrifice_when: bool,
     state_trigger: bool,
     steal_penalty: bool,
     no_other: bool,
@@ -258,9 +257,7 @@ impl GameState {
     /// pick that needs a target with none legal falls to the first mode that
     /// can be (the pick itself when none can).
     pub(crate) fn legal_trigger_mode(&self, modes: &[Effect], idx: usize, source: CardId, controller: usize) -> usize {
-        let can = |m: &Effect| {
-            !m.requires_target() || self.trigger_mode_has_target(m, controller, source)
-        };
+        let can = |m: &Effect| self.trigger_mode_open(m, controller, source);
         if can(&modes[idx]) {
             return idx;
         }
@@ -405,7 +402,8 @@ impl GameState {
             None
         } else if let Some(src) = source {
             // CR 702.16b — a pick protected from the source is passed over.
-            self.auto_target_for_trigger_xc(view, controller, &[src], 0, 0, src)
+            let x = self.battlefield_find(src).map_or(0, |c| c.cast_x_value);
+            self.auto_target_for_trigger_xc(view, controller, &[src], x, 0, src)
         } else {
             self.auto_target_for_effect_avoiding(view, controller, source)
         };
@@ -647,6 +645,25 @@ impl GameState {
         }
     }
 
+    /// CR 614.10 — does "skip your draw step" (Necropotence), a "skip your next draw step"
+    /// charge or an accepted offer (Fasting) skip the one that would begin?
+    fn draw_step_skipped(&mut self, events: &mut Vec<GameEvent>) -> bool {
+        let skip = crate::effect::StaticEffect::ControllerSkipsDrawStep;
+        let always = self
+            .battlefield
+            .iter()
+            .any(|c| self.on_active_team(c.controller) && self.live_statics(c).iter().any(|sa| sa.effect == skip));
+        // CR 614.13 — a charge is only spent when it's the effect doing the skipping.
+        if always {
+            return true;
+        }
+        if let Some(q) = self.active_member_where(|pl| pl.skip_next_draw_step > 0) {
+            self.players[q].skip_next_draw_step -= 1;
+            return true;
+        }
+        self.offer_optional_draw_step_skip(events)
+    }
+
     /// CR 614 — Fasting: "if you would begin your draw step, you may skip
     /// that step instead. If you do, you gain N life." Returns true when the
     /// active player takes the skip; the life rider is paid here.
@@ -709,6 +726,12 @@ impl GameState {
         let mut next = self.step.next();
         if next == TurnStep::FirstStrikeDamage && !self.has_first_strikers() {
             next = next.next(); // skip directly to CombatDamage
+        }
+        // Unstable — last strike's own damage step follows the regular one.
+        if self.step == TurnStep::CombatDamage && !self.last_strike_step && self.has_last_strikers() {
+            next = TurnStep::CombatDamage;
+            self.last_strike_step = true;
+            self.set_combat_damage_dealt(false);
         }
         // CR 506.1 — with no attackers declared, skip DeclareBlockers and the
         // damage steps straight to EndCombat ("at the beginning of combat"
@@ -814,6 +837,32 @@ impl GameState {
             } else {
                 TurnStep::End
             };
+            // Another banked one follows it (two Sphinxes, a doubled trigger).
+            let banked = if next == TurnStep::End {
+                &mut self.additional_beginning_phases
+            } else {
+                &mut self.additional_beginning_phases_after_combat
+            };
+            if *banked > 0 {
+                *banked -= 1;
+                self.in_additional_beginning_phase = true;
+                self.additional_beginning_returns_to_main = next == TurnStep::PostCombatMain;
+                next = TurnStep::Untap;
+            }
+        }
+        // CR 500.10a — "additional upkeep steps after this phase" (Obeka,
+        // Splitter of Seconds): a beginning phase of upkeeps alone, then main.
+        if next == TurnStep::PostCombatMain && self.step == TurnStep::EndCombat && self.additional_upkeep_steps > 0 {
+            self.additional_upkeep_steps -= 1;
+            self.additional_beginning_returns_to_main = true;
+            next = TurnStep::Upkeep;
+        } else if self.step == TurnStep::Upkeep
+            && self.additional_beginning_returns_to_main
+            && !self.in_additional_beginning_phase
+            && self.additional_upkeep_steps == 0
+        {
+            self.additional_beginning_returns_to_main = false;
+            next = TurnStep::PostCombatMain;
         }
 
         // CR 500.7 — additional end step. When the active player leaves the
@@ -830,6 +879,22 @@ impl GameState {
         if self.step == TurnStep::Upkeep && self.additional_upkeep_steps > 0 {
             self.additional_upkeep_steps -= 1;
             next = TurnStep::Upkeep;
+        }
+
+        // CR 500.8 — "after this phase, there is an additional upkeep step".
+        if !self.steps_after_phase.is_empty() || self.after_those_steps.is_some() {
+            if self.after_those_steps.is_none() && matches!(self.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) {
+                self.after_those_steps = Some(next);
+            }
+            if let Some(then) = self.after_those_steps {
+                next = if self.steps_after_phase.is_empty() {
+                    self.after_those_steps = None;
+                    then
+                } else {
+                    self.steps_after_phase.remove(0)
+                };
+                self.in_additional_beginning_phase = next == TurnStep::Untap;
+            }
         }
 
         // CR 511.2 — "Effects that last 'until end of combat' expire at the
@@ -858,6 +923,15 @@ impl GameState {
         }
         events.push(GameEvent::StepChanged(next));
 
+        // "Until the end of your next upkeep" (Halfdane) has run out, though the draw step be skipped.
+        if next == TurnStep::Draw {
+            let (team, turn) = (self.turn_team(), self.turn_number);
+            self.continuous_effects.retain(|e| {
+                !matches!(e.duration, crate::game::layers::EffectDuration::UntilEndOfYourNextUpkeep { player, installed_turn }
+                    if team.has(player) && turn > installed_turn)
+            });
+        }
+
         // CR 614.10 — skip-step replacements (Eon Hub / Stasis family). A
         // skipped upkeep or draw step never occurs: no turn-based actions,
         // step triggers, or priority — advance straight through. (A skipped
@@ -865,6 +939,17 @@ impl GameState {
         if matches!(next, TurnStep::Upkeep | TurnStep::Draw)
             && self.turn_step_skipped(next)
         {
+            return self.advance_step(events);
+        }
+
+        // CR 103.8a — only the *starting player's first* draw step is
+        // skipped. Consuming the flag unconditionally handed the skip
+        // to whoever reached a draw step first, so a game advanced
+        // past turn 1 (every test fixture) robbed the wrong seat.
+        // Both players still get priority in it: the nets were trained so.
+        let first_draw_skip =
+            next == TurnStep::Draw && std::mem::take(&mut self.skip_first_draw) && self.turn_number == 1;
+        if next == TurnStep::Draw && !first_draw_skip && self.draw_step_skipped(&mut events) {
             return self.advance_step(events);
         }
 
@@ -985,6 +1070,10 @@ impl GameState {
                         player,
                         installed_turn,
                     }
+                    | crate::game::layers::EffectDuration::UntilEndOfYourNextUpkeep {
+                        player,
+                        installed_turn,
+                    }
                     // "Until a specific point in that turn" — a departed
                     // controller's next combat (Sizzling Soloist's must-attack
                     // on a stolen creature 800.4a handed back) never comes.
@@ -1008,7 +1097,8 @@ impl GameState {
                 // So does a type change that reads whose turn it is: Living
                 // metal's Vehicle stops being a creature and its Equipment
                 // falls off (CR 704.5n; six-seat audit pod, seed 3136558).
-                if !self.scratch.phased_since_sweep && self.card_type_change_in_scope() {
+                // And "for as long as this remains tapped" ends as it untaps (Endoskeleton's +0/+3).
+                if !self.scratch.phased_since_sweep && (self.card_type_change_in_scope() || self.tracks_a_tapped_source()) {
                     self.scratch.phased_since_sweep = true;
                 }
                 // CR 801.2c — ranges of influence are determined as each turn
@@ -1016,8 +1106,14 @@ impl GameState {
                 self.refresh_range_matrix();
                 // CR 724.1 — a pending player-control effect applies to the
                 // next turn its target actually takes, and expires here.
+                self.apply_pending_player_control(self.active_player_idx);
                 self.for_each_active_member(|g| {
-                    g.apply_pending_player_control(g.active_player_idx);
+                    let ap = g.active_player_idx;
+                    let owed = g.extra_turn_after_next.iter().filter(|&&s| s == ap).count();
+                    if owed > 0 {
+                        g.extra_turn_after_next.retain(|&s| s != ap);
+                        g.bank_extra_turns(ap, owed as u32);
+                    }
                     events.push(GameEvent::TurnStarted { player: g.active_player_idx, turn: g.turn_number });
                 });
                 // No priority in Untap (CR 502.4) — immediately advance to
@@ -1034,37 +1130,8 @@ impl GameState {
                 return Ok(events);
             }
             TurnStep::Draw => {
-                // CR 103.8a — only the *starting player's first* draw step is
-                // skipped. Consuming the flag unconditionally handed the skip
-                // to whoever reached a draw step first, so a game advanced
-                // past turn 1 (every test fixture) robbed the wrong seat.
-                let skips_draw_step = self.battlefield.iter().any(|c| {
-                    self.on_active_team(c.controller)
-                        && self.live_statics(c).iter().any(|sa| {
-                            sa.effect == crate::effect::StaticEffect::ControllerSkipsDrawStep
-                        })
-                });
-                let first_draw_skip =
-                    std::mem::take(&mut self.skip_first_draw) && self.turn_number == 1;
-                // CR 614.13 — a "skip your next draw step" charge is only spent
-                // when it's the effect doing the skipping; another skip already
-                // in force leaves the charge waiting for the next draw step.
-                let charge = if first_draw_skip || skips_draw_step {
-                    None
-                } else {
-                    self.active_member_where(|pl| pl.skip_next_draw_step > 0)
-                };
-                let charged_skip = charge.is_some();
-                if let Some(q) = charge {
-                    self.players[q].skip_next_draw_step -= 1;
-                }
-                // CR 614 — Fasting's optional draw-step replacement. Only
-                // asked when the step would otherwise happen; taking it pays
-                // the printed life rider.
-                let optional_skip = !(first_draw_skip || skips_draw_step || charged_skip)
-                    && self.offer_optional_draw_step_skip(&mut events);
-                if first_draw_skip || skips_draw_step || charged_skip || optional_skip {
-                } else {
+                // CR 504.1 — the turn-based draw.
+                if !first_draw_skip {
                     // CR 805.4b / 805.6a — each player on the active team
                     // draws, in seat order. A singleton team is just the
                     // active player.
@@ -1122,7 +1189,9 @@ impl GameState {
                 }
                 // CR 504.1 — "at the beginning of your draw step" triggers go
                 // on the stack after the turn-based draw (Armageddon Clock).
-                self.fire_step_triggers(TurnStep::Draw);
+                if !first_draw_skip {
+                    self.fire_step_triggers(TurnStep::Draw);
+                }
                 self.give_priority_to_active();
             }
             TurnStep::Upkeep => {
@@ -1157,6 +1226,7 @@ impl GameState {
                     }
                     // CR 702.24a / 702.30a — cumulative upkeep and echo.
                     g.upkeep_keywords(&mut events);
+                    g.upkeep_crank(&mut events);
                     // CR 702.50a — Epic spells copy at the controller's upkeep.
                     g.epic_begins(&mut events);
                 });
@@ -1189,8 +1259,12 @@ impl GameState {
                     // action, so it precedes the step triggers.
                     if g.archenemy == Some(g.active_player_idx) {
                         let player = g.active_player_idx;
-                        let scheme = g.set_scheme_in_motion(player);
-                        events.extend(scheme.map(|card_id| GameEvent::SchemeSetInMotion { player, card_id }));
+                        for _ in 0..g.take_schemes_this_time(player) {
+                            let Some(card_id) = g.set_scheme_in_motion(player) else { break };
+                            // Another scheme hears of it (My Laughter Echoes).
+                            g.dispatch_triggers_for_events(&[GameEvent::SchemeSetInMotion { player, card_id }]);
+                            events.push(GameEvent::SchemeSetInMotion { player, card_id });
+                        }
                     }
                 });
                 self.fire_step_triggers(TurnStep::PreCombatMain);
@@ -1200,6 +1274,10 @@ impl GameState {
                 self.combat_phases_this_turn = self.combat_phases_this_turn.saturating_add(1);
                 for p in self.active_team_members() {
                     self.players[p].combats_begun += 1;
+                }
+                let from = self.blocks_declared_this_turn.len();
+                if self.combat_blocks_from != from {
+                    self.combat_blocks_from = from;
                 }
                 // Read first: the write unshares a CoW seat.
                 for p in 0..self.players.len() {
@@ -1465,6 +1543,34 @@ impl GameState {
         Ok(events)
     }
 
+    /// Tapped sources whose untapping would kill their controller's own creature (Endoskeleton's +0/+3).
+    fn creatures_held_up_by_tapped_sources(&self) -> Vec<CardId> {
+        use crate::game::layers::{AffectedPermanents, EffectDuration, Modification};
+        let held = |e: &&crate::game::layers::ContinuousEffect| {
+            let (EffectDuration::WhileSourceTapped, Modification::ModifyPowerToughness(_, t), AffectedPermanents::Specific(ids)) =
+                (&e.duration, &e.modification, &e.affected)
+            else {
+                return false;
+            };
+            let Some(seat) = self.battlefield_find(e.source).map(|c| c.controller) else { return false };
+            *t > 0
+                && ids.iter().filter_map(|id| self.battlefield_find(*id)).any(|c| {
+                    c.controller == seat && self.computed_is_creature(c) && self.effective_toughness(c) - (c.damage as i32) <= *t
+                })
+        };
+        self.continuous_effects.iter().filter(held).map(|e| e.source).collect()
+    }
+
+    /// Does anything last "for as long as" something remains tapped?
+    fn tracks_a_tapped_source(&self) -> bool {
+        use crate::game::layers::EffectDuration as D;
+        let tapped = |d: &D| matches!(d, D::WhileSourceTapped | D::WhileTapped);
+        self.continuous_effects.iter().any(|e| tapped(&e.duration))
+            || self.temporary_control.iter().any(|tc| tc.while_source_tapped)
+            || self.granted_triggers_timed.iter().any(|(_, gs)| gs.iter().any(|g| tapped(&g.expiry)))
+            || self.temporary_copies.iter().any(|tc| tc.duration == crate::effect::Duration::WhileSourceTapped)
+    }
+
     /// The active player's unsolved Cases whose "To solve" condition holds.
     pub(crate) fn cases_ready_to_solve(&self) -> Vec<CardId> {
         let active = self.active_player_idx;
@@ -1536,6 +1642,7 @@ impl GameState {
             EventScope::YourPermanentTargetedByOpponent
             | EventScope::YouOrYourPermanentTargetedByOpponent
             | EventScope::YouTargeted
+            | EventScope::ChosenPlayerTargeted
             | EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
             | EventScope::YourCreatureTargeted
             | EventScope::OpponentCreatureTargetedByYou
@@ -1587,6 +1694,7 @@ impl GameState {
         let any_own_grant = self.any_granted_trigger_of_kind(&kind);
         let mut candidates: Vec<(CardId, Effect, usize, Option<crate::card::Predicate>)> =
             Vec::new();
+        let mut capped: Vec<(CardId, usize)> = Vec::new();
         let shared_turn = self.turn_is_shared();
         // CR 613 — grant requirements read the *computed* type line, a
         // whole-game effect gather per (permanent, grant) pair outside a
@@ -1607,7 +1715,7 @@ impl GameState {
         let visit = |c: &crate::card::CardInstance| {
             let printed: &[crate::card::TriggeredAbility] =
                 if stripped.contains(&c.id) { &[] } else { &c.definition.triggered_abilities };
-            for t in printed.iter() {
+            for (i, t) in printed.iter().enumerate() {
                 // CR 113.6b — a command-zone-only trigger (Oloro's second
                 // upkeep ability) doesn't function from the battlefield; the
                 // command-zone walk below gathers it. Last in the `&&` so
@@ -1616,6 +1724,13 @@ impl GameState {
                     && scope_matches(&t.event, c.controller)
                     && !t.event.zone.command_zone_only()
                 {
+                    // CR 603.3d — "only once (each turn)", in a step the turn has twice.
+                    if t.event.once_per_turn {
+                        if self.triggered_once_per_turn_used.contains(&(c.id, i)) {
+                            continue;
+                        }
+                        capped.push((c.id, i));
+                    }
                     candidates.push((c.id, t.effect.clone(), c.controller, t.event.filter.clone()));
                 }
             }
@@ -1654,7 +1769,7 @@ impl GameState {
             crate::card::dispatch_bits::EQUIP_TRIGGER_GRANT,
             |eq| {
                 let Some(host_id) = eq.attached_to else { return };
-                let Some(bonus) = self.live_bonus(eq) else { return };
+                let Some(bonus) = self.host_bonus(eq) else { return };
                 let Some(host) = self.battlefield.find_by_id(host_id) else { return };
                 let (source, controller) = bonus.trigger_binding((eq.id, eq.controller), (host_id, host.controller));
                 for t in &bonus.triggered_abilities {
@@ -1746,7 +1861,8 @@ impl GameState {
                         );
                         if t.event.kind == kind
                             && (matches!(t.event.scope, EventScope::AnyPlayer)
-                                || (scoped_to_owner && (plane || self.on_active_team(seat))))
+                                || (scoped_to_owner && (plane || self.on_active_team(seat)))
+                                || (t.event.scope == EventScope::OpponentControl && !plane && !self.on_active_team(seat)))
                         {
                             let controller = if plane { active } else { seat };
                             candidates.push((
@@ -1761,19 +1877,11 @@ impl GameState {
             }
         }
         // CR 114 — step-keyed emblem triggers ("at the beginning of your
-        // upkeep, draw a card"). "Your" scope fires only on the emblem
-        // owner's step; `AnyPlayer` fires for every player's step.
+        // upkeep, draw a card", Sorin, Solemn Visitor's "each opponent's").
         for (seat, player) in self.players.iter().enumerate() {
             for em in &player.emblems {
                 for t in &em.triggered {
-                    let scoped_to_owner = matches!(
-                        t.event.scope,
-                        EventScope::YourControl | EventScope::ActivePlayer | EventScope::SelfSource
-                    );
-                    if t.event.kind == kind
-                        && (matches!(t.event.scope, EventScope::AnyPlayer)
-                            || (scoped_to_owner && self.on_active_team(seat)))
-                    {
+                    if t.event.kind == kind && scope_matches(&t.event, seat) {
                         candidates.push((em.source.unwrap_or(CardId(0)), t.effect.clone(), seat, t.event.filter.clone()));
                     }
                 }
@@ -1804,6 +1912,15 @@ impl GameState {
                 ctx.event_player = actor.and_then(|q| u8::try_from(q).ok());
                 self.evaluate_predicate(pred, &ctx)
             });
+            for (id, i) in capped {
+                let fired = self.battlefield_find(id).is_some_and(|c| {
+                    let body = &c.definition.triggered_abilities[i].effect;
+                    triggers_with_filter.iter().any(|t| t.0 == id && t.1 == *body)
+                });
+                if fired {
+                    self.triggered_once_per_turn_used.insert((id, i));
+                }
+            }
             // CR 603.2d — "triggers an additional time" covers a beginning-of-
             // step trigger as much as an event one (Chief of the Wilds over a
             // Wolf's upkeep trigger, Katara over an Ally's). Each copy sits
@@ -2098,11 +2215,27 @@ impl GameState {
     /// `EventKind::SetInMotion` triggers. A turn-based action; it doesn't use
     /// the stack itself. No-ops on an empty scheme deck.
     pub fn set_scheme_in_motion(&mut self, seat: usize) -> Option<CardId> {
-        if self.players[seat].scheme_deck.is_empty() {
+        let locked = |pl: &crate::player::Player| pl.schemes_locked_turn == Some(self.turn_number);
+        if self.players[seat].scheme_deck.is_empty() || self.players.iter().any(|pl| locked(pl)) {
             return None;
         }
         let scheme = self.players[seat].scheme_deck.remove(0);
         let id = scheme.id;
+        self.players[seat].command.push(scheme);
+        self.offboard_keyword_grants = true;
+        self.fire_scheme(seat, id);
+        Some(id)
+    }
+
+    /// "The next time you would set a scheme in motion, set three in motion
+    /// instead": how many this time is, the next one being one again.
+    pub(crate) fn take_schemes_this_time(&mut self, seat: usize) -> u32 {
+        if self.players[seat].schemes_next_time == 0 { 1 } else { std::mem::take(&mut self.players[seat].schemes_next_time) }
+    }
+
+    /// The "when you set this scheme in motion" triggers of the face-up scheme `id`.
+    pub(crate) fn fire_scheme(&mut self, seat: usize, id: CardId) {
+        let Some(scheme) = self.players[seat].command.iter().find(|c| c.id == id) else { return };
         let triggers: Vec<Effect> = scheme
             .definition
             .triggered_abilities
@@ -2110,8 +2243,6 @@ impl GameState {
             .filter(|t| t.event.kind == EventKind::SetInMotion)
             .map(|t| t.effect.clone())
             .collect();
-        self.players[seat].command.push(scheme);
-        self.offboard_keyword_grants = true;
         let queue: Vec<PendingTriggerPush> = triggers
             .into_iter()
             .map(|effect| {
@@ -2135,7 +2266,6 @@ impl GameState {
         if !queue.is_empty() {
             self.drain_trigger_queue(queue);
         }
-        Some(id)
     }
 
     /// CR 901.9 — the roll-the-planar-die special action. Legal only while the
@@ -2162,7 +2292,6 @@ impl GameState {
         // CR 901.9d — no numeric result, so the reported high is 0.
         let mut events = vec![GameEvent::DiceRolled { player: seat, count: 1, high: 0 }];
         self.planar_die_came_up(seat, face, &mut events);
-        self.dispatch_triggers_for_events(&events);
         Ok(events)
     }
 
@@ -2206,6 +2335,7 @@ impl GameState {
                 let id = card.id;
                 self.players[seat].command.push(card);
                 self.offboard_keyword_grants = true;
+                self.sync_planar_controller();
                 return Some(id);
             }
             self.players[seat].planar_deck.push(card);
@@ -2222,6 +2352,24 @@ impl GameState {
         // Susan Foreman's replacement looks at the deck as it stands.
         self.order_top_two_planes(seat);
         let mut queue: Vec<PendingTriggerPush> = Vec::new();
+        self.leave_planes(seat, &mut queue);
+        let turned = (!self.players[seat].planar_deck.is_empty()).then(|| {
+            let card = self.players[seat].planar_deck.remove(0);
+            self.turn_up_plane(seat, card, &mut queue)
+        });
+        if !queue.is_empty() {
+            self.drain_trigger_queue(queue);
+        }
+        turned
+    }
+
+    /// CR 311.6 / 901.11: the face-up planes go to the bottom of their owners' planar decks.
+    pub(crate) fn leave_planes(&mut self, seat: usize, queue: &mut Vec<PendingTriggerPush>) {
+        self.planar_holds_end();
+        // Chaotic Aether lasts until someone walks away from a *plane*.
+        if self.cold.planar.blanks_are_chaos && self.command_zone_sources().any(|c| c.definition.is_plane()) {
+            self.cold.planar.blanks_are_chaos = false;
+        }
         for id in self.face_up_planes() {
             for owner in 0..self.players.len() {
                 let Some(pos) = self.players[owner].command.iter().position(|c| c.id == id) else {
@@ -2233,6 +2381,10 @@ impl GameState {
                     EventKind::PlaneswalkedAwayFrom,
                     seat,
                 ));
+                // What the farewell reads off the plane (Mount Keralia's pressure).
+                if queue.iter().any(|t| t.source == id) && !card.counters.is_empty() {
+                    self.leaves_bf_lki.insert(id, card.clone());
+                }
                 // CR 311.6 / 312.6 — turned face down, it is a new object:
                 // Naar Isle comes back round with no flame counters.
                 card.enter_as_new_object();
@@ -2241,18 +2393,17 @@ impl GameState {
                 break;
             }
         }
-        let turned = (!self.players[seat].planar_deck.is_empty()).then(|| {
-            let card = self.players[seat].planar_deck.remove(0);
-            let id = card.id;
-            queue.extend(self.planar_trigger_pushes(&card, EventKind::Encountered, seat));
-            self.players[seat].command.push(card);
-            self.offboard_keyword_grants = true;
-            id
-        });
-        if !queue.is_empty() {
-            self.drain_trigger_queue(queue);
-        }
-        turned
+    }
+
+    /// Turn `card`, off `seat`'s planar deck, face up: `seat` planeswalks to it.
+    pub(crate) fn turn_up_plane(&mut self, seat: usize, card: CardInstance, queue: &mut Vec<PendingTriggerPush>) -> CardId {
+        let id = card.id;
+        queue.extend(self.planar_trigger_pushes(&card, EventKind::Encountered, seat));
+        self.players[seat].command.push(card);
+        self.offboard_keyword_grants = true;
+        self.turn.planeswalked_to.push(id);
+        self.sync_planar_controller();
+        id
     }
 
     /// CR 901.9b — chaos ensues: every face-up plane's chaos trigger goes on
@@ -2276,7 +2427,7 @@ impl GameState {
 
     /// The `kind`-keyed triggered abilities of a plane / phenomenon card,
     /// packaged for `drain_trigger_queue` under `controller`.
-    fn planar_trigger_pushes(
+    pub(crate) fn planar_trigger_pushes(
         &mut self,
         card: &CardInstance,
         kind: EventKind,
@@ -2351,7 +2502,11 @@ impl GameState {
     pub(crate) fn abandon_scheme(&mut self, scheme: CardId) {
         for seat in 0..self.players.len() {
             if let Some(pos) = self.players[seat].command.iter().position(|c| c.id == scheme) {
-                let card = self.players[seat].command.remove(pos);
+                let mut card = self.players[seat].command.remove(pos);
+                // Turned face down, it is a new object, as a plane is (CR 311.6): no doom counters, nobody chosen.
+                card.enter_as_new_object();
+                card.counters.clear();
+                card.chosen_player = None;
                 self.players[seat].scheme_deck.push(card);
                 return;
             }
@@ -2825,7 +2980,7 @@ impl GameState {
                 }
                 let card_id = card.id;
                 let division = card.cast_division.clone();
-                self.note_resolving_division(division);
+                self.note_resolving_division(division, target.as_ref(), &additional_targets);
                 self.note_resolving_opponent_picks(card.cast_opponent_picks, target.as_ref(), &additional_targets);
                 // CR 706 — stash the copy-relevant fields before anything else
                 // runs; a "copy this spell" rider resolves after the stack
@@ -2844,6 +2999,7 @@ impl GameState {
                         cast_snow_mana: card.cast_snow_mana,
                         cost_tapped: card.cost_tapped,
                         cast_choices: crate::game::spell_copy::CastChoices::of(&card),
+                        counters: card.counters.iter().map(|(kind, n)| (*kind, *n)).collect(),
                     }));
 
                 // CR 702.140 — a creature with mutate merges onto its host
@@ -2867,6 +3023,9 @@ impl GameState {
                             .find_by_id_mut(host_id)
                             .expect("legal_host verified");
                         host.apply_mutate(incoming, on_top);
+                        for tc in self.temporary_copies.iter_mut().filter(|tc| tc.card == host_id) {
+                            tc.in_pile = true;
+                        }
                         events.push(GameEvent::Mutated { card_id: host_id });
                         // CR 702.140f — "Whenever this creature mutates" from
                         // every card in the merged pile (now unioned into the
@@ -2943,7 +3102,8 @@ impl GameState {
                 {
                     // Animate Dead's target is a graveyard card; its filter asks where it is.
                     let gone = !card.definition.enchants_a_graveyard_card()
-                        && matches!(t, Target::Permanent(tid) if self.battlefield_find(*tid).is_none());
+                        && matches!(t, Target::Permanent(tid)
+                            if self.battlefield_find(*tid).is_none() && !self.follows_its_commander(&card, *tid));
                     let filter_fail = card
                         .definition
                         .effect
@@ -2973,6 +3133,18 @@ impl GameState {
                     let owner = card.owner;
                     self.players[owner].library.push(card);
                     self.shuffle_library(owner, &mut events);
+                    return Ok(events);
+                }
+                // CR 702.88a — a permanent spell with rebound, cast from hand, is exiled as it resolves (Jeskai Baller).
+                if card.definition.is_permanent() && card.cast_from_hand && card.definition.keywords.contains(&Keyword::Rebound) {
+                    self.schedule_rebound(&card, caster);
+                    self.exile_off_stack(card);
+                    return Ok(events);
+                }
+                // CR 702.27a — a bought-back permanent spell goes to hand as it resolves (Innocuous Insect).
+                if card.bought_back && card.definition.is_permanent() {
+                    let owner = card.owner;
+                    self.put_in_hand(owner, card, crate::card::Zone::Stack);
                     return Ok(events);
                 }
                 // CR 614.12 — "if no mana was spent to cast it, exile it
@@ -3073,7 +3245,10 @@ impl GameState {
                     // CR 310.7 — likewise a Battle's defense counters, which
                     // the move path also re-seeds and this path also dropped.
                     if card.definition.is_battle() && card.definition.defense > 0 {
-                        let defense = card.definition.defense;
+                        // Doubled as loyalty is (Doubling Season ruling 2024-11-08).
+                        let defense = self.scaled_counter_count(
+                            caster, crate::card::CounterType::Defense, card.definition.defense, false,
+                        );
                         card.counters.insert(crate::card::CounterType::Defense, defense);
                     }
                     let room_door = card.definition.room.as_ref().map(|_| {
@@ -3107,6 +3282,17 @@ impl GameState {
                     self.part_from_old_object(&card);
                     card.battlefield_timestamp = self.next_timestamp();
                     self.battlefield.push(card);
+                    // CR 400.7a — what the permanent spell gained until end of turn, the permanent has (Tyvar Kell's haste).
+                    if self.spell_keyword_grants.iter().any(|(id, _)| *id == card_id) {
+                        let had = std::mem::take(&mut self.spell_keyword_grants);
+                        for (id, kw) in had {
+                            if id == card_id {
+                                self.grant_keyword_eot(id, kw);
+                            } else {
+                                self.spell_keyword_grants.push((id, kw));
+                            }
+                        }
+                    }
                     if let Some((grant_haste, sacrifice_eot)) = resolve_riders {
                         if grant_haste {
                             self.grant_keyword_eot(card_id, crate::card::Keyword::Haste);
@@ -3132,8 +3318,9 @@ impl GameState {
                         && c.definition.is_battle()
                         && c.protected_by.is_none()
                     {
-                        let ctrl = c.controller;
-                        let protector = self.name_opponent(ctrl, card_id, "Choose the Siege's protector");
+                        let (ctrl, own) = (c.controller, c.definition.is_control_point());
+                        let protector =
+                            if own { Some(ctrl) } else { self.name_opponent(ctrl, card_id, "Choose the Siege's protector") };
                         if let Some(c) = self.battlefield.find_by_id_mut(card_id) {
                             c.protected_by = protector;
                         }
@@ -3155,12 +3342,53 @@ impl GameState {
                     // effect never dies as a 0/0, and before the counter specs
                     // below so an enters-with count can read what it did
                     // (Mimeoplasm's three counters per card it exiled).
-                    // A copier's own wait for what it copies (CR 616.1c, 707.6).
+                    // A copier becomes its copy first (CR 616.1c, 707.6).
                     let name_before = self.battlefield.find_by_id(card_id).map(|c| c.definition.name);
-                    let copier = self.battlefield_find(card_id).is_some_and(|c| c.definition.enters_as_copy.is_some());
-                    if !copier {
-                        self.apply_as_enters_replacements(card_id);
+                    // CR 707 — "enters as a copy of [filter]" replacement.
+                    // Before the entering counters: what it copies "enters
+                    // with" them too (CR 707.5, a Clone's Triskelion).
+                    // "Enter tapped as a copy" is the copy replacement's own.
+                    let enters_tapped_as_copy = self
+                        .battlefield_find(card_id)
+                        .and_then(|c| c.definition.enters_as_copy.as_ref())
+                        .is_some_and(|s| s.tapped);
+                    if self.apply_enters_as_copy(card_id, caster, &mut events) {
+                        // CR 616.1c/616.1g — the copy replacement outranks the
+                        // enters-tapped one, so re-decide tappedness against the
+                        // copied characteristics.
+                        self.reapply_enters_tapped_after_copy(card_id);
+                        if enters_tapped_as_copy
+                            && let Some(c) = self.battlefield_find_mut(card_id)
+                        {
+                            c.tapped = true;
+                        }
+                        // CR 306.5b / 310.7 — and the entering counters, for
+                        // the same reason and at the same point.
+                        self.reseed_entering_counters_after_copy(card_id);
+                        if self.copy_entry_refused(card_id, caster, mana_spent == 0, &mut events) {
+                            return Ok(events);
+                        }
+                        // CR 616.1f — a copy of Xantcha is an opponent's too.
+                        self.apply_enters_under_opponent_control(card_id);
+                        enters_spec = self.battlefield_find(card_id).and_then(|c| c.definition.enters_with_counters.clone());
+                        // CR 707.5 — the copy's own ETB triggers fire. The
+                        // list collected above was the copier's (usually
+                        // empty); re-read it from the post-copy definition.
+                        etb_triggers = self
+                            .battlefield
+                            .find_by_id(card_id)
+                            .map(|c| {
+                                c.definition
+                                    .triggered_abilities
+                                    .iter()
+                                    .filter(|t| t.event.kind == EventKind::EntersBattlefield
+                                        && matches!(t.event.scope, EventScope::SelfSource))
+                                    .map(|t| (t.effect.clone(), t.event.filter.clone()))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
                     }
+                    self.apply_as_enters_replacements(card_id);
                     if let Some(i) = self.graveyard_play_riders.iter().position(|(id, _)| *id == card_id) {
                         let (_, rider) = self.graveyard_play_riders.remove(i);
                         self.bake_graveyard_play_rider(card_id, rider);
@@ -3382,54 +3610,11 @@ impl GameState {
                     self.apply_fading_vanishing_etb(card_id, &mut events);
                     // CR 701.28 — a spell cast converted (More Than Meets the
                     // Eye) enters with its back face up.
-                    self.apply_cast_converted_etb(card_id, &mut events);
+                    self.apply_cast_converted_etb(card_id);
                     // CR 702.176 — Impending: a permanent cast for its impending
                     // cost enters with N time counters (and isn't a creature
                     // until they tick off).
                     self.apply_impending_etb(card_id, &mut events);
-                    // CR 707 — "enters as a copy of [filter]" replacement.
-                    // Applied here, before the first SBA sweep, so a 0/0
-                    // copier (Clone, Phantasmal Image) never dies as a 0/0.
-                    // "Enter tapped as a copy" is the copy replacement's own.
-                    let enters_tapped_as_copy = self
-                        .battlefield_find(card_id)
-                        .and_then(|c| c.definition.enters_as_copy.as_ref())
-                        .is_some_and(|s| s.tapped);
-                    if self.apply_enters_as_copy(card_id, caster, &mut events) {
-                        // CR 616.1c/616.1g — the copy replacement outranks the
-                        // enters-tapped one, so re-decide tappedness against the
-                        // copied characteristics.
-                        self.reapply_enters_tapped_after_copy(card_id);
-                        if enters_tapped_as_copy
-                            && let Some(c) = self.battlefield_find_mut(card_id)
-                        {
-                            c.tapped = true;
-                        }
-                        // CR 306.5b / 310.7 — and the entering counters, for
-                        // the same reason and at the same point.
-                        self.reseed_entering_counters_after_copy(card_id);
-                        // CR 707.5 — the copy's own ETB triggers fire. The
-                        // list collected above was the copier's (usually
-                        // empty); re-read it from the post-copy definition.
-                        etb_triggers = self
-                            .battlefield
-                            .find_by_id(card_id)
-                            .map(|c| {
-                                c.definition
-                                    .triggered_abilities
-                                    .iter()
-                                    .filter(|t| t.event.kind == EventKind::EntersBattlefield
-                                        && matches!(t.event.scope, EventScope::SelfSource))
-                                    .map(|t| (t.effect.clone(), t.event.filter.clone()))
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                    }
-
-                    if copier {
-                        self.apply_as_enters_replacements(card_id);
-                    }
-
                     // Statics-granted ETBs ("Slivers you control have 'When
                     // this enters…'" — Lavabelly) fire as though printed;
                     // gathered now that the entrant is on the battlefield.
@@ -3499,15 +3684,15 @@ impl GameState {
                         .iter()
                         .any(|c| c.id == card_id && (c.definition.is_aura() || c.bestowed))
                         && let Some(crate::game::types::Target::Permanent(tid)) = target
-                        && self.battlefield.find_by_id(tid).is_some()
+                        && (self.battlefield.find_by_id(tid).is_some()
+                            || self.battlefield.find_by_id(card_id).is_some_and(|c| self.follows_its_commander(c, tid)))
                         && let Some(aura) =
                             self.battlefield.find_by_id_mut(card_id)
                     {
                         aura.attached_to = Some(tid);
                         // CR 303.4 — fire "an Aura you control became attached"
-                        // triggers (Siona). Only for true Auras, not bestowed
-                        // creature spells (which entered as creatures).
-                        if self.battlefield.find_by_id(card_id).is_some_and(|c| c.definition.is_aura())
+                        // triggers (Siona); a bestowed creature is one (CR 702.103b).
+                        if self.battlefield.find_by_id(card_id).is_some_and(|c| c.is_aura_now())
                         {
                             events.push(GameEvent::AuraAttached { aura: card_id, attached_to: tid });
                         }
@@ -3560,31 +3745,17 @@ impl GameState {
                         });
                     }
 
-                    // Blitz (CR 702.152): the blitzed creature gains haste and
-                    // "When this creature dies, draw a card," and is sacrificed
-                    // at the beginning of the next end step. Grant haste on the
-                    // entering instance and arm the two delayed triggers.
-                    if self.battlefield.find_by_id(card_id).is_some_and(|c| c.blitzed)
-                        && let Some(dies) = self.dies_this_turn_watch(card_id)
-                    {
-                        self.grant_keyword_eot(card_id, Keyword::Haste);
-                        // CR 400.7 — the object's, not the card's: a blinked
-                        // blitzed creature has no "when this dies" (and the watch
-                        // lasts while the object does, CR 702.152a).
-                        self.delayed_triggers.push(crate::game::types::DelayedTrigger {
-                            controller: caster,
-                            source: card_id,
-                            kind: dies,
-                            effect: Effect::Draw {
-                                who: crate::effect::Selector::You,
-                                amount: crate::effect::Value::Const(1),
-                            },
-                            target: None,
-                            bound_token: None,
-                            bound_subject: None,
-                            fires_once: true,
-                            expires_after_turn: None,
-                        });
+                    // Blitz (CR 702.152a): for as long as it is this object it has
+                    // haste and "When this creature dies, draw a card" — its own
+                    // abilities, whoever controls it — and its caster sacrifices it
+                    // at the beginning of the next end step.
+                    if let Some(c) = self.battlefield.find_by_id_mut(card_id).filter(|c| c.blitzed) {
+                        let def = c.bake_grant();
+                        def.keywords.push(Keyword::Haste);
+                        def.triggered_abilities.push(crate::effect::shortcut::on_dies(Effect::Draw {
+                            who: crate::effect::Selector::You,
+                            amount: crate::effect::Value::Const(1),
+                        }));
                         self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                             controller: caster,
                             source: card_id,
@@ -3601,11 +3772,9 @@ impl GameState {
                     // Warp (EOE): a permanent cast for its warp cost is exiled
                     // at the beginning of the next end step and may be recast
                     // from exile later for its full cost. Arm a delayed
-                    // exile-then-grant-may-play; clear the flag once consumed.
-                    if let Some(c) = self.battlefield.find_by_id_mut(card_id)
-                        && c.warped
-                    {
-                        c.warped = false;
+                    // exile-then-grant-may-play. The flag stays: Full Bore asks
+                    // it of the permanent.
+                    if self.battlefield_find(card_id).is_some_and(|c| c.warped) {
                         self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                             controller: caster,
                             source: card_id,
@@ -3618,7 +3787,7 @@ impl GameState {
                                 },
                                 Effect::GrantMayPlay {
                                     what: crate::effect::Selector::LastMoved,
-                                    duration: crate::card::MayPlayDuration::WhileExiled,
+                                    duration: crate::card::MayPlayDuration::WhileExiledFromALaterTurn,
                                     to_owner: true,
                                     exile_after: false,
                                     pay_own_cost: true,
@@ -3907,8 +4076,21 @@ impl GameState {
                 target_bound,
                 division,
                 opponent_picks,
+                host,
             } => {
-                self.note_resolving_division(division);
+                if self.scratch.host_then.is_some() {
+                    self.scratch.host_then = None;
+                }
+                let effect = match host {
+                    Some(host) => {
+                        if self.source_or_last_known(source).is_some_and(|c| c.attached_to.is_none()) {
+                            self.scratch.host_then = Some(host.0);
+                        }
+                        self.about_its_host_then(source, host, effect)
+                    }
+                    None => effect,
+                };
+                self.note_resolving_division(division, target.as_ref(), &additional_targets);
                 self.note_resolving_opponent_picks(opponent_picks, target.as_ref(), &additional_targets);
                 // `mana_spent_by_color` is empty for every trigger and every
                 // activation that paid no coloured mana, and the field is
@@ -4060,12 +4242,14 @@ impl GameState {
         self.pending_permanent_deaths.clear();
         let mut events = Vec::new();
         while let Some(item) = self.stack.pop() {
-            if let StackItem::Spell { card, .. } = item
-                && !card.is_token
-            {
-                let cid = card.id;
-                self.exile.push(*card);
-                events.push(GameEvent::PermanentExiled { card_id: cid });
+            match item {
+                StackItem::Spell { card, .. } if !card.is_token => {
+                    let cid = card.id;
+                    self.exile_off_stack(*card);
+                    events.push(GameEvent::PermanentExiled { card_id: cid });
+                }
+                StackItem::Trigger { source, activated: false, .. } => self.rearm_state_triggers(source),
+                _ => {}
             }
         }
         // CR 725.1b — remove all attackers and blockers from combat; a combat
@@ -4111,7 +4295,7 @@ impl GameState {
                 && !card.is_token
             {
                 let cid = card.id;
-                self.exile.push(*card);
+                self.exile_off_stack(*card);
                 events.push(GameEvent::PermanentExiled { card_id: cid });
             }
         }
@@ -4243,12 +4427,8 @@ impl GameState {
                 break;
             }
             let card = self.players[p].library.remove(0);
-            let cid = card.id;
             let is_land = card.definition.card_types.contains(&CardType::Land);
-            if !self.route_to_graveyard(card, &mut events) {
-                self.note_milled(p, cid);
-                events.push(GameEvent::CardMilled { player: p, card_id: cid });
-            }
+            self.mill_card(p, card, &mut events);
             if !is_land {
                 self.players[p].rad_counters = self.players[p].rad_counters.saturating_sub(1);
                 // Strong, the Brutish Thespian — the radiation heals instead.
@@ -4379,6 +4559,9 @@ impl GameState {
                     idx += 1;
                 }
             }
+            for &id in &to_phase_out {
+                self.end_effects_tracking(id);
+            }
         }
         // CR 702.26 — "when this phases in" triggers. Phasing in isn't an ETB,
         // so we dispatch a dedicated `PermanentPhasedIn` event for each.
@@ -4476,7 +4659,7 @@ impl GameState {
     pub(crate) fn stun_counters_stay(&self, seat: usize) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            !self.same_team(c.controller, seat)
+            self.reaches_foe(c.controller, seat)
                 && self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::OpponentsStunCountersStay))
         })
     }
@@ -4518,7 +4701,7 @@ impl GameState {
         }
         // Turn-scoped player locks (Bontu's Last Reckoning, Blinding Beam).
         let pl = &self.players[card.controller];
-        if (pl.lands_dont_untap_next_untap > 0 && card.definition.is_land())
+        if (pl.lands_dont_untap_next_untap > 0 && self.is_land_now(card))
             || (pl.artifacts_dont_untap_next_untap > 0 && self.source_is_artifact(card_id))
             || (pl.creatures_dont_untap_next_untap > 0 && self.computed_is_creature(card))
             || pl.skip_next_untap_step > 0
@@ -4539,7 +4722,7 @@ impl GameState {
         if self.cant_become_untapped(card_id) {
             return true;
         }
-        self.battlefield.iter().any(|c| {
+        self.battlefield.iter().chain(self.command_zone_sources()).any(|c| {
             self.live_statics(c).iter().filter_map(|sa| self.active_static(&sa.effect, c)).any(|effect| match effect {
                 StaticEffect::PreventUntap { applies_to: Selector::This } => c.id == card_id,
                 StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(inner) }
@@ -4561,10 +4744,11 @@ impl GameState {
                         Selector::AttachedTo(inner) if matches!(**inner, Selector::This) => {
                             c.attached_to == Some(card_id)
                         }
-                        Selector::EachPermanent(req) => self.evaluate_requirement(
+                        Selector::EachPermanent(req) => self.evaluate_requirement_static(
                             req,
                             &crate::game::types::Target::Permanent(card_id),
                             c.controller,
+                            Some(c.id),
                         ),
                         _ => false,
                     };
@@ -4692,7 +4876,7 @@ impl GameState {
             (0..self.players.len())
                 .filter(|&seat| {
                     self.battlefield.iter().any(|c| {
-                        !self.same_team(c.controller, seat)
+                        self.reaches_foe(c.controller, seat)
                             && self.live_statics(c)
                                 .iter()
                                 .any(|sa| matches!(sa.effect, StaticEffect::OpponentsStunCountersStay))
@@ -4741,7 +4925,7 @@ impl GameState {
             // so a static-free board walked the whole battlefield to answer
             // "no" 23 times. It is a board-level answer: ask it once.
             if any_static {
-                for c in &self.battlefield {
+                for c in self.battlefield.iter() {
                     if !self.on_active_team(c.controller)
                         && !u.contains(&c.controller)
                         && c.definition.static_abilities.iter().any(|sa| {
@@ -4749,6 +4933,17 @@ impl GameState {
                         })
                     {
                         u.push(c.controller);
+                    }
+                }
+                // Horizon Boughs: everybody's, on every untap step.
+                for q in 0..self.players.len() {
+                    if !u.contains(&q)
+                        && self.players[q].is_alive()
+                        && self.command_static_sources(q).any(|c| {
+                            self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::UntapAllYoursEachUntapStep))
+                        })
+                    {
+                        u.push(q);
                     }
                 }
             }
@@ -4846,7 +5041,7 @@ impl GameState {
                             .filter(|c| {
                                 c.controller == *seat
                                     && c.tapped
-                                    && c.definition.card_types.contains(t)
+                                    && self.computed_has_card_type(c, t.clone())
                             })
                             .count()
                     };
@@ -4865,7 +5060,7 @@ impl GameState {
             if !matrix_choice.is_empty() {
                 for c in &self.battlefield {
                     if let Some(t) = matrix_choice.get(&c.controller)
-                        && !c.definition.card_types.contains(t)
+                        && !self.computed_has_card_type(c, t.clone())
                     {
                         blocked.insert(c.id);
                     }
@@ -4882,7 +5077,7 @@ impl GameState {
             // An empty slice answers that without a per-permanent test.
             let prevent_scan: &[crate::card::CardInstance] =
                 if any_static { &self.battlefield } else { &[] };
-            for c in prevent_scan {
+            for c in prevent_scan.iter().chain(self.command_zone_sources()) {
                 // Behind any gate the static wears ("if this Aura has a net counter on it").
                 for effect in self.live_statics(c).iter().filter_map(|sa| self.active_static(&sa.effect, c)) {
                     match effect {
@@ -4978,7 +5173,9 @@ impl GameState {
                 (t || c.untap_locked_by.is_some(), pr || c.untap_locked_while_present.is_some())
             },
         );
+        let held_up = self.creatures_held_up_by_tapped_sources();
         let any_lock_source = any_tap_lock
+            || !held_up.is_empty()
             || self.temporary_control.iter().any(|tc| tc.while_source_tapped);
         let lock_sources: crate::fxhash::HashSet<crate::card::CardId> = if !any_lock_source {
             crate::fxhash::HashSet::default()
@@ -4992,6 +5189,7 @@ impl GameState {
                         .filter(|tc| tc.while_source_tapped)
                         .filter_map(|tc| tc.source),
                 )
+                .chain(held_up)
                 .filter(|id| {
                     self.battlefield_find(*id).is_some_and(|c| {
                         c.definition.keywords.has_kw(&crate::card::Keyword::MayChooseNotToUntap)
@@ -5077,7 +5275,13 @@ impl GameState {
             }
             let mut set = crate::fxhash::HashSet::default();
             for (id, seat, name) in asking {
-                if let crate::decision::DecisionAnswer::Bool(true) =
+                // A headless seat keeps down what still locks something.
+                if lock_sources.contains(&id) {
+                    let ask = format!("Leave {name} tapped?");
+                    if self.person_says(seat, Some(id), ask, OptionalKind::Neutral).unwrap_or(true) {
+                        set.insert(id);
+                    }
+                } else if let crate::decision::DecisionAnswer::Bool(true) =
                     self.decide_for(seat, &crate::decision::Decision::OptionalTrigger {
                         source: id,
                         description: format!("Leave {name} tapped?"),
@@ -5163,6 +5367,8 @@ impl GameState {
                 c.untap_skip_seat = None;
             }
         }
+        let (instead_n, counters_instead) = self.counters_instead_of_untapping(p);
+        let mut replaced_untaps: Vec<CardId> = Vec::new();
         for card in self.battlefield.iter_mut() {
             if untappers.contains(&card.controller) || filtered_untap.contains(&card.id) {
                 // Summoning sickness clears only for the *active* player at the
@@ -5191,14 +5397,6 @@ impl GameState {
                         card.skip_next_untap = false;
                     }
                     card.clear_summoning_sickness();
-                    continue;
-                }
-                // Entrancing Lyre — a lock source keeps itself tapped while it
-                // still locks a creature.
-                if card.tapped && lock_sources.contains(&card.id) {
-                    if active {
-                        card.clear_summoning_sickness();
-                    }
                     continue;
                 }
                 // Goblin Rock Sled / Tangle Kelp — "doesn't untap … if it
@@ -5255,6 +5453,11 @@ impl GameState {
                 }
                 // CR 614 — the untap itself is replaced: Freyalise's Winds takes the counters off instead, Bewitching
                 // Leechcraft asks for one.
+                if active && card.tapped && counters_instead.contains(&card.id) {
+                    card.clear_summoning_sickness();
+                    replaced_untaps.push(card.id);
+                    continue;
+                }
                 if active && card.tapped {
                     if let Some(kind) = untap_replacing.iter().copied().find(|k| card.counter_count(*k) > 0) {
                         let n = card.counter_count(kind);
@@ -5379,6 +5582,7 @@ impl GameState {
                 }
             }
         }
+        self.put_untap_counters(instead_n, replaced_untaps, &mut untapped_now);
         untapped_now
     }
 
@@ -5400,7 +5604,9 @@ impl GameState {
         // value: each is a `DerefMut` on a CoW `CardData`, i.e. a deep copy
         // of the permanent, and on a quiet board none of these flags is set.
         self.note_combat_history();
-        for card in self.battlefield.iter_mut() {
+        // The phased-out too: their time runs as well (CR 702.26f).
+        let away = if self.phased_out.is_empty() { None } else { Some(self.phased_out.iter_mut()) };
+        for card in self.battlefield.iter_mut().chain(away.into_iter().flatten()) {
             if card.cold_any(|k| k.goaded_by.iter().any(|&g| ends(g))) {
                 card.goaded_by.retain(|&g| !ends(g));
             }
@@ -5508,6 +5714,9 @@ impl GameState {
         if !self.rebound_granted_spells.is_empty() {
             self.rebound_granted_spells.clear();
         }
+        if !self.spell_keyword_grants.is_empty() {
+            self.spell_keyword_grants.clear();
+        }
         if !self.convoked_by.is_empty() {
             self.convoked_by.clear();
         }
@@ -5533,6 +5742,7 @@ impl GameState {
                 p.creatures_that_damaged_me_this_turn.iter().filter_map(of).map(|c| c.definition.name).collect()
             })
             .collect();
+        let plane_silenced = self.cold.planar.silenced.clone();
         for (pl, damagers) in self.players.iter_mut().zip(damagers) {
             // `Player` is a CoW handle over `PlayerData`, so each of the ~55
             // writes below was its own `Player::deref_mut` -> `Arc::make_mut`.
@@ -5588,6 +5798,7 @@ impl GameState {
             pl.steals_opponent_tokens_this_turn = false;
             pl.poison_capped_this_turn = false;
             pl.lost_life_last_turn = pl.lost_life_this_turn;
+            pl.drew_last_turn = pl.cards_drawn_this_turn > 0;
             pl.lost_life_this_turn = false;
             pl.life_lost_this_turn = 0;
             if !damagers.is_empty() || !pl.last_turns_damager_names.is_empty() {
@@ -5630,6 +5841,9 @@ impl GameState {
                 }
             }
             pl.cant_cast_noncreature_this_turn = pl.noncreature_locked_by != 0;
+            if !pl.locks_until_turn_of.is_empty() {
+                pl.locks_until_turn_of.retain(|l| !team.has(l.by));
+            }
             pl.free_spells_from_hand_this_turn = false;
             pl.play_from_graveyard_this_turn = false;
             if pl.used_graveyard_this_turn {
@@ -5637,7 +5851,7 @@ impl GameState {
             }
             pl.graveyard_bound_exiled_this_turn = false;
             // Innocuous Researcher's lock outlasts the boundary.
-            pl.silenced_this_turn = pl.silenced_until_their_turn;
+            pl.silenced_this_turn = pl.silenced_until_their_turn || plane_silenced.contains(&pl.id.0);
             pl.warped_spell_this_turn = false;
             pl.searched_library_this_turn = false;
             pl.flipped_coin_this_turn = false;
@@ -5658,8 +5872,8 @@ impl GameState {
             if !pl.milled_ids_this_turn.is_empty() {
                 pl.milled_ids_this_turn.clear();
             }
-            if pl.surveiled_this_turn != 0 {
-                pl.surveiled_this_turn = 0;
+            if !pl.binned_from_library_this_turn.is_empty() {
+                pl.binned_from_library_this_turn.clear();
             }
             pl.descended_this_turn = false;
             pl.descend_count_this_turn = 0;
@@ -5713,7 +5927,7 @@ impl GameState {
             // Warped Space's once-per-turn free cast from exile.
             pl.free_exile_cast_used_this_turn = false;
             pl.life_alt_cast_used_this_turn = false;
-            pl.zero_alt_cast_used_this_turn = false;
+            pl.zero_alt_casts_this_turn = 0;
             if !pl.free_type_cast_budgets.is_empty() {
                 pl.free_type_cast_budgets.clear();
             }
@@ -5737,6 +5951,9 @@ impl GameState {
             }
             // Johann's once-per-turn top-of-library cast resets each turn.
             pl.cast_from_library_top_this_turn = false;
+        }
+        if self.exile.arrivals() != 0 {
+            self.exile.take_arrivals();
         }
         // Azor's "during that player's next turn" cast locks arm now (after the per-turn clear above); a
         // departed seat's are dropped.
@@ -5769,17 +5986,20 @@ impl GameState {
             // "For the first time each turn" life-gain gates key on the same
             // turn boundary.
             pl.gained_life_earlier_this_turn = false;
+            if pl.life_gain_events_this_turn != 0 {
+                pl.life_gain_events_this_turn = 0;
+            }
             if pl.token_batches_this_turn != 0
                 || pl.surveil_batches_this_turn != 0
                 || pl.scry_batches_this_turn != 0
                 || pl.life_loss_batches_this_turn != 0
-                || pl.first_batches_this_turn != [0; 3]
+                || pl.first_batches_this_turn != [0; 4]
             {
                 pl.token_batches_this_turn = 0;
                 pl.surveil_batches_this_turn = 0;
                 pl.scry_batches_this_turn = 0;
                 pl.life_loss_batches_this_turn = 0;
-                pl.first_batches_this_turn = [0; 3];
+                pl.first_batches_this_turn = [0; 4];
             }
             // Cards drawn "this turn" is the same kind of tally: every seat
             // draws on other players' turns (Elenda and Azor's end step,
@@ -5942,7 +6162,7 @@ impl GameState {
         if self.players[p].all_damage_prevented_until_next_turn {
             self.players[p].all_damage_prevented_until_next_turn = false;
         }
-        if self.players[p].attackable_only_by_until_next_turn.is_some() {
+        if self.players[p].attackable_only_by_until_next_turn.is_some() && !self.cold.planar.no_attacks_on.contains(&p) {
             self.players[p].attackable_only_by_until_next_turn = None;
         }
         // Memory Vessel's hand lock binds every seat until *its* controller's
@@ -6261,7 +6481,19 @@ impl GameState {
         clear_cold!(self.entered_from_hand_this_turn);
         clear_cold!(self.token_deaths_replaced);
         // CR 603.3d — "triggers only once each turn" abilities reset.
-        clear_cold!(self.triggered_once_per_turn_used);
+        if !self.triggered_once_per_turn_used.is_empty() {
+            // "Only once" is spent for good.
+            let ever = |g: &Self, (id, i): (CardId, usize)| {
+                g.battlefield_find(id)
+                    .and_then(|c| c.definition.triggered_abilities.get(i))
+                    .is_some_and(|t| t.event.once_ever)
+            };
+            let kept: Vec<_> = self.triggered_once_per_turn_used.iter().copied().filter(|&k| ever(self, k)).collect();
+            clear_cold!(self.triggered_once_per_turn_used);
+            for k in kept {
+                self.triggered_once_per_turn_used.insert(k);
+            }
+        }
         clear_cold!(self.per_subject_trigger_uses);
         // Single Combat — the creature/planeswalker cast lock ends at the end
         // of the registerer's first turn strictly after it was registered
@@ -6296,7 +6528,11 @@ impl GameState {
             || self.in_additional_beginning_phase
             || self.additional_beginning_phases_after_combat != 0
             || self.additional_beginning_returns_to_main
+            || !self.steps_after_phase.is_empty()
+            || self.after_those_steps.is_some()
         {
+            self.steps_after_phase.clear();
+            self.after_those_steps = None;
             self.additional_beginning_phases = 0;
             self.in_additional_beginning_phase = false;
             self.additional_beginning_phases_after_combat = 0;
@@ -6338,8 +6574,11 @@ impl GameState {
         // Clear the per-turn "permanents gained a counter this turn"
         // tracker (used by Fractal Tender's end-step trigger). Resetting
         // at cleanup is the canonical "until end of turn" scope.
-        clear_turn!(self.permanents_gained_counter_this_turn);
         clear_turn!(self.p1p1_put_this_turn);
+        clear_turn!(self.planeswalked_to);
+        if self.turn.nothing_enters_from_exile {
+            self.turn.nothing_enters_from_exile = false;
+        }
         clear_turn!(self.hand_arrivals);
         clear_turn!(self.exiled_from_graveyard_this_turn);
         self.turn.p1p1_on_permanent_seats = 0;
@@ -6352,7 +6591,6 @@ impl GameState {
         clear_turn!(self.granted_cast_mv_caps);
         clear_turn!(self.played_this_way_triggers);
         clear_turn!(self.creature_damage_sources);
-        clear_cold!(self.permanents_amplified_counter_this_turn);
         // CR 603-style "Nth time this turn" escalation counters reset.
         clear_cold!(self.ability_resolutions_this_turn);
         // Until-end-of-turn granted triggers end (Rabid Attack, Root
@@ -6368,6 +6606,8 @@ impl GameState {
         // (Wilt in the Heat).
         clear_turn!(self.dies_to_exile_eot);
         clear_turn!(self.dying_creatures_exiled);
+        clear_turn!(self.gone_tokens);
+        clear_turn!(self.more_loyalty_uses);
         if self.replacement_effects.iter().any(|r| r.until_eot) {
             self.replacement_effects.retain(|r| !r.until_eot);
         }
@@ -6378,6 +6618,7 @@ impl GameState {
         clear_turn!(self.combat_damage_becomes_draws);
         clear_turn!(self.mirrormind_used);
         clear_cold!(self.damage_exiles_victim_eot);
+        clear_cold!(self.healed_instead_of_destroyed_eot);
         clear_cold!(self.damage_denies_regen_eot);
         // Expire event-keyed "when [card] dies this turn" delayed triggers
         // that never fired (CR 603.4 — the "this turn" window closes). A
@@ -6436,12 +6677,15 @@ impl GameState {
                         | crate::game::types::DelayedKind::WhenCardAttacksUnblockedThisTurn(_)
                         | crate::game::types::DelayedKind::MatchingCreatureBlocksThisTurn(_)
                         | crate::game::types::DelayedKind::SourceDealsDamageThisTurn(_)
+                        | crate::game::types::DelayedKind::WhenCardDealtDamageThisTurn(_)
+                        | crate::game::types::DelayedKind::WhenCardDealtDamageByAttackerThisTurn(_)
                         | crate::game::types::DelayedKind::SourceDealsCombatDamageToPlayerThisTurn(_)
                         | crate::game::types::DelayedKind::YouGainLifeThisTurn
                         | crate::game::types::DelayedKind::CombatDamageToYouPreventedThisTurn
                         | crate::game::types::DelayedKind::CardEntersOpponentGraveyardThisTurn
                         | crate::game::types::DelayedKind::OpponentCausesYouToDiscardThisTurn
-                        | crate::game::types::DelayedKind::OpponentPermanentDamagesYouThisTurn
+                        | crate::game::types::DelayedKind::OpponentPermanentDamagesYouThisTurn(_)
+                        | crate::game::types::DelayedKind::OfferedThisTurn
                 )
         });
         // CR 514.2 / CR 615.1 — "this turn" combat damage prevention
@@ -6483,6 +6727,9 @@ impl GameState {
         if !self.blocks_declared_this_turn.is_empty() {
             self.keep_blocked_for_history();
             self.blocks_declared_this_turn.clear();
+            if self.combat_blocks_from != 0 {
+                self.combat_blocks_from = 0;
+            }
         }
         clear_turn!(self.turn_granted_triggers);
         clear_cold!(self.cant_block_pairs);
@@ -6529,6 +6776,10 @@ impl GameState {
         self.creature_combat_damage_doublers = 0;
         clear_turn!(self.damage_sources_this_turn);
         clear_turn!(self.damage_by_source_this_turn);
+        clear_turn!(self.combat_damaged_a_creature_this_turn);
+        if !self.turn.recolored_spells.is_empty() || !self.turn.reworded_spells.is_empty() {
+            self.end_spell_changes();
+        }
         clear_turn!(self.sacrificed_this_turn);
         clear_turn!(self.noncombat_damage_bonus_this_turn);
         // Desperate Gambit's unspent doubler expires with the turn.
@@ -6615,6 +6866,17 @@ impl GameState {
         self.active_member_where(|pl| pl.is_alive() && pl.extra_turns > 0)
     }
 
+    /// CR 614.10a — "skip your next turn" is spent on an extra one too.
+    fn skips_the_turn(&mut self, p: usize) -> bool {
+        let owes = |g: &Self, q: usize| g.players[q].skip_turns > 0;
+        let team = |g: &Self, q| q == p || g.shared_team_turns && g.same_team(q, p);
+        let Some(q) = self.living_seats().find(|&q| team(self, q) && owes(self, q)) else {
+            return false;
+        };
+        self.players[q].skip_turns -= 1;
+        true
+    }
+
     /// The end of the turn: consume extra turns / skip-turn debt, advance the
     /// active player and turn number, and sweep expired play permissions.
     fn end_turn(&mut self) {
@@ -6656,20 +6918,24 @@ impl GameState {
         // belongs to; its Kang lock bit is spent with it either way.
         let mut taken = None;
         while let Some(p) = self.newest_extra_turn() {
-            let denied = self.extra_turn_denied_for(p) || self.offer_turn_skip_to_untap(p);
+            let denied = self.extra_turn_denied_for(p) || self.skips_the_turn(p) || self.offer_turn_skip_to_untap(p);
             let pl = &mut self.players[p];
             let bit = 1u32.checked_shl(pl.extra_turns - 1).unwrap_or(0);
             let locked = pl.power_up_locked_extra & bit != 0;
             if locked {
                 pl.power_up_locked_extra &= !bit;
             }
+            let no_schemes = pl.schemes_locked_extra & bit != 0;
+            if no_schemes {
+                pl.schemes_locked_extra &= !bit;
+            }
             pl.extra_turns -= 1;
             if !denied {
-                taken = Some((p, locked));
+                taken = Some((p, locked, no_schemes));
                 break;
             }
         }
-        if let Some((seat, locked)) = taken {
+        if let Some((seat, locked, no_schemes)) = taken {
             // The turn order picks up where it was interrupted.
             if !self.same_team(seat, active) && self.turn_rotation_from.is_none() {
                 self.turn_rotation_from = Some(active);
@@ -6682,6 +6948,9 @@ impl GameState {
             self.turn_number += 1;
             if locked {
                 self.players[active].power_up_locked_turn = Some(self.turn_number);
+            }
+            if no_schemes {
+                self.players[active].schemes_locked_turn = Some(self.turn_number);
             }
         } else {
             self.current_turn_is_extra = false;
@@ -6733,6 +7002,10 @@ impl GameState {
         }
         // An extra turn one member was given is the team's (CR 805.8).
         self.active_player_idx = self.primary_player(self.active_player_idx);
+        self.sync_planar_controller();
+        if self.cold.planar.walks_are_chaos_until_turn_of == Some(self.active_player_idx) {
+            self.cold.planar.walks_are_chaos_until_turn_of = None;
+        }
         // `Value::TurnsBegunBy`: whoever now holds the turn has begun one
         // more (the game's first turn never passes through here, so the
         // Value credits it to `starting_player`).
@@ -6768,6 +7041,8 @@ impl GameState {
                     }
                     crate::card::MayPlayDuration::UntilSeatsNextTurn { seat } => next_team.has(seat),
                     crate::card::MayPlayDuration::WhileExiled
+                    | crate::card::MayPlayDuration::WhileExiledColorlessAsAny
+                    | crate::card::MayPlayDuration::WhileExiledFromALaterTurn
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControls { .. }
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControlsPlaneswalker { .. }
                     | crate::card::MayPlayDuration::WhileExiledAfterAnotherSpell
@@ -7156,7 +7431,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.owner == p)
-            .map(|c| (c.id, c.controller, self.computed_is_creature(c), c.definition.is_land()))
+            .map(|c| (c.id, c.controller, self.computed_is_creature(c), self.is_land_now(c)))
             .collect();
         for &(id, ..) in &leavers {
             self.note_target_lki(id);
@@ -7359,6 +7634,9 @@ impl GameState {
         if !self.players[p].attraction_deck.is_empty() {
             self.players[p].attraction_deck.clear();
         }
+        if !self.players[p].contraption_deck.is_empty() {
+            self.players[p].contraption_deck.clear();
+        }
         // Emblems are objects in the command zone they own (CR 114.2).
         if !self.players[p].emblems.is_empty() {
             self.players[p].emblems.clear();
@@ -7382,7 +7660,7 @@ impl GameState {
         for mut card in orphaned {
             card.controller = card.owner;
             events.push(GameEvent::PermanentExiled { card_id: card.id });
-            self.exile.push(card);
+            self.exile_off_stack(card);
         }
         // CR 800.4d — a delayed triggered ability the departed player controls
         // can never be put onto the stack (`push_pending_trigger` refuses it),
@@ -7424,7 +7702,7 @@ impl GameState {
                 card.controller = card.owner;
                 if caster == p || card.exiled_off_the_stack() {
                     events.push(GameEvent::PermanentExiled { card_id: card.id });
-                    self.exile.push(card);
+                    self.exile_off_stack(card);
                 } else if let Some(card) = self.bottom_instead_of_graveyard(card) {
                     self.route_to_graveyard(card, events);
                 }
@@ -7555,9 +7833,19 @@ impl GameState {
                 .iter()
                 .filter(|c| c.controller == seat && c.sector.is_some())
                 .count();
-            for c in self.battlefield.iter_mut() {
-                if c.controller == seat && c.definition.is_creature() && c.sector.is_none() {
-                    c.sector = Some(Sector::ALL[next % Sector::ALL.len()]);
+            let unplaced: Vec<CardId> = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == seat && c.sector.is_none() && self.computed_is_creature(c))
+                .map(|c| c.id)
+                .collect();
+            for id in unplaced {
+                let of = self.battlefield_find(id).map_or("", |c| c.definition.name);
+                let named = self.person_picks_option(seat, Some(id), format!("Which sector for {of}?"), Sector::ALL.len(), || {
+                    Sector::ALL.iter().map(|s| format!("{s:?}")).collect()
+                });
+                if let Some(c) = self.battlefield.find_by_id_mut(id) {
+                    c.sector = Some(Sector::ALL[named.unwrap_or(next % Sector::ALL.len())]);
                     next += 1;
                 }
             }
@@ -7634,7 +7922,7 @@ impl GameState {
                 .iter()
                 .any(|tc| tc.card == id && tc.shapeshifter)
             {
-                self.temporary_copies.push(crate::game::TempCopy {
+                self.temporary_copies.push(crate::game::TempCopy { in_pile: false,
                     until_turn_of: None,
                     card: id,
                     original: Some(printed.clone()),
@@ -7735,8 +8023,11 @@ impl GameState {
         // After the loop: its `sba_scan_bits` calls are what raise the flag.
         if crate::card::static_grant_seen()
             && self.battlefield.iter().any(|c| {
+                // As printed: the fold may read nothing the zone's write counter
+                // misses, and a strip (a Domestication that lost its abilities) isn't
+                // on the card. The sweep behind the flag asks what is live.
                 c.gather_scan_bits() & crate::card::gather_spec::HAS_STATICS != 0
-                    && self.live_statics(c)
+                    && c.definition.static_abilities
                         .iter()
                         .any(|sa| {
                             matches!(
@@ -7795,7 +8086,6 @@ impl GameState {
         s.pm_both = packed & (1 << SBA_PM_BOTH) != 0;
         s.flip_keyword = m & b::FLIP_KEYWORD != 0;
         s.flip_predicate = m & b::FLIP_PREDICATE != 0;
-        s.sacrifice_when = m & b::SACRIFICE_WHEN != 0;
         s.state_trigger = m & b::STATE_TRIGGER != 0;
         s.steal_penalty = m & b::STEAL_PENALTY != 0;
         s.no_other = m & b::NO_OTHER != 0;
@@ -7824,6 +8114,7 @@ impl GameState {
                 matches!(
                     e.modification,
                     crate::game::layers::Modification::AddSupertype(crate::card::Supertype::Legendary)
+                        | crate::game::layers::Modification::RemoveSupertype(crate::card::Supertype::Legendary)
                 )
             });
         s
@@ -7929,7 +8220,7 @@ impl GameState {
         let computed_toughness = cp.map(|cp| cp.toughness).unwrap_or(c.toughness());
         // Toughness ≤ 0 kills even indestructible creatures.
         if computed_toughness <= 0 {
-            return true;
+            return !cp.is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::SurvivesZeroToughness));
         }
         // CR 704.5g: lethal damage = damage >= toughness.
         // CR 704.5h: any damage from a deathtouch source is lethal.
@@ -8082,6 +8373,10 @@ impl GameState {
         // found it: a protector destroyed below still covers its seat here.
         let cover = if mid_resolution { Default::default() } else { self.loss_cover_at_pass_start() };
 
+        // A challenge deck's seat has no life of its own (`challenge.rs`).
+        if self.challenge.is_some() {
+            self.settle_challenge(events);
+        }
         // CR 904.10 — a face-up non-ongoing scheme is abandoned once no scheme
         // trigger is left on the stack.
         self.sweep_finished_schemes();
@@ -8203,32 +8498,10 @@ impl GameState {
             scan = self.sba_board_scan();
         }
 
-        // CR 603.8 — "when [condition], sacrifice this" state trigger
-        // (Phylactery Lich). Evaluated from each carrier's own controller.
-        if scan.sacrifice_when {
-            let sacrifice_when: Vec<(CardId, usize)> = self
-                .battlefield
-                .iter()
-                // CR 113.10b — a state trigger is an ability: none on a stripped permanent.
-                .filter(|c| c.definition.sacrifice_when.is_some() && !self.lost_all_abilities(c.id))
-                .map(|c| (c.id, c.controller))
-                .collect();
-            for (id, ctrl) in sacrifice_when {
-                let Some(pred) =
-                    self.battlefield_find(id).and_then(|c| c.definition.sacrifice_when.clone())
-                else {
-                    continue;
-                };
-                let ctx = crate::game::effects::EffectContext::for_ability(id, ctrl, None);
-                if self.evaluate_predicate(&pred, &ctx) {
-                    self.sacrifice_one(id, ctrl, events);
-                }
-            }
-        }
-
         // CR 603.8 — the general state trigger: "When [condition], [effect]."
         // Latched per permanent so it goes on the stack once while the
-        // condition holds and re-arms once it's false again.
+        // condition holds; re-armed once it's false with none waiting, and
+        // as one is countered (`rearm_state_triggers`).
         let state_triggers: Vec<(CardId, usize)> = if scan.state_trigger {
             self.battlefield
                 .iter()
@@ -8238,15 +8511,25 @@ impl GameState {
         } else {
             Vec::new()
         };
-        for (id, ctrl) in state_triggers {
-            let Some(st) =
-                self.battlefield_find(id).and_then(|c| c.definition.state_trigger.clone())
+        // Aretopolis: a face-up plane's, from the command zone.
+        let on_planes: Vec<(CardId, usize)> = self
+            .command_zone_sources()
+            .filter(|c| c.definition.state_trigger.is_some())
+            .map(|c| (c.id, c.controller))
+            .collect();
+        for (id, ctrl) in state_triggers.into_iter().chain(on_planes) {
+            let Some(st) = self
+                .battlefield_find(id)
+                .or_else(|| self.command_card(id))
+                .and_then(|c| c.definition.state_trigger.clone())
             else {
                 continue;
             };
             let ctx = crate::game::effects::EffectContext::for_ability(id, ctrl, None);
             if !self.evaluate_predicate(&st.condition, &ctx) {
-                self.state_trigger_armed.remove(&id);
+                if self.state_trigger_armed.contains(&id) && !self.state_trigger_waits(id, &st.effect) {
+                    self.state_trigger_armed.remove(&id);
+                }
                 continue;
             }
             if self.state_trigger_armed.insert(id) {
@@ -8322,9 +8605,14 @@ impl GameState {
                         controller: thief,
                         effect: Effect::Seq(vec![
                             Effect::SacrificeSource,
-                            Effect::DealDamage {
-                                to: crate::effect::Selector::Player(crate::effect::PlayerRef::You),
-                                amount: crate::card::Value::Const(dmg as i32),
+                            // "If the player does."
+                            Effect::If {
+                                cond: crate::effect::Predicate::PlayerSacrificedThisResolution(crate::effect::PlayerRef::You),
+                                then: Box::new(Effect::DealDamage {
+                                    to: crate::effect::Selector::Player(crate::effect::PlayerRef::You),
+                                    amount: crate::card::Value::Const(dmg as i32),
+                                }),
+                                else_: Box::new(Effect::Noop),
                             },
                         ]),
                         subject: None,
@@ -8355,6 +8643,8 @@ impl GameState {
             let all = std::mem::take(&mut self.temporary_control);
             let mut ended = Vec::with_capacity(all.len());
             for tc in &all {
+                // CR 702.26f — phased out, it ends what tracks it, not what tracks its thief.
+                let away = self.phased_out.iter().any(|c| c.id == tc.card);
                 let holds = (!tc.while_source_tapped
                     || tc.source.and_then(|s| self.battlefield_find(s)).is_some_and(|c| c.tapped))
                     && (!tc.while_source_attached
@@ -8363,7 +8653,7 @@ impl GameState {
                         }))
                     && (!tc.while_you_control_source
                         || tc.source.and_then(|s| self.battlefield_find(s)).is_some_and(|src| {
-                            self.battlefield_find(tc.card).is_some_and(|c| c.controller == src.controller)
+                            away || self.battlefield_find(tc.card).is_some_and(|c| c.controller == src.controller)
                         }))
                     && tc.while_counter.is_none_or(|k| {
                         self.battlefield_find(tc.card).is_some_and(|c| c.counter_count(k) > 0)
@@ -8493,11 +8783,7 @@ impl GameState {
                 .partition(|(_, s, _)| self.battlefield_find(*s).is_none());
             self.grants_while_source = kept;
             for (perm, _, ability) in ended {
-                if let Some(c) = self.battlefield_find_mut(perm)
-                    && let Some(i) = c.granted_activated_abilities.iter().position(|a| *a == ability)
-                {
-                    c.granted_activated_abilities.remove(i);
-                }
+                self.drop_activated_grant(perm, &ability);
             }
         }
 
@@ -8578,7 +8864,9 @@ impl GameState {
                     )
             });
             if !alone {
-                self.no_other_sacrifice_armed.remove(&id);
+                if self.no_other_sacrifice_armed.contains(&id) && !self.state_trigger_waits(id, &Effect::SacrificeSource) {
+                    self.no_other_sacrifice_armed.remove(&id);
+                }
             } else if self.no_other_sacrifice_armed.insert(id) {
                 self.push_pending_trigger(
                     crate::game::types::PendingTriggerPush {
@@ -8705,11 +8993,12 @@ impl GameState {
             // grant is live; otherwise the printed supertype is authoritative.
             let supertype_grant_active = scan.supertype_grant;
             let is_legendary = |c: &CardInstance| -> bool {
-                c.definition.supertypes.contains(&Supertype::Legendary)
-                    || (supertype_grant_active
-                        && self
-                            .computed_permanent(c.id)
-                            .is_some_and(|cp| cp.supertypes().contains(&Supertype::Legendary)))
+                if supertype_grant_active {
+                    // Gained or lost ("except it isn't legendary", put on by an effect).
+                    self.is_legendary_here(c)
+                } else {
+                    c.definition.supertypes.contains(&Supertype::Legendary)
+                }
             };
             // CR 704.5j — Mirror Gallery turns the legend rule off entirely;
             // Mirror Box / Sakashima only for their controller's permanents,
@@ -8788,6 +9077,10 @@ impl GameState {
                 // skipped: the legend rule doesn't apply to them.
                 let pair_exempt = |dups: &[CardId]| -> bool {
                     dups.len() == 2
+                        // "On the battlefield": a third under another player breaks the pair.
+                        && self.battlefield.iter().filter(|c| {
+                            self.battlefield_find(dups[0]).is_some_and(|d| d.definition.name == c.definition.name)
+                        }).count() == 2
                         && dups.iter().all(|id| {
                             self.battlefield_find(*id)
                                 .is_some_and(|c| c.definition.legend_pair_exempt && !self.lost_all_abilities(*id))
@@ -8851,28 +9144,7 @@ impl GameState {
         // supertype, all except the one with the newest timestamp go to their
         // owners' graveyards; on a timestamp tie ALL of them go. Unlike the
         // legend rule this is global, not per-controller.
-        let world_victims: Vec<CardId> = {
-            let worlds: Vec<(CardId, u64)> = if scan.world && !mid_resolution {
-                self.battlefield
-                    .iter()
-                    .filter(|c| c.definition.supertypes.contains(&Supertype::World))
-                    .map(|c| (c.id, c.battlefield_timestamp))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            if worlds.len() > 1 {
-                let newest = worlds.iter().map(|&(_, ts)| ts).max().unwrap();
-                let tied = worlds.iter().filter(|&&(_, ts)| ts == newest).count() > 1;
-                worlds
-                    .into_iter()
-                    .filter(|&(_, ts)| tied || ts != newest)
-                    .map(|(id, _)| id)
-                    .collect()
-            } else {
-                Vec::new()
-            }
-        };
+        let world_victims = if scan.world && !mid_resolution { self.world_rule_victims() } else { Vec::new() };
         // CR 704.5k — the world rule's victims go to the graveyard like the
         // legend rule's: a creature among them dies (CR 700.4).
         self.put_legend_rule_victims(world_victims, events);
@@ -9039,6 +9311,9 @@ impl GameState {
             if !dies_by_lethal_toughness && self.shed_counters_instead_of_destroyed(id, events) {
                 continue;
             }
+            if !dies_by_lethal_toughness && self.heal_instead_of_destroyed(id) {
+                continue;
+            }
             // CR 702.89 — umbra armor replaces destruction (not the
             // toughness-≤-0 SBA, which isn't destruction).
             if !dies_by_lethal_toughness && self.apply_umbra_armor(id, events) {
@@ -9090,8 +9365,11 @@ impl GameState {
                         // the battlefield" on an animated noncreature (Lembas)
                         // is a death too, as on the destroy / sacrifice path.
                         .filter(|t| match t.event.kind {
-                            EventKind::CreatureDied | EventKind::PermanentDied => !dies_suppressed,
-                            EventKind::PermanentLeavesBattlefield => true,
+                            EventKind::CreatureDied | EventKind::PermanentDied | EventKind::CreatureOrArtifactDied => {
+                                !dies_suppressed
+                            }
+                            // Hushbringer hushes a leaving that is a dying (2019-10-04 ruling).
+                            EventKind::PermanentLeavesBattlefield => !dies_suppressed || self.graveyard_exiled_for(c),
                             _ => false,
                         })
                         .filter(|t| matches!(
@@ -9143,10 +9421,10 @@ impl GameState {
                         continue;
                     }
                     riders.push((eq.id, eq.controller));
-                    let Some(bonus) = self.live_bonus(eq) else { continue };
+                    let Some(bonus) = self.host_bonus(eq) else { continue };
                     let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller_idx));
                     for ta in &bonus.triggered_abilities {
-                        if ta.event.kind == EventKind::CreatureDied && !dies_suppressed {
+                        if hears_its_bearer_die(&ta.event) && !dies_suppressed {
                             die_triggers.push((
                                 src,
                                 ta.effect.clone(),
@@ -9310,7 +9588,9 @@ impl GameState {
         };
         let any_defeated = !defeated_battles.is_empty();
         for id in defeated_battles {
-            if self.commander_game() {
+            if self.battlefield_find(id).is_some_and(|c| c.definition.is_control_point()) {
+                self.control_point_taken(id, events);
+            } else if self.commander_game() {
                 self.siege_defeated(id, events);
             } else {
                 self.defeat_battle(id, events);
@@ -9347,6 +9627,13 @@ impl GameState {
                         || c.definition.aura_enchant_filter().is_some_and(|f| {
                             !self.evaluate_requirement(f, &Target::Permanent(host), c.controller)
                         })
+                        // "Can't be enchanted by other Auras" (Consecrate Land).
+                        || self.battlefield.iter().any(|a| {
+                            a.id != c.id
+                                && a.attached_to == Some(host)
+                                && a.definition.equipped_bonus.as_ref().is_some_and(|b| b.no_other_auras)
+                                && !self.lost_all_abilities(a.id)
+                        })
                 }
             })
             .map(|c| c.id)
@@ -9379,15 +9666,15 @@ impl GameState {
             .filter(|c| c.definition.is_aura() && c.attached_to_player.is_none())
             // CR 704.5m — an unattached Aura whose own enters trigger will
             // attach it (Animate Dead, Necromancy) isn't orphaned while that
-            // trigger is on the stack; a fizzled one is swept next check. An
+            // trigger is on the stack or bound for it; a fizzled one is swept next check. An
             // Aura whose host left is orphaned regardless (Fool's Demise's
             // dies trigger used to keep it, and the returned host re-took it).
             .filter(|c| {
                 c.attached_to.is_some()
-                    || !self.stack.iter().any(|item| {
-                    matches!(item, crate::game::types::StackItem::Trigger { source, .. }
-                        if *source == c.id)
-                })
+                    || !(self.scratch.arrival_triggers.iter().any(|t| t.source == c.id)
+                        || self.stack.iter().any(|item| {
+                            matches!(item, crate::game::types::StackItem::Trigger { source, .. } if *source == c.id)
+                        }))
             })
             .filter(|c| {
                 match c.attached_to {
@@ -9404,7 +9691,8 @@ impl GameState {
                     None => c.definition.attaches_itself() || c.is_token,
                     // CR 303.4d — an Aura that is also a creature enchants nothing.
                     Some(attached_id) => {
-                        self.battlefield.find_by_id(attached_id).is_none() || self.computed_is_creature(c)
+                        (self.battlefield.find_by_id(attached_id).is_none() && !self.follows_its_commander(c, attached_id))
+                            || self.computed_is_creature(c)
                     }
                 }
             })
@@ -9463,6 +9751,8 @@ impl GameState {
                 if let Some(p) = c.attached_to_player {
                     let pl = self.players.get(p)?;
                     let shed = !pl.is_alive()
+                        // CR 801.8 — nor is one out of range.
+                        || !self.player_in_range_of(c.controller, p)
                         || pl.protected_from_everything
                         || pl.protected_from_seat(c.controller)
                         || self.colors_here(c).iter().any(|col| pl.protection_colors_eot.contains(col));
@@ -9470,7 +9760,11 @@ impl GameState {
                 }
                 let host = c.attached_to?;
                 // A missing host is the sweep above's, not this pass's.
-                self.battlefield.find_by_id(host)?;
+                let its = self.battlefield.find_by_id(host)?.controller;
+                // CR 801.8
+                if !self.player_in_range_of(c.controller, its) {
+                    return Some(c.id);
+                }
                 // CR 704.5m — protection ("can't be Enchanted by") sheds an
                 // Aura of a protected quality. CR 702.16k — a
                 // `protection_keeps_auras` Aura (Spectra Ward) makes the host
@@ -9525,7 +9819,11 @@ impl GameState {
                     .enchantment_subtypes
                     .contains(&crate::card::EnchantmentSubtype::Role)
             }) {
-                if let Some(host) = c.attached_to {
+                if let Some(host) = c.attached_to
+                    && !self.battlefield_find(host).is_some_and(|h| {
+                        self.live_statics(h).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::KeepsEveryRole))
+                    })
+                {
                     by_host
                         .entry((host, c.controller))
                         .or_default()
@@ -9586,12 +9884,17 @@ impl GameState {
                 if self.computed_is_creature(c) {
                     return Some(c.id);
                 }
-                if !c.definition.is_equipment() {
-                    return self.battlefield.find_by_id(attached).is_none().then_some(c.id);
+                if !c.definition.is_equipment() && self.made_equipment(c).is_none() {
+                    // CR 704.5p — what isn't an Equipment any more (Bludgeon Brawl gone) is attached to nothing.
+                    let was_gear = c.definition.is_artifact() || c.definition.is_land();
+                    let stays = c.definition.has_fortify().is_some() || !was_gear;
+                    return (!stays || self.battlefield.find_by_id(attached).is_none()).then_some(c.id);
                 }
                 // Layer-aware: an animated land (Quirion Druid) is a legal
                 // host, and a creature that lost the type stops being one.
                 let is_still_legal = self.permanent_is_creature(attached)
+                    // CR 801.9
+                    && self.object_in_range_of(c.controller, attached)
                     // CR 702.16d — protection sheds it.
                     && !self.protection_bars_attaching(c, c.controller, attached)
                     // CR 301.5c — the printed "only to a [filter]" restriction
@@ -9765,8 +10068,11 @@ impl GameState {
                 // must see, so it repeats: commander damage and poison are not
                 // reset, and that loss comes back with the shield gone (a
                 // fuzzed 2-seat pod left a seat at 25 commander damage).
-                if let Some(throne) = self.apply_loss_exile_self(i) {
+                if let Some(throne) = self.apply_loss_exile_self(i, events) {
                     events.push(GameEvent::PermanentExiled { card_id: throne });
+                    continue;
+                }
+                if self.apply_loss_emblem(i, events) {
                     continue;
                 }
                 if self.apply_loss_transform_self(i, events) {
@@ -9793,9 +10099,9 @@ impl GameState {
                 newly_eliminated.push(i);
             }
         }
-        // CR 809.5b — a team loses when its emperor loses; the generals go
-        // out with them and leave under the same CR 800.4a rules.
-        newly_eliminated.extend(self.apply_emperor_losses());
+        // CR 809.5b, 810.8a — a team loses with its emperor, or with either of
+        // two who share a life total; they leave under the same CR 800.4a rules.
+        newly_eliminated.extend(self.apply_team_losses());
         if !newly_eliminated.is_empty() {
             self.push_chosen_player_loss_wins(&newly_eliminated);
         }
@@ -9902,7 +10208,9 @@ impl GameState {
     /// Attacking now, or (CR 603.10) an attacker that left the battlefield
     /// during this combat — "whenever an attacking creature dies" (Kardur).
     pub(crate) fn is_or_was_attacking(&self, id: CardId) -> bool {
-        self.attacking.iter().any(|a| a.attacker == id) || self.deaths.left_while_attacking.iter().any(|a| a.attacker == id)
+        self.attacking.iter().any(|a| a.attacker == id)
+            // One taken out of combat and still here attacks no longer (CR 506.4).
+            || self.deaths.left_while_attacking.iter().any(|a| a.attacker == id) && self.battlefield_find(id).is_none()
     }
 
     /// CR 506.4 — `self.attacking`/`self.block_map` are pruned when a
@@ -9911,6 +10219,9 @@ impl GameState {
         if let Some(a) = self.attack_for(id).copied() {
             self.deaths.left_while_attacking.push(a);
             self.attacking.retain(|a| a.attacker != id);
+        } else if self.battlefield_find(id).is_none() && self.deaths.left_while_attacking.iter().any(|a| a.attacker == id) {
+            // It had left combat before it left the battlefield: no attacker died.
+            self.deaths.left_while_attacking.retain(|a| a.attacker != id);
         }
         // CR 702.22f — a creature removed from combat leaves its band.
         // Cold-group guard (see `clear_cold!`): `iter_mut` on an empty list is
@@ -9933,6 +10244,9 @@ impl GameState {
     /// arms should use `remove_to_graveyard_with_triggers` or
     /// `sacrifice_one` instead (audit P3: death-funnel bypass family).
     pub fn remove_from_battlefield_to_graveyard_raw(&mut self, id: CardId) {
+        if self.cant_leave(id) {
+            return;
+        }
         // CR 614 — Lorcan's "if a Warlock you control would die, exile it
         // instead": read while the permanent is still on the battlefield, so
         // the Warlock type Lorcan's own effect gave it is on its type line.
@@ -9953,6 +10267,15 @@ impl GameState {
         let (was_creature, was_artifact) = self.battlefield.find_by_id(id).map_or((false, false), |c| {
             (self.computed_is_creature(c), self.computed_has_card_type(c, crate::card::CardType::Artifact))
         });
+        // The Doctor's Tomb: exiled, and its controller loses 2 life.
+        let plane_exiles = was_creature
+            .then(|| {
+                self.plane_statics().find_map(|(_, e)| match e {
+                    crate::effect::StaticEffect::DyingCreaturesExiledTheirControllersLose { n } => Some(*n),
+                    _ => None,
+                })
+            })
+            .flatten();
         // CR 113.10b — its own death replacements, read off the snapshot below,
         // are gone if it had lost all abilities (a frogged Firestorm Phoenix).
         let own_statics_live = self.battlefield.find_by_id(id).is_some_and(|c| self.statics_live(c));
@@ -9969,17 +10292,18 @@ impl GameState {
                         .any(|(p, f)| self.evaluate_requirement_static_on(f, c, *p, None))
             });
         let own_flags_live = !self.lost_all_abilities(id);
+        // "That creature's power" as it last was: anthems, Auras and formulas too (Ravenous Slime).
+        let slime_power = if self.board_redirects_deaths() {
+            self.battlefield_find(id).map_or(0, |c| self.effective_power(c).max(0) as u32)
+        } else {
+            0
+        };
         self.note_target_lki(id);
         self.note_departing_doubler(id);
         self.forget_host_if_stripped(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
             self.remove_from_combat(id);
-            // Churning Reservoir: an oil-countered permanent bound for a
-            // graveyard flips its controller's oil-activity flag.
-            if card.counter_count(crate::card::CounterType::Oil) > 0 {
-                self.players[card.controller].oil_activity_this_turn = true;
-            }
             // CR 122.1h — Finality counters (and Wilt in the Heat's
             // `dies_to_exile_eot`) redirect a death to exile; checked here
             // because the card is already off the battlefield before
@@ -10020,7 +10344,7 @@ impl GameState {
             {
                 self.death_replacers(id).find_map(|src| {
                     (src.controller != card.controller
-                        && !self.same_team(src.controller, card.controller)
+                        && self.reaches_foe(src.controller, card.controller)
                         && self.live_statics(src).iter().any(|sa| {
                             matches!(sa.effect, crate::effect::StaticEffect::ExileDyingOpponentCreaturesGrowingThis)
                         }))
@@ -10055,7 +10379,7 @@ impl GameState {
                 && was_creature
             {
                 let opposed = |src: &crate::card::CardInstance| {
-                    src.controller != card.controller && !self.same_team(src.controller, card.controller)
+                    src.controller != card.controller && self.reaches_foe(src.controller, card.controller)
                 };
                 self.death_replacers(id).find_map(|src| {
                     self.live_statics(src).iter().find_map(|sa| match sa.effect {
@@ -10081,7 +10405,6 @@ impl GameState {
             } else {
                 None
             };
-            let slime_power = card.power().max(0) as u32;
             // Darigaaz Reincarnated replaces its own death.
             let own_statics: &[crate::effect::StaticAbility] =
                 if own_statics_live { &card.definition.static_abilities } else { &[] };
@@ -10101,13 +10424,23 @@ impl GameState {
                 .filter(|src| self.statics_live(src))
                 .map(|src| (&src.definition, src.controller))
                 .chain(self_statics)
-                .any(|(def, ctrl)| {
-                    def.static_abilities.iter().any(|sa| {
-                        matches!(&sa.effect,
-                            crate::effect::StaticEffect::DiesToLibraryTopInstead { filter }
-                            if crate::game::layers::requirement_matches_card(filter, &card, ctrl))
-                    })
-                });
+                .flat_map(|(def, ctrl)| def.static_abilities.iter().map(move |sa| (sa, ctrl)))
+                .filter_map(|(sa, ctrl)| match &sa.effect {
+                    crate::effect::StaticEffect::DiesToLibraryTopInstead { filter, may }
+                        if crate::game::layers::requirement_matches_card(filter, &card, ctrl) =>
+                    {
+                        Some(*may)
+                    }
+                    _ => None,
+                })
+                .reduce(|a, b| a && b);
+            let library_top_redirect = library_top_redirect.is_some_and(|may| {
+                !may || {
+                    let names = || vec!["On top of its owner's library".to_string(), "Into the graveyard".to_string()];
+                    let prompt = format!("{} would be put into a graveyard: where?", card.definition.name);
+                    self.person_picks_option(card.controller, Some(id), &prompt, 2, names) != Some(1)
+                }
+            });
             // Saiba Syphoner — the same, shuffled in.
             let shuffled_in = own_statics
                 .iter()
@@ -10149,6 +10482,7 @@ impl GameState {
                 .find(|&&(p, _)| p == card.controller)
                 .map(|&(_, src)| src);
             let initial_to = if card.counter_count(crate::card::CounterType::Finality) > 0
+                || plane_exiles.is_some()
                 || exile_instead_by.is_some()
                 || self.turn.dies_to_exile_eot.contains(&id)
                 || exiled_this_turn
@@ -10168,6 +10502,9 @@ impl GameState {
             } else {
                 crate::card::Zone::Graveyard
             };
+            if let Some(n) = plane_exiles {
+                self.lose_life_as_replacement(card.controller, n);
+            }
             let resolved = self.resolve_zone_change(
                 id,
                 crate::card::Zone::Battlefield,
@@ -10179,7 +10516,30 @@ impl GameState {
             if let Some(src) = exile_instead_by
                 && resolved == crate::card::Zone::Exile
             {
-                self.exiled_instead_by.push((src, id));
+                if matches!(self.step, TurnStep::End | TurnStep::Cleanup) {
+                    // This end step's return has gone off: this one waits for the next (Cosmic Intervention).
+                    self.delayed_triggers.push(crate::game::types::DelayedTrigger {
+                        controller: card.controller,
+                        source: src,
+                        kind: crate::game::types::DelayedKind::NextEndStep,
+                        effect: crate::effect::Effect::Move {
+                            what: crate::effect::Selector::ExactObjects(vec![id]),
+                            to: crate::effect::ZoneDest::Battlefield {
+                                controller: crate::effect::PlayerRef::OwnerOf(std::sync::Arc::new(
+                                    crate::effect::Selector::ExactObjects(vec![id]),
+                                )),
+                                tapped: false,
+                            },
+                        },
+                        target: None,
+                        bound_token: None,
+                        bound_subject: None,
+                        fires_once: true,
+                        expires_after_turn: None,
+                    });
+                } else {
+                    self.exiled_instead_by.push((src, id));
+                }
             }
             // CR 614.6 — Ugin's Nexus: its own replacement exiles it and the
             // same replacement grants the extra turn (no trigger, no stack).
@@ -10203,18 +10563,26 @@ impl GameState {
                 if card.definition.is_land() {
                     self.turn.land_died_seats |= 1u64.checked_shl(card.controller as u32).unwrap_or(0);
                 }
-                // CR 700.4 — record the death for the batched `PermanentDied`
-                // synthesis (dispatch drains this into "creature or artifact
-                // you control dies" triggers). CreatureDied already covers
-                // creatures at every site; this backfills non-creature deaths.
-                self.pending_permanent_deaths.push((
-                    id,
-                    card.controller,
-                    was_creature,
-                    was_artifact,
-                    self.resolution_causer,
-                ));
+                // Churning Reservoir counts anyone's oiled permanent.
+                if card.counter_count(crate::card::CounterType::Oil) > 0 {
+                    for p in self.players.iter_mut() {
+                        p.oil_activity_this_turn = true;
+                    }
+                }
             }
+            // CR 700.4 — record the death for the batched `PermanentDied`
+            // synthesis (dispatch drains this into "creature or artifact you
+            // control dies" triggers); one a replacement sent elsewhere has left
+            // the battlefield, no more. CreatureDied already covers creatures at
+            // every site; this backfills non-creature deaths.
+            self.pending_permanent_deaths.push((
+                id,
+                card.controller,
+                was_creature,
+                was_artifact,
+                self.resolution_causer,
+                lands_in_graveyard,
+            ));
             // CR 702.139 — Revolt: a permanent left the battlefield under its
             // controller this turn.
             self.note_permanent_left_battlefield(card.controller, was_creature);
@@ -10292,6 +10660,9 @@ impl GameState {
             }
             let mut events = Vec::new();
             self.on_left_battlefield(id, &mut events);
+            if !events.is_empty() {
+                self.scratch.pending_cost_events.extend(events);
+            }
             // Ravenous Slime's counters, when the creature really went to exile.
             if let (Some(src), crate::card::Zone::Exile) = (slime_redirect, resolved)
                 && slime_power > 0
@@ -10350,6 +10721,9 @@ impl GameState {
     /// emitting the leave-the-battlefield events. Used by cost lines that bounce
     /// the source (`ActivatedAbility::bounce_self_cost` — Magosi).
     pub fn remove_from_battlefield_to_hand(&mut self, id: CardId) -> Vec<GameEvent> {
+        if self.cant_leave(id) {
+            return Vec::new();
+        }
         let was = self.dying_snapshot(id);
         let mut events = Vec::new();
         // A creature leaving, read before it goes (CR 608.2h last-known
@@ -10403,6 +10777,9 @@ impl GameState {
     }
 
     pub fn remove_from_battlefield_to_exile(&mut self, id: CardId) {
+        if self.cant_leave(id) {
+            return;
+        }
         let was = self.dying_snapshot(id);
         // A creature leaving, read before it goes (CR 608.2h last-known
         // information): an animated land counts (Tale of Momo).
@@ -10446,12 +10823,22 @@ impl GameState {
             // (CR 614, Rest in Peace-style) isn't counted.
             if resolved == crate::card::Zone::Exile {
                 self.scratch.exiled_card_ids_this_resolution.push(id);
-                self.note_exiled_mana_value(card.printed_cmc());
+                self.note_exiled_mana_value(self.zone_mana_value(&card));
+                // Vren counts it, whatever exiled it.
+                if was_creature {
+                    let pl = &mut self.players[card.controller];
+                    pl.creatures_exiled_from_control_this_turn = pl.creatures_exiled_from_control_this_turn.saturating_add(1);
+                }
             }
             self.place_card_at_resolved_zone(card, resolved);
             self.on_left_battlefield(id, &mut events);
             if let Some((card_id, controller)) = leaver {
                 events.push(GameEvent::CreatureLeftWithoutDying { card_id, controller });
+            }
+            // One of several one effect exiles: heard with the rest of them.
+            if self.scratch.exile_batch.is_some() && self.commander_game() {
+                self.scratch.exile_events.append(&mut events);
+                return;
             }
             let snap = if self.scratch.exile_batch.is_some() { self.died_card_snapshots.get(&id).cloned() } else { None };
             self.dispatch_triggers_for_events(&events);
@@ -10492,14 +10879,21 @@ impl GameState {
         // its two component cards.
         let mut card = card;
         if !card.meld_parts.is_empty() && zone != Zone::Battlefield {
-            for part in std::mem::take(&mut card.meld_parts) {
+            for mut part in std::mem::take(&mut card.meld_parts) {
+                if zone == Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;
         }
         // CR 702.140e — a merged (mutated) permanent leaves as its components.
         if !card.mutate_stack.is_empty() && zone != Zone::Battlefield {
-            for part in std::mem::take(&mut card.mutate_stack) {
+            self.drop_pile_copies(card.id);
+            for mut part in std::mem::take(&mut card.mutate_stack) {
+                if zone == Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;
@@ -10528,7 +10922,7 @@ impl GameState {
         // `graveyard_exile_redirects(..).0`, and both walked every static
         // ability on the battlefield.
         let (redirects, void_counter_on_exile, exile_stamped_by) =
-            self.graveyard_exile_redirects(&card);
+            self.graveyard_exile_redirects(&card, own_live);
         let exile_on_graveyard = redirects || card.disturb_back_exiles();
         let bottom_on_graveyard = redirects && self.graveyard_bottomed_for(&card);
         // CR 707 — a temporary copy reverts as it leaves, BEFORE the face
@@ -10558,6 +10952,9 @@ impl GameState {
         // death path skipped all three, so a recast Golgari Thug re-entered
         // with its old damage and died every turn (ENGINE_BACKLOG 2026-09-08).
         if zone != Zone::Battlefield {
+            if card.is_token && card.definition.is_creature() {
+                self.turn.gone_tokens.push(card.clone());
+            }
             card.tapped = false;
             if let Some(host) = card.attached_to {
                 self.note_unattached(card.id, &card.definition, card.controller, host);
@@ -10568,12 +10965,17 @@ impl GameState {
         // but the battlefield, exile, or the command zone goes to its owner's
         // face-up junkyard pile instead.
         if !card.definition.attraction_lights.is_empty()
+            && !card.is_token
             && matches!(zone, Zone::Hand | Zone::Library | Zone::Graveyard)
         {
             card.counters.clear();
             card.keyword_counters.clear();
             card.controller = owner;
             self.players[owner].attraction_junkyard.push(card);
+            return;
+        }
+        if card.definition.is_contraption_card() && !card.is_token && matches!(zone, Zone::Hand | Zone::Library | Zone::Graveyard) {
+            self.scrap(card);
             return;
         }
         // CR 123.5 — stickers are not retained into a hidden zone.
@@ -10588,7 +10990,7 @@ impl GameState {
                 self.shuffle_into_library_instead(card);
             }
             // Wheel of Sun and Moon.
-            Zone::Graveyard if bottom_on_graveyard => self.players[owner].library.push(card),
+            Zone::Graveyard if bottom_on_graveyard => self.bottom_of_library_instead(card),
             // CR 614.6 — Rest in Peace / Leyline of the Void redirect the
             // graveyard arrival to exile; CR 702.146 — so does a Disturb
             // back face.
@@ -10723,7 +11125,7 @@ impl GameState {
         // battlefield": Chromatic Star etc.) self-source triggers.
         // Hushbringer (CR 614): creature-death triggers are suppressed while
         // a `SuppressCreatureEtbTriggers { also_dies }` static is in play.
-        let dies_suppressed = crate::game::actions::creature_dies_triggers_suppressed(self);
+        let hushed = crate::game::actions::creature_dies_triggers_suppressed(self);
         // CR 700.4 — "dies" means put into a graveyard from the battlefield.
         // Under a graveyard→exile replacement (Rest in Peace, Leyline of the
         // Void, void counters) the card never dies, so its own dies triggers,
@@ -10734,7 +11136,7 @@ impl GameState {
             .battlefield
             .find_by_id(id)
             .is_some_and(|c| self.graveyard_exiled_for(c) || c.disturb_back_exiles());
-        let dies_suppressed = dies_suppressed || exiled_instead;
+        let dies_suppressed = hushed || exiled_instead;
         // CR 603.10 — record the Auras riding this permanent before it
         // leaves, so `EventScope::EnchantedBySource` triggers fire off a
         // destroy/sacrifice death too, not only the SBA lethal-damage path
@@ -10783,13 +11185,17 @@ impl GameState {
                             | EventScope::ActivePlayer,
                     ))
                     .filter(|t| match t.event.kind {
-                        EventKind::PermanentLeavesBattlefield => true,
+                        // Hushbringer hushes a creature's leaving that is a dying.
+                        EventKind::PermanentLeavesBattlefield => !(is_creature && hushed) || exiled_instead,
                         EventKind::CreatureDied => is_creature && !dies_suppressed,
                         // CR 700.4 — "when this is put into a graveyard from the
                         // battlefield" for a non-creature (Wicked Role token's
                         // death-drain). Suppressed under a graveyard→exile
                         // replacement just like CreatureDied.
-                        EventKind::PermanentDied => !dies_suppressed,
+                        EventKind::PermanentDied => !(is_creature && hushed || exiled_instead),
+                        EventKind::CreatureOrArtifactDied => {
+                            (is_creature || c.definition.is_artifact()) && !(is_creature && hushed || exiled_instead)
+                        }
                         _ => false,
                     })
                     .map(|t| {
@@ -10813,10 +11219,10 @@ impl GameState {
                 if eq.attached_to != Some(id) {
                     continue;
                 }
-                let Some(bonus) = self.live_bonus(eq) else { continue };
+                let Some(bonus) = self.host_bonus(eq) else { continue };
                 let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller));
                 for ta in &bonus.triggered_abilities {
-                    if ta.event.kind == EventKind::CreatureDied {
+                    if hears_its_bearer_die(&ta.event) {
                         leave_triggers.push((src, ta.effect.clone(), ctrl, ta.event.filter.clone(), true));
                     }
                 }
@@ -11299,4 +11705,12 @@ fn fp_mix(acc: u64, v: u64) -> u64 {
 #[inline]
 fn fp_pair(lo: u32, hi: u32) -> u64 {
     u64::from(lo) | (u64::from(hi) << 32)
+}
+
+/// Does an ability an Aura or Equipment lends a creature you control hear that creature die: not "another creature", nor "a creature
+/// an opponent controls" (Eternal Thirst)?
+fn hears_its_bearer_die(event: &crate::effect::EventSpec) -> bool {
+    use crate::effect::{EventKind, EventScope};
+    matches!(event.kind, EventKind::CreatureDied | EventKind::CreatureOrArtifactDied | EventKind::PermanentDied)
+        && matches!(event.scope, EventScope::SelfSource | EventScope::YourControl | EventScope::AnyPlayer)
 }

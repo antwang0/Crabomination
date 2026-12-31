@@ -77,7 +77,8 @@ pub fn slinza_the_spiked_stampede() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             // Any creature's entry, not only yours: the printed trigger has no
             // controller clause. Slinza herself is a 5/5, so the filter covers her.
-            event: entering(R::Creature.and(R::PowerAtLeast(4)), EventScope::AnyPlayer),
+            // "Slinza or another": herself whatever her power.
+            event: entering(R::Creature.and(R::IsSource.or(R::PowerAtLeast(4))), EventScope::AnyPlayer),
             effect: Effect::MayPay {
                 description: "Pay {1}{R/G} to have Slinza fight?".into(),
                 mana_cost: cost(&[generic(1), hybrid(Color::Red, Color::Green)]),

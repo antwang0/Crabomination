@@ -75,6 +75,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
             K::BecomesBlockedByNOrMore(0),
         ),
         E::AttackerWentUnblocked { .. } => bits!(K::AttacksAndIsntBlocked),
+        E::BecameBlocked { .. } => bits!(K::BecomesBlocked),
         E::Regenerated { .. } => bits!(K::Regenerated),
         E::DamageDealt { .. } => bits!(
             K::DealtDamage,
@@ -151,11 +152,15 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         E::CardLeftGraveyard { .. } => bits!(K::CardLeftGraveyard),
         E::CardPutIntoGraveyard { .. } => bits!(K::LandPutIntoGraveyard, K::PutIntoGraveyard),
         E::CardMilled { .. } => bits!(K::PutIntoGraveyard, K::CardMilled, K::Milled),
+        E::CardMilledAway { .. } => bits!(K::Milled),
         E::CardSurveiledIntoGraveyard { .. } | E::CardRevealedIntoGraveyard { .. } => bits!(K::CardMilled),
         E::CardPutIntoHandFromGraveyard { .. } => bits!(K::PutIntoHandFromGraveyard),
         E::PermanentExiled { .. } => bits!(K::CardExiled),
+        // From no zone it names: `game/exile_watch.rs`.
+        E::CardExiledFrom { from: 0, .. } => bits!(K::CardExiled),
         E::CardExiledFrom { .. } => bits!(K::CardExiledFrom(0)),
         E::BecameTarget { .. } | E::PlayerBecameTarget { .. } => bits!(K::BecameTarget),
+        E::SchemeSetInMotion { .. } => bits!(K::SetInMotion),
         E::ChoseTargets { .. } => bits!(K::ChoseTargets),
         E::CardCycled { .. } => bits!(K::CardCycled),
         E::PermanentDestroyedByEffect { .. } => bits!(K::PermanentDestroyedByEffect),
@@ -196,6 +201,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         E::VotingFinished => bits!(K::VotingFinished),
         E::CoinFlipLost { .. } => bits!(K::LostCoinFlip),
         E::DiceRolled { .. } => bits!(K::RolledDice),
+        E::PlanarDieRolled { .. } => bits!(K::Performed(crate::effect::KeywordAct::PlanarDieRolled)),
         E::RolledNaturalMax { .. } => bits!(K::RolledNaturalMax),
         E::AuraAttached { .. } => bits!(K::AuraAttached, K::AuraAttachedToAny),
         E::AttachmentMoved { .. } => bits!(K::BecameAttached),
@@ -219,6 +225,7 @@ fn event_payload_matches(
             spec.scope,
             EventScope::YouOrYourPermanentTargetedByOpponent
                 | EventScope::YouTargeted
+                | EventScope::ChosenPlayerTargeted
                 | EventScope::PlayerOrPermanentTargetedByYourAbility
         ),
         // Bug fix: the self-caused twin is heard only by a self-caused
@@ -347,7 +354,9 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::Sought, GameEvent::Sought { .. }) => true,
-        (A::PutIntoHandFromLibrary | A::SoughtCard | A::FinalChapterTriggered, GameEvent::Acted { act: did, .. }) => act == *did,
+        (A::PlanarDieRolled, GameEvent::PlanarDieRolled { .. })
+        | (A::PlanarBlankRolled, GameEvent::PlanarDieRolled { face: crate::game::types::PlanarFace::Blank, .. }) => true,
+        (A::PutIntoHandFromLibrary | A::SoughtCard | A::FinalChapterTriggered | A::CrankedContraption, GameEvent::Acted { act: did, .. }) => act == *did,
         (A::CountersRemoved, GameEvent::CounterRemoved { .. }) => true,
         (A::Specialized, GameEvent::Specialized { .. }) => true,
         (A::SpecializedFromGraveyard, GameEvent::Specialized { from_graveyard, .. }) => *from_graveyard,
@@ -407,7 +416,7 @@ fn reference_event_kind_matches(
         // attacker's; both come off `BlockerDeclared` and are told apart by
         // `event_card` below.
         (EventKind::Blocks, GameEvent::BlockerDeclared { .. }) => true,
-        (EventKind::BecomesBlocked, GameEvent::BlockerDeclared { .. }) => true,
+        (EventKind::BecomesBlocked, GameEvent::BlockerDeclared { .. } | GameEvent::BecameBlocked { .. }) => true,
         (EventKind::BlocksNOrMore(_), GameEvent::BlockerDeclared { .. }) => true,
         (EventKind::BecomesBlockedByNOrMore(_), GameEvent::BlockerDeclared { .. }) => true,
         (EventKind::AttacksAndIsntBlocked, GameEvent::AttackerWentUnblocked { .. }) => true,
@@ -451,6 +460,8 @@ fn reference_event_kind_matches(
             GameEvent::OpponentCausedYouToDiscard { .. },
         ) => true,
         (EventKind::DungeonCompleted, GameEvent::DungeonCompleted { .. }) => true,
+        // Its own trigger is `fire_scheme`'s; this is another scheme that hears of it.
+        (EventKind::SetInMotion, GameEvent::SchemeSetInMotion { .. }) => spec.scope != EventScope::SelfSource,
         (EventKind::Proliferated, GameEvent::Proliferated { .. }) => true,
         (EventKind::SagaFinalChapterResolved, GameEvent::SagaFinalChapterResolved { .. }) => true,
         (EventKind::Foraged, GameEvent::Foraged { .. }) => true,
@@ -504,20 +515,25 @@ fn reference_event_kind_matches(
         (EventKind::PutIntoGraveyard, GameEvent::CardMilled { .. }) => true,
         (EventKind::PutIntoHandFromGraveyard, GameEvent::CardPutIntoHandFromGraveyard { .. }) => true,
         (EventKind::CardExiled, GameEvent::PermanentExiled { .. }) => true,
+        // "When this is put into exile" says from where; a watcher needn't.
+        (EventKind::CardExiled, GameEvent::CardExiledFrom { from: 0, .. }) => spec.scope != EventScope::SelfSource,
         (
             EventKind::CardExiledFrom(mask),
             GameEvent::CardExiledFrom { from, .. },
         ) => mask & from != 0,
         (EventKind::BecameTarget, GameEvent::BecameTarget { .. }) => true,
         (EventKind::BecameTarget, GameEvent::PlayerBecameTarget { .. }) => {
-            matches!(spec.scope, EventScope::YouOrYourPermanentTargetedByOpponent | EventScope::YouTargeted)
+            matches!(
+                spec.scope,
+                EventScope::YouOrYourPermanentTargetedByOpponent | EventScope::YouTargeted | EventScope::ChosenPlayerTargeted
+            )
         }
         (EventKind::ChoseTargets, GameEvent::ChoseTargets { .. }) => true,
         (EventKind::CardCycled, GameEvent::CardCycled { .. }) => true,
         (EventKind::CardMilled, GameEvent::CardMilled { .. }) => true,
         (EventKind::CardMilled, GameEvent::CardSurveiledIntoGraveyard { .. }) => true,
         (EventKind::CardMilled, GameEvent::CardRevealedIntoGraveyard { .. }) => true,
-        (EventKind::Milled, GameEvent::CardMilled { .. }) => true,
+        (EventKind::Milled, GameEvent::CardMilled { .. } | GameEvent::CardMilledAway { .. }) => true,
         (
             EventKind::PermanentDestroyedByEffect,
             GameEvent::PermanentDestroyedByEffect { .. },
@@ -719,10 +735,13 @@ pub(crate) fn event_kind_fans_out(kind: &EventKind) -> bool {
             // "to an opponent" twice (Niv-Mizzet, Visionary; Virtue of Courage).
             | EventKind::PlayerDealtNoncombatDamage
             | EventKind::CardExiled
+            // Soulherder and Captain Marvel in a Commander game; Ketramose's "one or more" pins itself.
+            | EventKind::CardExiledFrom(_)
             // CR 603.2 — "whenever a permanent is returned to your hand"
             // (Azorius Aethermage, Warped Devotion, Justice, Stormfront
             // Riders) fires per permanent; a two-creature bounce read 1.
             | EventKind::PermanentReturnedToHand
+            | EventKind::PutIntoHandFromGraveyard
             // One event per investigation, exploit, enlist or die: "whenever
             // you roll a 4 or higher" off three dice fires per die (Mr. House).
             | EventKind::Performed(_)
@@ -731,11 +750,6 @@ pub(crate) fn event_kind_fans_out(kind: &EventKind) -> bool {
             // fires once per discarding player (Tinybones, Pocket Nuisance —
             // "each opponent discards" read as one trigger).
             | EventKind::DiscardedOneOrMore
-    ) || matches!(
-        // One grant per card (The Madcap Jester's "those cards"); the plain
-        // origin bits keep Ketramose's "one or more" at one per batch.
-        kind,
-        EventKind::CardExiledFrom(crate::effect::exile_from::OPPONENT_LIBRARY_BY_YOU)
     )
 }
 
@@ -960,6 +974,13 @@ fn event_matches_spec_rest(
         return false;
     }
 
+    // An unearth or a Skeleton's return is no permanent's ability.
+    if spec.exclude_graveyard_abilities
+        && matches!(event, GameEvent::AbilityActivated { from_graveyard: true, .. })
+    {
+        return false;
+    }
+
     // "…becomes tapped, if it isn't being declared as an attacker" (Verity
     // Circle) — exclude the CR 508.1f attacker tap.
     if spec.exclude_attacker_taps
@@ -1020,6 +1041,7 @@ fn event_matches_spec_rest(
         && spec.scope != EventScope::YourPermanentTargetedByOpponent
         && spec.scope != EventScope::YouOrYourPermanentTargetedByOpponent
         && spec.scope != EventScope::YouTargeted
+        && spec.scope != EventScope::ChosenPlayerTargeted
         && spec.scope != EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
         && spec.scope != EventScope::YourCreatureTargeted
         && spec.scope != EventScope::OpponentCreatureTargetedByYou
@@ -1067,7 +1089,9 @@ fn event_matches_spec_rest(
             // CR 718.5 — the visit ability belongs to the Attraction that was
             // visited, so only that object's trigger fires.
             event,
-            GameEvent::AttractionVisited { card_id } if *card_id == source.id
+            GameEvent::AttractionVisited { card_id }
+            | GameEvent::Acted { act: crate::effect::KeywordAct::CrankedContraption, card_id, .. }
+                if *card_id == source.id
         ) || (
             // `Blocks` is the blocker side (source must equal `blocker`),
             // `BecomesBlocked` the attacker side (source must equal
@@ -1081,6 +1105,7 @@ fn event_matches_spec_rest(
                     && *attacker == source.id)
             || matches!(event, GameEvent::AttackerWentUnblocked { attacker }
                 if matches!(spec.kind, EventKind::AttacksAndIsntBlocked) && *attacker == source.id)
+            || matches!(event, GameEvent::BecameBlocked { attacker } if *attacker == source.id)
         ) || matches!(
             event,
             GameEvent::CounterAdded { card_id, .. } | GameEvent::KeywordCounterAdded { card_id, .. }
@@ -1114,6 +1139,7 @@ fn event_matches_spec_rest(
                     event,
                     GameEvent::CardCycled { card_id, .. }
                     | GameEvent::CardMilled { card_id, .. }
+        | GameEvent::CardMilledAway { card_id, .. }
                     | GameEvent::CardSurveiledIntoGraveyard { card_id, .. }
                     | GameEvent::CardRevealedIntoGraveyard { card_id, .. }
                     | GameEvent::CardDiscarded { card_id, .. }
@@ -1216,7 +1242,7 @@ fn event_matches_spec_rest(
             // source is the just-left snapshot the dispatcher's LKI walk hands
             // in (a death is collected before removal instead).
             event,
-            GameEvent::PermanentLeftBattlefield { card_id, .. } if *card_id == source.id
+            GameEvent::PermanentLeftBattlefield { card_id, replaced_death: false, .. } if *card_id == source.id
         ) || matches!(
             // CR 702.122b / 702.171c — "Whenever this creature crews a
             // Vehicle or saddles a Mount": it was tapped to pay the cost.
@@ -1368,6 +1394,9 @@ fn event_matches_spec_rest(
         EventScope::YouTargeted => {
             matches!(event, GameEvent::PlayerBecameTarget { player, .. } if *player == source.controller)
         }
+        EventScope::ChosenPlayerTargeted => {
+            matches!(event, GameEvent::PlayerBecameTarget { player, .. } if Some(*player) == source.chosen_player)
+        }
         EventScope::YouOrYourPermanentTargetedByOpponent => match event {
             GameEvent::BecameTarget { target, caster, .. } => {
                 state.battlefield_find(*target).is_some_and(|c| c.controller == source.controller)
@@ -1451,7 +1480,7 @@ fn event_matches_spec_rest(
             }
         }
         EventScope::OpponentAttackerUnblockedAttackingYou => match event {
-            GameEvent::AttackerWentUnblocked { attacker } => {
+            GameEvent::AttackerWentUnblocked { attacker } | GameEvent::BecameBlocked { attacker } => {
                 state.attacking.iter().any(|a| {
                     a.attacker == *attacker
                         && a.target == crate::game::types::AttackTarget::Player(source.controller)
@@ -1517,6 +1546,7 @@ fn event_matches_spec_rest(
             // Mantle; unmatched until 2026-11-28, so it never fired).
             GameEvent::AttackerDeclared(cid)
             | GameEvent::AttackerWentUnblocked { attacker: cid }
+            | GameEvent::BecameBlocked { attacker: cid }
             | GameEvent::TurnedFaceUp { card_id: cid }
             | GameEvent::PermanentTapped { card_id: cid, .. }
             | GameEvent::AbilityActivated { source: cid, .. } => {
@@ -1753,6 +1783,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::PoisonAdded { player, .. }
         | GameEvent::PlayerCountersAdded { player, .. }
         | GameEvent::CardMilled { player, .. }
+        | GameEvent::CardMilledAway { player, .. }
         | GameEvent::CardSurveiledIntoGraveyard { player, .. }
         | GameEvent::CardRevealedIntoGraveyard { player, .. }
         | GameEvent::CumulativeUpkeepUnpaid { player, .. }
@@ -1866,7 +1897,9 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
                 *blocker
             },
         )),
-        GameEvent::AttackerWentUnblocked { attacker } => Some(EntityRef::Permanent(*attacker)),
+        GameEvent::AttackerWentUnblocked { attacker } | GameEvent::BecameBlocked { attacker } => {
+            Some(EntityRef::Permanent(*attacker))
+        }
         GameEvent::LandPlayed { card_id, .. } => Some(EntityRef::Permanent(*card_id)),
         GameEvent::PermanentTapped { card_id, .. }
         | GameEvent::TappedForMana { card_id, .. } => Some(EntityRef::Permanent(*card_id)),
@@ -1928,6 +1961,7 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         // from a library" — Dreadhound). SelfSource milled triggers match by
         // id in the scope check, so this rebind doesn't affect them.
         GameEvent::CardMilled { card_id, .. }
+        | GameEvent::CardMilledAway { card_id, .. }
         | GameEvent::CardSurveiledIntoGraveyard { card_id, .. }
         | GameEvent::CardRevealedIntoGraveyard { card_id, .. } => {
             Some(EntityRef::Card(*card_id))
@@ -1962,7 +1996,6 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         | GameEvent::DiceRolled { player, .. }
         | GameEvent::PlanarDieRolled { player, .. }
         | GameEvent::Planeswalked { player, .. }
-        | GameEvent::SchemeSetInMotion { player, .. }
         | GameEvent::DieResult { player, .. }
         | GameEvent::RolledToVisitAttractions { player, .. }
         | GameEvent::RolledNaturalMax { player }
@@ -1999,7 +2032,7 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         // now in the controller's graveyard). Used by future "Whenever
         // a player cycles a card" payoffs that introspect the cycled
         // card's printed attributes.
-        GameEvent::CardCycled { card_id, .. } => Some(EntityRef::Card(*card_id)),
+        GameEvent::CardCycled { card_id, .. } | GameEvent::SchemeSetInMotion { card_id, .. } => Some(EntityRef::Card(*card_id)),
         // The subject is the ability's source permanent; `PlayerRef::
         // Triggerer` then resolves to its controller (the activating
         // player — Flamescroll Celebrant's "that player").
@@ -2092,6 +2125,7 @@ pub(crate) fn emblem_event_matches(
         | EventScope::YourPermanentTargetedByOpponent
         | EventScope::YouOrYourPermanentTargetedByOpponent
         | EventScope::YouTargeted
+        | EventScope::ChosenPlayerTargeted
         | EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
         | EventScope::YourCreatureTargeted
         | EventScope::OpponentCreatureTargetedByYou
@@ -2119,6 +2153,7 @@ fn event_card(event: &GameEvent) -> Option<CardId> {
         | GameEvent::CreatureSacrificed { card_id, .. }
         | GameEvent::CardCycled { card_id, .. }
         | GameEvent::CardMilled { card_id, .. }
+        | GameEvent::CardMilledAway { card_id, .. }
         | GameEvent::CardSurveiledIntoGraveyard { card_id, .. }
         | GameEvent::CardRevealedIntoGraveyard { card_id, .. }
         | GameEvent::PermanentSacrificed { card_id, .. }
@@ -2145,7 +2180,7 @@ fn event_card(event: &GameEvent) -> Option<CardId> {
         | GameEvent::ControlChanged { card_id, .. }
         | GameEvent::AttackerDeclared(card_id) => Some(*card_id),
         GameEvent::BlockerDeclared { blocker, .. } => Some(*blocker),
-        GameEvent::AttackerWentUnblocked { attacker } => Some(*attacker),
+        GameEvent::AttackerWentUnblocked { attacker } | GameEvent::BecameBlocked { attacker } => Some(*attacker),
         // BecameTarget's card is the targeted permanent (used by
         // AnotherOfYours scope checks if any card uses it).
         GameEvent::BecameTarget { target, .. } => Some(*target),
@@ -2328,6 +2363,7 @@ mod tests {
             E::PrizeClaimed { card_id: c, player: 0 },
             E::Sought { player: 0, count: 1 },
             E::Acted { act: crate::effect::KeywordAct::SoughtCard, player: 0, card_id: c },
+            E::Acted { act: crate::effect::KeywordAct::CrankedContraption, player: 0, card_id: c },
             E::Acted { act: crate::effect::KeywordAct::PutIntoHandFromLibrary, player: 0, card_id: c },
             E::Conjured { player: 0, count: 1, card_id: c },
             E::DidAtRandom { player: 0 },
@@ -2432,6 +2468,7 @@ mod tests {
             E::AttackerDeclared(c),
             E::BlockerDeclared { blocker: c, attacker: mine },
             E::AttackerWentUnblocked { attacker: c },
+            E::BecameBlocked { attacker: c },
             E::CombatResolved,
             E::FirstStrikeDamageResolved,
             E::TopCardRevealed { player: 0, card_name: "x", is_land: false },
@@ -2540,6 +2577,7 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
             K::Performed(crate::effect::KeywordAct::Sought),
             K::Performed(crate::effect::KeywordAct::SoughtCard),
+            K::Performed(crate::effect::KeywordAct::CrankedContraption),
             K::Performed(crate::effect::KeywordAct::PutIntoHandFromLibrary),
             K::Performed(crate::effect::KeywordAct::CountersRemoved),
             K::Performed(crate::effect::KeywordAct::Specialized),
@@ -2552,6 +2590,8 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::CardsPutIntoLibrary),
             K::Performed(crate::effect::KeywordAct::TappedForTeamwork),
             K::Performed(crate::effect::KeywordAct::ScryBottomed),
+            K::Performed(crate::effect::KeywordAct::PlanarDieRolled),
+            K::Performed(crate::effect::KeywordAct::PlanarBlankRolled),
             K::EvidenceCollected,
             K::GiftGiven,
             K::PlayerCountersAdded,

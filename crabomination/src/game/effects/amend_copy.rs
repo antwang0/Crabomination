@@ -53,6 +53,7 @@ impl GameState {
             if let Some((p, t)) = pt {
                 def.power = p;
                 def.toughness = t;
+                def.drop_defining_pt();
             }
             if keep_name {
                 def.name = printed.name;
@@ -61,9 +62,7 @@ impl GameState {
                 def.supertypes.push(Supertype::Legendary);
             }
             for k in keywords {
-                if !def.keywords.contains(k) {
-                    def.keywords.push(k.clone());
-                }
+                k.join(&mut def.keywords);
             }
             for t in card_types {
                 if !def.card_types.contains(t) {

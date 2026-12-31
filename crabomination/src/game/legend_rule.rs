@@ -99,11 +99,15 @@ impl GameState {
         duplicates
             .iter()
             .map(|(id, _)| {
-                let counters: u32 = self.battlefield_find(*id).map(|c| c.counter_sum()).unwrap_or(0);
+                // Counters that hold a state trigger back (Dark Depths' ice) are no reason to keep it.
+                let counters = self.battlefield_find(*id).map_or(0, |c| {
+                    let sum = i64::from(c.counter_sum());
+                    if c.definition.state_trigger.is_some() { -sum } else { sum }
+                });
                 let attached = self.battlefield.iter().filter(|c| c.attached_to == Some(*id)).count() as u32;
                 let held = self.exile.iter().filter(|c| c.exiled_by.as_ref().is_some_and(|l| l.source == *id)).count() as u32;
                 let card = commander && self.battlefield_find(*id).is_some_and(|c| !c.is_token);
-                (counters + attached + held, card, id.0, *id)
+                (counters + i64::from(attached + held), card, id.0, *id)
             })
             .max()
             .map(|(_, _, _, id)| id)

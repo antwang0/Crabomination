@@ -599,6 +599,7 @@ mod recent34 {
     fn quest_for_the_gravelord_accrues_on_death_and_makes_zombie() {
         let mut g = two_player_game();
         let quest = g.add_card_to_battlefield(0, catalog::quest_for_the_gravelord());
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
         // A creature dies → a quest counter.
         let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
         g.battlefield_find_mut(foe).unwrap().damage = 2;

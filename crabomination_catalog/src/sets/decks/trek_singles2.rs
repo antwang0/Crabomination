@@ -849,7 +849,7 @@ pub fn branching_timeline() -> CardDefinition {
             who: PlayerRef::You,
             count: land_names(),
             filter: R::PermanentCard,
-            all_tapped: true,
+            all_tapped: true, all: false,
         },
         ..Default::default()
     }

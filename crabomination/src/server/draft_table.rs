@@ -419,7 +419,8 @@ impl Built {
             bots: lists(&self.bots),
             begun: (0..self.begun.len()).map(|seat| self.begun(seat)).collect(),
             played: self.since.is_none(),
-            due: due.map(|due| due.round() as u64),
+            // Rounded down: a server soon back would have more time left than the limit.
+            due: due.map(|due| due as u64),
         })
     }
 

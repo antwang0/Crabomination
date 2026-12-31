@@ -908,7 +908,8 @@ pub fn eerie_gravestone() -> CardDefinition {
                 filter: R::Creature,
                 take: Value::Const(1),
                 otherwise: None,
-            },
+mandatory: false,
+},
             ..Default::default()
         }],
         ..Default::default()
@@ -1011,7 +1012,8 @@ pub fn scout_the_city() -> CardDefinition {
                     filter: R::Permanent,
                     take: Value::Const(1),
                     otherwise: None,
-                },
+mandatory: false,
+},
                 Effect::GainLife {
                     who: Selector::You,
                     amount: Value::Const(3),

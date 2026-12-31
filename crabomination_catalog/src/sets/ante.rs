@@ -184,7 +184,7 @@ pub fn timmerian_fiends() -> CardDefinition {
             sac_cost: true,
             mana_cost: cost(&[b(), b(), b()]),
             effect: Effect::AnteTopOfLibrary {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 optional: true,
                 then: None,
                 else_: Some(Box::new(Effect::ExchangeOwnership {

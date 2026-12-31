@@ -150,6 +150,25 @@ mod tests {
     use super::*;
     use crate::game::types::{Attack, AttackTarget, TurnStep};
 
+    /// Avacyn's "prevent all damage from sources of the color of your choice" names the attacker's colour, not the hand's.
+    #[test]
+    fn a_shield_names_the_attackers_color() {
+        let (mut g, _) = attacked_pod();
+        let avacyn = g.add_card_to_battlefield(1, crate::catalog::avacyn_guardian_angel());
+        g.add_card_to_hand(1, crate::catalog::serra_angel());
+        let ask = crate::decision::Decision::ChooseColor { source: avacyn, legal: Color::ALL.to_vec() };
+        let w = crate::server::bot::EvalWeights::default();
+        for attacked in [true, false] {
+            if !attacked {
+                g.set_attacking(vec![]);
+            }
+            assert_eq!(
+                crate::server::bot::decide_pending_policy(&g, 1, &w, &ask, true),
+                crate::decision::DecisionAnswer::Color(Color::Green),
+            );
+        }
+    }
+
     fn attacked_pod() -> (GameState, CardId) {
         let mut g = crate::game::multi_player_game(3);
         g.seat_commanders(1, vec![crate::catalog::grizzly_bears()]);

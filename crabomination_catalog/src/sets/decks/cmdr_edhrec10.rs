@@ -266,7 +266,7 @@ pub fn polluted_bonds() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::OpponentControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land }),
             effect: Effect::Drain {
-                from: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                from: Selector::Player(PlayerRef::TriggerEventPlayer),
                 to: Selector::You,
                 amount: Value::Const(2),
             },
@@ -515,15 +515,23 @@ pub fn basri_ket() -> CardDefinition {
                     },
                 ])),
             }),
-            loyalty(-2, Effect::OnMatchingAttacksThisTurn {
-                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken))).and(R::ControlledByYou),
-                body: Box::new(Effect::CreateTokenAttacking {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    definition: Arc::new(soldier()),
-                    cleanup: Default::default(),
-                    defender: None,
-                }),
+            // One trigger for the declaration, "that many" fixed as it was made.
+            loyalty(-2, Effect::TriggersThisTurn {
+                triggered: vec![TriggeredAbility {
+                    event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
+                        Predicate::AttackedWithCreatureMatching {
+                            who: PlayerRef::You,
+                            filter: R::Creature.and(R::NotToken),
+                        },
+                    ),
+                    effect: Effect::CreateTokenAttacking {
+                        who: PlayerRef::You,
+                        count: Value::TriggerEventAmount,
+                        definition: Arc::new(soldier()),
+                        cleanup: Default::default(),
+                        defender: None,
+                    },
+                }],
             }),
             loyalty(-6, emblem(
                 "Basri Ket",
@@ -1020,7 +1028,7 @@ pub fn the_millennium_calendar() -> CardDefinition {
 /// opponent controls enters, if they had another land enter this turn, they
 /// return a land they control to its owner's hand.
 pub fn confounding_conundrum() -> CardDefinition {
-    let them = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
+    let them = || PlayerRef::TriggerEventPlayer;
     CardDefinition {
         triggered_abilities: vec![
             etb(draw(1)),
@@ -1708,7 +1716,7 @@ pub fn majestic_genesis() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::GreatestCommanderManaValueInPlayOrCommandZone(PlayerRef::You),
             filter: R::PermanentCard,
-            all_tapped: false,
+            all_tapped: false, all: false,
         },
     )
 }
@@ -1789,19 +1797,19 @@ pub fn relentless_dead() -> CardDefinition {
                 body: Box::new(Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
                 else_: None,
             }),
-            crate::effect::shortcut::on_dies(Effect::MayPayX {
-                description: "Pay {X} to return a Zombie with mana value X?".into(),
-                body: Box::new(Effect::Reflexive {
-                    body: Box::new(Effect::Move {
-                        what: target_filtered(
-                            R::Creature
-                                .and(R::HasCreatureType(CreatureType::Zombie))
-                                .and(R::InYourGraveyard)
-                                .and(R::ManaValueExactlyXFromCost)
-                                .and(R::OtherThanSource),
-                        ),
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                    }),
+            // "If you do": the Zombie is targeted as this triggers.
+            crate::effect::shortcut::on_dies(Effect::MayPayValue {
+                description: "Pay {X} to return that Zombie?".into(),
+                generic: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+                plus: cost(&[]),
+                body: Box::new(Effect::Move {
+                    what: target_filtered(
+                        R::Creature
+                            .and(R::HasCreatureType(CreatureType::Zombie))
+                            .and(R::InYourGraveyard)
+                            .and(R::OtherThanSource),
+                    ),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 }),
             }),
         ],

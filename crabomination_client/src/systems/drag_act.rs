@@ -19,7 +19,7 @@ use bevy::prelude::*;
 use crate::ui_button::Interaction;
 use bevy::window::PrimaryWindow;
 use crabomination::card::CardId;
-use crabomination::game::{AttackTarget, TurnStep};
+use crabomination::game::TurnStep;
 use crabomination::net::ClientView;
 
 use crate::card::{BattlefieldCard, CardHovered, GameCardId, HandCard, StackCard};
@@ -143,7 +143,7 @@ pub fn track_drag(
                 && cv.legal_attackers.contains(&card)
                 && !attacking.contains(card)
             {
-                attacking.plan.push((card, AttackTarget::Player(default_defender(cv))));
+                attacking.plan.push((card, crate::systems::game_ui::default_attack_target(cv)));
                 attacking.last_added = Some(card);
             }
         }
@@ -168,15 +168,10 @@ pub fn track_drag(
     }
 }
 
-/// The player an attacker goes at before the viewer aims it: the next
-/// opponent in turn order that can be attacked.
-fn default_defender(cv: &ClientView) -> usize {
-    crate::systems::game_ui::default_attack_target_seat(cv)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crabomination::game::AttackTarget;
 
     fn permanent(id: u32, controller: usize) -> crabomination::net::PermanentView {
         let mut p = crate::systems::counter_tooltip::tests::make_permanent_view(0, 2);

@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — suspect payoffs, graveyard-matters
-//! enchantments, and Aura value. Tests in `tests/recent_b/recent246.rs`.
+//! enchantments, and Aura value. Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus,

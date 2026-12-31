@@ -1,6 +1,6 @@
 //! Commander: the cards the **Turtle Power!** precon (TMC, Heroes in a Half
 //! Shell) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_heroes.rs`.
+//! `tests/recent_a/cmdr_heroes.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
@@ -457,7 +457,7 @@ pub fn dimension_x_pizzasaur() -> CardDefinition {
             creature_types: vec![CreatureType::Alien, CreatureType::Mutant],
             ..Default::default()
         },
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        triggered_abilities: vec![etb(crate::effect::shortcut::if_counters(
             plus(target_filtered(R::Creature), Value::Const(2)),
             // "Destroy up to one": optional, so it never kills its controller's own.
             Effect::ReflexiveTrigger {
@@ -468,7 +468,7 @@ pub fn dimension_x_pizzasaur() -> CardDefinition {
                     }),
                 }),
             },
-        ]))],
+        ))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
@@ -1196,21 +1196,17 @@ pub fn shellshock() -> CardDefinition {
         "Shellshock",
         cost(&[crate::mana::x(), r()]),
         CardType::Instant,
-        Effect::ForEachOpponentTarget {
-            body: Box::new(Effect::ApplyToTargets {
-                max_targets: 15,
-                min_targets: 0,
-                filter: R::Creature.and(R::ControlledByOpponent),
-                effect: Box::new(Effect::Seq(vec![
-                    Effect::DealDamage { to: Selector::Target(0), amount: Value::XFromCost },
-                    Effect::If {
-                        cond: Predicate::ValueAtLeast(Value::XFromCost, Value::ONE),
-                        then: Box::new(create(mutagen_token(), Value::ONE)),
-                        else_: Box::new(Effect::Noop),
-                    },
-                ])),
-            }),
-        },
+        Effect::Seq(vec![
+            Effect::ForEachOpponentTarget {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 15,
+                    min_targets: 0,
+                    filter: R::Creature.and(R::ControlledByOpponent),
+                    effect: Box::new(Effect::DealDamage { to: Selector::Target(0), amount: Value::XFromCost }),
+                }),
+            },
+            create(mutagen_token(), Value::CountOf(std::sync::Arc::new(Selector::DamagedThisResolution { filter: R::Creature }))),
+        ]),
     )
 }
 

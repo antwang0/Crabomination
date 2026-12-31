@@ -413,7 +413,7 @@ pub fn skyclave_aerialist() -> CardDefinition {
                 Effect::RevealTopLandToBattlefieldElseHand {
                     who: PlayerRef::You,
                     tapped: false,
-                    nonland_stays: false,
+                    nonland_stays: false, look: true,
                     may: true,
                 },
             )],
@@ -467,7 +467,7 @@ pub fn expedition_diviner() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![filtered(
             on_dies(draw(1)),
-            control(kind(CreatureType::Wizard).and(R::OtherThanSource)),
+            Predicate::ControlledAsItLeft { filter: kind(CreatureType::Wizard) },
         )],
         ..creature(
             "Expedition Diviner",

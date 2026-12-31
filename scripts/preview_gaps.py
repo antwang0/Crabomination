@@ -17,16 +17,18 @@ import urllib.request
 from pathlib import Path
 
 CATALOG = Path(__file__).resolve().parent.parent / "crabomination_catalog" / "src"
-NOT_CARDS = {"token", "double_faced_token", "emblem", "art_series", "vanguard", "scheme", "planar", "augment", "host"}
+NOT_CARDS = {"token", "double_faced_token", "emblem", "art_series", "vanguard", "scheme", "planar"}
 SIDESHOWS = {"funny", "memorabilia", "token", "minigame", "promo"}
 
 
 def get(url):
-    head = {"User-Agent": "crabomination/1.0", "Accept": "*/*"}
+    head = {"User-Agent": "preview-gaps/1.0", "Accept": "*/*"}
     return urllib.request.urlopen(urllib.request.Request(url, headers=head)).read()
 
 
 def plain(name):
+    # A catalog literal may spell an accent `\u{ee}`.
+    name = re.sub(r"\\u\{([0-9a-fA-F]+)\}", lambda m: chr(int(m[1], 16)), name)
     return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().replace('"', "")
 
 

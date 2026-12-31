@@ -118,6 +118,17 @@ impl GameState {
             }
         }
         self.clear_answer_log();
+        if random_one {
+            // "One of them chosen at random" that can be destroyed, if any can (its ruling).
+            let frail: Vec<CardId> = doomed
+                .iter()
+                .copied()
+                .filter(|&id| !self.permanent_has_keyword(id, &crate::card::Keyword::Indestructible))
+                .collect();
+            if !frail.is_empty() {
+                doomed = frail;
+            }
+        }
         if random_one && doomed.len() > 1 {
             let pick = doomed[rand::RngExt::random_range(&mut self.rng.draw(), 0..doomed.len())];
             doomed = vec![pick];

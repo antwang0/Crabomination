@@ -3144,6 +3144,7 @@ pub fn ugins_conjurant() -> CardDefinition {
                 single: false,
                 even_without: false,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         ..Default::default()
@@ -4642,7 +4643,7 @@ pub fn gideon_blackblade() -> CardDefinition {
             },
             StaticAbility {
                 description: "During your turn, Gideon Blackblade has indestructible.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Indestructible,
                     condition: your_turn,
                 },
@@ -5101,7 +5102,7 @@ pub fn teferis_time_twist() -> CardDefinition {
         name: "Teferi's Time Twist",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ExileReturnNextEndStep { loyalty: false,
+        effect: Effect::ExileReturnNextEndStep { loyalty: false, any_type: false,
             what: target_filtered(R::Permanent.and(R::ControlledByYou)),
         },
         ..Default::default()
@@ -5427,7 +5428,7 @@ pub fn finale_of_revelation() -> CardDefinition {
                     },
                     draw_x(),
                     Effect::Untap {
-                        what: Selector::EachPermanent(R::Land.and(R::ControlledByYou)),
+                        what: Selector::EachPermanent(R::Land),
                         up_to: Some(Value::Const(5)),
                     },
                     Effect::SetNoMaxHandSize { who: Selector::You },

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Cavalry Charge** precon (MOC, Sidar Jabari of
 //! Zhalfir) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_sidar.rs`.
+//! `tests/recent_a/cmdr_sidar.rs`.
 
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, DynamicPt,
@@ -85,15 +85,14 @@ pub fn sidar_jabari_of_zhalfir() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::FirstStrike],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::eminence(TriggeredAbility {
                 event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
-                    .with_filter(attacking_knights_at_least(1))
-                    .in_command_zone(),
+                    .with_filter(attacking_knights_at_least(1)),
                 effect: Effect::Seq(vec![
                     Effect::Draw { who: Selector::You, amount: Value::ONE },
                     Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
                 ]),
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::Move {

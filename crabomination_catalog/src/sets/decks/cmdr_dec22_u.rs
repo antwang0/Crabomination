@@ -697,7 +697,10 @@ pub fn faadiyah_seer() -> CardDefinition {
                 Effect::Seq(vec![
                     draw(1),
                     when(
-                        Predicate::EntityMatches { what: Selector::LastCardYouDrew, filter: R::Nonland },
+                        Predicate::All(vec![
+                            Predicate::ValueAtLeast(Value::CardsDrawnThisEffect, Value::ONE),
+                            Predicate::EntityMatches { what: Selector::LastCardYouDrew, filter: R::Nonland },
+                        ]),
                         Effect::DiscardOneOfDrawn { count: Value::ONE },
                     ),
                 ]),
@@ -1211,7 +1214,10 @@ pub fn brightling() -> CardDefinition {
             act(cost(&[w()]), to_hand(Selector::This)),
             act(
                 cost(&[generic(1)]),
-                Effect::ChooseMode(vec![pump(Selector::This, 1, -1), pump(Selector::This, -1, 1)]),
+                crate::effect::shortcut::your_choice_of([
+                    ("+1/-1", pump(Selector::This, 1, -1)),
+                    ("-1/+1", pump(Selector::This, -1, 1)),
+                ]),
             ),
         ],
         ..creature("Brightling", cost(&[generic(1), w(), w()]), vec![CreatureType::Shapeshifter], 3, 3)

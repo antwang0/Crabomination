@@ -155,7 +155,7 @@ fn gilt_blade_prowler_gate() {
         .is_err(),
         "locked before a discard"
     );
-    g.players[0].discarded_this_turn.insert(crabomination::card::CardId(999_999));
+    g.players[0].cards_discarded_this_turn = 1;
     activate(&mut g, prowler, 0, None);
     assert_eq!(g.players[0].hand.len(), 1, "drew");
 }
@@ -413,7 +413,7 @@ fn recalibrate() {
     assert!(g.players[1].hand.iter().any(|c| c.id == bear), "bounced to owner");
     assert!(g.players[0].hand.is_empty(), "no discard: no draw");
     let bear2 = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    g.players[0].discarded_this_turn.insert(crabomination::card::CardId(999_999));
+    g.players[0].cards_discarded_this_turn = 1;
     resolve_spell(&mut g, catalog::recalibrate(), vec![Target::Permanent(bear2)]);
     assert_eq!(g.players[0].hand.len(), 1, "draw after a discard");
 }

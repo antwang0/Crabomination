@@ -1,19 +1,19 @@
 //! MID/VOW gap batch — two day/night creatures, a land-ramp dig, and a modal
 //! Vampire pump. All on existing primitives. Tests in
-//! `tests/recent_b/recent279.rs`.
+//! `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, Subtypes,
     TriggeredAbility,
 };
 use crate::card::{CounterType, EventKind, EventScope, EventSpec, Predicate};
-use crate::effect::shortcut::{etb, target_filtered};
+use crate::effect::shortcut::target_filtered;
 use crate::effect::{Effect, PlayerRef, Selector, Value};
 use crate::mana::{cost, g, generic, r, w};
 
-/// Day/night ETB: becomes day if it's neither day nor night.
-fn day_on_etb() -> TriggeredAbility {
-    etb(Effect::If {
+/// "If it's neither day nor night, it becomes day as this creature enters" (CR 614.1c).
+fn day_as_enters() -> Option<Effect> {
+    Some(Effect::If {
         cond: Predicate::Not(Box::new(Predicate::Any(vec![
             Predicate::IsDay,
             Predicate::IsNight,
@@ -37,8 +37,8 @@ pub fn sunrise_cavalier() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Trample, Keyword::Haste],
+        as_enters_effect: day_as_enters(),
         triggered_abilities: vec![
-            day_on_etb(),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::AddCounter {
@@ -65,8 +65,8 @@ pub fn celestus_sanctifier() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
+        as_enters_effect: day_as_enters(),
         triggered_abilities: vec![
-            day_on_etb(),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::LookTopKeepOneRestToGraveyard {

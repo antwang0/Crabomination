@@ -1,6 +1,6 @@
 //! Commander: the cards the **Witherbloom Pestilence** precon (SOC, Dina,
 //! Essence Brewer) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_dina.rs`.
+//! `tests/recent_a/cmdr_dina.rs`.
 
 use std::sync::Arc;
 

@@ -865,7 +865,7 @@ pub fn song_of_serenity() -> CardDefinition {
 // ── The Oath cycle ──────────────────────────────────────────────────────────
 
 /// "At the beginning of each player's upkeep, that player chooses target player
-/// who leads them on `tally` and is their opponent. The first player may
+/// who leads them on `tally` (trails, for creature cards in graveyards) and is their opponent. The first player may
 /// `body`."
 fn oath(name: &'static str, c: ManaCost, tally: PlayerTally, body: Effect) -> CardDefinition {
     CardDefinition {
@@ -897,7 +897,7 @@ pub fn oath_of_druids() -> CardDefinition {
     )
 }
 
-/// Oath of Ghouls — {1}{B}. Behind on dead creatures? Buy one back each upkeep.
+/// Oath of Ghouls — {1}{B}. More dead creatures than an opponent? Buy one back each upkeep.
 pub fn oath_of_ghouls() -> CardDefinition {
     oath(
         "Oath of Ghouls",
@@ -1373,7 +1373,7 @@ fn licid(
             mana_cost: attach,
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::LicidAttach { host: target_filtered(R::Creature), end_cost: end },
+                Effect::LicidAttach { host: target_filtered(R::Creature), end_cost: end, gift: matches!(extra, Effect::Noop) },
                 extra,
             ]),
             ..Default::default()

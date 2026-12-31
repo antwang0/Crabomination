@@ -359,7 +359,7 @@ pub fn new_name(prefix: &str, suffix: &str) -> String {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    format!("{prefix}{ts}-{}-{seq}{suffix}", std::process::id())
+    format!("{prefix}{ts}-{}-{seq:06}{suffix}", std::process::id())
 }
 
 /// Create (or empty) a file only this user can read: a journal holds every
@@ -823,6 +823,13 @@ pub(crate) mod tests {
     use super::*;
     use crate::card::CardId;
     use crate::server::{HeuristicBot, SeatOccupant, run_match};
+
+    /// The tenth name of a second sorted before its ninth, so "the last game" was another.
+    #[test]
+    fn names_sort_as_they_were_given() {
+        let names: Vec<String> = (0..120).map(|_| new_name("", "")).collect();
+        assert!(names.is_sorted());
+    }
 
     /// A whole bot-vs-bot match as its file has it, and the sizes of the
     /// libraries and graveyards it ended with.

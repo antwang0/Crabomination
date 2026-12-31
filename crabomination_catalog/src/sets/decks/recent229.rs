@@ -8,7 +8,7 @@ use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardType, CounterType, CreatureType, EquipBonus, Keyword,
     SelectionRequirement as R, Subtypes, TokenDefinition,
 };
-use crate::effect::shortcut::{etb, investigate, mint_treasures};
+use crate::effect::shortcut::{both, etb, investigate, mint_treasures};
 use crate::effect::{
     Duration, Effect, EventKind, EventScope, EventSpec, PlayerRef, Selector, TriggeredAbility,
     Value,
@@ -76,11 +76,9 @@ pub fn boom_box() -> CardDefinition {
             // all three slots optional (min 0).
             effect: Effect::OptionalTargets {
                 min: 0,
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Destroy { what: art },
-                    Effect::Destroy { what: cre },
-                    Effect::Destroy { what: land },
-                ])),
+                body: Box::new(Effect::Destroy {
+                    what: both(both(art, cre), land),
+                }),
             },
             ..Default::default()
         }],

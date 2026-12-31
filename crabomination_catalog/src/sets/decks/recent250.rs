@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — control + protection Auras.
-//! Tests in `tests/recent_b/recent250.rs`.
+//! Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus, Keyword,

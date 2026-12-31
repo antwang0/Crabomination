@@ -49,6 +49,7 @@ TOKENS = (
 
 TAX = "an attack tax, charged per creature attacking the controller by the combat engine (`StaticEffect::AttackTaxToController`)"
 ALLOWLIST = {
+    "noble_ox": "`BlockUnblockedAttackersOfYou` reads the attack targets itself",
     "ghostly_prison": TAX,
     "propaganda": TAX,
     "windborn_muse": TAX,

@@ -1,10 +1,5 @@
 //! Strixhaven supplemental cards — additions to the base STX catalog
 //! that flesh out the set with more castable spells and creatures.
-//!
-//! Cards added here typically need only existing engine primitives
-//! (ETB triggers, simple targeted effects, search/learn). Cards that
-//! depend on Mentor/Mutate/Lesson-sideboard primitives ship as their
-//! body half only and are marked 🟡 in `docs/CARD_BACKLOG.md` (Strixhaven section).
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,
@@ -1220,13 +1215,15 @@ pub fn devious_cover_up() -> CardDefinition {
         name: "Devious Cover-Up",
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::SlotGroups(vec![
+        effect: Effect::Seq(vec![Effect::SlotGroups(vec![
             Effect::CounterSpellToZone {
                 what: target_filtered(SelectionRequirement::IsSpellOnStack),
                 zone: crate::effect::CounteredSpellZone::Exile,
             },
             crate::effect::shortcut::shuffle_up_to_targets_into_library(4, SelectionRequirement::InYourGraveyard),
         ]),
+        // With no target too.
+        Effect::ShuffleLibrary { who: PlayerRef::You }]),
         ..Default::default()
     }
 }
@@ -1385,32 +1382,14 @@ pub fn quintorius_field_historian() -> CardDefinition {
 
 // ── Galvanic Iteration ──────────────────────────────────────────────────────
 
-/// Galvanic Iteration — {U}{R} Instant. "Copy target instant or sorcery
-/// spell you control. You may choose new targets for the copy. /
-/// Magecraft — Whenever you cast or copy an instant or sorcery spell,
-/// exile Galvanic Iteration."
-///
-/// ✅ The headline copy half wires faithfully via `Effect::CopySpell`
-/// (push XVII): targets a friendly IS spell on the stack and pushes
-/// one copy above it. The Magecraft self-exile rider is wired via
-/// `exile_on_resolve: true` — casting Galvanic Iteration is itself
-/// casting an instant, so its own Magecraft always fires and the card
-/// routes to exile instead of the graveyard when it resolves,
-/// sequencing after the stack-top copy exactly like the printed rider.
-/// Sole residue: if Iteration is countered it lands in the graveyard,
-/// and a later IS cast won't exile it from there (the engine has no
-/// graveyard-watching self-exile trigger) — a corner with no gameplay
-/// read in this catalog.
+/// Galvanic Iteration — {U}{R} Instant. "When you next cast an instant or
+/// sorcery spell this turn, copy that spell. You may choose new targets for
+/// the copy. / Flashback {1}{U}{R}"
 pub fn galvanic_iteration() -> CardDefinition {
     CardDefinition {
         name: "Galvanic Iteration",
         cost: cost(&[u(), r()]),
         card_types: vec![CardType::Instant],
-        // "When you next cast an instant or sorcery spell this turn, copy that
-        // spell. You may choose new targets for the copy. Flashback {1}{U}{R}"
-        // — shipped as an immediate copy of a spell already on the stack with
-        // no flashback (the `cnt` audit column, 2026-09-10; Teach by Example's
-        // shape), then with flashback at {3} (`audit_keyword_value.py`).
         keywords: vec![Keyword::Flashback(cost(&[generic(1), u(), r()]))],
         effect: Effect::OnYourNextInstantSorceryThisTurn {
             body: Box::new(Effect::CopySpellMayChooseTargets {
@@ -1999,7 +1978,11 @@ pub fn stonebinders_familiar() -> CardDefinition {
         toughness: 1,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CardExiled, EventScope::AnyPlayer)
-                .with_filter(Predicate::IsTurnOf(PlayerRef::You))
+                // A token isn't a card.
+                .with_filter(Predicate::All(vec![
+                    Predicate::IsTurnOf(PlayerRef::You),
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::NotToken },
+                ]))
                 .once_per_turn(),
             effect: Effect::AddCounter {
                 what: Selector::This,

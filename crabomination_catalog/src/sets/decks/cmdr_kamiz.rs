@@ -1,6 +1,6 @@
 //! Commander: the cards the **Obscura Operation** precon (NCC, Kamiz,
 //! Obscura Oculus) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kamiz.rs`.
+//! `tests/recent_a/cmdr_kamiz.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype,
@@ -265,15 +265,14 @@ pub fn identity_thief() -> CardDefinition {
         triggered_abilities: vec![on_attack(Effect::MayDo {
             description: "Exile another nontoken creature and become a copy of it?".into(),
             body: Box::new(Effect::Seq(vec![
-                Effect::ExileLinked {
-                    what: target_filtered(R::Creature.and(R::NotToken).and(R::OtherThanSource)),
-                },
+                // Copied as it last was on the battlefield, so before the exile.
                 Effect::BecomeCopyOfFor {
                     what: Selector::This,
-                    source: Selector::CardExiledWithSource,
+                    source: target_filtered(R::Creature.and(R::NotToken).and(R::OtherThanSource)),
                     duration: Duration::EndOfTurn,
                     non_legendary: false,
                 },
+                Effect::ExileLinked { what: Selector::Target(0) },
                 Effect::AtNextEndStep {
                     body: Box::new(Effect::Move {
                         what: Selector::CardExiledWithSource,
@@ -353,7 +352,7 @@ pub fn kamiz_obscura_oculus() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource),
             effect: Effect::Seq(vec![
-                unblockable_eot(target_filtered(R::IsAttacking.and(R::ControlledByYou))),
+                unblockable_eot(target_filtered(R::Creature.and(R::IsAttacking))),
                 Effect::Connive { what: Selector::Target(0), amount: Value::ONE },
                 Effect::WithX {
                     x: Value::Diff(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))), std::sync::Arc::new(Value::ONE)),

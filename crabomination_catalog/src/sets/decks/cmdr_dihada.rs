@@ -1,6 +1,6 @@
 //! Commander: the cards the **Legends' Legacy** precon (DMC, Dihada, Binder of
 //! Wills) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_dihada.rs`.
+//! `tests/recent_a/cmdr_dihada.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

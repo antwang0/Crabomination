@@ -9,7 +9,7 @@ use crate::card::{CardId, CardInstance, SelectionRequirement};
 use crate::effect::{Effect, SpreeMode};
 use crate::game::GameState;
 use crate::game::target_hole::{TARGET_HOLE, is_hole};
-use crate::game::types::Target;
+use crate::game::types::{GameAction, Target};
 use crate::mana::ManaCost;
 
 /// What a caster announces: a `ChooseMode` pick or a cast-time mode set, and
@@ -20,6 +20,30 @@ pub(crate) struct CastAim {
     pub picks: Vec<u8>,
     pub target: Option<Target>,
     pub more: Vec<Target>,
+}
+
+/// The optional costs that change what a spell aims at.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Paid {
+    kicked: bool,
+    entwined: bool,
+    kicks: Option<u32>,
+}
+
+impl Paid {
+    fn of(action: &GameAction) -> Self {
+        use GameAction as A;
+        match action {
+            A::CastSpellKicked { .. } | A::CastSpellKickers { .. } => Paid { kicked: true, ..Paid::default() },
+            A::CastSpellMultikicked { times, .. } => Paid { kicked: true, kicks: Some(*times), ..Paid::default() },
+            A::CastSpellEntwine { .. } => Paid { entwined: true, ..Paid::default() },
+            _ => Paid::default(),
+        }
+    }
+
+    fn aims_as_printed(self) -> bool {
+        !self.kicked && !self.entwined
+    }
 }
 
 impl CastAim {
@@ -94,6 +118,11 @@ fn menu(effect: &Effect) -> Option<Menu<'_>> {
     }
 }
 
+/// CR 700.2a — does `effect` ask, as it is cast, for modes a plain cast can't name?
+pub(crate) fn names_modes_as_cast(effect: &Effect) -> bool {
+    !matches!(effect, Effect::ChooseMode(_)) && menu(effect).is_some()
+}
+
 /// Is there more to announce for `effect` than slot 0's target?
 pub(crate) fn has_later_choices(effect: &Effect) -> bool {
     menu(effect).is_some() || effect.target_slot_count() > 1
@@ -103,9 +132,25 @@ impl GameState {
     /// The engine's own aim for `spell` cast by `player` with X = `x`; `None`
     /// when a required choice can't be made, so the cast can't happen.
     pub(crate) fn auto_cast_aim(&self, spell: &CardInstance, player: usize, x: u32) -> Option<CastAim> {
+        self.auto_aim(spell, player, x, Paid::default())
+    }
+
+    /// [`Self::auto_cast_aim`] for a cast with the optional cost `action` names.
+    pub(crate) fn auto_cast_aim_paid(&self, spell: &CardInstance, player: usize, x: u32, action: &GameAction) -> Option<CastAim> {
+        self.auto_aim(spell, player, x, Paid::of(action))
+    }
+
+    /// `aim` with its last mode dropped and its targets named anew; `None` when no fewer will do.
+    pub(crate) fn with_a_mode_less(&self, spell: &CardInstance, player: usize, x: u32, aim: &CastAim) -> Option<CastAim> {
+        let least = menu(&spell.definition.effect)?.min.max(1);
+        let (_, rest) = aim.picks.split_last().filter(|(_, rest)| rest.len() >= least)?;
+        self.fill_targets(spell, player, x, rest.to_vec(), Paid::default())
+    }
+
+    fn auto_aim(&self, spell: &CardInstance, player: usize, x: u32, paid: Paid) -> Option<CastAim> {
         let def = spell.definition.arc();
         let effect = &def.effect;
-        let picks = match menu(effect) {
+        let picks = match menu(effect).filter(|_| !paid.entwined) {
             Some(m) => {
                 let mut picks = Vec::new();
                 while let Some(i) = self.modes_left(spell, player, &m, &picks, true).first().copied() {
@@ -118,7 +163,7 @@ impl GameState {
             }
             None => Vec::new(),
         };
-        self.fill_targets(spell, player, x, picks)
+        self.fill_targets(spell, player, x, picks, paid)
     }
 
     /// [`Self::auto_cast_aim`] for a seat that chooses: every mode and target is
@@ -132,13 +177,27 @@ impl GameState {
         x: u32,
         rerun: &Effect,
     ) -> Option<Option<CastAim>> {
+        self.ask_cast_aim_paid(cursor, spell, player, x, None, rerun)
+    }
+
+    /// [`Self::ask_cast_aim`] with the optional cost `action` paid.
+    pub(crate) fn ask_cast_aim_paid(
+        &mut self,
+        cursor: &mut usize,
+        spell: &CardInstance,
+        player: usize,
+        x: u32,
+        action: Option<&GameAction>,
+        rerun: &Effect,
+    ) -> Option<Option<CastAim>> {
+        let paid = action.map(Paid::of).unwrap_or_default();
         let def = spell.definition.arc();
         let effect = &def.effect;
-        if !self.asks_immediate_cast(player) || !has_later_choices(effect) {
+        if !self.asks_immediate_cast(player) || (!has_later_choices(effect) && paid.aims_as_printed()) {
             return self.ask_free_cast_target(cursor, spell, player, rerun).map(|t| Some(CastAim::at(t)));
         }
         let mut picks: Vec<u8> = Vec::new();
-        if let Some(m) = menu(effect) {
+        if let Some(m) = menu(effect).filter(|_| !paid.entwined) {
             loop {
                 let left = self.modes_left(spell, player, &m, &picks, false);
                 if left.is_empty() {
@@ -151,7 +210,7 @@ impl GameState {
                 let pick = if left.len() == 1 && !may_stop {
                     0
                 } else {
-                    let mut texts: Vec<String> = left.iter().map(|&i| m.modes[i as usize].effect_short_text()).collect();
+                    let mut texts: Vec<String> = left.iter().map(|&i| crate::server::view::mode_description(&m.modes[i as usize])).collect();
                     if may_stop {
                         // The engine stops where every mode left would hurt its caster.
                         let at = if self.modes_left(spell, player, &m, &picks, true).is_empty() { 0 } else { texts.len() };
@@ -170,17 +229,18 @@ impl GameState {
                 picks.push(left[pick]);
             }
         }
-        let Some(auto) = self.fill_targets(spell, player, x, picks) else { return Some(None) };
+        let Some(auto) = self.fill_targets(spell, player, x, picks, paid) else { return Some(None) };
         let suggested: Vec<Target> = auto.target.iter().cloned().chain(auto.more.iter().cloned()).collect();
         let (mut targets, mut at): (Vec<Target>, usize) = (Vec::new(), 0);
-        for group in groups(effect, auto.mode, &auto.picks) {
-            let slots = group.target_slot_count().max(1);
+        for group in groups(effect, auto.mode, &auto.picks, paid) {
+            let slots = slots_of(group, paid);
             let lead = suggested.get(at..).unwrap_or_default();
             let mut named: Vec<Target> = Vec::new();
             let mut declined: Option<SelectionRequirement> = None;
+            let slots = paid.kicks.filter(|_| group.targets_one_plus_kicks()).map_or(slots, |n| slots.min(n as usize + 1));
             while named.len() < slots && !self.past_cap(group, named.len(), x, spell.id, player) {
                 let slot = named.len();
-                let filter = group.target_filter_for_slot_in_mode_kicked(slot as u8, None, false).cloned();
+                let filter = group.target_filter_for_slot_in_mode_kicked(slot as u8, None, paid.kicked).cloned();
                 if slot > 0 && filter.is_none() {
                     break;
                 }
@@ -191,7 +251,7 @@ impl GameState {
                 }
                 let optional = group.target_slot_optional_x(slot as u8, None, x);
                 let auto = lead.get(slot).filter(|t| !is_hole(t));
-                let mut legal = self.slot_candidates(spell, group, slot, player, x, &named);
+                let mut legal = self.slot_candidates(spell, group, slot, player, x, &named, paid.kicked);
                 // A headless-minded seat stops where the engine's fill does.
                 if legal.is_empty() || (optional && auto.is_none() && !self.players[player].manual_mana) {
                     if !optional && slot > 0 {
@@ -269,26 +329,26 @@ impl GameState {
     }
 
     /// Targets for every slot `picks` (or a non-modal body) declares.
-    fn fill_targets(&self, spell: &CardInstance, player: usize, x: u32, mut picks: Vec<u8>) -> Option<CastAim> {
+    fn fill_targets(&self, spell: &CardInstance, player: usize, x: u32, mut picks: Vec<u8>, paid: Paid) -> Option<CastAim> {
         let def = spell.definition.arc();
         let effect = &def.effect;
         // Printed order, as the modes resolve and take their slots.
         picks.sort_unstable();
         let mode = match effect {
-            Effect::ChooseMode(_) => picks.pop().map(usize::from),
+            Effect::ChooseMode(_) if !paid.entwined => picks.pop().map(usize::from),
             _ => None,
         };
         let mut targets: Vec<Target> = Vec::new();
-        for group in groups(effect, mode, &picks) {
-            let mut named = self.fill_group(spell, group, player, x)?;
-            named.resize(named.len().max(group.target_slot_count()).max(1), TARGET_HOLE);
+        for group in groups(effect, mode, &picks, paid) {
+            let mut named = self.fill_group(spell, group, player, x, paid)?;
+            named.resize(named.len().max(slots_of(group, paid)), TARGET_HOLE);
             targets.append(&mut named);
         }
         Some(CastAim::with_targets(mode, picks, targets))
     }
 
-    fn fill_group(&self, spell: &CardInstance, group: &Effect, player: usize, x: u32) -> Option<Vec<Target>> {
-        if group.target_slot_count() <= 1 {
+    fn fill_group(&self, spell: &CardInstance, group: &Effect, player: usize, x: u32, paid: Paid) -> Option<Vec<Target>> {
+        if group.target_slot_count() <= 1 && !paid.kicked {
             let t = self.auto_target_for_spell_effect(spell, group, player);
             return match t {
                 None if !group.target_slot_optional_x(0, None, x) => None,
@@ -296,12 +356,15 @@ impl GameState {
             };
         }
         let (first, rest) =
-            self.auto_targets_for_effect_all_slots_x(group, player, None, false, Some(spell.id), Some(x));
+            self.auto_targets_for_effect_all_slots_x(group, player, None, paid.kicked, Some(spell.id), Some(x));
         let mut named: Vec<Target> = match first {
             None if rest.is_empty() => Vec::new(),
             first => std::iter::once(first.unwrap_or(TARGET_HOLE)).chain(rest).collect(),
         };
-        let required = group.required_target_slots(None, x, false).map_or(0, usize::from);
+        let required = group.required_target_slots(None, x, paid.kicked).map_or(0, usize::from);
+        if let Some(n) = paid.kicks.filter(|_| group.targets_one_plus_kicks()) {
+            named.truncate(n as usize + 1);
+        }
         for slot in 0..named.len().max(required) {
             let fine = named
                 .get(slot)
@@ -312,7 +375,7 @@ impl GameState {
             // A pick the spell's own colour or type can't reach, or none at all.
             let taken: Vec<Target> = named.iter().enumerate().filter(|&(i, _)| i != slot).map(|(_, t)| t.clone()).collect();
             let other = self
-                .slot_candidates(spell, group, slot, player, x, &named[..slot.min(named.len())])
+                .slot_candidates(spell, group, slot, player, x, &named[..slot.min(named.len())], paid.kicked)
                 .into_iter()
                 .find(|t| !taken.contains(t));
             let t = match other {
@@ -340,6 +403,7 @@ impl GameState {
     }
 
     /// Every legal target for `slot` of `group` after `named`, the slots before it.
+    #[allow(clippy::too_many_arguments)]
     fn slot_candidates(
         &self,
         spell: &CardInstance,
@@ -348,8 +412,9 @@ impl GameState {
         player: usize,
         x: u32,
         named: &[Target],
+        kicked: bool,
     ) -> Vec<Target> {
-        let filter = group.target_filter_for_slot_in_mode_kicked(slot as u8, None, false);
+        let filter = group.target_filter_for_slot_in_mode_kicked(slot as u8, None, kicked);
         let mut out = match filter {
             None if slot > 0 => return Vec::new(),
             None => self.enumerate_legal_targets_with_source(group, player, Some(spell.id)),
@@ -364,7 +429,7 @@ impl GameState {
         };
         // CR 601.2c — one "target" word names different objects.
         let one_word = |j: usize| {
-            group.target_filter_for_slot_in_mode_kicked(j as u8, None, false) == filter
+            group.target_filter_for_slot_in_mode_kicked(j as u8, None, kicked) == filter
                 || group.distinct_target_range(None).is_some_and(|(first, n)| {
                     let within = |s: usize| s >= usize::from(first) && s < usize::from(first) + usize::from(n);
                     within(j) && within(slot)
@@ -387,9 +452,19 @@ impl GameState {
     }
 }
 
+/// How many slots `group` declares, one at least: kicked, it may have more.
+fn slots_of(group: &Effect, paid: Paid) -> usize {
+    let kicked = paid.kicked.then(|| (0..32u8).rev().find(|&s| group.target_filter_for_slot_in_mode_kicked(s, None, true).is_some()));
+    kicked.flatten().map_or(0, |s| usize::from(s) + 1).max(group.target_slot_count()).max(1)
+}
+
 /// The effects that own the spell's target slots, in slot order.
-fn groups<'a>(effect: &'a Effect, mode: Option<usize>, picks: &[u8]) -> Vec<&'a Effect> {
-    let all: Vec<&Effect> = if picks.is_empty() {
+fn groups<'a>(effect: &'a Effect, mode: Option<usize>, picks: &[u8], paid: Paid) -> Vec<&'a Effect> {
+    let all: Vec<&Effect> = if let (true, Effect::ChooseMode(modes) | Effect::ChooseModesCast { modes, .. } | Effect::ChooseN { modes, .. }) =
+        (paid.entwined, effect)
+    {
+        modes.iter().collect()
+    } else if picks.is_empty() {
         vec![effect.targeting_view(mode)]
     } else {
         picks.iter().filter_map(|&i| crate::game::spree_targets::cast_mode(effect, i)).collect()

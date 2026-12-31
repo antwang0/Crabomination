@@ -1,5 +1,5 @@
 //! Duskmourn / Bloomburrow gap batch — the cards previously blocked on one
-//! engine primitive each. Tests in `tests/recent_b/recent327.rs`.
+//! engine primitive each. Tests in `tests/recent_a/recent327.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

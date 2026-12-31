@@ -154,15 +154,15 @@ fn cr_800_4a_a_claimant_who_leaves_is_passed_over() {
     assert!(ids.iter().all(|&id| g.battlefield_find(id).is_some()), "all claimed");
 }
 
-/// CR 601.2b-c — "you may cast any number of them": each is taken or left, and
+/// CR 601.2b-c — "you may cast any number of them": taken in any order, and
 /// aimed, in one resolution.
 #[test]
 fn cr_601_2c_exiled_cards_cast_free_are_their_casters() {
     let mut g = table();
     let ids: Vec<CardId> = (0..3).map(|_| g.add_card_to_exile(1, catalog::lightning_bolt())).collect();
     resolve(&mut g, Effect::CastExiledFree { what: Selector::ExactObjects(ids.clone()) });
-    let yes = || DecisionAnswer::Bool(true);
-    for a in [yes(), at(2), DecisionAnswer::Bool(false), yes(), at(1)] {
+    let next = |id| DecisionAnswer::Cards(vec![id]);
+    for a in [next(ids[2]), at(2), next(ids[0]), at(1), DecisionAnswer::Cards(vec![])] {
         answer(&mut g, a);
     }
     assert_eq!(lives(&g), [20, 17, 17]);
@@ -458,7 +458,7 @@ fn cr_700_3_a_person_splits_or_takes_a_pile() {
                 g.players[1].manual_mana = true;
             }
             let ids: Vec<CardId> = (0..4).map(|_| g.add_card_to_library(0, catalog::island())).collect();
-            resolve(&mut g, Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split });
+            resolve(&mut g, Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split, face_down: false });
             // Two opponents: the caster says which one takes part.
             assert_eq!(answer(&mut g, DecisionAnswer::Amount(0)), 0);
             let (splitter, taker) = if you_split { (0, 1) } else { (1, 0) };

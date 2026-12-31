@@ -1,6 +1,6 @@
 //! Commander: the cards the **Scions & Spellcraft** precon (FIC, Y'shtola,
 //! Night's Blessed) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_yshtola.rs`.
+//! `tests/recent_a/cmdr_yshtola.rs`.
 
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -858,14 +858,17 @@ pub fn urianger_augurelt() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::MayDo {
-                    description: "Exile the top card of your library?".into(),
-                    body: Box::new(Effect::ExileFaceDown {
-                        body: Box::new(Effect::ExileLinked {
-                            what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+                effect: Effect::Seq(vec![
+                    Effect::LookAtTop { who: PlayerRef::You, amount: Value::ONE },
+                    Effect::MayDo {
+                        description: "Exile the top card of your library?".into(),
+                        body: Box::new(Effect::ExileFaceDown {
+                            body: Box::new(Effect::ExileLinked {
+                                what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+                            }),
                         }),
-                    }),
-                },
+                    },
+                ]),
                 ..Default::default()
             },
             ActivatedAbility {

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Scrappy Survivors** precon (PIP, Dogmeat, Ever
 //! Loyal) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_dogmeat.rs`.
+//! `tests/recent_a/cmdr_dogmeat.rs`.
 
 use std::sync::Arc;
 
@@ -199,7 +199,7 @@ pub fn acquired_mutation() -> CardDefinition {
 
 /// Agility Bobblehead — mana of any color; {3}, {T}: up to X target creatures
 /// you control gain haste and can't be blocked except by haste creatures, X
-/// the Bobbleheads you control (counted as the ability resolves).
+/// the Bobbleheads you control as you activate it.
 pub fn agility_bobblehead() -> CardDefinition {
     bobblehead(
         "Agility Bobblehead",
@@ -460,12 +460,12 @@ pub fn commander_sofia_daguerre() -> CardDefinition {
             min_targets: 0,
             filter: R::Permanent.and(R::HasSupertype(Supertype::Legendary)),
             effect: Box::new(Effect::Seq(vec![
+                Effect::Destroy { what: Selector::Target(0) },
                 Effect::CreateToken {
                     who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::ONE,
                     definition: Arc::new(junk_token()),
                 },
-                Effect::Destroy { what: Selector::Target(0) },
             ])),
         })],
         ..legend("Commander Sofia Daguerre", cost(&[generic(3), w()]), vec![CreatureType::Human, CreatureType::Pilot], 1, 3)
@@ -909,9 +909,12 @@ pub fn three_dog_galaxy_news_dj() -> CardDefinition {
                 mana_cost: cost(&[generic(2)]),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: on_me() },
-                    Effect::CreateTokenCopyOfAttachedToEach {
-                        source: Selector::SacrificedThisResolution { filter: aura_card() },
-                        hosts: yours(R::Creature.and(R::IsAttacking).and(R::OtherThanSource)),
+                    // "When you sacrifice an Aura this way" is a trigger of its own.
+                    Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::CreateTokenCopyOfAttachedToEach {
+                            source: Selector::SacrificedCard,
+                            hosts: yours(R::Creature.and(R::IsAttacking).and(R::OtherThanSource)),
+                        }),
                     },
                 ])),
                 else_: None,

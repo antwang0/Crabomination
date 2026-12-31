@@ -41,6 +41,9 @@ impl GameState {
     pub(crate) fn exile_remove_at(&mut self, pos: usize) -> CardInstance {
         let mut card = self.exile.remove(pos);
         card.exiled_by = None;
+        if card.pile_left.is_some() {
+            card.pile_left = None;
+        }
         // CR 406.3 — a look at it lasts as long as it stays exiled.
         if self.face_down_revealed_to.iter().any(|(c, _)| *c == card.id) {
             self.face_down_revealed_to.retain(|(c, _)| *c != card.id);
@@ -59,5 +62,32 @@ impl GameState {
             }
         }
         card
+    }
+
+    /// Write `f` onto the exiled card `id`, or onto every card of the merged permanent
+    /// `id` was (CR 712.21c / 730.3c).
+    pub(crate) fn stamp_exiled(&mut self, id: CardId, f: impl Fn(&mut CardInstance)) {
+        for i in 0..self.exile.len() {
+            if self.exile[i].id == id || self.exile[i].pile_left == Some(id) {
+                f(&mut self.exile[i]);
+            }
+        }
+    }
+
+    /// The exiled cards that left as merged permanent `id`, taken off its record: whoever
+    /// asks is about to move them. Empty for a card that was never in a pile.
+    pub(crate) fn exiled_pile(&mut self, id: CardId) -> Vec<CardId> {
+        let pile: Vec<CardId> = self.exile.iter().filter(|c| c.pile_left == Some(id)).map(|c| c.id).collect();
+        for &part in &pile {
+            if let Some(c) = self.exile.iter_mut().find(|c| c.id == part) {
+                c.pile_left = None;
+            }
+        }
+        pile
+    }
+
+    /// Whether `id` is an exiled card, or a merged permanent whose cards are.
+    pub(crate) fn exiled_card_or_pile(&self, id: CardId) -> bool {
+        self.exile.iter().any(|c| c.id == id || c.pile_left == Some(id))
     }
 }

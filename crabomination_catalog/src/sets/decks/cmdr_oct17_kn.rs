@@ -678,27 +678,24 @@ pub fn reservoir_kraken() -> CardDefinition {
         keywords: vec![Keyword::Unblockable],
         ..Default::default()
     });
-    let untapped = || R::Creature.and(R::Tapped.negate());
     CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Ward(crate::card::WardCost::Mana(cost(&[generic(2)])))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::Tapped.negate() }),
-            effect: Effect::AnyPlayerMayAccept {
+            // Every opponent is asked; one Fish however many tapped (2022-04-29 ruling).
+            effect: Effect::PlayersMayAccept {
                 who: PlayerRef::EachOpponent,
-                prompt: "Tap an untapped creature you control to tap Reservoir Kraken (its controller gets a Fish)?".into(),
-                accepted: Box::new(Effect::If {
-                    cond: Predicate::SelectorCountAtLeast {
-                        sel: Selector::ControlledBy { who: PlayerRef::AcceptingPlayer, filter: untapped() },
-                        n: Value::ONE,
-                    },
-                    then: Box::new(Effect::Seq(vec![
-                        Effect::PlayerTapsUntapped { who: PlayerRef::AcceptingPlayer, filter: untapped(), amount: Value::ONE },
-                        Effect::Tap { what: Selector::This },
-                        Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: fish },
-                    ])),
-                    else_: Box::new(Effect::Noop),
+                description: "Tap an untapped creature you control to tap Reservoir Kraken (its controller gets a Fish)?".into(),
+                on_accept: Box::new(Effect::PlayerTapsUntapped {
+                    who: PlayerRef::Target(0),
+                    filter: R::Creature.and(R::Tapped.negate()),
+                    amount: Value::ONE,
                 }),
+                if_any: Box::new(Effect::Seq(vec![
+                    Effect::Tap { what: Selector::This },
+                    Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: fish },
+                ])),
                 otherwise: Box::new(Effect::Noop),
             },
         }],

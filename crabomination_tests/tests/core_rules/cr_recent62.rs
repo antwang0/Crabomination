@@ -87,6 +87,142 @@ fn cr_728_2_a_restart_leaves_tokens_behind() {
     assert!(g.players[0].library.iter().chain(g.players[0].hand.iter()).all(|c| !c.is_token));
 }
 
+/// CR 728.2 / 400.7 — every card starts the new game as printed: a Clone, a manifested card and a transformed one are themselves
+/// again, a mutated pile is its cards, and a spell's copy is no card.
+#[test]
+fn cr_728_2_a_restart_deals_printed_cards() {
+    use crabomination::effect::{Duration, Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::Target;
+    let mut g = main_phase(2);
+    g.add_card_to_library(1, catalog::forest());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let angel = g.add_card_to_battlefield(1, catalog::serra_angel());
+    let copy = Effect::BecomeCopyOfFor {
+        what: Selector::This,
+        source: Selector::ExactObjects(vec![angel]),
+        duration: Duration::Permanent,
+        non_legendary: false,
+    };
+    g.resolve_effect(&copy, &EffectContext::for_ability(bear, 0, None)).unwrap();
+    let hidden = g.add_card_to_battlefield(0, catalog::craw_wurm());
+    g.battlefield_find_mut(hidden).unwrap().turn_face_down();
+    let delver = g.add_card_to_battlefield(0, catalog::delver_of_secrets());
+    let flip = Effect::Transform { what: Selector::This };
+    g.resolve_effect(&flip, &EffectContext::for_ability(delver, 0, None)).unwrap();
+    assert_eq!(g.battlefield_find(delver).unwrap().definition.name, "Insectile Aberration");
+    let host = g.add_card_to_battlefield(0, catalog::llanowar_elves());
+    let mut under = g.battlefield_find(host).unwrap().clone();
+    under.set_definition(catalog::hill_giant().into());
+    under.id = g.next_id();
+    let top = g.battlefield_find(host).unwrap().clone();
+    g.battlefield_find_mut(host).unwrap().mutate_stack = vec![top, under];
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    let cast = GameAction::CastSpell { card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast).unwrap();
+    let twice = Effect::CopySpell { what: Selector::Target(0), count: crabomination::effect::Value::ONE };
+    g.resolve_effect(&twice, &EffectContext::for_spell(0, Some(Target::Permanent(bolt)), 0, 0)).unwrap();
+    assert_eq!(g.stack.len(), 2);
+    g.restart_game(1, Vec::new(), &mut Vec::new());
+    let mut names: Vec<_> = g.players[0].library.iter().chain(g.players[0].hand.iter()).map(|c| c.definition.name).collect();
+    names.sort();
+    assert_eq!(names, ["Craw Wurm", "Delver of Secrets", "Grizzly Bears", "Hill Giant", "Lightning Bolt", "Llanowar Elves"]);
+}
+
+/// CR 728.1a, 728.4 — the player who restarted is the starting player, and the table plays under the options it had.
+#[test]
+fn cr_728_1_a_restart_keeps_the_table() {
+    let mut g = main_phase(6);
+    g.seat_emperors(vec![vec![0, 1, 2], vec![3, 4, 5]]);
+    g.players[0].manual_mana = true;
+    let ranges = g.range_matrix.clone();
+    g.restart_game(3, Vec::new(), &mut Vec::new());
+    assert_eq!(g.starting_player, 3);
+    assert!(g.deploy_creatures && g.attack_adjacent_only && g.players[1].is_emperor && g.players[0].manual_mana);
+    assert_eq!(g.range_matrix, ranges);
+}
+
+/// CR 728.1 / 103.8a / 810.4 — the new game is a game: its starting player skips the first draw though the old one's already had, and a
+/// team starts at its starting life total.
+#[test]
+fn cr_728_1_a_restart_starts_over() {
+    let mut g = main_phase(2);
+    g.skip_first_draw = false;
+    g.restart_game(1, Vec::new(), &mut Vec::new());
+    assert!(g.skip_first_draw);
+    let mut g = game_with_format(crabomination::format::Format::TwoHeadedGiant, 4);
+    let start = g.effective_life(0);
+    g.adjust_life(0, -7);
+    g.restart_game(2, Vec::new(), &mut Vec::new());
+    assert_eq!((g.effective_life(0), g.effective_life(3)), (start, start));
+}
+
+/// CR 728.5: what Karn deploys enters: a planeswalker with its loyalty, and its abilities trigger.
+#[test]
+fn cr_728_5_what_karn_deploys_enters() {
+    let mut g = main_phase(2);
+    for p in 0..2 {
+        for _ in 0..10 {
+            g.add_card_to_library(p, catalog::forest());
+        }
+    }
+    let karn = g.add_card_to_battlefield(0, catalog::karn_liberated());
+    g.battlefield_find_mut(karn).unwrap().add_counters(crabomination::card::CounterType::Loyalty, 14);
+    let ajani = g.add_card_to_exile(1, catalog::ajani_goldmane());
+    let elves = g.add_card_to_exile(0, catalog::elvish_visionary());
+    for c in g.exile.iter_mut() {
+        c.exiled_with = Some(karn);
+    }
+    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: karn, ability_index: 2, target: None, x_value: None }).unwrap();
+    drain_stack(&mut g);
+    let there = g.battlefield_find(ajani).expect("its loyalty keeps it");
+    assert_eq!((there.controller, there.counter_count(crabomination::card::CounterType::Loyalty)), (0, 4));
+    assert!(g.battlefield_find(elves).is_some());
+    assert_eq!(g.players[0].hand.len(), 8, "the Visionary's card");
+}
+
+/// CR 730.2, 730.2d — a subgame of a Commander game is one: its life total, the commanders in the command zone, the seats still in
+/// the game, and whoever the dice say first.
+#[test]
+fn cr_730_2_a_subgame_of_a_commander_game() {
+    let mut g = game_with_format(crabomination::format::Format::Commander, 3);
+    g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+    let away = g.seat_commanders(1, vec![catalog::grizzly_bears()])[0];
+    g.players[1].command.retain(|c| c.id != away);
+    for p in 0..3 {
+        for _ in 0..10 {
+            g.add_card_to_library(p, catalog::forest());
+        }
+    }
+    g.concede(2);
+    let first: Vec<usize> = (0..20).map(|_| {
+        let sub = g.deal_subgame();
+        assert_eq!((sub.players[0].life, sub.players[0].library.len()), (40, 10));
+        assert_eq!((sub.players[0].command.len(), sub.players[1].command.len()), (1, 0));
+        assert!(!sub.players[2].is_alive());
+        sub.active_player_idx
+    }).collect();
+    assert!(first.contains(&0) && first.contains(&1) && !first.contains(&2), "{first:?}");
+}
+
+/// CR 730.2 — the cards of a Commander game's subgame are the cards of its main game: their Commander wording, an edit, was made to them
+/// twice (Parallax Nexus panicked a pod, seed 37516; Aether Figment lost its other trigger).
+#[test]
+fn cr_730_2_a_subgames_cards_are_worded_once() {
+    let mut g = game_with_format(crabomination::format::Format::Commander, 2);
+    for name in ["Parallax Nexus", "Aether Figment", "Overlord of the Balemurk"] {
+        g.add_card_to_library(0, catalog::lookup_by_name(name).unwrap());
+    }
+    g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+    let worded = |g: &GameState| {
+        let mut all: Vec<String> = g.players[0].library.iter().map(|c| format!("{:?}", **c.definition)).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(worded(&g.deal_subgame()), worded(&g));
+}
+
 /// CR 400.7 / 111.7 — a dead token copy of Cavalier of Gales can't be
 /// shuffled into a library, and its dies trigger must not flag the NEXT spell
 /// to resolve for the shuffle either. Pod seed 29444 game 101: a kicked

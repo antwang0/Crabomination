@@ -97,7 +97,7 @@ exercising each) was elided in a compaction pass; recover it from
   CR 723 player control ships end-to-end (state, `acting_seat_for`, server
   action routing, `PlayerView.controlled_by`); a hand you've looked at stays
   visible via `GameState.hands_revealed_to` and a client HUD chip. Tests in
-  `recent_b/mrd`, `core_rules/cr_recent43`.
+  `recent_a/mrd`, `core_rules/cr_recent43`.
 - **Mirrodin block complete** — MRD, DST and **Fifth Dawn (5DN)** all report
   zero `set_gaps.py` gaps. The 5DN closure (`decks::recent322`–`recent324`,
   ~120 cards) added: `Keyword::CantBeEquipped` (CR 702.6c),
@@ -116,7 +116,7 @@ exercising each) was elided in a compaction pass; recover it from
   `PlayerRef::CounteredSpellController`. Correctness: CR 506.4 (a control
   change removes a permanent from combat) and CR 603.10a (a *static-granted*
   "when this dies" ability now fires from the death LKI snapshot — Endless
-  Whispers). Tests in `recent_b/{fdn5,mrd}`, `core_rules/cr_recent44`.
+  Whispers). Tests in `recent_a/{fdn5,mrd}`, `core_rules/cr_recent44`.
 - **Champions of Kamigawa opened** (`decks::recent325`, 40 cards —
   `set_gaps.py chk` 77 → 37): the Myojin cycle (divinity counters), the
   slow-dual land cycle, Forbidden Orchard, Untaidake / Hall of the Bandit
@@ -237,7 +237,7 @@ exercising each) was elided in a compaction pass; recover it from
   RedirectYourCombatDamageToTarget, AddCountersOfChosenKind,
   DamagedCreaturesDieThisTurn, CreatureDeathsDrainToughnessThisTurn,
   ReplaceControllerLossWithReset}`, and `target_slot_optional_x` threading the
-  paid {X} through slot validation. Tests in `recent_b/dst`,
+  paid {X} through slot validation. Tests in `recent_a/dst`,
   `core_rules/cr_recent42`.
 - **Multi-block (CR 509.1b / 509.2 / 510.1e):** `block_map` is blocker →
   `Vec<attacker>`; `Keyword::CanBlockAdditional(n)` / `CanBlockAnyNumber` cap
@@ -345,7 +345,7 @@ exercising each) was elided in a compaction pass; recover it from
   `Effect::LoseCardTypeUntilEot`, `Effect::PreventNextDamageWithCounters`,
   `StaticEffect::ReduceCombatDamageToControllerWhileUntapped`. Correctness:
   CR 704.8 — Persist/Undying now read the pre-SBA-sweep ±1/±1 pile.
-  Cards in `decks::recent311`–`recent313`; tests in `recent_b/dst` and
+  Cards in `decks::recent311`–`recent313`; tests in `recent_a/dst` and
   `core_rules/cr_recent41`.
 
 - **Ravnica-block gap sweep (modern_decks, this run — 25 cards across RAV/GPT/DIS)**
@@ -807,7 +807,7 @@ exercising each) was elided in a compaction pass; recover it from
   level surfaced in the server card view + a client "Lvl N" board chip. Cards:
   the Bloomburrow Talent cycle (Stormchaser's / Gossip's / Hunter's /
   Scavenger's / Bandit's / Blacksmith's) + AFR Wizard / Cleric / Warlock Class.
-  Tests in `recent_b/recent286` + `core_rules/cr_recent2` (CR 716.2 level-gated
+  Tests in `recent_a/recent_283_290` + `core_rules/cr_recent2` (CR 716.2 level-gated
   statics). Blacksmith's L3 "during your turn" grant rides the new
   `StaticEffect::WhileYourTurn` (CR 611.2) turn-gate wrapper.
   Remaining AFR/Talent Classes (Artist, Paladin, Druid, …) need
@@ -857,7 +857,7 @@ exercising each) was elided in a compaction pass; recover it from
   of suspect/Detective/control/token cards (Clandestine Meddler, Forensic
   Gadgeteer, Pompous Gadabout, Coerced to Kill, Airtight Alibi, Kraul
   Whipcracker, Forensic Researcher). CR conformance: 702.90 (wither combat),
-  509.1g (lone block), 701.59 (collect). Tests in `tests/recent_b/recent245`–`251`
+  509.1g (lone block), 701.59 (collect). Tests in `tests/recent_a/recent_238_252`–`251`
   + `core_rules/cr_mkm_extra`.
 
 - **recent240–241 (DSK + MKM gap batch, 31 cards):** CR 603.4 turn-scoped
@@ -870,7 +870,7 @@ exercising each) was elided in a compaction pass; recover it from
   Forum Familiar, Sanguine Savior, Mistway Spy, Exit Specialist, Glint Weaver,
   Hotshot Investigators, Innocent Bystander, Rot Farm Mortipede, Snarling
   Gorehound, Sanitation Automaton, Frantic Scapegoat, Slice from the Shadows,
-  Cerebral Confiscation, Caught Red-Handed). Tests in `tests/recent_b/recent240`
+  Cerebral Confiscation, Caught Red-Handed). Tests in `tests/recent_a/recent_238_252`
   / `recent241` + CR 603.4/701.13/701.60 conformance.
 
 - **MKM Case mechanic + recent242–244 (24 cards):** the **Case** enchantment
@@ -885,7 +885,7 @@ exercising each) was elided in a compaction pass; recover it from
   Maverick, Leering Onlooker, Tunnel Tipster, Gravestone Strider, They Went This
   Way, Undercover Crocodelf, Sharp-Eyed Rookie, Curious Cadaver, Vitu-Ghazi
   Inspector, Torch the Witness, Extract a Confession).
-  Client board-glance Case/Solved chip. Tests in `tests/recent_b/recent242`–`244`
+  Client board-glance Case/Solved chip. Tests in `tests/recent_a/recent_238_252`–`244`
   + `core_rules/cr_solve_mkm` (Solve, CR 702.2c multi-source deathtouch, CR 613.7).
 
 - **recent239 (DSK/OTJ/MKM/LCI/BLB gap batch, 36 cards):** the **Survival** ability

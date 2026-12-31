@@ -368,6 +368,12 @@ pub fn multiple_choice() -> CardDefinition {
         static_abilities: vec![],
         ..Default::default()
     };
+    let returns = |who| Effect::PlayerReturnsPermanentsToHand {
+        who,
+        count: Value::Const(1),
+        filter: SelectionRequirement::Creature,
+        up_to: false,
+    };
     CardDefinition {
         name: "Multiple Choice",
         cost: cost(&[crate::mana::x(), u()]),
@@ -388,24 +394,15 @@ pub fn multiple_choice() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-            // "If X is 2, you may choose a player. They return a creature
-            // they control to its owner's hand." The chosen player picks
-            // their own creature (`PlayerReturnsPermanentsToHand`). ONE
-            // player — an opponent (`HostileOpponent`); choosing yourself is
-            // not offered. It was `EachOpponent`, every opponent at N > 2.
+            // "If X is 2, you may choose a player. They return a creature they
+            // control to its owner's hand": theirs to pick, and you may choose yourself.
             Effect::If {
                 cond: x_is(2),
-                then: Box::new(Effect::MayDo {
-                    description:
-                        "Have an opponent return a creature they control to its owner's hand?"
-                            .into(),
-                    body: Box::new(Effect::PlayerReturnsPermanentsToHand {
-                        who: PlayerRef::HostileOpponent,
-                        count: Value::Const(1),
-                        filter: SelectionRequirement::Creature,
-                        up_to: false,
-                    }),
-                }),
+                then: Box::new(crate::effect::shortcut::your_choice_of([
+                    ("Choose no one", Effect::Noop),
+                    ("Choose an opponent", returns(PlayerRef::HostileOpponent)),
+                    ("Choose yourself", returns(PlayerRef::You)),
+                ])),
                 else_: Box::new(Effect::Noop),
             },
             // "If X is 3, create a 4/4 blue and red Elemental creature token."
@@ -834,13 +831,13 @@ pub fn healing_technique() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         exile_on_resolve: true,
         effect: Effect::Seq(vec![
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-            },
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Any.from_your_graveyard()),
                 to: ZoneDest::Hand(PlayerRef::You),
+            },
+            Effect::GainLife {
+                who: Selector::You,
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         triggered_abilities: vec![crate::effect::shortcut::demonstrate()],

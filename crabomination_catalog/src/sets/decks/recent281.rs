@@ -1,6 +1,6 @@
 //! LTR gap batch 2 — a Ring-tempt Ent, a death-cantrip Bird, two combat
 //! tricks, and a Goblin/Orc-slaying Knight. All on existing primitives. Tests
-//! in `tests/recent_b/recent281.rs`.
+//! in `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, Predicate, SelectionRequirement as R,

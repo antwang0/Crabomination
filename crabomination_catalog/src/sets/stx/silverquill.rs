@@ -10,12 +10,6 @@
 //!   `Effect::Learn`: reveal a Lesson from the sideboard into hand, or
 //!   discard-to-draw (falls back to a plain draw when no Lessons sideboard is
 //!   configured). Every deck-build path seats the standard sideboard.
-//!
-//! Many cards also have static abilities or token-creation clauses that need
-//! engine features the engine doesn't have yet (cost-reduction-aware-of-
-//! target, token-with-self-die-trigger). Each affected card is marked 🟡 in
-//! the tracker; the body / keywords / P/T are still correct so the card is
-//! playable as a 4/3 lifelink flier or whatever.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, Effect, EventKind,

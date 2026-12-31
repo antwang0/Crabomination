@@ -1150,6 +1150,9 @@ pub enum GameAction {
     /// your command zone face up. A special action: legal any time the
     /// player holding priority controls the card.
     RevealConspiracy { card_id: CardId },
+    /// "Any time you could cast an instant, you may pay …": the `index`-th delayed trigger, `source`'s
+    /// `Effect::PayAnyTime` (`pay_now.rs`).
+    PayNow { source: CardId, index: u32 },
 }
 
 /// CR 901.3a — the three distinct faces of the planar die.
@@ -1382,6 +1385,10 @@ pub enum DelayedKind {
     /// (CR 603.4) — any damage to anything, amount via
     /// `Value::TriggerEventAmount`. Swept at cleanup (Paladin of Prahv).
     SourceDealsDamageThisTurn(crate::card::CardId),
+    /// The card is dealt damage this turn, one combat step's as one event (Arcbond).
+    WhenCardDealtDamageThisTurn(crate::card::CardId),
+    /// The same, of an attacking creature's damage only (Glyph of Life).
+    WhenCardDealtDamageByAttackerThisTurn(crate::card::CardId),
     /// "Until end of turn, whenever [the watched creature] deals combat damage
     /// to a player, [body]" (CR 603.4 — Captain Howler's pumped creature). The
     /// combat-and-player-scoped sibling of `SourceDealsDamageThisTurn`.
@@ -1416,7 +1423,9 @@ pub enum DelayedKind {
     /// Until end of turn, each time an opponent's permanent damages the
     /// controller, with that permanent as trigger source (Hellish Rebuke).
     /// Swept at cleanup.
-    OpponentPermanentDamagesYouThisTurn,
+    OpponentPermanentDamagesYouThisTurn(Vec<(CardId, u64)>),
+    /// Never fires: an `Effect::PayAnyTime` on offer until end of turn (Guardian Angel).
+    OfferedThisTurn,
 }
 
 // ── Pending decisions (suspendable resolution) ───────────────────────────────
@@ -1527,7 +1536,7 @@ impl PendingDecision {
             ResumeContext::CombatDamage { player, .. } => *player,
             ResumeContext::CastAdditionalCost { caster, .. } => *caster,
             ResumeContext::ActionFloatConfirm { actor, .. } => *actor,
-            ResumeContext::ActionCounterPick { actor, .. } => *actor,
+            ResumeContext::ActionCounterPick { actor, .. } | ResumeContext::CostCards { actor, .. } => *actor,
             ResumeContext::ActivateAbilityChoice { activator, .. } => *activator,
             ResumeContext::CastExtraTargetPick { caster, .. } => *caster,
             ResumeContext::CastXPick { caster, .. } => *caster,
@@ -1764,6 +1773,7 @@ impl ResumeContext {
             ResumeContext::CastAdditionalCost { .. }
                 | ResumeContext::ActionFloatConfirm { .. }
                 | ResumeContext::ActionCounterPick { .. }
+                | ResumeContext::CostCards { .. }
                 | ResumeContext::ActivateAbilityChoice { .. }
                 | ResumeContext::CastExtraTargetPick { .. }
                 | ResumeContext::CastXPick { .. }
@@ -1864,6 +1874,9 @@ pub enum ResumeContext {
         /// `StackItem::Trigger::gone`, kept across the suspend (CR 400.7).
         #[serde(default)]
         gone: u8,
+        /// The colors an activation was paid in (Illusionary Mask).
+        #[serde(default)]
+        mana_spent_by_color: Vec<(crate::mana::Color, u32)>,
     },
     Ability {
         source: CardId,
@@ -1941,6 +1954,9 @@ pub enum ResumeContext {
         action: Box<GameAction>,
         legal: Vec<CardId>,
     },
+    /// CR 601.2b / 508.1g — a person names the cards that pay for `action`
+    /// (escape, delve, exert, …), which left them open (`game/play_ways.rs`).
+    CostCards { actor: usize, action: Box<GameAction> },
     /// CR 614.12a — a land drop's as-enters replacement asks its `wants_ui`
     /// controller (Cavern of Souls). Not a replay: the land is already in
     /// play, so the resume finishes the entry (`finish_land_entry`).
@@ -2072,6 +2088,82 @@ impl GameEvent {
     }
 }
 
+/// `$body` for every [`GameAction`] that names a target and further ones; one list, so no reader of it misses a kind of cast.
+macro_rules! with_targets {
+    ($action:expr, |$target:ident, $more:ident| $body:expr, $($rest:tt)*) => {
+        with_targets!(@arms $action, $target, $more, $body, { $($rest)* },
+            CastSpell CastSpellKickers CastSpellKicked CastSpellMultikicked CastBestow CastSpellBuyback
+            CastSpellEntwine CastForetold CastAdventure CastOmen CastGift CastAdventureCreature CastPrototype
+            CastSplitRight CastSplitFused CastAftermath CastSpellCasualty CastSpellBargain CastSpellSpree
+            CastSpellSpliced CastSpellSacrificeReduce CastSpellSquad CastSpellReplicate CastSpellConspire CastPlotted
+            CastSpellBack CastPrepareSpell CastSpellConvoke CastSpellWaterbend CastSpellDelve CastSpellConvokeDelve
+            CastSpellAlternative CastSpellGrantedAlternative CastFlashback CastMayhem CastHarmonize CastDisturb
+            CastRetrace CastEscape CastFlashbackTap CastFromZoneWithoutPaying CastFromCommandZone ActivateAbility
+            ActivateAbilityWaterbend)
+    };
+    (@arms $action:expr, $target:ident, $more:ident, $body:expr, { $($rest:tt)* }, $($cast:ident)+) => {
+        match $action {
+            $(GameAction::$cast { target: $target, additional_targets: $more, .. })|+ => $body,
+            $($rest)*
+        }
+    };
+}
+
+/// The `x_value` of an action that has one, by whichever reference it is matched.
+macro_rules! x_of {
+    ($action:expr) => {{
+        use GameAction as A;
+        match $action {
+            A::CastSpell { x_value, .. }
+            | A::CastSpellKickers { x_value, .. }
+            | A::CastSpellKicked { x_value, .. }
+            | A::CastSpellMultikicked { x_value, .. }
+            | A::CastBestow { x_value, .. }
+            | A::CastSpellBuyback { x_value, .. }
+            | A::CastSpellEntwine { x_value, .. }
+            | A::CastForetold { x_value, .. }
+            | A::CastAdventure { x_value, .. }
+            | A::CastOmen { x_value, .. }
+            | A::CastGift { x_value, .. }
+            | A::CastAdventureCreature { x_value, .. }
+            | A::CastPrototype { x_value, .. }
+            | A::CastSplitRight { x_value, .. }
+            | A::CastSplitFused { x_value, .. }
+            | A::CastAftermath { x_value, .. }
+            | A::CastSpellCasualty { x_value, .. }
+            | A::CastSpellBargain { x_value, .. }
+            | A::CastSpellSpree { x_value, .. }
+            | A::CastSpellSpliced { x_value, .. }
+            | A::CastSpellSacrificeReduce { x_value, .. }
+            | A::CastSpellSquad { x_value, .. }
+            | A::CastSpellReplicate { x_value, .. }
+            | A::CastSpellConspire { x_value, .. }
+            | A::CastPlotted { x_value, .. }
+            | A::CastSpellBack { x_value, .. }
+            | A::CastPrepareSpell { x_value, .. }
+            | A::CastSpellConvoke { x_value, .. }
+            | A::CastSpellWaterbend { x_value, .. }
+            | A::CastSpellDelve { x_value, .. }
+            | A::CastSpellConvokeDelve { x_value, .. }
+            | A::CastSpellAlternative { x_value, .. }
+            | A::CastSpellGrantedAlternative { x_value, .. }
+            | A::CastFlashback { x_value, .. }
+            | A::CastMayhem { x_value, .. }
+            | A::CastHarmonize { x_value, .. }
+            | A::CastRetrace { x_value, .. }
+            | A::CastEscape { x_value, .. }
+            | A::CastFlashbackTap { x_value, .. }
+            | A::CastFromZoneWithoutPaying { x_value, .. }
+            | A::CastFromCommandZone { x_value, .. }
+            | A::ActivateAbility { x_value, .. }
+            | A::ActivateAbilityWaterbend { x_value, .. }
+            | A::ActivateLoyaltyAbility { x_value, .. }
+            | A::Cycle { x_value, .. } => Some(x_value),
+            _ => None,
+        }
+    }};
+}
+
 impl GameAction {
     /// True for actions a Revel-in-Silence lock forbids: casting any spell
     /// (every `Cast*` variant) or activating a loyalty ability.
@@ -2119,6 +2211,7 @@ impl GameAction {
                 | A::CompanionToHand(_)
                 | A::RevealConspiracy { .. }
                 | A::RollPlanarDie
+                | A::PayNow { .. }
         )
     }
 
@@ -2174,27 +2267,6 @@ impl GameAction {
                 | A::CastFromZoneWithoutPaying { .. }
                 | A::CastFromCommandZone { .. }
         )
-    }
-
-    /// The card of a cast variant that runs the hand pipeline
-    /// (`cast_spell_with_convoke`) and so can cast a commander from the
-    /// command zone on a hop (CR 903.8; Adventure CR 716.3).
-    /// `CastFromCommandZone` and mutate have their own paths.
-    pub(crate) fn command_zone_hop_card(&self) -> Option<CardId> {
-        use GameAction as A;
-        match self {
-            A::CastSpellKicked { card_id, .. }
-            | A::CastSpellKickers { card_id, .. }
-            | A::CastSpellMultikicked { card_id, .. }
-            | A::CastBestow { card_id, .. }
-            | A::CastSpellWaterbend { card_id, .. }
-            | A::CastSpellConvoke { card_id, .. }
-            | A::CastSpellDelve { card_id, .. }
-            | A::CastSpellConvokeDelve { card_id, .. }
-            | A::CastFaceDown { card_id }
-            | A::CastAdventure { card_id, .. } => Some(*card_id),
-            _ => None,
-        }
     }
 
     /// The cast card of a `Cast*` action (all but `CastPrepareSpell`, which
@@ -2304,59 +2376,114 @@ impl GameAction {
         }
     }
 
-    /// The targets a cast or an activation names: slot 0, then slots 1+.
-    /// Every variant that carries them, so a target-reading gate sees a
-    /// kicked, convoked or flashback cast as it sees `CastSpell`.
-    pub fn targets(&self) -> (Option<&Target>, &[Target]) {
+    /// The mode a cast or an activation names, to fill in.
+    pub(crate) fn mode_slot(&mut self) -> Option<&mut Option<usize>> {
         use GameAction as A;
         match self {
-            A::CastSpell { target, additional_targets, .. }
-            | A::CastSpellKickers { target, additional_targets, .. }
-            | A::CastSpellKicked { target, additional_targets, .. }
-            | A::CastSpellMultikicked { target, additional_targets, .. }
-            | A::CastBestow { target, additional_targets, .. }
-            | A::CastSpellBuyback { target, additional_targets, .. }
-            | A::CastSpellEntwine { target, additional_targets, .. }
-            | A::CastForetold { target, additional_targets, .. }
-            | A::CastAdventure { target, additional_targets, .. }
-            | A::CastOmen { target, additional_targets, .. }
-            | A::CastGift { target, additional_targets, .. }
-            | A::CastAdventureCreature { target, additional_targets, .. }
-            | A::CastPrototype { target, additional_targets, .. }
-            | A::CastSplitRight { target, additional_targets, .. }
-            | A::CastSplitFused { target, additional_targets, .. }
-            | A::CastAftermath { target, additional_targets, .. }
-            | A::CastSpellCasualty { target, additional_targets, .. }
-            | A::CastSpellBargain { target, additional_targets, .. }
-            | A::CastSpellSpree { target, additional_targets, .. }
-            | A::CastSpellSpliced { target, additional_targets, .. }
-            | A::CastSpellSacrificeReduce { target, additional_targets, .. }
-            | A::CastSpellSquad { target, additional_targets, .. }
-            | A::CastSpellReplicate { target, additional_targets, .. }
-            | A::CastSpellConspire { target, additional_targets, .. }
-            | A::CastPlotted { target, additional_targets, .. }
-            | A::CastSpellBack { target, additional_targets, .. }
-            | A::CastPrepareSpell { target, additional_targets, .. }
-            | A::CastSpellConvoke { target, additional_targets, .. }
-            | A::CastSpellWaterbend { target, additional_targets, .. }
-            | A::CastSpellDelve { target, additional_targets, .. }
-            | A::CastSpellConvokeDelve { target, additional_targets, .. }
-            | A::CastSpellAlternative { target, additional_targets, .. }
-            | A::CastSpellGrantedAlternative { target, additional_targets, .. }
-            | A::CastFlashback { target, additional_targets, .. }
-            | A::CastMayhem { target, additional_targets, .. }
-            | A::CastHarmonize { target, additional_targets, .. }
-            | A::CastDisturb { target, additional_targets, .. }
-            | A::CastRetrace { target, additional_targets, .. }
-            | A::CastEscape { target, additional_targets, .. }
-            | A::CastFlashbackTap { target, additional_targets, .. }
-            | A::CastFromZoneWithoutPaying { target, additional_targets, .. }
-            | A::CastFromCommandZone { target, additional_targets, .. }
-            | A::ActivateAbility { target, additional_targets, .. }
-            | A::ActivateAbilityWaterbend { target, additional_targets, .. } => (target.as_ref(), additional_targets),
-            A::ActivateLoyaltyAbility { target, .. } => (target.as_ref(), &[]),
-            _ => (None, &[]),
+            A::CastSpell { mode, .. }
+            | A::CastSpellKickers { mode, .. }
+            | A::CastSpellKicked { mode, .. }
+            | A::CastBestow { mode, .. }
+            | A::CastSpellBuyback { mode, .. }
+            | A::CastSpellEntwine { mode, .. }
+            | A::CastForetold { mode, .. }
+            | A::CastAdventure { mode, .. }
+            | A::CastOmen { mode, .. }
+            | A::CastGift { mode, .. }
+            | A::CastAdventureCreature { mode, .. }
+            | A::CastPrototype { mode, .. }
+            | A::CastSplitRight { mode, .. }
+            | A::CastSplitFused { mode, .. }
+            | A::CastAftermath { mode, .. }
+            | A::CastSpellCasualty { mode, .. }
+            | A::CastSpellBargain { mode, .. }
+            | A::CastSpellSpliced { mode, .. }
+            | A::CastSpellSacrificeReduce { mode, .. }
+            | A::CastSpellSquad { mode, .. }
+            | A::CastSpellMultikicked { mode, .. }
+            | A::CastSpellReplicate { mode, .. }
+            | A::CastSpellConspire { mode, .. }
+            | A::CastPlotted { mode, .. }
+            | A::CastSpellBack { mode, .. }
+            | A::CastPrepareSpell { mode, .. }
+            | A::CastSpellConvoke { mode, .. }
+            | A::CastSpellWaterbend { mode, .. }
+            | A::CastSpellDelve { mode, .. }
+            | A::CastSpellConvokeDelve { mode, .. }
+            | A::CastSpellAlternative { mode, .. }
+            | A::CastSpellGrantedAlternative { mode, .. }
+            | A::ActivateAbility { mode, .. }
+            | A::CastFlashback { mode, .. }
+            | A::CastMayhem { mode, .. }
+            | A::CastHarmonize { mode, .. }
+            | A::CastRetrace { mode, .. }
+            | A::CastEscape { mode, .. }
+            | A::CastFlashbackTap { mode, .. }
+            | A::CastFromZoneWithoutPaying { mode, .. }
+            | A::CastFromCommandZone { mode, .. } => Some(mode),
+            _ => None,
         }
+    }
+
+    /// The X a cast or an activation leaves to be announced, to fill in.
+    pub fn x_slot(&mut self) -> Option<&mut Option<u32>> {
+        x_of!(self)
+    }
+
+    /// The X it announces.
+    pub fn x_announced(&self) -> Option<u32> {
+        x_of!(self).copied().flatten()
+    }
+
+    /// The targets a cast or an activation names: slot 0, then slots 1+.
+    pub fn targets(&self) -> (Option<&Target>, &[Target]) {
+        with_targets!(self, |target, more| (target.as_ref(), more),
+            GameAction::ActivateLoyaltyAbility { target, .. } => (target.as_ref(), &[]),
+            _ => (None, &[]),
+        )
+    }
+
+    /// The card cast, or whose ability is activated.
+    pub fn announced_card(&self) -> Option<CardId> {
+        match self {
+            GameAction::ActivateAbility { card_id, .. } => Some(*card_id),
+            cast => cast.cast_card_id(),
+        }
+    }
+
+    /// A cast with its kicker paid (CR 702.33d).
+    pub fn is_kicked(&self) -> bool {
+        matches!(self, GameAction::CastSpellKicked { .. } | GameAction::CastSpellKickers { .. } | GameAction::CastSpellMultikicked { .. })
+    }
+
+    /// Slot 0 of [`Self::targets`], to fill in.
+    pub fn target_slot(&mut self) -> Option<&mut Option<Target>> {
+        with_targets!(self, |target, _more| Some(target),
+            GameAction::ActivateLoyaltyAbility { target, .. } => Some(target),
+            _ => None,
+        )
+    }
+
+    /// The action, aimed at nothing yet.
+    pub(crate) fn clear_targets(&mut self) {
+        with_targets!(self, |target, more| {
+                *target = None;
+                more.clear();
+            },
+            GameAction::ActivateLoyaltyAbility { target, .. } => *target = None,
+            _ => {}
+        )
+    }
+
+    /// Name `t` in the first slot of [`Self::targets`] still empty.
+    pub fn add_target(&mut self, t: Target) {
+        with_targets!(self, |target, more| match target {
+                None => *target = Some(t),
+                Some(_) => more.push(t),
+            },
+            GameAction::ActivateLoyaltyAbility { target, .. } => *target = Some(t),
+            _ => {}
+        )
     }
 }
 
@@ -2503,6 +2630,8 @@ pub enum PendingEffectState {
         /// Picks matching this filter route to the battlefield (Break Out).
         #[serde(default)]
         picked_matching_to_battlefield: Option<crate::card::SelectionRequirement>,
+        #[serde(default)]
+        may_keep_in_hand: bool,
         /// Battlefield-routed picks gain haste until end of turn (Break Out).
         #[serde(default)]
         battlefield_haste: bool,
@@ -2764,9 +2893,13 @@ pub enum PreventionTarget {
     /// source of your choice would deal to you and/or permanents you control"
     /// (Refraction Trap). Matches the seat and everything it controls.
     PlayerAndPermanents(usize),
+    /// The same pool over the seat and its creatures only (Shadowbane).
+    PlayerAndCreatures(usize),
     /// Every creature `.0` controls, read per damage event so later gains
     /// are covered (Surge of Salvation).
     CreaturesOf(usize),
+    /// Every planeswalker `.0` controls, likewise (Comeuppance).
+    PlaneswalkersOf(usize),
     /// A floating shield with no recipient restriction: "the next time a source
     /// of your choice would deal damage to any target this turn, prevent that
     /// damage" (Martyr's Cause). Pair with `source` + `one_event`.
@@ -2832,6 +2965,10 @@ pub struct PreventionShield {
     /// counter on that creature." Applies to the shielded permanent itself.
     #[serde(default)]
     pub counters_on_target: bool,
+    /// "Put that many", not "for each 1 damage prevented this way": placed even when
+    /// the damage can't be prevented (CR 615.12; Gatta and Luzzu).
+    #[serde(default)]
+    pub counters_stand: bool,
     /// The kind `counters_on_target` places; `None` is +1/+1 (Sacred Boon's
     /// +0/+1).
     #[serde(default)]
@@ -2852,6 +2989,9 @@ pub struct PreventionShield {
     /// The shield only soaks damage dealt by creatures (Chameleon Blur).
     #[serde(default)]
     pub from_creatures: bool,
+    /// The shield only soaks what is attacking as the damage would be dealt (Heavy Fog).
+    #[serde(default)]
+    pub from_attackers: bool,
     /// The shield only soaks damage dealt by instant and sorcery spells (Aegis of Honor).
     #[serde(default)]
     pub from_spells: bool,
@@ -2912,6 +3052,13 @@ pub struct PreventionShield {
     /// combat damage (CR 510.2).
     #[serde(default)]
     pub combat_only: bool,
+    /// A one-event shield that has soaked some of the event at hand: it takes
+    /// the rest of it, and goes with it (`GameState::drop_spent_one_shots`).
+    #[serde(default)]
+    pub spent: bool,
+    /// Shields and redirects of one "to this creature and/or you" go together.
+    #[serde(default)]
+    pub link: Option<CardId>,
 }
 
 /// CR 615.7 — a turn-long shield around one chosen damage *source*
@@ -2930,6 +3077,10 @@ pub struct PreventedSource {
     /// rider). Empty = no colour gate.
     #[serde(default)]
     pub gain_life_colors: Vec<crate::mana::Color>,
+    /// CR 609.7b — "a red source of your choice" (Burrenton Forge-Tender):
+    /// the shield asks again as the damage comes.
+    #[serde(default)]
+    pub while_it_is: Option<crate::card::SelectionRequirement>,
     /// Restricts the shield to damage dealt to this seat ("would deal damage
     /// **to you**" — New Way Forward). `None` prevents all damage the source
     /// would deal (Hallow, Burrenton Forge-Tender).
@@ -2943,6 +3094,9 @@ pub struct PreventedSource {
     pub rider: Option<crate::effect::Effect>,
     #[serde(default)]
     pub rider_controller: usize,
+    /// As [`PreventionShield::spent`], for a `one_instance` shield.
+    #[serde(default)]
+    pub spent: bool,
 }
 
 impl PreventedSource {
@@ -2952,9 +3106,11 @@ impl PreventedSource {
             gain_life_to: None,
             one_instance: false,
             gain_life_colors: Vec::new(),
+            while_it_is: None,
             to_player: None,
             rider: None,
             rider_controller: 0,
+            spent: false,
         }
     }
 }
@@ -3290,7 +3446,9 @@ pub enum GameEvent {
     /// `CreatureDied` doesn't cover. `controller` is its last controller; the
     /// leaver is snapshotted into `died_card_snapshots` so its own leaves
     /// trigger reads LKI.
-    PermanentLeftBattlefield { card_id: CardId, controller: usize },
+    /// `replaced_death`: it would have gone to a graveyard (Rest in Peace); its
+    /// own triggers were collected before it left, as a death's are.
+    PermanentLeftBattlefield { card_id: CardId, controller: usize, replaced_death: bool },
     PumpApplied { card_id: CardId, power: i32, toughness: i32 },
     /// `placer` is the player who put the counters (CR 122.6): the controller
     /// of the resolving spell or ability, `None` outside a resolution — read
@@ -3364,6 +3522,9 @@ pub enum GameEvent {
     /// what `EventScope::YourControl`/`OpponentControl` reads.
     SpellCountered { card_id: CardId, player: usize },
     CardMilled { player: usize, card_id: CardId },
+    /// Milled, and put elsewhere than a graveyard by a replacement (Rest in
+    /// Peace): `EventKind::Milled` alone (CR 701.17c).
+    CardMilledAway { player: usize, card_id: CardId },
     /// A card went from `player`'s hand to their graveyard WITHOUT being
     /// discarded (an effect moved it there). With `CardDiscarded`, the
     /// "put into your graveyard from your hand" family
@@ -3395,6 +3556,8 @@ pub enum GameEvent {
     BlockerDeclared { blocker: CardId, attacker: CardId },
     /// An attacker ended declare-blockers unblocked (CR 509.3g).
     AttackerWentUnblocked { attacker: CardId },
+    /// CR 509.1h — an effect made an attacker blocked, with no creature blocking it.
+    BecameBlocked { attacker: CardId },
     CombatResolved,
     FirstStrikeDamageResolved,
     TopCardRevealed { player: usize, card_name: &'static str, is_land: bool },
@@ -3634,6 +3797,10 @@ pub enum StackItem {
         /// (`announced_pick.rs`).
         #[serde(default)]
         opponent_picks: u8,
+        /// What its Aura or Equipment source was attached to as it went on the stack, with that object's entry stamp
+        /// (`lender.rs`): "it" and "that creature" once the attachment has moved.
+        #[serde(default)]
+        host: Option<(CardId, u64)>,
     },
 }
 
@@ -3787,6 +3954,7 @@ impl TriggerPush {
             target_bound: self.target_bound,
             division: Vec::new(),
             opponent_picks: 0,
+            host: None,
         }
     }
 }

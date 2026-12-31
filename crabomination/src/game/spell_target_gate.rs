@@ -15,6 +15,9 @@ impl GameState {
     pub(crate) fn spell_quality_rejection(&self, spell: &CardInstance, caster: usize, t: &Target) -> Option<GameError> {
         let face = if spell.has_face_view() { spell.face_view(true) } else { None };
         let spell = face.as_ref().unwrap_or(spell);
+        // CR 202.3e — its mana value counts X, from the announcement on.
+        let with_x = if spell.definition.cost.has_x() { self.face_view_of(spell) } else { None };
+        let spell = with_x.as_ref().unwrap_or(spell);
         match *t {
             Target::Permanent(cid) if self.spell_protection_blocks(spell, caster, cid) => {
                 return Some(GameError::TargetHasProtection(cid));
@@ -129,6 +132,9 @@ impl GameState {
         target: Option<&Target>,
         additional: &[Target],
     ) -> Result<(), GameError> {
-        target.into_iter().chain(additional).try_for_each(|t| self.spell_target_legal(spell, caster, t))
+        target.into_iter().chain(additional).try_for_each(|t| self.spell_target_legal(spell, caster, t))?;
+        // CR 119.4 — and the life they bill (Terror of the Peaks), which `finalize_cast` pays.
+        let life = super::actions::life_tax_for_spell(self, caster, target, additional);
+        if self.cost_life_payable(caster, life) { Ok(()) } else { Err(GameError::InsufficientLife) }
     }
 }

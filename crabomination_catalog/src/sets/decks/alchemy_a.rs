@@ -1325,19 +1325,11 @@ pub fn runecarved_obelisk() -> CardDefinition {
 
 /// Assemble the Team — {B}{G} Sorcery. Search the top third of your library, rounded up, for a card.
 pub fn assemble_the_team() -> CardDefinition {
-    let third = Value::DivDown(arc(Value::Sum(vec![Value::LibrarySizeOf(PlayerRef::You), n(2)])), 3);
     card(
         "Assemble the Team",
         cost(&[b(), g()]),
         CardType::Sorcery,
-        seq(vec![
-            crate::effect::shortcut::choose_one_then(
-                Selector::TopOfLibrary { who: PlayerRef::You, count: third },
-                PlayerRef::You,
-                Effect::Move { what: crate::effect::shortcut::chosen_one(), to: to_your_hand() },
-            ),
-            Effect::ShuffleLibrary { who: PlayerRef::You },
-        ]),
+        Effect::SearchTopThird,
     )
 }
 
@@ -1486,7 +1478,11 @@ pub fn diviner_of_fates() -> CardDefinition {
             once_each_turn(on(
                 EventKind::CardDiscarded,
                 EventScope::YourControl,
-                Effect::SeekByCardType { with: Selector::TriggerSource, count: n(1), shares: true },
+                // "One of the discarded cards": any of the batch.
+                Effect::WithTriggerBatch {
+                    ids: vec![],
+                    body: Box::new(Effect::SeekByCardType { with: Selector::BoundTriggerBatch, count: n(1), shares: true }),
+                },
             )),
         ],
         ..creature("Diviner of Fates", cost(&[w(), u(), b()]), vec![C::Octopus, C::Wizard], 2, 3)
@@ -1687,9 +1683,9 @@ pub fn vodalian_tide_mage() -> CardDefinition {
 pub fn jukai_liberator() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Ninjutsu(cost(&[generic(1), g()]))],
-        triggered_abilities: vec![on_combat_damage(Effect::ChooseMode(vec![
-            seek(R::Nonland.and(R::PermanentCard)),
-            seek(R::Land),
+        triggered_abilities: vec![on_combat_damage(crate::effect::shortcut::your_choice_of([
+            ("Nonland", seek(R::Nonland.and(R::PermanentCard))),
+            ("Land", seek(R::Land)),
         ]))],
         ..creature("Jukai Liberator", cost(&[generic(2), g()]), vec![C::Snake, C::Ninja], 3, 3)
     }

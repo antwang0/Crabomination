@@ -278,7 +278,72 @@ pub struct ManaCost {
     pub symbols: Vec<ManaSymbol>,
 }
 
+/// What a card's text asks of the mana spent on it, which its payer meets when it can (CR 601.2g).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AskedMana {
+    /// "If at least three red mana was spent" (CR 702.137), in WUBRG order.
+    pub colors: [u8; 5],
+    /// "… three mana of the same color", whichever it is.
+    pub one_color: u8,
+    /// "If {C} was spent".
+    pub colorless: u8,
+    /// "For each {S} spent" (CR 107.4h).
+    pub snow: bool,
+    /// "Unless two or more colors of mana were spent".
+    pub few_colors: bool,
+}
+
 impl ManaCost {
+    /// One {N} in front for all the generic there is: how a cost is written.
+    pub fn gather_generic(&mut self) {
+        let generic = self.symbols.iter().map(|s| if let ManaSymbol::Generic(n) = s { *n } else { 0 }).sum();
+        self.symbols.retain(|s| !matches!(s, ManaSymbol::Generic(_)));
+        if generic > 0 {
+            self.symbols.insert(0, ManaSymbol::Generic(generic));
+        }
+    }
+
+    /// This cost with `n` of its generic mana demanded as `pip`s.
+    pub fn with_generic_as(&self, pip: ManaSymbol, n: u32) -> Option<ManaCost> {
+        if n == 0 {
+            return Some(self.clone());
+        }
+        let mut symbols = self.symbols.clone();
+        let generic = symbols.iter_mut().find_map(|s| match s {
+            ManaSymbol::Generic(g) if *g >= n => Some(g),
+            _ => None,
+        })?;
+        *generic -= n;
+        symbols.extend(std::iter::repeat_n(pip, n as usize));
+        symbols.retain(|s| *s != ManaSymbol::Generic(0));
+        Some(ManaCost { symbols })
+    }
+
+    /// This cost with `asked` mana of each color among what pays it: hybrid pips
+    /// first, then generic. `None` when it already is, or can't be.
+    pub fn with_colors_spent(&self, asked: [u8; 5]) -> Option<ManaCost> {
+        let mut symbols = self.symbols.clone();
+        let mut changed = false;
+        for (i, c) in Color::ALL.into_iter().enumerate() {
+            let has = symbols.iter().filter(|s| **s == ManaSymbol::Colored(c)).count();
+            for _ in has..asked[i] as usize {
+                changed = true;
+                if let Some(pip) = symbols.iter_mut().find(|s| matches!(s, ManaSymbol::Hybrid(a, b) if *a == c || *b == c)) {
+                    *pip = ManaSymbol::Colored(c);
+                    continue;
+                }
+                let n = symbols.iter_mut().find_map(|s| match s {
+                    ManaSymbol::Generic(n) if *n > 0 => Some(n),
+                    _ => None,
+                })?;
+                *n -= 1;
+                symbols.push(ManaSymbol::Colored(c));
+            }
+        }
+        symbols.retain(|s| *s != ManaSymbol::Generic(0));
+        changed.then_some(ManaCost { symbols })
+    }
+
     pub fn new(symbols: Vec<ManaSymbol>) -> Self {
         Self { symbols }
     }
@@ -589,6 +654,17 @@ impl ManaCost {
         }
     }
 
+    /// CR 609.4b — "mana of any type can be spent": as [`Self::colored_as_generic`], and {C} too. {X} stays to be chosen.
+    pub fn payable_with_any_type(&self) -> ManaCost {
+        let mut out = self.colored_as_generic();
+        for s in &mut out.symbols {
+            if let ManaSymbol::Colorless(n) = *s {
+                *s = ManaSymbol::Generic(n);
+            }
+        }
+        out
+    }
+
     /// CR 609.4b — any mana may be spent as though it were mana of any color:
     /// every pip a color would pay takes one mana of any kind. {C}, {S} and
     /// {X} keep their own demands (a color is not colorless or snow).
@@ -811,7 +887,6 @@ pub enum SpendRestriction {
     /// "Spend this mana only to activate abilities." (Omen Hawker.) Funds
     /// any ability activation regardless of the source's card type.
     AbilitiesOnly,
-    /// "Spend this mana only to cast Lesson spells." (Hermitic Herbalist.)
     /// "Spend this mana only to cast your commander" (Queen's Diamond):
     /// `SpellKind::commander`, spells only.
     CommanderSpellsOnly,
@@ -819,6 +894,7 @@ pub enum SpendRestriction {
     FlashbackSpellFromGraveyard,
     /// "Only to cast the last card exiled with this" (Ice Cauldron): `SpellKind::card`.
     OnlyCard(u32),
+    /// "Spend this mana only to cast Lesson spells." (Hermitic Herbalist.)
     LessonSpellsOnly,
     /// "Spend this mana only to cast a Lesson or Shrine spell" (White Lotus
     /// Hideout).
@@ -868,6 +944,8 @@ pub enum SpendRestriction {
     /// "Spend this mana only to cast a Dragon spell or an Omen spell."
     /// (Maelstrom of the Spirit Dragon.)
     DragonOrOmenSpell,
+    /// "Spend this mana only to cast Omen spells." (Tarkir Omenpath.)
+    OmenSpell,
     /// "Spend this mana only to cast an enchantment spell, unlock a door, or
     /// turn a permanent face up." (Creeping Peeper.) Only the enchantment-spell
     /// half is enforced; the ability halves aren't gated.
@@ -1076,6 +1154,41 @@ pub enum SpendRestriction {
 }
 
 impl SpendRestriction {
+    /// "creature spells", what the mana may pay for; "" for a rare one.
+    pub fn words(&self) -> &'static str {
+        use SpendRestriction as S;
+        match self {
+            S::InstantSorceryOnly => "instants and sorceries",
+            S::CreatureOnly | S::CreatureHaste => "creature spells",
+            S::ArtifactOnly => "artifacts",
+            S::ArtifactSpellsOnly => "artifact spells",
+            S::ArtifactAbilitiesOnly => "abilities of artifacts",
+            S::AbilitiesOnly => "abilities",
+            S::NoncreatureSpellsOnly => "noncreature spells",
+            S::XCostsOnly => "costs with {X}",
+            S::PlaneswalkerSpellsOnly => "planeswalker spells",
+            S::LegendarySpell => "legendary spells",
+            S::CreatureSpellsOrAbilities => "creatures and their abilities",
+            S::CreatureAbilitiesOnly => "abilities of creatures",
+            S::TurnFaceUpOnly => "turning a permanent face up",
+            S::SpellFromGraveyard => "spells from your graveyard",
+            S::MulticoloredSpell => "multicolored spells",
+            S::LandAbilitiesOnly => "abilities of lands",
+            S::KickedSpellsOnly => "kicked spells",
+            S::EquipmentOnly => "Equipment",
+            S::CumulativeUpkeepOnly => "cumulative upkeep",
+            S::CommanderSpellsOnly => "your commander",
+            S::ColorlessSpellsOrAbilities => "colorless spells and their abilities",
+            S::SpellsOnly => "spells",
+            S::SpellFromExile => "spells from exile",
+            S::NotSpellsFromHand | S::SpellsNotFromHand => "spells not from your hand",
+            S::PowerUpOnly => "power-up abilities",
+            _ => "",
+        }
+    }
+}
+
+impl SpendRestriction {
     /// Short human-readable clause for the client's floated-mana HUD
     /// ("only creature spells"). Riders that don't actually restrict spending
     /// return `None`.
@@ -1154,6 +1267,7 @@ impl SpendRestriction {
             SpendRestriction::SpellManaValueAtLeast4 => "only mana value 4+ spells",
             SpendRestriction::XCostsOnly => "only costs that contain {X}",
             SpendRestriction::DragonOrOmenSpell => "only Dragon or Omen spells",
+            SpendRestriction::OmenSpell => "only Omen spells",
             SpendRestriction::EnchantmentSpell => "only enchantment spells",
             SpendRestriction::InstantSorceryOrDisturb => "only instants, sorceries and disturb costs",
             SpendRestriction::EnchantmentDoorOrFaceUp => "only enchantment spells, doors and turning face up",
@@ -1224,7 +1338,7 @@ impl SpendRestriction {
             SpendRestriction::KickedSpellsOnly => kind.kicked,
             SpendRestriction::PowerUpOnly => kind.power_up,
             SpendRestriction::NotSpellsFromHand => !kind.from_hand,
-            SpendRestriction::SpellsNotFromHand => !kind.from_hand && !kind.activating_ability,
+            SpendRestriction::SpellsNotFromHand => !kind.from_hand && kind.is_a_cast(),
             SpendRestriction::ArtifactOrCreatureSpells => {
                 !kind.activating_ability && (kind.artifact || kind.creature)
             }
@@ -1292,16 +1406,14 @@ impl SpendRestriction {
             SpendRestriction::CreatureOnly | SpendRestriction::CreatureOnlyFromCreature => kind.creature,
             SpendRestriction::CreatureSpellOfColor(c) => kind.creature && kind.colors.contains(c),
             SpendRestriction::NotFromStartingDeck => kind.not_from_starting_deck,
-            SpendRestriction::NoncreatureSpellsOnly => {
-                !kind.creature && !kind.activating_ability
-            }
+            SpendRestriction::NoncreatureSpellsOnly => !kind.creature && kind.is_a_cast(),
             SpendRestriction::CreatureSpellsOrAbilities => {
                 kind.creature || kind.creature_ability
             }
             SpendRestriction::CreatureOrEnchantment => kind.creature || kind.enchantment,
             SpendRestriction::CreatureAbilitiesOnly => kind.creature_ability,
             SpendRestriction::AbilitiesOnly => kind.activating_ability,
-            SpendRestriction::SpellsOnly => !kind.activating_ability,
+            SpendRestriction::SpellsOnly => kind.is_a_cast(),
             SpendRestriction::FlashbackSpellFromGraveyard => kind.from_graveyard && kind.flashback,
             SpendRestriction::OnlyCard(id) => !kind.activating_ability && kind.card == Some(id),
             SpendRestriction::LessonSpellsOnly => kind.lesson,
@@ -1360,6 +1472,7 @@ impl SpendRestriction {
             SpendRestriction::HighMvOrX => kind.mana_value >= 5 || kind.has_x,
             SpendRestriction::SpellManaValueAtLeast4 => !kind.activating_ability && kind.mana_value >= 4,
             SpendRestriction::XCostsOnly => kind.has_x,
+            SpendRestriction::OmenSpell => kind.omen,
             SpendRestriction::DragonOrOmenSpell => {
                 kind.omen
                     || !kind.activating_ability
@@ -1457,6 +1570,8 @@ pub struct SpellKind {
     /// of colors not already being spent. Which mana pays a cost is the
     /// caster's choice (CR 601.2g), so maximizing is rules-clean.
     pub wants_converge: bool,
+    /// The mana the spell asks after ([`CardDefinition::asked_mana`](crate::card::CardDefinition::asked_mana)).
+    pub asked: AskedMana,
     /// Casting an instant or sorcery spell.
     pub instant_or_sorcery: bool,
     /// Casting an artifact spell, or activating an ability of an artifact.
@@ -1482,7 +1597,6 @@ pub struct SpellKind {
     pub creature_ability: bool,
     /// Casting a spell that isn't an artifact spell (Powerstone gate).
     pub casting_nonartifact_spell: bool,
-    /// Activating an ability of any source (Omen Hawker's abilities-only mana).
     /// The payment is a Class's level-up activation (CR 717.2a) — Sorcerer
     /// Class's mana may fund it.
     pub class_level: bool,
@@ -1493,6 +1607,7 @@ pub struct SpellKind {
     /// only (a graveyard or library hop and a prepared copy are not), so an
     /// unstamped path reads "not from hand".
     pub from_hand: bool,
+    /// Activating an ability of any source (Omen Hawker's abilities-only mana).
     pub activating_ability: bool,
     /// CR 609.4b — the source lets its abilities be paid "as though it were
     /// mana of any color" (Drana and Linvala's, Scheming Fence's and Manascape
@@ -1588,8 +1703,13 @@ pub struct SpellKind {
 
 impl SpellKind {
     /// The mana cost of a spell being cast, not an ability's or a tax's.
+    pub fn is_a_cast(&self) -> bool {
+        !self.activating_ability && !self.not_a_cast_or_activation && !self.cumulative_upkeep
+    }
+
+    /// Paying for a spell whose card is named here.
     pub fn is_spell(&self) -> bool {
-        self.name.is_some() && !self.activating_ability && !self.not_a_cast_or_activation && !self.cumulative_upkeep
+        self.name.is_some() && self.is_a_cast()
     }
 }
 
@@ -1770,34 +1890,16 @@ impl ManaPool {
     }
 
     /// "Double the amount of each type of unspent mana you have" (Doubling
-    /// Cube). Every bucket — colored, colorless, snow, and the spend-
-    /// restricted pools — doubles in place.
+    /// Cube): that much again of each colour and colorless. The new mana is the
+    /// Cube's: no spending restriction, no snow or creature behind it.
     pub fn double_all(&mut self) {
-        self.white *= 2;
-        self.blue *= 2;
-        self.black *= 2;
-        self.red *= 2;
-        self.green *= 2;
-        self.colorless *= 2;
-        self.snow *= 2;
-        for (_, n, _) in self.restricted.iter_mut() {
-            *n *= 2;
+        let mut more: Vec<(Color, u32)> = Color::ALL.iter().map(|&c| (c, self.amount(c))).collect();
+        more.extend(self.restricted.iter().map(|(c, n, _)| (*c, *n)));
+        let colorless = self.colorless + self.restricted_colorless.iter().map(|(n, _)| n).sum::<u32>();
+        for (c, n) in more {
+            self.add(c, n);
         }
-        for (n, _) in self.restricted_colorless.iter_mut() {
-            *n *= 2;
-        }
-        for n in self.creature.iter_mut() {
-            *n *= 2;
-        }
-        self.treasure *= 2;
-        for n in self.artifact.iter_mut() {
-            *n *= 2;
-        }
-        for n in self.snow_by.iter_mut() {
-            *n *= 2;
-        }
-        self.desert *= 2;
-        self.cave *= 2;
+        self.add_colorless(colorless);
     }
 
     /// Add mana that a creature produced (`None` color = colorless). Ordinary
@@ -2101,6 +2203,16 @@ impl ManaPool {
     pub fn restricted_total(&self) -> u32 {
         self.restricted.iter().map(|(_, n, _)| *n).sum::<u32>()
             + self.restricted_colorless.iter().map(|(n, _)| *n).sum::<u32>()
+    }
+
+    /// All the unspent mana here, the spend-restricted part included: what "mana spent" and "unspent mana" count.
+    pub fn floating(&self) -> u32 {
+        self.total() + self.restricted_total()
+    }
+
+    /// [`Self::floating`] of one color.
+    pub fn floating_of(&self, color: Color) -> u32 {
+        self.amount(color) + self.restricted.iter().filter(|(c, ..)| *c == color).map(|(_, n, _)| *n).sum::<u32>()
     }
 
     pub fn amount(&self, color: Color) -> u32 {

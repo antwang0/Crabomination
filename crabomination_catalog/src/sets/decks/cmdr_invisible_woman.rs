@@ -1,6 +1,6 @@
 //! Commander: the cards **The Fantastic Four** precon (MSC, Invisible Woman)
 //! needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_invisible_woman.rs`.
+//! `tests/recent_a/cmdr_invisible_woman.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -390,7 +390,7 @@ pub fn human_torch() -> CardDefinition {
 pub fn lockjaw_slobbering_teleporter() -> CardDefinition {
     legendary(CardDefinition {
         keywords: vec![Keyword::Vigilance],
-        triggered_abilities: vec![combat_if_cast_noncreature(Effect::Seq(vec![
+        triggered_abilities: vec![combat_if_cast_noncreature(crate::effect::shortcut::if_counters(
             Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             Effect::ReflexiveTrigger {
                 body: Box::new(Effect::Seq(vec![
@@ -403,7 +403,7 @@ pub fn lockjaw_slobbering_teleporter() -> CardDefinition {
                     },
                 ])),
             },
-        ]))],
+        ))],
         ..creature(
             "Lockjaw, Slobbering Teleporter",
             cost(&[generic(1), u()]),

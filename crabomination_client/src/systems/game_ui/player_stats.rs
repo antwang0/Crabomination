@@ -113,11 +113,11 @@ impl StatChipKind {
         use StatChipKind as K;
         match self {
             K::Name | K::Team | K::PlayOrder | K::Priority | K::WinChance | K::Ping | K::Hand | K::Deck | K::Grave | K::Devotion | K::TopCard | K::RevealedHand
-            | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord => F::Info,
+            | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord | K::SideDecks => F::Info,
             K::Energy | K::Experience | K::Tickets | K::Storm | K::Speed | K::Coven | K::Void | K::Descend
             | K::MazesEnd | K::LandDrop | K::Loyalty | K::AnyColorMana | K::Summon | K::Ring | K::OpenMana => F::Resource,
             K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime | K::PingSlow | K::Away => F::Threat,
-            K::DrawCap | K::CombatCap | K::SpellLock | K::SkipCombat | K::Fog | K::NoLifegain => F::Lock,
+            K::DrawCap | K::CombatCap | K::SpellLock | K::SkipCombat | K::Fog | K::NoLifegain | K::LifeLocked | K::Unpreventable => F::Lock,
             K::Shield | K::PlayerHexproof | K::Uncounterable | K::Redirect => F::Ward,
             K::Emblem | K::Monarch | K::Initiative | K::Blessing | K::Day | K::Night | K::TurnEffect
             | K::DamageBonus | K::Cheats | K::StandIn | K::Muted => F::Status,
@@ -204,6 +204,12 @@ pub(super) enum StatChipKind {
     Void,
     Descend,
     SkipCombat,
+    /// CR 119.8 — a life total that can't change.
+    LifeLocked,
+    /// CR 615.12 — damage can't be prevented this turn.
+    Unpreventable,
+    /// The Attraction and Contraption decks.
+    SideDecks,
     Shield,
     PlayerHexproof,
     AbilityWord,
@@ -295,6 +301,9 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
         K::Void => "Void: a nonland permanent left the battlefield or a spell was warp-cast this turn",
         K::Descend => "Descend: permanent cards in this player's graveyard",
         K::SkipCombat => "This player skips a combat, step or turn",
+        K::LifeLocked => "This player's life total can't change this turn",
+        K::Unpreventable => "Damage can't be prevented this turn",
+        K::SideDecks => "Cards left in this player's Attraction and Contraption decks, and the sprocket their CRANK! counter is on",
         K::Shield => "Damage to this player is prevented",
         K::PlayerHexproof => "This player can't be the target of opponents' spells or abilities",
         K::AbilityWord => "An ability-word condition this player meets",
@@ -586,6 +595,21 @@ fn deck_chip_kind(library_size: usize) -> StatChipKind {
     }
 }
 
+/// "Attractions 7", "Contraptions 12 · crank 2": what is left of an Attraction or a Contraption deck.
+fn side_decks_label(p: &crabomination::net::PlayerView) -> Option<String> {
+    let mut parts = Vec::new();
+    if p.attraction_deck_size > 0 {
+        parts.push(format!("Attractions {}", p.attraction_deck_size));
+    }
+    if p.contraption_deck_size > 0 || p.crank_sprocket > 0 {
+        parts.push(format!("Contraptions {}", p.contraption_deck_size));
+    }
+    if p.crank_sprocket > 0 {
+        parts.push(format!("crank {}", p.crank_sprocket));
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
 /// Label for the CR 702.179 speed chip. At max speed (4) it reads "🏁 MAX" so
 /// the threshold that unlocks "Max speed —" abilities is glanceable, otherwise
 /// the running count "🏁 N/4".
@@ -668,6 +692,14 @@ fn spawn_card_chip(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, kind: 
             crate::systems::ui_card_hover::UiCardHover::card(card, None),
         ))
         .with_child((Text::new(text), ui_fonts.tf(12.0), TextColor(fg), Pickable::IGNORE));
+}
+
+/// A face-up plane's name and what is counted on it ("🎲 Naar Isle · 3 flame").
+fn plane_label(plane: &crabomination::net::FaceUp) -> String {
+    let counted = plane.counters.iter().map(|(kind, n)| {
+        format!(" · {n} {}", crate::systems::counter_tooltip::counter_label(*kind).to_lowercase())
+    });
+    std::iter::once(format!("🎲 {}", plane.name)).chain(counted).collect()
 }
 
 // ── Avatar + prominent life ───────────────────────────────────────────────────
@@ -1456,6 +1488,24 @@ pub fn update_player_stats_chips(
         if p.cannot_gain_life {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::NoLifegain, "🚫 no lifegain".to_string());
         }
+        // CR 119.8 — a life total nothing changes this turn (Flare of Fortitude).
+        if p.life_locked {
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::LifeLocked, "🔒 life".to_string());
+        }
+        // CR 615.12 — shields are off for everyone.
+        if cv.damage_cant_be_prevented_this_turn {
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Unpreventable, "⚠ no prevention".to_string());
+        }
+        // Angelic Arbiter — having done one, this player can't do the other.
+        if p.arbiter_cant_cast {
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::SpellLock, "⊘ attacked: no spells".to_string());
+        }
+        if p.arbiter_cant_attack {
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::CombatCap, "⊘ cast: no attacks".to_string());
+        }
+        if let Some(label) = side_decks_label(p) {
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::SideDecks, label);
+        }
         // "Can't cast noncreature spells this turn" (Aurelia's Fury, Ranger-Captain).
         if p.cant_cast_noncreature {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::SpellLock, "⊘ no noncreature".to_string());
@@ -1538,7 +1588,7 @@ pub fn update_player_stats_chips(
             && let Some(planar) = &cv.planar
         {
             for plane in &planar.face_up {
-                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("🎲 {}", plane.name), &plane.name);
+                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, plane_label(plane), &plane.name);
             }
         }
         // CR 904 — the archenemy's face-up schemes: the ongoing ones and the
@@ -1981,6 +2031,12 @@ pub fn update_opponent_stats_rows(
                 } else if p.untargetable && !p.has_hexproof {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::PlayerHexproof, "◈ shroud".to_string());
                 }
+                if p.life_locked {
+                    spawn_stat_chip(row, &ui_fonts, StatChipKind::LifeLocked, "🔒 life".to_string());
+                }
+                if let Some(label) = side_decks_label(p) {
+                    spawn_stat_chip(row, &ui_fonts, StatChipKind::SideDecks, label);
+                }
                 if p.skip_turns > 0 {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::SkipCombat, "⏭ skip turn".to_string());
                 }
@@ -2003,6 +2059,7 @@ mod tests {
             cost_label: cost.into(),
             effect_label: effect.into(),
             needs_target: false,
+            target_optional: false,
             is_mana,
             once_per_turn_used: false,
             spent: false,

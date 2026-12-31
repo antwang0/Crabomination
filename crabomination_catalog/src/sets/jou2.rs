@@ -7,7 +7,7 @@ use crate::card::{
     EnchantmentSubtype, EquipBonus, Keyword, SelectionRequirement as R, StaticAbility,
     StaticEffect, Subtypes, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{etb, heroic, monstrosity, on_becomes_monstrous, target_filtered};
+use crate::effect::shortcut::{both, etb, heroic, monstrosity, on_becomes_monstrous, target_filtered};
 use crate::effect::{LookPick, 
     AttackingTokenCleanup, Duration, Effect, EventKind, EventScope, EventSpec, ExtraManaKind,
     PlayerRef, Predicate, Selector, ZoneDest, ZoneRef,
@@ -307,15 +307,17 @@ pub fn silence_the_believers() -> CardDefinition {
         CardType::Instant,
         cost(&[generic(2), b()]),
         R::Creature,
-        Effect::Seq(vec![
-            Effect::Exile {
-                what: Selector::MatchingAmong {
+        Effect::Exile {
+            what: both(
+                Selector::MatchingAmong {
                     inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
-                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(
+                        crate::card::EnchantmentSubtype::Aura,
+                    ),
                 },
-            },
-            Effect::Exile { what: Selector::Target(0) },
-        ]),
+                Selector::Target(0),
+            ),
+        },
     )
 }
 
@@ -357,6 +359,9 @@ pub fn hour_of_need() -> CardDefinition {
         cost(&[generic(1), u()]),
         R::Creature,
         Effect::Seq(vec![
+            Effect::Exile {
+                what: Selector::Target(0),
+            },
             Effect::CreateToken {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
@@ -373,9 +378,6 @@ pub fn hour_of_need() -> CardDefinition {
                     keywords: vec![Keyword::Flying],
                     ..Default::default()
                 }),
-            },
-            Effect::Exile {
-                what: Selector::Target(0),
             },
         ]),
     )
@@ -430,7 +432,7 @@ pub fn polymorphous_rush() -> CardDefinition {
     );
     // One choice for them all, made before the first of them changes.
     let copies = std::mem::replace(&mut d.effect, Effect::Noop);
-    d.effect = Effect::Seq(vec![Effect::ChoosePermanentForSource { filter: R::Creature }, copies]);
+    d.effect = Effect::Seq(vec![Effect::ChoosePermanentForSource { optional: false, filter: R::Creature }, copies]);
     d
 }
 
@@ -1159,7 +1161,7 @@ pub fn swarmborn_giant() -> CardDefinition {
         }],
         static_abilities: vec![StaticAbility {
             description: "As long as this creature is monstrous, it has reach.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Reach,
                 condition: Predicate::SourceIsMonstrous,
             },
@@ -1286,17 +1288,15 @@ pub fn spiteful_blow() -> CardDefinition {
         "Spiteful Blow",
         cost(&[generic(4), b(), b()]),
         CardType::Sorcery,
-        Effect::Seq(vec![
-            Effect::Destroy {
-                what: target_filtered(R::Creature),
-            },
-            Effect::Destroy {
-                what: Selector::TargetFiltered {
+        Effect::Destroy {
+            what: both(
+                target_filtered(R::Creature),
+                Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Land,
                 },
-            },
-        ]),
+            ),
+        },
     )
 }
 
@@ -1520,19 +1520,16 @@ pub fn pull_from_the_deep() -> CardDefinition {
             CardType::Sorcery,
             Effect::OptionalTargets {
                 min: 0,
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: target_filtered(gy(CardType::Instant)),
-                        to: ZoneDest::Hand(PlayerRef::You),
-                    },
-                    Effect::Move {
-                        what: Selector::TargetFiltered {
+                body: Box::new(Effect::Move {
+                    what: both(
+                        target_filtered(gy(CardType::Instant)),
+                        Selector::TargetFiltered {
                             slot: 1,
                             filter: gy(CardType::Sorcery),
                         },
-                        to: ZoneDest::Hand(PlayerRef::You),
-                    },
-                ])),
+                    ),
+                    to: ZoneDest::Hand(PlayerRef::You),
+                }),
             },
         )
     }

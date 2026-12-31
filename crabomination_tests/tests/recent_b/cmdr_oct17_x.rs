@@ -115,11 +115,11 @@ fn named_count(g: &GameState, seat: usize, name: &str) -> usize {
         .count()
 }
 
-/// Ant-Man's Army's second mode makes a Treasure, not a Food.
+/// Ant-Man's Army makes a Food or a Treasure, as you choose.
 #[test]
 fn ant_mans_army_makes_a_treasure() {
     let mut g = pod(2);
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(1)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
     let army = g.add_card_to_hand(0, catalog::ant_mans_army());
     flood(&mut g, 0);
     cast(&mut g, army, None).expect("army");

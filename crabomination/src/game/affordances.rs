@@ -13,6 +13,19 @@ type AbilityProbe = (bool, Option<Effect>);
 /// A loyalty ability to probe: its effect when it targets, and whether it costs −X.
 type LoyaltyProbe = (Option<Effect>, bool);
 
+/// The largest X a probe tries where an ability's or spell's targets name it.
+const PROBED_X: u32 = 8;
+
+/// Does the first target `eff` asks for depend on X ("mana value X or less")?
+fn targets_name_x(eff: &Effect) -> bool {
+    eff.target_filter_for_slot(0).is_some_and(|f| f.names_x_or_converge())
+}
+
+/// "X target creatures": how many it takes is the X.
+fn counts_targets_by_x(eff: &Effect) -> bool {
+    eff.any_nested(&|e| matches!(e, Effect::TargetsExactlyX { .. }))
+}
+
 /// PERF `(-138)`: how many affordance probes write the resolution-scratch
 /// fields of `GameState` — the census behind the `CowBox<ResolutionScratch>`
 /// group (a probe that never writes the group clones it as one `Arc` bump).
@@ -263,8 +276,43 @@ impl GameState {
         mode: Option<usize>,
         kicked: bool,
     ) -> (Option<crate::game::Target>, Vec<crate::game::Target>) {
+        self.probe_targets(eff, seat, mode, kicked, None, None)
+    }
+
+    /// [`Self::cast_probe_targets`] of `card` cast out of a graveyard: it is on the stack by then, and none of the "cards in your
+    /// graveyard" it may aim at (Cathartic Parting flashed back).
+    pub(crate) fn buried_probe_targets(
+        &self,
+        card: &CardInstance,
+        eff: &crate::effect::Effect,
+        seat: usize,
+        mode: Option<usize>,
+    ) -> (Option<crate::game::Target>, Vec<crate::game::Target>) {
+        let itself = crate::game::Target::Permanent(card.id);
+        let (first, more) = self.cast_probe_targets(eff, seat, mode, false);
+        if first.as_ref() != Some(&itself) && !more.contains(&itself) {
+            return (first, more);
+        }
+        let mut cast = self.clone();
+        for p in &mut cast.players {
+            Self::take_card(&mut p.graveyard, card.id);
+        }
+        cast.cast_probe_targets(eff, seat, mode, false)
+    }
+
+    /// [`Self::cast_probe_targets`] of an ability of `source` ("another target creature", "power less than this
+    /// creature's"), or with X known ("mana value X").
+    fn probe_targets(
+        &self,
+        eff: &crate::effect::Effect,
+        seat: usize,
+        mode: Option<usize>,
+        kicked: bool,
+        source: Option<CardId>,
+        x: Option<u32>,
+    ) -> (Option<crate::game::Target>, Vec<crate::game::Target>) {
         use crate::effect::Effect;
-        let (mut target, extras) = self.auto_targets_for_effect_all_slots_kicked(eff, seat, mode, kicked, None);
+        let (mut target, extras) = self.auto_targets_for_effect_all_slots_x(eff, seat, mode, kicked, source, x);
         if target.is_none()
             && !self.stack.is_empty()
             && eff.target_filter_for_slot_in_mode_kicked(0, mode, kicked).is_some_and(|f| f.mentions_stack_object())
@@ -342,7 +390,13 @@ impl GameState {
                 probe = template.clone();
                 let smart_tap = probe.players[acting].smart_tap;
                 probe.players[acting].let_the_engine_pay();
-                result = probe.perform_action_inner(action);
+                result = probe.perform_action_inner(action.clone());
+                // Its spare-the-best order can strand a color the plain order finds (Exotic Orchard).
+                if matches!(result, Err(crate::game::GameError::Mana(_))) {
+                    probe = template.clone();
+                    (probe.players[acting].manual_mana, probe.players[acting].smart_tap) = (false, false);
+                    result = probe.perform_action_inner(action);
+                }
                 probe.players[acting].manual_mana = true;
                 probe.players[acting].smart_tap = smart_tap;
             }
@@ -411,7 +465,9 @@ impl GameState {
     pub(crate) fn settle_target_ask(&mut self) -> Result<bool, crate::game::GameError> {
         use crate::decision::{Decision, DecisionAnswer};
         let Some(pd) = self.pending_decision.as_ref() else { return Ok(false) };
-        if !matches!(pd.resume, crate::game::types::ResumeContext::CastExtraTargetPick { .. }) {
+        // A first target in a graveyard is asked for before the mana, too: unanswered, every X looked payable.
+        use crate::game::types::ResumeContext as R;
+        if !matches!(pd.resume, R::CastExtraTargetPick { .. } | R::CastSlot0TargetPick { .. }) {
             return Ok(false);
         }
         let answer = match &pd.decision {
@@ -467,7 +523,7 @@ impl GameState {
         // Snapshot what each probe needs up front so the immutable borrow
         // of `self.players[caster].hand` is released before the cloning
         // probes run. The effect is cloned only for targeted non-lands.
-        let hand: Vec<(CardId, bool, Option<_>, usize)> = self.players[caster]
+        let hand: Vec<(CardId, bool, Option<_>, usize, bool)> = self.players[caster]
             .hand
             .iter()
             .map(|c| {
@@ -477,12 +533,12 @@ impl GameState {
                     crate::effect::Effect::ChooseMode(m) => m.len(),
                     _ => 0,
                 };
-                (c.id, is_land, needs_target.then(|| c.definition.effect.clone()), mode_count)
+                (c.id, is_land, needs_target.then(|| c.definition.effect.clone()), mode_count, c.definition.cost.has_x())
             })
             .collect();
 
         let mut out = Vec::new();
-        for (id, is_land, targeted_effect, mode_count) in &hand {
+        for (id, is_land, targeted_effect, mode_count, has_x) in &hand {
             let accepted = if *is_land {
                 Self::would_accept_on(template, GameAction::PlayLand(*id)).then(Vec::new)
             } else {
@@ -496,17 +552,44 @@ impl GameState {
                 modes.into_iter().find_map(|mode| {
                     // Auto-pick targets as the bot does; with no legal target
                     // `target: None` is correctly rejected (CR 601.2c).
-                    let (target, additional_targets) = match targeted_effect {
-                        Some(eff) => self.cast_probe_targets(eff, caster, mode, false),
-                        None => (None, Vec::new()),
+                    let shape = |x: Option<u32>| {
+                        let (target, additional_targets) = targeted_effect
+                            .as_ref()
+                            .map_or_else(Default::default, |eff| self.probe_targets(eff, caster, mode, false, None, x));
+                        let cast = GameAction::CastSpell { card_id: *id, target, additional_targets, mode, x_value: x };
+                        Self::accept_on(template, cast)
                     };
-                    let after = Self::accept_on(template, GameAction::CastSpell {
-                        card_id: *id,
-                        target,
-                        additional_targets,
-                        mode,
-                        x_value: None,
-                    })?;
+                    // X from 1 up where the targets name it ("target creature card with mana value X").
+                    let names_x = targeted_effect.as_ref().is_some_and(targets_name_x);
+                    // "X target creatures" at one of them (Curse of the Swine).
+                    let one_target = || {
+                        let eff = targeted_effect.as_ref().filter(|_| *has_x)?;
+                        let (target, _) = self.probe_targets(eff, caster, mode, false, None, Some(1));
+                        target.as_ref()?;
+                        let cast =
+                            GameAction::CastSpell { card_id: *id, target, additional_targets: vec![], mode, x_value: Some(1) };
+                        Self::accept_on(template, cast)
+                    };
+                    // "Choose two", "choose one or both": the modes are asked as it is cast, so any set of them will do.
+                    let modal = || {
+                        let card = self.players[caster].hand.iter().find(|c| c.id == *id)?;
+                        if !crate::game::spree_targets::is_cast_modal(&card.definition.effect) {
+                            return None;
+                        }
+                        let aim = self.auto_cast_aim(card, caster, 0)?;
+                        let (spree_modes, target, additional_targets) = (aim.picks, aim.target, aim.more);
+                        Self::accept_on(
+                            template,
+                            GameAction::CastSpellSpree { card_id: *id, spree_modes, target, additional_targets, x_value: has_x.then_some(0) },
+                        )
+                    };
+                    let after = shape(None)
+                        .or_else(modal)
+                        .or_else(|| (0..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))
+                        .or_else(one_target)
+                        // "X can't be 0" (Mind Grind).
+                        .or_else(|| shape(has_x.then_some(1).filter(|_| !names_x)?.into()))
+                        .or_else(|| self.castable_at_another_aim(template, *id, targeted_effect.as_ref()?, caster, mode))?;
                     Some(Self::sources_spent(template, &after, caster))
                 })
             };
@@ -515,6 +598,50 @@ impl GameState {
             }
         }
         out
+    }
+
+    /// The picked aim was refused: one that costs less, or that nothing keeps the spell from, may do. A strive spell at one
+    /// target; an Aura at the creature its controller isn't taxed for (Icefall Regent).
+    fn castable_at_another_aim(
+        &self,
+        template: &GameState,
+        card_id: CardId,
+        effect: &Effect,
+        caster: usize,
+        mode: Option<usize>,
+    ) -> Option<GameState> {
+        /// How many of a board's targets are worth a dry run each.
+        const TRIED: usize = 12;
+        let at = |target: Option<crate::game::Target>, additional_targets: Vec<crate::game::Target>| GameAction::CastSpell {
+            card_id,
+            target,
+            additional_targets,
+            mode,
+            x_value: None,
+        };
+        let (picked, more) = self.cast_probe_targets(effect, caster, mode, false);
+        picked.as_ref()?;
+        // Too little mana is the common refusal, and another aim costs as much, unless the aim is what costs.
+        let priced_by_aim = !more.is_empty()
+            || self.battlefield.iter().any(|c| {
+                !c.definition.static_abilities.is_empty()
+                    && self.live_statics(c).iter().any(|sa| crate::effect::static_affects_spell_cost(&sa.effect))
+            });
+        if !priced_by_aim {
+            let mut dry = template.clone();
+            dry.players[caster].let_the_engine_pay();
+            if matches!(dry.perform_action_inner(at(picked.clone(), more.clone())), Err(crate::game::GameError::Mana(_))) {
+                return None;
+            }
+        }
+        let body = match (effect, mode) {
+            (Effect::ChooseMode(modes), Some(m)) => modes.get(m).unwrap_or(effect),
+            _ => effect,
+        };
+        self.enumerate_legal_targets_with_source(body, caster, Some(card_id))
+            .into_iter()
+            .take(TRIED)
+            .find_map(|t| Self::accept_on(template, at(Some(t), Vec::new())))
     }
 
     /// The permanents `caster` controlled untapped in `before` that `after`
@@ -605,21 +732,46 @@ impl GameState {
                 if *is_mana {
                     return false;
                 }
-                let target = match targeted {
-                    Some(eff) => self.cast_probe_targets(eff, seat, None, false).0,
-                    None => None,
-                };
-                Self::would_accept_on(template, GameAction::ActivateAbility {
-                    card_id: *id,
-                    ability_index: *idx,
-                    target,
-                    additional_targets: Vec::new(),
-                    x_value: None, mode: None,
-                })
+                self.ability_probe_accepts(template, seat, *id, *idx, targeted.as_ref())
             });
             out.extend(live.map(|(idx, _)| (*id, idx)).take(if every { usize::MAX } else { 1 }));
         }
         out
+    }
+
+    /// Would the engine take ability `i` of `id` from `seat` in some shape: at the targets picked for it, and where that is
+    /// refused, at those an X names ("target creature card with mana value X").
+    fn ability_probe_accepts(
+        &self,
+        template: &GameState,
+        seat: usize,
+        id: CardId,
+        i: usize,
+        targeted: Option<&crate::effect::Effect>,
+    ) -> bool {
+        let modes = targeted.and_then(super::aims::ability_modes).map_or(0, Vec::len);
+        let takes = |x: Option<u32>| {
+            std::iter::once(None).chain((0..modes).map(Some)).any(|mode| {
+                let (target, additional_targets) =
+                    targeted.map_or_else(Default::default, |eff| self.probe_targets(eff, seat, mode, false, Some(id), x));
+                Self::would_accept_on(
+                    template,
+                    GameAction::ActivateAbility { card_id: id, ability_index: i, target, additional_targets, x_value: x, mode },
+                )
+            })
+        };
+        // "X can't be 0" (Lair of the Hydra), nor when it is counters removed from among permanents (Moxite Refinery); it may be what
+        // is there to exile (Osgir's "an artifact card with mana value X").
+        let needs_x = || {
+            targeted.is_some_and(counts_targets_by_x)
+                || self
+                    .find_card_anywhere(id)
+                    .and_then(|c| c.definition.activated_abilities.get(i))
+                    .is_some_and(|a| a.x_nonzero || a.tap_n_x || a.remove_counter_among_x.is_some() || a.mana_cost.has_x())
+        };
+        takes(None)
+            || needs_x() && (1..=PROBED_X).any(|x| takes(Some(x)))
+            || targeted.is_some_and(targets_name_x) && (0..=PROBED_X).any(|x| takes(Some(x)))
     }
 
     /// `(graveyard card, ability index)` for each `from_graveyard` activated
@@ -649,15 +801,7 @@ impl GameState {
         probes
             .into_iter()
             .filter(|(id, i, targeted)| {
-                let target = targeted.as_ref().and_then(|eff| self.cast_probe_targets(eff, seat, None, false).0);
-                Self::would_accept_on(template, GameAction::ActivateAbility {
-                    card_id: *id,
-                    ability_index: *i,
-                    target,
-                    additional_targets: Vec::new(),
-                    x_value: None,
-                    mode: None,
-                })
+                self.ability_probe_accepts(template, seat, *id, *i, targeted.as_ref())
             })
             .map(|(id, i, _)| (id, i))
             .collect()
@@ -674,7 +818,12 @@ impl GameState {
         let walkers: Vec<(CardId, Vec<LoyaltyProbe>)> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller == seat && self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
+            // Kaito, Bane of Nightmares has his though he is no planeswalker on your turn (CR 606.1).
+            .filter(|c| {
+                c.controller == seat
+                    && (!c.definition.loyalty_abilities.is_empty()
+                        || self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
+            })
             .map(|c| {
                 let abilities = super::effective_loyalty_abilities(self, c)
                     .into_iter()
@@ -686,14 +835,14 @@ impl GameState {
         let mut out = Vec::new();
         for (id, abilities) in &walkers {
             for (idx, (targeted, x_cost)) in abilities.iter().enumerate() {
-                let target = targeted.as_ref().and_then(|eff| self.cast_probe_targets(eff, seat, None, false).0);
-                let action = GameAction::ActivateLoyaltyAbility {
-                    card_id: *id,
-                    ability_index: idx,
-                    target,
-                    x_value: x_cost.then_some(0),
+                let takes = |x: Option<u32>| {
+                    let target = targeted.as_ref().and_then(|eff| self.probe_targets(eff, seat, None, false, Some(*id), x).0);
+                    let action = GameAction::ActivateLoyaltyAbility { card_id: *id, ability_index: idx, target, x_value: x };
+                    Self::would_accept_on(template, action)
                 };
-                if Self::would_accept_on(template, action) {
+                // "Target creature with mana value X" names one of a higher X.
+                let higher = || targeted.as_ref().is_some_and(|e| targets_name_x(e) || counts_targets_by_x(e));
+                if takes(x_cost.then_some(0)) || *x_cost && higher() && (1..=PROBED_X).any(|x| takes(Some(x))) {
                     out.push((*id, idx));
                 }
             }
@@ -770,7 +919,7 @@ impl GameState {
                 };
                 kws.iter().all(|kw| match kw {
                     Keyword::CantAttackUnlessDefenderPoisoned => (0..self.players.len()).any(|d| {
-                        d != seat && self.players[d].is_alive() && self.players[d].poison_counters > 0
+                        d != seat && self.players[d].is_alive() && self.effective_poison(d) > 0
                     }),
                     Keyword::CantAttackUnlessDefenderIsMonarch => {
                         self.monarch.is_some_and(|m| m != seat && self.players[m].is_alive())
@@ -787,10 +936,15 @@ impl GameState {
                                 })
                         })
                     }
-                    Keyword::CanAttackOnlyIfYouControl(req) => self
-                        .battlefield
-                        .iter()
-                        .any(|p| p.controller == seat && self.evaluate_requirement_on_card(req, p, seat)),
+                    Keyword::CanAttackOnlyIfYouControl(req) => {
+                        let partner = req.attack_partner();
+                        let req = partner.as_ref().unwrap_or(req);
+                        self.battlefield.iter().any(|p| {
+                            p.controller == seat
+                                && !(partner.is_some() && p.id == c.id)
+                                && self.evaluate_requirement_on_card(req, p, seat)
+                        })
+                    }
                     Keyword::CantAttackOrBlockUnlessEvenCounters => {
                         c.counter_sum() % 2 == 0
                     }
@@ -918,6 +1072,17 @@ impl GameState {
         })
     }
 
+    /// CR 509.1b — `seat`'s legal blockers that may block more than one attacker, and how many.
+    pub fn block_limits(&self, seat: usize) -> Vec<(CardId, u32)> {
+        self.legal_blockers(seat)
+            .into_iter()
+            .filter_map(|id| {
+                let most = self.max_blocks_on(id, self.computed_permanent(id)?.keywords());
+                (most > 1).then_some((id, u32::try_from(most).unwrap_or(u32::MAX)))
+            })
+            .collect()
+    }
+
     /// Which of the declared attackers each of `seat`'s legal blockers may
     /// actually block (`legal_blockers` only answers "can block anything"),
     /// so the client can grey out illegal drops. Empty outside Declare
@@ -972,7 +1137,7 @@ impl GameState {
             .filter(|c| {
                 c.definition.has_kicker().is_some()
                     || c.definition.kicker_action_cost.is_some()
-                    || (grants_offspring && self.granted_offspring_cost(caster, &c.definition).is_some())
+                    || (grants_offspring && self.granted_offspring_cost(caster, c).is_some())
             })
             .map(|c| {
                 let needs_target = c.definition.effect.requires_target();
@@ -1009,7 +1174,7 @@ impl GameState {
     /// CR 702.33b — for each hand card with "Kicker {A} and/or {B}", the
     /// option subsets the caster could actually pay for right now (dry-run per
     /// subset). Lets the client offer one menu entry per payable combination.
-    fn kicker_option_sets_on(
+    pub(crate) fn kicker_option_sets_on(
         &self,
         template: &GameState,
         caster: usize,
@@ -1021,7 +1186,7 @@ impl GameState {
             .iter()
             .filter_map(|c| {
                 let mut opts: Vec<u8> = (0..c.definition.kicker_options.len() as u8).collect();
-                if self.granted_offspring_beside_own(caster, &c.definition).is_some() {
+                if self.granted_offspring_beside_own(caster, c).is_some() {
                     opts.push(crate::card::GRANTED_OFFSPRING_OPTION);
                 }
                 if self.granted_sticker_kicker(caster, &c.definition).is_some() {
@@ -1138,6 +1303,7 @@ impl GameState {
             .exile
             .iter()
             .chain(self.players.iter().flat_map(|p| p.graveyard.iter()))
+            .chain(self.players[caster].library.first())
             .filter(|c| {
                 c.cold_any(|k| k.may_play_until.is_some_and(|perm| perm.player == caster))
                     || (c.exiled_with.is_some() && self.linked_exile_counter_cast(caster, c).is_some())
@@ -1171,6 +1337,7 @@ impl GameState {
             .exile
             .iter()
             .chain(self.players.iter().flat_map(|p| p.graveyard.iter()))
+            .chain(self.players[caster].library.first())
             .filter(|c| {
                 c.definition.is_land()
                     && c.cold_any(|k| k.may_play_until.is_some_and(|perm| perm.player == caster))
@@ -1237,7 +1404,7 @@ impl GameState {
         let hand: Vec<(CardId, bool, Option<_>)> = self.players[caster]
             .hand
             .iter()
-            .filter(|c| c.definition.squad_cost().is_some())
+            .filter(|c| self.squad_cost_for(caster, c).is_some())
             .map(|c| {
                 let needs_target = c.definition.effect.requires_target();
                 (c.id, needs_target, needs_target.then(|| c.definition.effect.clone()))
@@ -1262,56 +1429,26 @@ impl GameState {
         out
     }
 
-    /// CR 702.172 — hand Spree cards the caster could cast right now choosing
-    /// the single cheapest mode. Offered so the client surfaces the per-mode
-    /// cost picker; the actual mode/target choice happens in the UI.
+    /// CR 702.172 — hand Spree cards the caster could cast right now with some
+    /// one mode. Offered so the client surfaces the per-mode cost picker; the
+    /// actual mode/target choice happens in the UI.
     fn spreeable_hand_cards_on(&self, template: &GameState, caster: usize) -> Vec<CardId> {
-        let candidates: Vec<(CardId, usize)> = self.players[caster]
+        use crate::effect::Effect;
+        let castable = |id: CardId, mode: usize, eff: &Effect| {
+            let (target, additional_targets) =
+                if eff.requires_target() { self.cast_probe_targets(eff, caster, None, false) } else { (None, Vec::new()) };
+            let spree_modes = vec![mode as u8];
+            Self::would_accept_on(template, GameAction::CastSpellSpree { card_id: id, spree_modes, target, additional_targets, x_value: None })
+        };
+        self.players[caster]
             .hand
             .iter()
-            .filter_map(|c| match &c.definition.effect {
-                crate::effect::Effect::Spree { modes } | crate::effect::Effect::Tiered { modes }
-                    if !modes.is_empty() =>
-                {
-                    // Probe the cheapest single mode (by mana value).
-                    let cheapest = modes
-                        .iter()
-                        .enumerate()
-                        .min_by_key(|(_, m)| m.cost.cmc())
-                        .map(|(i, _)| i)?;
-                    Some((c.id, cheapest))
-                }
-                _ => None,
+            .filter(|c| match &c.definition.effect {
+                Effect::Spree { modes } | Effect::Tiered { modes } => modes.iter().enumerate().any(|(i, m)| castable(c.id, i, &m.effect)),
+                _ => false,
             })
-            .collect();
-        let mut out = Vec::new();
-        for (id, mode) in candidates {
-            let effect = self.players[caster].hand.iter().find(|c| c.id == id).map(|c| {
-                if let crate::effect::Effect::Spree { modes }
-                | crate::effect::Effect::Tiered { modes } = &c.definition.effect
-                {
-                    modes[mode].effect.clone()
-                } else {
-                    crate::effect::Effect::Noop
-                }
-            });
-            let (target, additional_targets) = match &effect {
-                Some(eff) if eff.requires_target() => {
-                    self.cast_probe_targets(eff, caster, None, false)
-                }
-                _ => (None, Vec::new()),
-            };
-            if Self::would_accept_on(template, GameAction::CastSpellSpree {
-                card_id: id,
-                spree_modes: vec![mode as u8],
-                target,
-                additional_targets,
-                x_value: None,
-            }) {
-                out.push(id);
-            }
-        }
-        out
+            .map(|c| c.id)
+            .collect()
     }
 
     /// CR 702.33c — hand cards with Multikicker the caster could cast paying
@@ -1507,14 +1644,31 @@ impl GameState {
                 }
                 _ => (None, Vec::new()),
             };
-            if Self::would_accept_on(template, GameAction::CastSpellConvoke {
-                card_id: *id,
-                target,
-                additional_targets,
-                mode: None,
-                x_value: None,
-                convoke_creatures: helpers,
-            }) {
+            // With every helper tapped, or with those that make mana left to make it (a Signet's blue).
+            let idle: Vec<CardId> = helpers
+                .iter()
+                .copied()
+                .filter(|h| {
+                    self.battlefield_find(*h).is_some_and(|c| {
+                        !c.definition.activated_abilities.iter().any(|a| is_mana_ability_effect(&a.effect))
+                    })
+                })
+                .collect();
+            let takes = |convoke_creatures: Vec<CardId>| {
+                Self::would_accept_on(
+                    template,
+                    GameAction::CastSpellConvoke {
+                        card_id: *id,
+                        target: target.clone(),
+                        additional_targets: additional_targets.clone(),
+                        mode: None,
+                        x_value: None,
+                        convoke_creatures,
+                    },
+                )
+            };
+            let mixed = !idle.is_empty() && idle.len() < helpers.len();
+            if takes(helpers) || mixed && takes(idle) {
                 out.push(*id);
             }
         }
@@ -1684,6 +1838,39 @@ impl GameState {
             .collect()
     }
 
+    /// Cards in `caster`'s hand they could cast for an alternative cost right now, a pitch cost
+    /// (Force of Will) paid with the first card that fits.
+    fn alt_castable_hand_cards_on(&self, template: &GameState, caster: usize) -> Vec<CardId> {
+        let hand = &self.players[caster].hand;
+        hand.iter()
+            .filter(|c| {
+                let Some(alt) = self.effective_alternative_cost(caster, c.id) else { return false };
+                let pitch_card = match &alt.exile_filter {
+                    None => None,
+                    Some(f) => {
+                        let fits = |h: &&crate::card::CardInstance| h.id != c.id && self.evaluate_requirement_on_card(f, h, caster);
+                        let Some(first) = hand.iter().find(fits) else { return false };
+                        Some(first.id)
+                    }
+                };
+                // Cleaved or overloaded, it aims at something else.
+                let effect = alt.effect_override.as_ref().unwrap_or(&c.definition.effect);
+                let (target, additional_targets) =
+                    if effect.requires_target() { self.cast_probe_targets(effect, caster, None, false) } else { (None, Vec::new()) };
+                let cast = GameAction::CastSpellAlternative {
+                    card_id: c.id,
+                    pitch_card,
+                    target,
+                    additional_targets,
+                    mode: None,
+                    x_value: None,
+                };
+                Self::would_accept_on(template, cast)
+            })
+            .map(|c| c.id)
+            .collect()
+    }
+
     /// Cards in `caster`'s hand they could cast for their Warp cost right
     /// now, against a prebuilt probe template; the caller owns the priority
     /// short-circuit.
@@ -1843,7 +2030,7 @@ impl GameState {
     fn adventure_exile_playable_on(&self, template: &GameState, caster: usize) -> Vec<CardId> {
         self.exile
             .iter()
-            .filter(|c| c.owner == caster && (c.on_adventure || c.self_exile_castable()))
+            .filter(|c| c.adventure_of(caster) || c.owner == caster && c.self_exile_castable())
             .filter_map(|c| {
                 let id = c.id;
                 if c.definition.is_land() {
@@ -1982,7 +2169,7 @@ impl GameState {
         let mut activatable_permanents: Vec<CardId> = activatable_abilities.iter().map(|(id, _)| *id).collect();
         activatable_permanents.dedup();
         let castable_with_taps = self.castable_hand_cards_with_taps_on(&template, seat);
-        HandAffordances {
+        let mut live = HandAffordances {
             castable: castable_with_taps.iter().map(|(id, _)| *id).collect(),
             auto_tap_sources: castable_with_taps,
             // Pitchable is a pure structural filter (no dry-run), so it
@@ -2021,6 +2208,8 @@ impl GameState {
             hand_activatable: self.hand_activatable_cards(seat),
             morphable: self.morphable_hand_cards_on(&template, seat),
             turn_up_able: self.turn_up_able_permanents_on(&template, seat),
+            equip_ready: self.equip_ready_on(&template, seat),
+            crew_ready: self.crew_ready_on(&template, seat),
             reinforceable: self.reinforceable_hand_cards_on(&template, seat),
             discard_activatable: self.discard_activatable_hand_cards_on(&template, seat),
             room_castable: self.room_castable_on(&template, seat),
@@ -2031,7 +2220,13 @@ impl GameState {
             spliceable: self.spliceable_hand_cards_on(&template, seat),
             castable_command: self.castable_command_on(&template, seat),
             castable_graveyard: self.castable_graveyard_on(&template, seat),
-        }
+            zone_plays: self.zone_plays_on(&template, seat),
+            play_ways: self.play_ways_on(&template, seat),
+            alt_castable: self.alt_castable_hand_cards_on(&template, seat),
+            aims: Vec::new(),
+        };
+        live.aims = self.aims_of(seat, &live);
+        live
     }
 
     /// `seat`'s graveyard cards that a graveyard cast would be accepted for
@@ -2051,40 +2246,50 @@ impl GameState {
             let def = &card.definition;
             let eff = &def.effect;
             let (target, additional_targets) = if eff.requires_target() {
-                self.cast_probe_targets(eff, seat, None, false)
+                self.buried_probe_targets(card, eff, seat, None)
             } else {
                 (None, Vec::new())
             };
             let id = card.id;
-            let flashback = def.has_flashback().is_some()
+            // Printed, or lent until end of turn (Snapcaster Mage).
+            let flashback = card.effective_flashback().is_some()
                 || self.effective_jump_start(card, seat)
                 || def.keywords.contains(&Keyword::GraveyardCast)
-                || self.graveyard_flashback_grant(seat, card).is_some();
+                || self.graveyard_flashback_grant(seat, card).is_some()
+                || self.graveyard_beam_me_up_grant(seat, card);
             let mayhem = self.effective_mayhem_cost(seat, card).is_some()
                 && self.players[seat].discarded_this_turn.contains(&id);
             let action = if flashback {
                 GameAction::CastFlashback { card_id: id, target, additional_targets, mode: None, x_value: None }
             } else if mayhem {
                 GameAction::CastMayhem { card_id: id, target, additional_targets, mode: None, x_value: None }
-            } else if def.harmonize_cost().is_some() {
+            } else if card.effective_harmonize().is_some() {
                 GameAction::CastHarmonize {
                     card_id: id, tap_creature: None, target, additional_targets, mode: None, x_value: None,
                 }
             } else if def.keywords.iter().any(|k| matches!(k, Keyword::Disturb(_))) {
                 GameAction::CastDisturb { card_id: id, target, additional_targets }
             } else if let Some((_, n)) = self.effective_escape(card, seat) {
-                let exile_cards: Vec<CardId> =
-                    gy.iter().map(|c| c.id).filter(|c| *c != id).take(n as usize).collect();
-                if exile_cards.len() < n as usize {
-                    continue;
-                }
+                let own = self.auto_escape_cards(seat, card, n);
+                let Some(exile_cards) = own.or_else(|| self.lent_escape_cards(seat, card)) else { continue };
                 GameAction::CastEscape { card_id: id, exile_cards, target, additional_targets, mode: None, x_value: None }
             } else if self.effective_retrace(card, seat) {
                 GameAction::CastRetrace { card_id: id, target, additional_targets, mode: None, x_value: None }
             } else {
                 continue;
             };
-            if Self::would_accept_on(template, action) {
+            // Its own escape, or one it was given.
+            let lent = matches!(action, GameAction::CastEscape { .. })
+                .then(|| self.lent_escape_cards(seat, card))
+                .flatten()
+                .map(|exile_cards| {
+                    let mut lent = action.clone();
+                    if let GameAction::CastEscape { exile_cards: slot, .. } = &mut lent {
+                        *slot = exile_cards;
+                    }
+                    lent
+                });
+            if Self::would_accept_on(template, action) || lent.is_some_and(|a| Self::would_accept_on(template, a)) {
                 out.push(id);
             }
         }
@@ -2260,7 +2465,7 @@ impl GameState {
             .hand
             .iter()
             .filter(|c| c.definition.back_face.as_ref().is_some_and(|b| !b.is_land()))
-            .map(|c| c.id);
+            .map(|c| (c.id, c.definition.back_face.as_ref()));
         let from_graveyard = self.players[seat]
             .graveyard
             .iter()
@@ -2268,17 +2473,21 @@ impl GameState {
                 c.may_cast_back_from_graveyard
                     && c.definition.back_face.as_ref().is_some_and(|b| !b.is_land())
             })
-            .map(|c| c.id);
+            .map(|c| (c.id, c.definition.back_face.as_ref()));
         from_hand
             .chain(from_graveyard)
-            .filter(|&id| {
+            .filter_map(|(id, back)| {
+                let effect = &back?.effect;
+                let aim = if effect.requires_target() { self.cast_probe_targets(effect, seat, None, false) } else { (None, Vec::new()) };
+                let (target, additional_targets) = aim;
                 Self::would_accept_on(template, GameAction::CastSpellBack {
                     card_id: id,
-                    target: None,
-                    additional_targets: vec![],
+                    target,
+                    additional_targets,
                     mode: None,
                     x_value: None,
                 })
+                .then_some(id)
             })
             .collect()
     }
@@ -2340,6 +2549,77 @@ impl GameState {
             .filter(|c| c.controller == seat && c.face_down && c.face_up_def.is_some())
             .map(|c| c.id)
             .filter(|&id| Self::would_accept_on(template, GameAction::TurnFaceUp { card_id: id }))
+            .collect()
+    }
+
+    /// CR 702.6 / 702.67 / 702.151 — `seat`'s permanents whose equip, fortify or reconfigure would go through
+    /// now, onto something they aren't on.
+    fn equip_ready_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
+        let mine = |c: &&CardInstance| c.controller == seat;
+        self.battlefield
+            .iter()
+            .filter(mine)
+            .filter(|c| {
+                let d = &c.definition;
+                d.has_equip().is_some()
+                    || d.equip_filtered_cost.is_some()
+                    || d.has_fortify().is_some()
+                    || d.has_reconfigure().is_some()
+                    || self.made_equipment(c).is_some()
+            })
+            .filter(|c| {
+                let lands = c.definition.has_fortify().is_some();
+                self.battlefield
+                    .iter()
+                    .filter(mine)
+                    .filter(|t| t.id != c.id && c.attached_to != Some(t.id))
+                    .filter(|t| if lands { t.definition.is_land() } else { self.computed_is_creature(t) })
+                    .take(6)
+                    .any(|t| {
+                        let to = |a| Self::would_accept_on(template, a);
+                        to(GameAction::Equip { equipment: c.id, target: t.id })
+                            || c.definition.has_reconfigure().is_some()
+                                && to(GameAction::Reconfigure { equipment: c.id, target: Some(t.id) })
+                    })
+            })
+            .map(|c| c.id)
+            .collect()
+    }
+
+    /// CR 702.122 / 702.171 — `seat`'s Vehicles that aren't creatures yet and Mounts not saddled, with the
+    /// creatures to do it.
+    fn crew_ready_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
+        let rides = |c: &&CardInstance| {
+            c.controller == seat
+                && (self.effective_crew_cost(c.id).is_some() && !self.computed_is_creature(c)
+                    || self.effective_saddle_cost(c.id).is_some() && !c.saddled)
+        };
+        if !self.battlefield.iter().any(|c| rides(&c)) {
+            return Vec::new();
+        }
+        let mut hands: Vec<(i32, CardId)> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == seat && !c.tapped && self.computed_is_creature(c))
+            .map(|c| (self.effective_power(c), c.id))
+            .collect();
+        hands.sort_unstable_by_key(|&(power, id)| (std::cmp::Reverse(power), id));
+        self.battlefield
+            .iter()
+            .filter(rides)
+            .filter(|c| {
+                let crew: Vec<CardId> = hands.iter().map(|h| h.1).filter(|&id| id != c.id).collect();
+                (1..=crew.len().min(4)).any(|n| {
+                    let crew = crew[..n].to_vec();
+                    let action = if self.effective_crew_cost(c.id).is_some() {
+                        GameAction::Crew { vehicle: c.id, crew_creatures: crew }
+                    } else {
+                        GameAction::Saddle { mount: c.id, creatures: crew }
+                    };
+                    Self::would_accept_on(template, action)
+                })
+            })
+            .map(|c| c.id)
             .collect()
     }
 
@@ -2415,7 +2695,7 @@ impl GameState {
 
 /// True if `effect` is a pure mana ability (CR 605.1a) — it only adds mana
 /// and has no other rider. Excluded from `activatable_permanents`.
-fn is_mana_ability_effect(effect: &Effect) -> bool {
+pub(crate) fn is_mana_ability_effect(effect: &Effect) -> bool {
     match effect {
         Effect::AddMana { .. } => true,
         // CR 605.1a/603.7 — a reflexive "when you do" rider doesn't stop

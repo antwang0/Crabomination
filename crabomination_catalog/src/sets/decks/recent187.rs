@@ -5,7 +5,7 @@
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
-    MayPlayDuration, SelectionRequirement as R, Subtypes, TriggeredAbility, Value,
+    MayPlayDuration, SelectionRequirement as R, Subtypes, TriggeredAbility,
 };
 use crate::effect::shortcut::etb;
 use crate::effect::{Effect, PlayerRef, Predicate, Selector};
@@ -80,18 +80,7 @@ pub fn fireglass_mentor() -> CardDefinition {
             .with_filter(Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             }),
-            effect: Effect::Seq(vec![
-                Effect::ExileTopAndGrantMayPlay {
-                    who: PlayerRef::You,
-                    count: Value::Const(2),
-                    duration: MayPlayDuration::EndOfThisTurn,
-                    pay_any_color: false,
-                    max_mana_value: None,
-                    pay_own_cost: true,
-                    uncast_penalty: None,
-                },
-                Effect::OneCastAmongGranted { what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Any } },
-            ]),
+            effect: crate::sets::impulse_choose_one(2, MayPlayDuration::EndOfThisTurn),
         }],
         ..Default::default()
     }

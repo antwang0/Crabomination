@@ -168,6 +168,8 @@ pub fn refraction_trap() -> crate::card::CardDefinition {
             },
         )),
         effect: Effect::PreventNextFromChosenSourceToTeam {
+            creatures_only: false,
+            deals: true,
                     gain_life_colors: vec![],
             amount: Value::Const(3),
             to: target_any(),
@@ -758,16 +760,16 @@ pub fn dead_reckoning() -> crate::card::CardDefinition {
         effect: Effect::MayDo {
             description: "Put that creature card on top of your library".into(),
             body: Box::new(Effect::If { cond: crate::effect::Predicate::EntityMatches { what: Selector::Target(0), filter: R::InYourGraveyard }, else_: Box::new(Effect::Noop), then: Box::new(Effect::Seq(vec![
-                Effect::DealDamage {
-                    to: Selector::TargetFiltered { slot: 1, filter: R::Creature },
-                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
-                },
                 Effect::Move {
                     what: target_filtered(R::Creature.and(R::InYourGraveyard)),
                     to: ZoneDest::Library {
                         who: PlayerRef::You,
                         pos: crate::effect::LibraryPosition::Top,
                     },
+                },
+                Effect::DealDamage {
+                    to: Selector::TargetFiltered { slot: 1, filter: R::Creature },
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])) }),
         },
@@ -847,7 +849,7 @@ pub fn urge_to_feed() -> crate::card::CardDefinition {
                 duration: Duration::EndOfTurn,
             },
             Effect::TapAnyNumberThenCounters {
-                filter: R::HasCreatureType(CreatureType::Vampire),
+                filter: R::Creature.and(R::HasCreatureType(CreatureType::Vampire)),
                 counter: CounterType::PlusOnePlusOne,
             },
         ]),
@@ -880,6 +882,7 @@ pub fn terastodon() -> crate::card::CardDefinition {
                         ..Default::default()
                     }),
                     no_regen: false,
+                    buried: true,
                 }),
             }),
         })],

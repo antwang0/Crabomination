@@ -788,11 +788,11 @@ pub fn boiling_rock_rioter() -> CardDefinition {
             effect: crate::effect::shortcut::choose_one_then(
                 Selector::MatchingAmong {
                     inner: std::sync::Arc::new(Selector::CardExiledWithSource),
-                    filter: R::HasCreatureType(CreatureType::Ally).and(R::OwnedByYou),
+                    filter: R::HasCreatureType(CreatureType::Ally).as_a_spell().and(R::OwnedByYou),
                 },
                 PlayerRef::You,
                 Effect::CastWithoutPayingImmediate {
-                    what: crate::effect::shortcut::chosen_one(),
+                    what: crate::effect::shortcut::castable_as(crate::effect::shortcut::chosen_one(), R::HasCreatureType(CreatureType::Ally)),
                     source_zone: crate::card::Zone::Exile,
                     exile_after: false,
                     copy: false,
@@ -831,11 +831,11 @@ pub fn nahiris_wrath() -> CardDefinition {
 }
 
 /// Nathan Drake, Treasure Hunter — {U}{B}{R} legendary 3/2 first strike
-/// Human Rogue. Whenever it attacks, exile the top card of each player's
-/// library; you may cast a spell from among them — one you don't own with
-/// mana spent as though any color (its static), else your own.
+/// Human Rogue. Mana of any color casts what you don't own and works what you
+/// control but don't own. Whenever it attacks, exile the top card of each
+/// player's library; you may cast a spell from among them.
 pub fn nathan_drake_treasure_hunter() -> CardDefinition {
-    let exiled = |filter: R| Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter };
+    let among = Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: R::Any.as_a_spell() };
     legend(CardDefinition {
         name: "Nathan Drake, Treasure Hunter",
         cost: cost(&[u(), b(), r()]),
@@ -844,6 +844,11 @@ pub fn nathan_drake_treasure_hunter() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::FirstStrike],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "You may spend mana as though it were mana of any color to cast spells you don't own or to activate \
+                          abilities of permanents you control but don't own.",
+            effect: crate::effect::StaticEffect::MaySpendManaAsAnyColorForUnowned,
+        }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
             effect: Effect::Seq(vec![
@@ -854,18 +859,26 @@ pub fn nathan_drake_treasure_hunter() -> CardDefinition {
                     link_to_source: false,
                     face_down: false,
                 },
-                Effect::If {
-                    cond: Predicate::ValueAtLeast(
-                        Value::CountOf(std::sync::Arc::new(exiled(R::Nonland.and(R::OwnedByYou.negate())))),
-                        Value::ONE,
-                    ),
-                    then: Box::new(Effect::CastImmediateAnyManaType {
-                        what: exiled(R::Nonland.and(R::OwnedByYou.negate())),
+                crate::effect::shortcut::choose_some_then(
+                    among.clone(),
+                    PlayerRef::You,
+                    Value::ONE,
+                    true,
+                    Effect::CastWithoutPayingImmediate {
+                        what: crate::effect::shortcut::chosen_one(),
                         source_zone: crate::card::Zone::Exile,
                         exile_after: false,
-                    }),
+                        copy: false,
+                        reduce_generic: 0,
+                        pay_own_cost: true,
+                    },
+                ),
+                // The one named couldn't be paid for: another may be.
+                Effect::If {
+                    cond: Predicate::CastImmediatelyThisResolution,
+                    then: Box::new(Effect::Noop),
                     else_: Box::new(Effect::CastWithoutPayingImmediate {
-                        what: exiled(R::Nonland.and(R::OwnedByYou)),
+                        what: among,
                         source_zone: crate::card::Zone::Exile,
                         exile_after: false,
                         copy: false,
@@ -1395,7 +1408,8 @@ pub fn tazri_stalwart_survivor() -> CardDefinition {
                 filter: R::Creature.and(R::HasNonManaActivatedAbility),
                 take: Value::Const(5),
                 otherwise: None,
-            },
+mandatory: true,
+},
             ..Default::default()
         }],
         ..Default::default()

@@ -149,12 +149,15 @@ pub fn stand_or_fall() -> CardDefinition {
                     },
                     splitter: PlayerRef::You,
                     chooser: PlayerRef::Triggerer,
-                    chosen: Box::new(Effect::Noop),
-                    other: Box::new(Effect::GrantKeyword {
-                        what: other_pile(),
-                        keyword: Keyword::CantBlock,
-                        duration: Duration::EndOfTurn,
+                    // Later arrivals are in neither pile, so they can't block either.
+                    chosen: Box::new(Effect::WithTargets {
+                        what: Selector::SeparatedPile { chosen: true },
+                        body: Box::new(Effect::MatchingCantBlockThisTurn {
+                            filter: R::Creature.and(R::ControlledByTriggerPlayer).unlike_slots(0..64),
+                            live: true,
+                        }),
                     }),
+                    other: Box::new(Effect::Noop),
                 }),
             },
         }],
@@ -264,17 +267,14 @@ pub fn chaotic_strike() -> CardDefinition {
     }
 }
 
-/// Crystal Spray — swap a color word or a basic land type on a permanent, and
-/// cantrip. (A spell's text can't be aimed at.)
+/// Crystal Spray — swap a color word or a basic land type on a spell or
+/// permanent, and cantrip.
 pub fn crystal_spray() -> CardDefinition {
     instant(
         "Crystal Spray",
         cost(&[generic(2), u()]),
         Effect::Seq(vec![
-            Effect::ChooseMode(vec![
-                Effect::ReplaceColorWord { what: target_filtered(R::Permanent), duration: Duration::EndOfTurn },
-                Effect::ReplaceBasicLandType { what: target_filtered(R::Permanent), duration: Duration::EndOfTurn },
-            ]),
+            crate::sets::decks::cmdr_kit::reword(R::Permanent.or(R::IsSpellOnStack), Duration::EndOfTurn),
             draw(1),
         ]),
     )
@@ -501,6 +501,7 @@ pub fn yawgmoths_agenda() -> CardDefinition {
                     colors: None,
                     card_types: None,
                     void_counter: false,
+                tokens: false,
                 stamp_source: false,
                 },
             },
@@ -759,11 +760,11 @@ pub fn spinal_embrace() -> CardDefinition {
                             filter: R::ControlledByYou,
                         },
                         then: Box::new(Effect::Seq(vec![
+                            Effect::SacrificePermanent { what: Selector::Target(0) },
                             Effect::GainLife {
                                 who: Selector::You,
                                 amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                             },
-                            Effect::SacrificeSelected { what: Selector::Target(0) },
                         ])),
                         else_: Box::new(Effect::Noop),
                     }),

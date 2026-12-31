@@ -1,6 +1,6 @@
 //! Mirrodin (MRD) gap batch 1 — the Myr cycle, the Slith cycle, the golems,
 //! the Tel-Jilad elves, the Equipment, and the easy spells. Tests in
-//! `recent_b/mrd`.
+//! `recent_a/mrd`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

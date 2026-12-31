@@ -201,7 +201,7 @@ impl GameState {
         effect: &Effect,
     ) -> Option<u8> {
         let Some(card) = self.find_card_anywhere(obj) else { return Some(0) };
-        let base = card.copiable_definition().name;
+        let base = card.own_definition().name;
         let mut before: Vec<(StickerId, u8)> = card.stickers.clone();
         before.extend(picks.iter().filter(|(o, ..)| *o == obj).map(|(_, id, at)| (*id, *at)));
         before.retain(|(id, _)| sticker_kind(*id) == StickerKinds::NAME);
@@ -300,7 +300,7 @@ impl GameState {
                 return -10;
             }
             let (cp, ct) = bf.map_or((card.power(), card.toughness()), |c| (self.effective_power(c), self.effective_toughness(c)));
-            return 10 * (p + t - cp - ct);
+            return (p + t).saturating_sub(cp.saturating_add(ct)).saturating_mul(10);
         }
         // An ability sticker: what it costs, on the creature that carries it best.
         if creature { 10 * ticket_cost(sticker) as i32 + card.power().clamp(0, 9) } else { ticket_cost(sticker) as i32 }

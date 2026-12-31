@@ -294,18 +294,15 @@ pub fn bloodfire_infusion() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature.and(R::ControlledByYou)),
         },
-        equipped_bonus: Some(EquipBonus {
-            activated_abilities: vec![ActivatedAbility {
-                mana_cost: cost(&[r()]),
-                sac_cost: true,
-                effect: Effect::DealDamage {
-                    to: Selector::EachPermanent(R::Creature),
-                    amount: Value::SacrificedPower,
-                },
-                ..Default::default()
-            }],
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[r()]),
+            sac_other_filter: Some((R::IsHostOfSource, 1)),
+            effect: Effect::DealDamage {
+                to: Selector::EachPermanent(R::Creature),
+                amount: Value::SacrificedPower,
+            },
             ..Default::default()
-        }),
+        }],
         ..enchantment("Bloodfire Infusion", cost(&[generic(2), r()]))
     }
 }
@@ -439,6 +436,7 @@ pub fn ebony_treefolk() -> CardDefinition {
 /// A "reveal the top four, keep the matching ones" ETB (the APC tribal cycle).
 fn reveal_four_for(filter: R) -> TriggeredAbility {
     etb(Effect::RevealTopTakeMatchingToHand {
+        may: false,
         who: PlayerRef::You,
         count: Value::Const(4),
         filter,
@@ -1498,6 +1496,7 @@ pub fn brass_herald() -> CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         as_enters_effect: Some(Effect::NameCreatureType { what: Selector::This }),
         triggered_abilities: vec![etb(Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(4),
             filter: R::Creature.and(R::IsSourceChosenCreatureType),

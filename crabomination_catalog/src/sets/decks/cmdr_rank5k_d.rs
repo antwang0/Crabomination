@@ -9,7 +9,6 @@ use crate::card::{
 };
 use crate::effect::shortcut::{etb, sneak, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Predicate, Selector, ZoneDest};
-use crate::game::types::TurnStep;
 use crate::mana::{ManaCost, cost, generic, r, u, w};
 use std::sync::Arc;
 
@@ -316,15 +315,7 @@ pub fn pang_tong_young_phoenix() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(vec![
-                    Predicate::CurrentStepIs(TurnStep::Upkeep),
-                    Predicate::CurrentStepIs(TurnStep::Draw),
-                    Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
                 power: Value::Const(0),
@@ -646,9 +637,9 @@ pub fn shield_flying_car() -> CardDefinition {
 /// equal to its mana value. IV: draw a card, three if a graveyard has twenty
 /// or more cards.
 pub fn nightmares_and_daydreams() -> CardDefinition {
-    let mill = || Effect::GrantTriggeredAbility {
-        what: Selector::This,
-        trigger: Box::new(TriggeredAbility {
+    // Yours, not the Saga's: it goes on once the Saga is gone (CR 611.2b).
+    let mill = || Effect::TriggersUntilYourNextTurn {
+        triggered: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
                 filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
@@ -657,8 +648,7 @@ pub fn nightmares_and_daydreams() -> CardDefinition {
                 who: target_filtered(R::Player),
                 amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
-        }),
-        duration: Duration::UntilNextTurn,
+        }],
     };
     CardDefinition {
         name: "Nightmares and Daydreams",

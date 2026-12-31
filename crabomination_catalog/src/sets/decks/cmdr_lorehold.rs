@@ -1,6 +1,6 @@
 //! Commander: the cards the **Lorehold Legacies** precon (C21, Osgir, the
 //! Reconstructor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_lorehold.rs`.
+//! `tests/recent_a/cmdr_lorehold.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -168,7 +168,7 @@ pub fn archaeomancers_map() -> CardDefinition {
                     Predicate::All(vec![
                         Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
                         Predicate::ValueAtLeast(
-                            lands_of(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                            lands_of(PlayerRef::TriggerEventPlayer),
                             Value::Sum(vec![lands_of(PlayerRef::You), Value::ONE]),
                         ),
                     ]),
@@ -176,7 +176,7 @@ pub fn archaeomancers_map() -> CardDefinition {
                 // CR 603.4 — rechecked on resolution (2021-04-16 ruling).
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        lands_of(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                        lands_of(PlayerRef::TriggerEventPlayer),
                         Value::Sum(vec![lands_of(PlayerRef::You), Value::ONE]),
                     ),
                     then: Box::new(Effect::PutFromHandOntoBattlefield {

@@ -152,6 +152,14 @@ pub struct LoyaltyCopyGrant {
     pub min_mana: u32,
 }
 
+/// One lock of `Effect::LockUntilYourNextTurn`: `spells` can't be cast, and no creature attacks if `attack`, until `by`'s next turn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SeatLock {
+    pub by: usize,
+    pub spells: Option<crate::card::SelectionRequirement>,
+    pub attack: bool,
+}
+
 /// The rarely-written, heap-owning tail of a seat (rare registries plus the
 /// name), behind one CoW handle so a `PlayerData` unshare bumps a refcount
 /// instead of cloning every collection. `Deref`/`DerefMut` keep
@@ -194,6 +202,24 @@ pub struct PlayerCold {
     /// have gone anywhere but the battlefield, exile, or the command zone.
     #[serde(default)]
     pub attraction_junkyard: CowBox<Vec<CardInstance>>,
+    /// Unstable — this player's face-down Contraption deck (`game/contraptions.rs`).
+    #[serde(default)]
+    pub contraption_deck: CowBox<Vec<CardInstance>>,
+    /// CR 702.139 — the cards outside the game this player's starting deck makes a companion of;
+    /// `None` where no deck was judged (a game set up by hand), empty once one was called.
+    #[serde(default)]
+    pub companions: Option<Vec<CardId>>,
+    /// The face-up "scrapyard": Contraptions that left the battlefield for
+    /// anywhere but exile.
+    #[serde(default)]
+    pub scrapyard: CowBox<Vec<CardInstance>>,
+    /// The sprocket (1-3) this player's CRANK! counter is on; 0 until they
+    /// first have a Contraption, which reads as sprocket 3.
+    #[serde(default)]
+    pub crank_sprocket: u8,
+    /// The Big Idea: how many more six-sided dice each come as two, totalled.
+    #[serde(default)]
+    pub next_d6_is_two: u8,
 
     pub name: String,
     /// Their portrait, playmat and card backs: nothing in the game reads it.
@@ -586,15 +612,13 @@ pub struct PlayerData {
     pub graveyard_ids_this_turn: crate::game::types::IdSet<CardId>,
     /// Ids of the cards milled into this graveyard this turn, recorded by
     /// `GameState::note_milled` beside every `GameEvent::CardMilled` push.
-    /// Backs `PutIntoGraveyardFromLibraryThisTurn`.
+    /// Backs `MilledThisTurn`.
     #[serde(default)]
     pub milled_ids_this_turn: crate::game::types::IdSet<CardId>,
-    /// Cards surveiled into this graveyard this turn (CR 701.42a). With
-    /// `milled_ids_this_turn` it backs
-    /// `Value::CardsPutIntoGraveyardFromLibraryThisTurn` (Cruel Calculations,
-    /// which drew nothing on FRA before 2026-11-16 counted surveil).
+    /// Ids of the cards that reached this graveyard from this library this
+    /// turn, however they did: milled, surveiled, or a look's leftovers.
     #[serde(default)]
-    pub surveiled_this_turn: u32,
+    pub binned_from_library_this_turn: crate::game::types::IdSet<CardId>,
     /// One-shot "next instant/sorcery you cast this turn costs {N} less"
     /// discounts (Thundertrap Trainer) as `(amount, granted_at)`, live only
     /// while `instants_or_sorceries_cast_this_turn` still equals `granted_at`.
@@ -777,6 +801,9 @@ pub struct PlayerData {
     /// player at each untap ("each turn" keys on the turn, not the owner's).
     #[serde(default)]
     pub gained_life_earlier_this_turn: bool,
+    /// Life-gain events this turn (`Value::LifeGainEventsThisTurn`); reset with the flag above.
+    #[serde(default)]
+    pub life_gain_events_this_turn: u32,
     /// Event batches this turn in which this player created tokens / surveiled
     /// (`Predicate::FirstBatchThisTurn`). Reset for every player each turn.
     #[serde(default)]
@@ -792,10 +819,10 @@ pub struct PlayerData {
     /// (`FirstBatchKind::LifeLost`).
     #[serde(default)]
     pub life_loss_batches_this_turn: u8,
-    /// Batches this turn of lands put into this graveyard, of nonland cards discarded, and spells
-    /// cast with Treasure mana (the last three `FirstBatchKind`s, in order).
+    /// Batches this turn of lands put into this graveyard, of nonland cards discarded, of spells
+    /// cast with Treasure mana and of Omen spells (the last four `FirstBatchKind`s, in order).
     #[serde(default)]
-    pub first_batches_this_turn: [u8; 3],
+    pub first_batches_this_turn: [u8; 4],
     /// Cards drawn this turn, reset in `do_untap`. Powers Quandrix scaling
     /// (Fractal Anomaly); surfaced in `PlayerView` for UI previews.
     #[serde(default)]
@@ -805,6 +832,9 @@ pub struct PlayerData {
     /// step" trigger gates (Orcish Bowmasters, CR 603.3).
     #[serde(default)]
     pub cards_drawn_this_step: u32,
+    /// The first of them: a doubled draw is heard after both (CR 121.2).
+    #[serde(default)]
+    pub first_drawn_this_step: Option<CardId>,
     /// Whether this player drew during their own draw step this turn, reset
     /// with `cards_drawn_this_turn`: Reed Richards' "except the first card you
     /// draw during each of your draw steps" when that step drew nothing.
@@ -866,7 +896,7 @@ pub struct PlayerData {
     #[serde(default)]
     pub multicolored_spells_cast_this_turn: u32,
     /// Churning Reservoir's gate: an oil counter left one of this player's
-    /// permanents this turn, or an oil-countered permanent of theirs hit a
+    /// permanents this turn, or anyone's oil-countered permanent hit a
     /// graveyard. Reset at cleanup.
     #[serde(default)]
     pub oil_activity_this_turn: bool,
@@ -979,6 +1009,9 @@ pub struct PlayerData {
     /// last turn" (Paladin of Atonement).
     #[serde(default)]
     pub lost_life_last_turn: bool,
+    /// Drew a card during the turn before this one (Mine Is the Only Truth).
+    #[serde(default)]
+    pub drew_last_turn: bool,
     /// Total life lost this turn (CR 119.3). Bumped alongside
     /// `lost_life_this_turn`, reset with it. Powers `Value::LifeLostThisTurn`
     /// (Spinerock Knoll's "an opponent lost 7 or more life" gate).
@@ -1120,10 +1153,10 @@ pub struct PlayerData {
     /// "pay life equal to its mana value" cast. Reset at the turn boundary.
     #[serde(default)]
     pub life_alt_cast_used_this_turn: bool,
-    /// Darksteel Monolith — this player has used their once-each-turn {0}
-    /// cast. Reset at the turn boundary.
+    /// Darksteel Monolith — once-each-turn {0} casts this player has used, one
+    /// per permanent that grants it. Reset at the turn boundary.
     #[serde(default)]
-    pub zero_alt_cast_used_this_turn: bool,
+    pub zero_alt_casts_this_turn: u8,
     /// Aminatou's Augury — per exiled group (keyed by the `exiled_with`
     /// stamp), the card types this player may still cast a free spell of
     /// this turn, as a bitmask (`fateshift::TYPE_BITS`). Cleared at the turn
@@ -1688,6 +1721,17 @@ pub struct PlayerData {
     /// ability can be activated during it, by anyone.
     #[serde(default)]
     pub power_up_locked_turn: Option<u32>,
+    /// As `power_up_locked_extra` / `_turn`, for "schemes can't be set in motion that turn" (All in Good Time).
+    #[serde(default)]
+    pub schemes_locked_extra: u32,
+    #[serde(default)]
+    pub schemes_locked_turn: Option<u32>,
+    /// How many schemes the next setting in motion is (Plots That Span Centuries); 0 = one.
+    #[serde(default)]
+    pub schemes_next_time: u32,
+    /// What this player can't do until another's next turn (`Effect::LockUntilYourNextTurn`).
+    #[serde(default)]
+    pub locks_until_turn_of: Vec<SeatLock>,
     /// Turns this player has begun this game after the first, bumped by
     /// `advance_turn` as it hands them the turn (`Value::TurnsBegunBy`, which
     /// adds the game's first turn back for the starting seat).
@@ -1986,6 +2030,9 @@ impl Player {
                 planar_deck: CowBox::default(),
                 attraction_deck: CowBox::default(),
                 attraction_junkyard: CowBox::default(),
+                contraption_deck: CowBox::default(),
+                companions: None,
+                scrapyard: CowBox::default(),
                 name: name.into(),
                 ..Default::default()
             }),
@@ -2030,13 +2077,15 @@ impl Player {
             spell_cap_this_turn: None,
             life_gained_this_turn: 0,
             gained_life_earlier_this_turn: false,
+            life_gain_events_this_turn: 0,
             token_batches_this_turn: 0,
             life_loss_batches_this_turn: 0,
-            first_batches_this_turn: [0; 3],
+            first_batches_this_turn: [0; 4],
             surveil_batches_this_turn: 0,
             scry_batches_this_turn: 0,
             cards_drawn_this_turn: 0,
             cards_drawn_this_step: 0,
+            first_drawn_this_step: None,
             drew_in_own_draw_step: false,
             cards_left_graveyard_this_turn: 0,
             creature_cards_left_graveyard_this_turn: 0,
@@ -2084,6 +2133,7 @@ impl Player {
             cast_from_library_top_this_turn: false,
             life_lost_this_turn: 0,
             lost_life_last_turn: false,
+            drew_last_turn: false,
             creatures_that_damaged_me_this_turn: Default::default(),
             creatures_that_combat_damaged_me_this_turn: Default::default(),
             lands_entered_this_turn: 0,
@@ -2112,7 +2162,7 @@ impl Player {
             face_down_entered_this_turn: false,
             free_exile_cast_used_this_turn: false,
             life_alt_cast_used_this_turn: false,
-            zero_alt_cast_used_this_turn: false,
+            zero_alt_casts_this_turn: 0,
             free_type_cast_budgets: Vec::new(),
             life_alt_next_spell_this_turn: false,
             attacked_players_this_turn: Vec::new(),
@@ -2150,7 +2200,7 @@ impl Player {
             kicked_spells_cast_this_turn: 0,
             graveyard_ids_this_turn: Default::default(),
             milled_ids_this_turn: Default::default(),
-            surveiled_this_turn: 0,
+            binned_from_library_this_turn: Default::default(),
             instants_or_sorceries_cast_this_turn: 0,
             greatest_is_mana_value_this_turn: 0,
             spells_cast_from_hand_this_turn: 0,
@@ -2261,6 +2311,10 @@ impl Player {
             starting_deck_size: 0,
             power_up_locked_extra: 0,
             power_up_locked_turn: None,
+            schemes_locked_extra: 0,
+            schemes_locked_turn: None,
+            schemes_next_time: 0,
+            locks_until_turn_of: Vec::new(),
             turns_begun: 0,
             cannot_gain_life: false,
             wants_ui: false,
@@ -2338,6 +2392,9 @@ impl PlayerData {
         let id = card.id;
         self.hand.push(card);
         self.cards_drawn_this_turn = self.cards_drawn_this_turn.saturating_add(1);
+        if self.cards_drawn_this_step == 0 {
+            self.first_drawn_this_step = Some(id);
+        }
         self.cards_drawn_this_step = self.cards_drawn_this_step.saturating_add(1);
         Some(id)
     }
@@ -2360,6 +2417,10 @@ impl PlayerData {
         card.drop_counters_for_zone_change(crate::card::Zone::Graveyard);
         // CR 400.7 — nor a resolved spell's kicker (Into the Roil).
         card.forget_spell_choices();
+        // CR 400.7 — nor what an effect made of the spell (Transcantation's Lightning Bolt).
+        if card.pre_grant_definition.is_some() {
+            card.revert_baked_grants();
+        }
         // CR 400.7 / 607 — a link to the exile it once left is not this
         // object's (a card cast from exile kept it). Read first: the write
         // is a `make_mut`.

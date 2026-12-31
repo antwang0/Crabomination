@@ -20,17 +20,12 @@ CALL = re.compile(r"self\.(sacrifice_by|sacrifice_one|destroy_permanent)\(")
 LOOP = re.compile(r"^(\s*)for (.+?) in (.*)\{\s*$")
 # (file, enclosing fn) -> why the loop is not one event, or closes the group itself.
 REVIEWED = {
-    ("effects/mod.rs", "run_effect_body", "for &cid in &picked {"): "a payoff resolves after each sacrifice",
+    ("effects/mod.rs", "run_effects", "for &cid in &picked {"): "a payoff resolves after each sacrifice",
     (
         "mod.rs",
         "process_attacking_token_cleanup",
         "for (id, kind) in std::mem::take(&mut self.attacking_token_cleanup) {",
     ): "one delayed trigger per maker; mobilize's Warriors govern nothing",
-    (
-        "stack.rs",
-        "check_state_based_actions_pass",
-        "for (id, ctrl) in sacrifice_when {",
-    ): "CR 603.8 state triggers, one per permanent",
 }
 
 
@@ -40,7 +35,7 @@ def loops(path):
     for i, line in enumerate(lines):
         m = re.match(r"\s*(?:pub(?:\([a-z]+\))? )?fn (\w+)", line)
         if m:
-            fn = m.group(1)
+            fn = re.sub(r"^(run_effects)_\d+$", r"\1", m.group(1))
         m = LOOP.match(line)
         if not m:
             continue

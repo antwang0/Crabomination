@@ -1364,10 +1364,7 @@ pub fn multanis_presence() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCountered, EventScope::AnyPlayer)
-                .with_filter(Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::OwnedByYou,
-                }),
+                .with_filter(Predicate::SamePlayer(PlayerRef::CounteredSpellController, PlayerRef::You)),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
         }],
         ..enchantment("Multani's Presence", cost(&[g()]))
@@ -1402,7 +1399,7 @@ pub fn palinchron() -> CardDefinition {
             // "Untap up to seven lands": the controller picks, so never an
             // opponent's (the battlefield-order walk untapped theirs first).
             effect: Effect::Untap {
-                what: Selector::EachPermanent(R::Land.and(R::ControlledByYou).and(R::Tapped)),
+                what: Selector::EachPermanent(R::Land.and(R::Tapped)),
                 up_to: Some(Value::Const(7)),
             },
         }],
@@ -1597,7 +1594,7 @@ fn opal(
     keywords: Vec<Keyword>,
 ) -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             // `with_filter` REPLACES, so fold the caller's gate in rather than
             // dropping it.
             event: {
@@ -1618,7 +1615,7 @@ fn opal(
                 creature_types: types,
                 keywords,
             },
-        }],
+        })],
         ..enchantment(name, c)
     }
 }

@@ -99,7 +99,7 @@ pub fn jace_architect_of_thought() -> CardDefinition {
                 effect: Effect::FactOrFiction {
                     count: Value::Const(3),
                     to_bottom: true,
-                    you_split: false,
+                    you_split: false, face_down: false,
                 },
                 ..Default::default()
             },

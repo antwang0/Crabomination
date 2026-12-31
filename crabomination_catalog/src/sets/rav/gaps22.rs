@@ -131,7 +131,9 @@ pub fn reroute() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::ChangeTargetOfAbility {
                 // "Target activated ability" — not a triggered one.
-                what: target_filtered(R::HasAbilityOnStack.and(R::HasTriggeredAbilityOnStack.negate())),
+                what: target_filtered(
+                    R::HasAbilityOnStack.and(R::HasTriggeredAbilityOnStack.negate()).and(R::SpellWithSingleTarget),
+                ),
             },
             Effect::Draw {
                 who: Selector::You,
@@ -149,7 +151,7 @@ pub fn warp_world() -> CardDefinition {
         name: "Warp World",
         cost: cost(&[generic(5), r(), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::WarpWorld,
+        effect: Effect::WarpWorld { planeswalkers: false },
         ..Default::default()
     }
 }

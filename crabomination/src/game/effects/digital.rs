@@ -111,11 +111,13 @@ fn write_change(of: &Perpetual, def: &mut CardDefinition) {
     if own_cost.is_some() {
         def.alternative_cost = own_cost;
     }
+    // A base set later is under the pumps that came before it (CR 613.4).
+    let (up_p, up_t) = def.perpetual_pump();
     if let Some(p) = &of.base_power {
-        def.power = fixed(p);
+        def.power = fixed(p) + up_p;
     }
     if let Some((p, t)) = &of.base_pt {
-        (def.power, def.toughness) = (fixed(p), fixed(t));
+        (def.power, def.toughness) = (fixed(p) + up_p, fixed(t) + up_t);
         def.dynamic_pt = None;
     }
     let mut riders: Vec<(&'static str, StaticEffect)> = Vec::new();
@@ -179,9 +181,7 @@ fn write_change(of: &Perpetual, def: &mut CardDefinition) {
             }
             continue;
         }
-        if !def.keywords.contains(k) {
-            def.keywords.push(k.clone());
-        }
+        k.join(&mut def.keywords);
     }
     for t in &of.creature_types {
         if !def.subtypes.creature_types.contains(t) {
@@ -235,6 +235,7 @@ fn changed_over(of: &Perpetual, def: &Arc<CardDefinition>) -> Arc<CardDefinition
         && back.is_creature()
     {
         write_change(of, back);
+        back.perpetual_changes.push(of.clone());
     }
     if new.unmodified.is_none() {
         new.unmodified = Some(def.copiable());
@@ -296,7 +297,7 @@ impl GameState {
             if matches!(to, ZoneDest::ExileWithSourceStamp) {
                 card.exiled_with = ctx.source;
             }
-            self.place_card_in_dest(card, p, to, events);
+            self.place_from_library(card, p, to, events);
             self.scratch.last_moved_cards.push(pick);
             events.push(GameEvent::Acted { act: crate::effect::KeywordAct::SoughtCard, player: p, card_id: pick });
             sought += 1;
@@ -318,10 +319,10 @@ impl GameState {
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) {
-        let Some(&id) = self.selected_cards(with, ctx).first() else { return };
-        let Some(c) = self.find_card_anywhere(id) else { return };
-        let (owner, types) = (c.owner, c.definition.card_types.clone());
-        let any = types.into_iter().map(SelectionRequirement::HasCardType).reduce(|a, b| a.or(b));
+        let cards = self.selected_cards(with, ctx);
+        let Some(owner) = cards.iter().find_map(|&id| self.find_card_anywhere(id)).map(|c| c.owner) else { return };
+        let types = cards.iter().filter_map(|&id| self.find_card_anywhere(id)).flat_map(|c| c.definition.card_types.clone());
+        let any = types.map(SelectionRequirement::HasCardType).reduce(|a, b| a.or(b));
         let Some(any) = any else { return };
         let filter = if shares { any } else { any.negate() };
         let who = PlayerRef::Seat(owner);
@@ -338,7 +339,8 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let seats = self.resolve_players(&c.who, ctx);
-        let n = self.evaluate_value(&c.count, ctx).max(0) as usize;
+        // A runaway power's worth of cards is more than memory holds.
+        let n = self.evaluate_value(&c.count, ctx).clamp(0, 1_000) as usize;
         if n == 0 || seats.is_empty() {
             return Ok(());
         }
@@ -454,6 +456,9 @@ impl GameState {
                 }
                 other => other.clone(),
             };
+            if matches!(to, ZoneDest::Battlefield { .. }) && def.is_land() && self.lands_cant_enter_the_battlefield() {
+                continue;
+            }
             let id = self.next_id();
             self.conjured_cards.push(id);
             let modified = def.unmodified.is_some();
@@ -496,11 +501,29 @@ impl GameState {
         if listed_names(filter, &mut names) {
             return crate::card_registry::lookup_arc_by_name(names.choose(&mut self.rng.draw())?);
         }
+        // "… chosen at random that you don't control": the list, then the condition.
+        if let SelectionRequirement::And(list, rest) = filter
+            && listed_names(list, &mut names)
+        {
+            let fits: Vec<_> = names
+                .iter()
+                .filter_map(|n| crate::card_registry::lookup_arc_by_name(n))
+                .filter(|d| {
+                    let card = CardInstance::new(CardId(0), CardDefinition::clone(d), p);
+                    self.evaluate_requirement_on_card(rest, &card, p)
+                })
+                .collect();
+            return fits.choose(&mut self.rng.draw()).cloned();
+        }
         let all = deck_cards();
-        (0..RANDOM_CARD_TRIES).find_map(|_| {
-            let def = all.choose(&mut self.rng.draw())?();
+        let fits = |def: CardDefinition| {
             let card = CardInstance::new(CardId(0), def, p);
             self.evaluate_requirement_on_card(filter, &card, p).then(|| card.definition.arc())
+        };
+        (0..RANDOM_CARD_TRIES).find_map(|_| fits(all.choose(&mut self.rng.draw())?())).or_else(|| {
+            // A filter few cards meet (a Grixis card): one of them all.
+            let few: Vec<_> = all.iter().filter_map(|f| fits(f())).collect();
+            few.choose(&mut self.rng.draw()).cloned()
         })
     }
 
@@ -531,7 +554,7 @@ impl GameState {
             Selector::CardsInZone { who, zone, filter } if filter.mentions_target_card_types() => {
                 let types = match ctx.targets.first() {
                     Some(crate::game::Target::Permanent(id)) => {
-                        self.find_card_anywhere(*id).map(|c| c.definition.card_types.clone()).unwrap_or_default()
+                        self.card_types_as_it_was(*id)
                     }
                     _ => Vec::new(),
                 };
@@ -1047,7 +1070,7 @@ impl GameState {
         let mut loyalty_abilities = Vec::new();
         for pool in pools {
             let ballot =
-                pool.iter().map(|a| format!("[{:+}]: {}", a.loyalty_cost, a.effect.effect_short_text())).collect();
+                pool.iter().map(|a| format!("[{:+}]: {}", a.loyalty_cost, crate::server::view::mode_description(&a.effect))).collect();
             let source = ctx.source.unwrap_or(CardId(0));
             let Some(i) =
                 self.ask_seat_option(&mut cursor, ctx.controller, "Draft an ability".into(), source, ballot, effect)

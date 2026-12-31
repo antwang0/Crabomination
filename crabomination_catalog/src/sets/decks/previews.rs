@@ -1,5 +1,5 @@
 //! Cards previewed for sets not out yet (their printed text as of 2026-12-25).
-//! Not here: Temple of Khonshu (nothing printed says what kind of card a Dimension is).
+//! Not here: Temple of Khonshu (as of 2026-12-27 nothing official says what kind of thing a Dimension is; don't guess).
 //! Tests in `tests/recent_b/previews.rs`.
 
 use super::cmdr_kit::{card, creature, grow, kind, mint, n, stat, tgt, token, up_to, yours};
@@ -51,12 +51,9 @@ pub fn hela_mistress_of_darkness() -> CardDefinition {
             ..token("Zombie", 2, 2, vec![Color::Black], vec![CreatureType::Zombie])
         }),
     };
+    let find = |to| Effect::Search { who: PlayerRef::You, filter: R::Any, to };
     let tutor = Effect::Seq(vec![
-        Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Hand(PlayerRef::You) },
-        your_choice_of([
-            ("Hand", Effect::Noop),
-            ("Graveyard", Effect::Move { what: Selector::LastMoved, to: ZoneDest::Graveyard }),
-        ]),
+        your_choice_of([("Hand", find(ZoneDest::Hand(PlayerRef::You))), ("Graveyard", find(ZoneDest::Graveyard))]),
         Effect::LoseLife { who: Selector::You, amount: n(3) },
     ]);
     CardDefinition {

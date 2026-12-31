@@ -29,15 +29,18 @@ KINDS = {"+1/+1": "PlusOnePlusOne", "-1/-1": "MinusOneMinusOne", "+1/+0": "PlusO
 # isolation / arrowhead counter by name, so only proliferate-style "a kind of
 # counter" reads could tell).
 REVIEWED = {
+    "Togglodyte": "\"enters turned on\": the switch rides Charge",
+    "The Fallen Apart": "\"enters with two arms and two legs\"",
     "Icatian Javelineers": "javelin counter rides Charge",
     "Wishclaw Talisman": "wish counter rides Charge",
-    "Prism Array": "crystal counter rides Charge",
-    "Quarantine Field": "isolation counter rides Charge",
-    "Serrated Arrows": "arrowhead counter rides Charge",
     "Sawtooth Avenger": "megasunburst, in its reminder text",
+    "Shichifukujin Dragon": "its enters trigger, printed before the word: a 0/0 would die waiting for it",
     "Gemstone Mine": "mining counter rides Charge",
     "Garenbrig Paladin": "adamant: the 'a' counter is `OneIf` three green mana was spent",
     "Locthwain Paladin": "adamant: the 'a' counter is `OneIf` three black mana was spent",
+    "Gold Mine": "legacy (cmb2): its five unmarked nodes are counters",
+    "Vuzzle Spaceship": "'Spaceship 6 (This creature enters with six +1/+1 counters …)', in its reminder text",
+    "Dairy Cow": "'Grazing type (This creature enters the battlefield with five milk counters …)', in its reminder text",
     "Dragon's Disciple": "'a' counter gated on a revealed or controlled Dragon: IfAtLeast(.., 1) is one or none",
 }
 

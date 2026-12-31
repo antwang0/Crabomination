@@ -752,7 +752,7 @@ pub fn aeronaut_tinkerer() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature has flying as long as you control an artifact.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Flying,
                 condition: Predicate::SelectorCountAtLeast {
                     sel: Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)),
@@ -1494,18 +1494,13 @@ pub fn blastfire_bolt() -> CardDefinition {
         "Blastfire Bolt",
         cost(&[generic(5), r()]),
         CardType::Instant,
-        // The Equipment is destroyed first so it still resolves when the 5
-        // damage is lethal (CR 608.2: SBAs wait for the whole resolution).
         Effect::Seq(vec![
+            Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(5) },
             Effect::Destroy {
                 what: Selector::MatchingAmong {
-                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature)))),
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
                     filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
                 },
-            },
-            Effect::DealDamage {
-                to: Selector::Target(0),
-                amount: Value::Const(5),
             },
         ]),
     )
@@ -2740,7 +2735,7 @@ pub fn kurkesh_onakke_ancient() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl)
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).of_a_permanent()
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     // A permanent (CR 109.2), one sacrificed as the cost included; not a card cycled.

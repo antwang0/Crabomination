@@ -1,6 +1,6 @@
 //! Commander: the cards the **Sworn to Darkness** precon (C14, Ob Nixilis of
 //! the Black Oath) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_ob_nixilis.rs`.
+//! `tests/recent_a/cmdr_ob_nixilis.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,
@@ -355,11 +355,11 @@ pub fn profane_command() -> CardDefinition {
 /// chosen at random if able; its combat damage halves that player's life.
 pub fn raving_dead() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Deathtouch, Keyword::MustAttackChosenPlayer],
+        keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
-                effect: Effect::RememberPlayerOnSource { who: PlayerRef::RandomOpponent },
+                effect: Effect::MustAttackPlayerThisCombat { who: PlayerRef::RandomOpponent },
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),

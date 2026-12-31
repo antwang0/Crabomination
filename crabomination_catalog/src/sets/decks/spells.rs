@@ -599,7 +599,6 @@ pub fn pest_control() -> CardDefinition {
 /// amount of {E}; destroy each artifact, creature, and enchantment with mana
 /// value at most the {E} paid.
 pub fn wrath_of_the_skies() -> CardDefinition {
-    let mv_of = || Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         name: "Wrath of the Skies",
         cost: cost(&[x(), w(), w()]),
@@ -607,16 +606,16 @@ pub fn wrath_of_the_skies() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::AddEnergy(Value::XFromCost),
             Effect::PayAnyEnergy {
-                then: Box::new(Effect::ForEach {
-                    selector: Selector::EachPermanent(
-                        SelectionRequirement::Artifact
-                            .or(SelectionRequirement::Creature)
-                            .or(SelectionRequirement::Enchantment),
-                    ),
-                    body: Box::new(Effect::If {
-                        cond: Predicate::ValueAtMost(mv_of(), Value::EnergyPaidThisEffect),
-                        then: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-                        else_: Box::new(Effect::Noop),
+                // One destruction, so what dies sees the rest die (CR 704.7).
+                then: Box::new(Effect::WithX {
+                    x: Value::EnergyPaidThisEffect,
+                    body: Box::new(Effect::Destroy {
+                        what: Selector::EachPermanent(
+                            SelectionRequirement::Artifact
+                                .or(SelectionRequirement::Creature)
+                                .or(SelectionRequirement::Enchantment)
+                                .and(SelectionRequirement::ManaValueAtMostXFromCost),
+                        ),
                     }),
                 }),
             },

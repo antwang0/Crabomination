@@ -1,6 +1,6 @@
 //! Commander: the cards the **Peer Through Time** precon (C14, Teferi,
 //! Temporal Archmage) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_teferi.rs`.
+//! `tests/recent_a/cmdr_teferi.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind,
@@ -233,8 +233,11 @@ pub fn infinite_reflection() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::BecomeCopyOf {
             // "Each OTHER nontoken creature": not the enchanted one itself.
-            what: Selector::EachPermanent(yours().and(R::Not(std::sync::Arc::new(R::IsHostOfSource)))),
-            source: enchanted(),
+            what: Selector::Except(
+                std::sync::Arc::new(Selector::EachPermanent(yours())),
+                std::sync::Arc::new(Selector::HostAsTriggered),
+            ),
+            source: Selector::HostAsTriggered,
             extra_creature_types: vec![],
             keep_own_triggered: false,
             keep_own_activated: false,

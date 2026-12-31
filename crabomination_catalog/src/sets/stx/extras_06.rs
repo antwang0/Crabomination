@@ -1,10 +1,5 @@
 //! Strixhaven supplemental cards — additions to the base STX catalog
 //! that flesh out the set with more castable spells and creatures.
-//!
-//! Cards added here typically need only existing engine primitives
-//! (ETB triggers, simple targeted effects, search/learn). Cards that
-//! depend on Mentor/Mutate/Lesson-sideboard primitives ship as their
-//! body half only and are marked 🟡 in `docs/CARD_BACKLOG.md` (Strixhaven section).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType,
@@ -964,7 +959,7 @@ pub fn prismari_conduit() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
             effect: Effect::MayDo {
-                description: "Loot".to_string(),
+                description: "Discard a card, then draw a card?".to_string(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Discard {
                         who: Selector::You,

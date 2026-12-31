@@ -164,7 +164,9 @@ impl GameState {
     /// next turn; a prompting seat's pick is `attack_direction_pick`.
     pub(crate) fn choose_attack_direction_until_next_turn(&mut self, ctx: &EffectContext) {
         use crate::decision::{Decision, DecisionAnswer};
-        let right = if self.seat_prompts(ctx.controller) {
+        let right = if let Some(i) = self.person_picks_direction(ctx) {
+            i == 1
+        } else if self.seat_prompts(ctx.controller) {
             self.attack_direction_pick(ctx.controller) == 1
         } else {
             matches!(

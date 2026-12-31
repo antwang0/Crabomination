@@ -277,7 +277,7 @@ impl GameState {
         let me = ctx.controller;
         let source = ctx.source.unwrap_or(CardId(0));
         let seats: Vec<usize> =
-            self.apnap_sort(self.living_seats().filter(|&q| q != me).collect());
+            self.apnap_sort(self.living_seats().filter(|&q| q != me && self.may_choose_to_draw(q, 1)).collect());
         let mut cursor = 0usize;
         let mut drawers = Vec::new();
         for q in seats {
@@ -320,7 +320,7 @@ impl GameState {
             .iter()
             .filter_map(|&id| {
                 let owner = self.find_card_owner(id)?;
-                Some((owner, self.find_card_anywhere(id)?.definition.cost.cmc()))
+                Some((owner, self.zone_mana_value(self.find_card_anywhere(id)?)))
             })
             .collect();
         let Some(top) = discards.iter().map(|&(_, mv)| mv).max() else { return Ok(()) };
@@ -393,11 +393,7 @@ impl GameState {
         let Some(id) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_card_id()) else {
             return Ok(());
         };
-        let types: Vec<crate::card::CardType> = self
-            .lki_snapshot(id)
-            .map(|c| c.definition.card_types.clone())
-            .or_else(|| self.find_card_anywhere(id).map(|c| c.definition.card_types.clone()))
-            .unwrap_or_default();
+        let types = self.card_types_as_it_was(id);
         let Some(filter) = types
             .into_iter()
             .map(SelectionRequirement::HasCardType)

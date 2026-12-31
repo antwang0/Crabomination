@@ -194,7 +194,7 @@ impl GameState {
         let mut cursor = 0usize;
         let mut takers: Vec<usize> = Vec::new();
         for q in seats {
-            if !self.logged_gate(&mut cursor, |g| g.players[q].is_alive()) {
+            if !self.logged_gate(&mut cursor, |g| g.players[q].is_alive() && g.may_choose_to_draw(q, 1)) {
                 continue;
             }
             let Some(yes) = self.ask_seat_bool(
@@ -361,11 +361,17 @@ impl GameState {
         }
         self.clear_answer_log();
         let side = |is_friend: bool, body: &Effect| {
-            sides
-                .iter()
-                .filter(move |&&(_, f)| f == is_friend)
-                .map(|&(q, _)| Effect::EachPlayerDoes { who: PlayerRef::Seat(q), body: Box::new(body.clone()) })
-                .collect::<Vec<_>>()
+            let seats = sides.iter().filter(move |&&(_, f)| f == is_friend).map(|&(q, _)| q);
+            // All of them choose, then the chosen are sacrificed at the same time (Virtus's Maneuver, ruling 2018-06-08).
+            if let Effect::Sacrifice { who: Selector::You, count: Value::Const(n), filter } = body {
+                let each = |q| Selector::Player(PlayerRef::Seat(q));
+                let who = seats.map(each).reduce(|a, b| Selector::Both(std::sync::Arc::new(a), std::sync::Arc::new(b)));
+                return who
+                    .map(|who| Effect::Sacrifice { who, count: Value::Const(*n), filter: filter.clone() })
+                    .into_iter()
+                    .collect::<Vec<_>>();
+            }
+            seats.map(|q| Effect::EachPlayerDoes { who: PlayerRef::Seat(q), body: Box::new(body.clone()) }).collect()
         };
         let mut runs = side(true, friend);
         runs.extend(side(false, foe));

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Urza's Iron Alliance** precon (BRC, Urza, Chief
 //! Artificer) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_urza.rs`.
+//! `tests/recent_a/cmdr_urza.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType,
@@ -318,10 +318,10 @@ pub fn sanwell_avenger_ace() -> CardDefinition {
                     face_down: false,
                 },
                 choose_one_then(
-                    exiled(R::HasArtifactSubtype(ArtifactSubtype::Vehicle).or(artifact_creature())),
+                    exiled(R::HasArtifactSubtype(ArtifactSubtype::Vehicle).or(artifact_creature()).as_a_spell()),
                     PlayerRef::You,
                     Effect::CastWithoutPayingImmediate {
-                        what: chosen_one(),
+                        what: crate::effect::shortcut::castable_as(chosen_one(), R::HasArtifactSubtype(ArtifactSubtype::Vehicle).or(artifact_creature())),
                         source_zone: Zone::Exile,
                         exile_after: false,
                         copy: false,

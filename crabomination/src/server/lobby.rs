@@ -78,7 +78,10 @@ use super::{
 ///   (`MctsConfig::with_combat_fix` / `with_search_fixes` / `with_hold_arm`;
 ///   Modern / SOS adopted 2026-11-12, +10 to +13 over the plain search).
 ///   Since 2026-12-25 the search checks a move before it overrules the rules
-///   (`MctsConfig::with_overrule_check`; Modern not measured).
+///   (`MctsConfig::with_overrule_check`; Modern not measured), and since
+///   2026-12-28 more of its moves, at every decision and with two kinds of
+///   player, in Sealed and Cube (`MctsConfig::with_two_bot_check`; FRA sealed
+///   a day earlier).
 ///   Without the policy net Modern and SOS keep the plain search on the
 ///   default weights.
 /// - Sealed is the client's local pilot, which was measured in it
@@ -106,7 +109,9 @@ fn default_bot(seats: usize, fra: bool, format: LobbyFormat, budget: SearchBudge
         cfg.policy_slot = slot;
         // After the weights are final: the search fixes set one of them.
         cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes();
-        cfg = cfg.with_extra_slots().with_play_fixes().with_small_margin().with_overrule_check().with_evidence_redeal();
+        cfg = cfg.with_extra_slots().with_play_fixes().with_small_margin();
+        cfg = if limited { cfg.with_two_bot_check() } else { cfg.with_overrule_check() };
+        cfg = cfg.with_evidence_redeal();
         if fra {
             cfg = cfg.with_reply_fixes();
         }
@@ -429,6 +434,9 @@ struct LobbyDeck {
     main: Vec<crate::cube::CardFactory>,
     /// Empty in Commander.
     side: Vec<crate::cube::CardFactory>,
+    /// CR 718.2 — the Attraction deck, and Unstable's Contraption deck.
+    attractions: Vec<crate::cube::CardFactory>,
+    contraptions: Vec<crate::cube::CardFactory>,
     /// The commander name(s), " + "-joined, which everyone in the lobby sees;
     /// or what its player calls it, which only they do.
     label: String,
@@ -448,6 +456,12 @@ impl LobbyDeck {
                 }
             }
         }
+        let supplementary = [("Attraction", &self.attractions, 10), ("Contraption", &self.contraptions, 15)];
+        for (kind, cards, least) in supplementary {
+            if let Err(why) = crate::format::validate_supplementary_deck(kind, cards.iter().map(|f| f().name), least, settings.cards.format()) {
+                return Some(why);
+            }
+        }
         if settings.no_universes_beyond {
             let cards = beyond(self.commanders.iter().chain(&self.main).chain(&self.side));
             if !cards.is_empty() {
@@ -461,7 +475,14 @@ impl LobbyDeck {
     /// As [`read_deck`] reads it.
     fn list(&self) -> String {
         let names = self.commanders.iter().map(|f| format!("1 {}\n", crate::cube::card_def(*f).name)).collect::<String>();
-        let rest = series::Deck::new(&self.main, &self.side).list();
+        let mut rest = series::Deck::new(&self.main, &self.side).list();
+        for (header, cards) in [("Attractions", &self.attractions), ("Contraptions", &self.contraptions)] {
+            if !cards.is_empty() {
+                rest += &format!("{header}\n");
+                rest.extend(cards.iter().map(|f| format!("1 {}\n", crate::cube::card_def(*f).name)));
+                rest.push('\n');
+            }
+        }
         if names.is_empty() { rest } else { format!("Commander\n{names}\n{rest}") }
     }
 }
@@ -491,13 +512,14 @@ fn read_deck(format: LobbyFormat, settings: TableSettings, text: &str, name: &st
             crate::format::error_summary(&parsed.unknown, 4),
         ));
     }
+    let (attractions, contraptions) = (parsed.attractions.clone(), parsed.contraptions.clone());
     let deck = if format == LobbyFormat::Commander {
         let list = parsed.commander_list().map_err(|errs| crate::format::error_summary(&errs, 3))?;
         let label = list.commanders.iter().map(|f| f().name).collect::<Vec<_>>().join(" + ");
-        LobbyDeck { commanders: list.commanders, main: list.main, side: Vec::new(), label }
+        LobbyDeck { commanders: list.commanders, main: list.main, side: Vec::new(), attractions, contraptions, label }
     } else {
         let label = super::sanitize_name(name, 40).unwrap_or_else(|| "your own deck".into());
-        LobbyDeck { commanders: Vec::new(), main: parsed.main, side: parsed.sideboard, label }
+        LobbyDeck { commanders: Vec::new(), main: parsed.main, side: parsed.sideboard, attractions, contraptions, label }
     };
     match deck.banned(settings) {
         Some(why) => Err(why),
@@ -915,6 +937,12 @@ impl Lobby {
             (None, None) => Vec::new(),
         };
         self.brought().enumerate().map(side).collect()
+    }
+
+    /// The Attraction and Contraption decks the seats brought.
+    fn supplementary(&self) -> Vec<(usize, [Vec<crate::cube::CardFactory>; 2])> {
+        let own = |(seat, d): (usize, Option<&LobbyDeck>)| d.map(|d| (seat, [d.attractions.clone(), d.contraptions.clone()]));
+        self.brought().enumerate().filter_map(own).collect()
     }
 
     /// The state the match starts from: every seat with the deck it brought or,
@@ -1397,7 +1425,7 @@ impl LobbyManager {
             n => n.clamp(*sizes.start(), *sizes.end()),
         } as u8;
         let lead = match variant {
-            Variant::Archenemy if asked.lead <= seats => asked.lead,
+            Variant::Archenemy | Variant::Hydra | Variant::Horde | Variant::Xenagos if asked.lead <= seats => asked.lead,
             Variant::Emperor => asked.lead.clamp(1, seats),
             _ => 0,
         };
@@ -2369,7 +2397,7 @@ impl LobbyManager {
             });
             return out;
         };
-        if self.older.get(&conn).is_some_and(|protocol| *protocol < lobby.format.since()) {
+        if self.older.get(&conn).is_some_and(|protocol| *protocol < lobby.format.since().max(lobby.settings.variant.since())) {
             let format = lobby.format.label();
             let message = format!("they play {format}, which your version of the game doesn't have: update it to join them");
             out.send(conn, ServerMsg::LobbyError { message });
@@ -2457,7 +2485,11 @@ impl LobbyManager {
             state
         } else {
             let sides = lobby.sides(built.as_ref());
+            let supplementary = lobby.supplementary();
             let mut state = lobby.take_state(built.as_ref());
+            for (seat, [attractions, contraptions]) in supplementary {
+                series::seat_supplementary(&mut state, seat, &attractions, &contraptions);
+            }
             // The seat was the lobby's first, so its host always went first.
             state.roll_for_first_turn();
             if let (true, [a, b]) = (settings.best_of_three, &sides[..]) {
@@ -2470,10 +2502,14 @@ impl LobbyManager {
         };
         // Not before the match has put its decks by: the planes aren't theirs.
         let lead = match usize::from(settings.lead) {
+            // A challenge deck plays itself: a bot's seat, if there is one.
+            0 if settings.variant.challenge().is_some() => {
+                seats.iter().rposition(|s| !matches!(s, SeatSpec::Human(_))).unwrap_or(seats.len() - 1)
+            }
             0 => rand::RngExt::random_range(&mut rand::rng(), 0..state.players.len()),
             seat => seat - 1,
         };
-        settings.variant.set_up(&mut state, lead);
+        settings.variant.set_up(&mut state, lead, settings.difficulty);
         table.draft = built.map(TableDraft::Built);
         // The dealt state names its seats "Player N" (`demo::deal_pod`); the
         // HUD, the log and chat read these, so the lobby's names go in.
@@ -3820,6 +3856,33 @@ mod tests {
         let modern = stock_decks::of_pool(CardPool::Modern);
         let theirs = modern.into_iter().find(is).expect("a stock deck of the table's pool");
         assert_eq!(start.state.players[1].sideboard.len(), theirs.side.len(), "and its sideboard");
+    }
+
+    /// CR 718.2 — the Attraction deck a player lists comes with them: it was read, and then left behind.
+    #[test]
+    fn a_constructed_deck_brings_its_attractions() {
+        let mut m = LobbyManager::new();
+        for c in 1..=2 {
+            m.register(ConnId(c));
+        }
+        let set = |m: &mut LobbyManager, decklist: &str| {
+            m.handle(ConnId(1), ClientMsg::SetLobbyDeck { decklist: decklist.into(), name: String::new() })
+        };
+        let lobby_id = create(&mut m, 1, LobbyFormat::Constructed, TableSettings { cards: CardPool::Any, ..Default::default() }).id;
+        m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id });
+        let ten = "Balloon Stand|Bounce Chamber|Bumper Cars|Clown Extruder|Concession Stand|Costume Shop|Foam Weapons Kiosk|\
+                   Fortune Teller|Information Booth|Kiddie Coaster";
+        let list = |rides: &[&str]| {
+            format!("Deck\n60 Island\n\nAttractions\n{}", rides.iter().map(|r| format!("1 {r}\n")).collect::<String>())
+        };
+        let rides: Vec<&str> = ten.split('|').collect();
+        assert!(lobby_error(&set(&mut m, &list(&rides[..9]))).unwrap().contains("needs 10"));
+        assert!(lobby_error(&set(&mut m, &list(&[&rides[..], &rides[..1]].concat()))).unwrap().contains("two of a card"));
+        assert_eq!(lobby_error(&set(&mut m, &list(&rides))), None);
+        let start = m.handle(ConnId(1), ClientMsg::StartLobby).start.expect("host start");
+        let brought = |seat: usize| start.state.players[seat].attraction_deck.len();
+        assert_eq!((brought(0), brought(1)), (10, 0));
+        assert_eq!(start.state.players[0].library.len() + start.state.players[0].hand.len(), 60);
     }
 
     /// The host says which cards the decks may have. Whoever's no longer will

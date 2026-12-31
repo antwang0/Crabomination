@@ -249,14 +249,9 @@ pub struct TargetingState {
     /// routes through the matching `CastSpell*` action. Set by the
     /// pay-times stepper.
     pub pending_pay_times: Option<(u32, PayTimesMechanic)>,
-    /// When `Some`, the pending cast is a Spree/Tiered spell with these
-    /// chosen mode indices — the eventual submit routes through
-    /// `GameAction::CastSpellSpree`. Set by the spree mode-picker modal.
-    pub pending_spree_modes: Option<Vec<u8>>,
-    /// When `Some`, the pending cast is a split-card half (CR 709) — the
-    /// eventual submit routes through `CastSplitRight` / `CastSplitFused`.
-    /// Set by the half-picker modal.
-    pub pending_split: Option<SplitCastChoice>,
+    /// When `true`, the pending cast is a split card's right half (CR 709):
+    /// `CastSplitRight`. Set by the half-picker modal.
+    pub pending_split: bool,
     /// When `true`, the pending cast promises its Gift to an opponent (CR
     /// 702.165) — the eventual submit routes through `GameAction::CastGift`.
     /// Set by the right-click "Cast (promise gift)" affordance.
@@ -279,6 +274,8 @@ pub struct TargetingState {
     /// the hand play-option menu; the eventual submit routes through the
     /// matching `GameAction`.
     pub pending_cast_variant: Option<HandCastVariant>,
+    /// The `ClientView::play_ways` row this session aims.
+    pub pending_way: Option<crabomination::net::PlayWay>,
     /// When `true`, the picked creature receives CR 702.77 Reinforce from
     /// the pending hand card (`GameAction::Reinforce`), which discards it
     /// rather than casting it.
@@ -393,13 +390,6 @@ impl HandCastVariant {
             Self::Retrace => A::CastRetrace { card_id, target, additional_targets, mode, x_value },
         }
     }
-}
-
-/// Which split-card cast shape the half-picker selected.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SplitCastChoice {
-    Right,
-    Fused,
 }
 
 /// Which pay-N-times cast mechanic the stepper is configuring.
@@ -697,6 +687,39 @@ pub struct BlockingState {
     pub declared: bool,
 }
 
+impl BlockingState {
+    fn blocks(&self, blocker: CardId) -> usize {
+        self.assignments.iter().filter(|(b, _)| *b == blocker).count()
+    }
+
+    /// A click on a creature that may block `most` attackers: it blocks next, anew if it can block no more.
+    pub fn pick(&mut self, blocker: CardId, most: usize) {
+        if self.blocks(blocker) >= most {
+            self.assignments.retain(|(b, _)| *b != blocker);
+        }
+        self.selected_blocker = Some(blocker);
+    }
+
+    /// The picked creature blocks `attacker`, or no longer does.
+    pub fn aim(&mut self, attacker: CardId, most: usize) {
+        let Some(blocker) = self.selected_blocker else { return };
+        match self.assignments.iter().position(|pair| *pair == (blocker, attacker)) {
+            Some(i) => drop(self.assignments.remove(i)),
+            None => self.assignments.push((blocker, attacker)),
+        }
+        if self.blocks(blocker) >= most {
+            self.selected_blocker = None;
+        }
+    }
+
+    /// Let go of the picked creature; with none picked, of every block planned.
+    pub fn step_back(&mut self) {
+        if self.selected_blocker.take().is_none() {
+            self.assignments.clear();
+        }
+    }
+}
+
 /// Tracks the viewer's in-progress attack plan during the DeclareAttackers
 /// step. Each entry is a chosen attacker + the defender (player or
 /// planeswalker) it's been pointed at. Cleared on submit, on Esc/right-
@@ -832,5 +855,30 @@ mod log_tests {
         assert_eq!(log.entries.len(), 3);
         assert!(log.entries[1].divider);
         assert_eq!(log.entries.back().unwrap().text, "Bear deals 1");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// CR 509.1b — one block a creature, or as many as it may make; each can be taken back.
+    #[test]
+    fn blocks_are_planned_and_taken_back() {
+        let [guard, bear, a, b] = [1, 2, 3, 4].map(CardId);
+        let mut plan = BlockingState::default();
+        plan.pick(bear, 1);
+        plan.aim(a, 1);
+        assert_eq!((plan.assignments.clone(), plan.selected_blocker), (vec![(bear, a)], None));
+        plan.pick(bear, 1);
+        plan.aim(b, 1);
+        assert_eq!(plan.assignments, [(bear, b)], "moved, not doubled");
+        plan.pick(guard, 2);
+        plan.aim(a, 2);
+        assert_eq!(plan.selected_blocker, Some(guard), "it may block another");
+        plan.aim(b, 2);
+        assert_eq!((plan.assignments.len(), plan.selected_blocker), (3, None));
+        plan.step_back();
+        assert!(plan.assignments.is_empty());
     }
 }

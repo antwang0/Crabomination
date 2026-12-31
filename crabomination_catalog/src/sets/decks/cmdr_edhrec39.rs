@@ -149,7 +149,7 @@ pub fn myojin_of_blooming_dawn() -> CardDefinition {
 pub fn eivor_wolf_kissed() -> CardDefinition {
     let among = |filter: R| {
         choose_some_then(
-            Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: filter.and(R::InGraveyard) },
+            Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: filter.and(R::InGraveyard.or(R::InExile)) },
             PlayerRef::You,
             Value::ONE,
             true,

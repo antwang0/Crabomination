@@ -32,10 +32,41 @@ pub(crate) fn graveyard_recast_of(c: &crabomination::net::GraveyardCardView) -> 
 }
 
 /// The server says this graveyard card can be used right now: a cast
-/// (`castable_graveyard`) or one of its graveyard abilities
-/// (`activatable_graveyard`).
+/// (`castable_graveyard`), one of its graveyard abilities
+/// (`activatable_graveyard`), or a permission (`zone_plays`).
 pub(crate) fn graveyard_usable_now(cv: &crabomination::net::ClientView, id: crabomination::card::CardId) -> bool {
-    cv.castable_graveyard.contains(&id) || cv.activatable_graveyard.iter().any(|(c, _)| *c == id)
+    cv.castable_graveyard.contains(&id)
+        || cv.activatable_graveyard.iter().any(|(c, _)| *c == id)
+        || cv.zone_plays.iter().any(|z| z.card == id && !z.from_library)
+        || way_click(cv, id).is_some()
+}
+
+/// A way to play `id`, a card out of the viewer's hand, that is an action of its own.
+pub(crate) fn way_click(cv: &crabomination::net::ClientView, id: crabomination::card::CardId) -> Option<(String, GraveyardRecast)> {
+    let i = cv.play_ways.iter().position(|w| w.card == id && w.zone != crabomination::net::WayZone::Hand)?;
+    Some((cv.play_ways[i].label.clone(), GraveyardRecast::Way(i)))
+}
+
+/// The badge and the click of a card a permission lets the viewer play.
+pub(crate) fn zone_recast(z: &crabomination::net::ZonePlay) -> (String, GraveyardRecast) {
+    use crabomination::net::ZonePlayHow::{Cast, Land, LandBack};
+    let badge = match z.how {
+        Cast => "Cast",
+        Land => "Play",
+        LandBack => "Play as a land",
+    };
+    (badge.to_string(), GraveyardRecast::Zone { how: z.how, from_library: z.from_library })
+}
+
+/// What a click on this card of the viewer's graveyard does right now: its own keyword's cast
+/// or ability where the server takes it, else what a permission allows.
+pub(crate) fn graveyard_click_of(
+    cv: &crabomination::net::ClientView,
+    c: &crabomination::net::GraveyardCardView,
+) -> Option<(String, GraveyardRecast)> {
+    let own = cv.castable_graveyard.contains(&c.id) || cv.activatable_graveyard.iter().any(|(id, _)| *id == c.id);
+    let lent = cv.zone_plays.iter().find(|z| z.card == c.id && !z.from_library).filter(|_| !own);
+    way_click(cv, c.id).or_else(|| lent.map(zone_recast)).or_else(|| graveyard_recast_of(c))
 }
 
 /// A graveyard tile: the card's name, its recast badge ("Flashback {N}",
@@ -53,7 +84,8 @@ fn graveyard_tiles(cv: &crabomination::net::ClientView, owner: usize) -> Vec<Gra
         .iter()
         .rev()
         .map(|c| {
-            let (badge, recast) = match graveyard_recast_of(c) {
+            let click = if own_graveyard { graveyard_click_of(cv, c) } else { graveyard_recast_of(c) };
+            let (badge, recast) = match click {
                 Some((badge, recast)) => (Some(badge), Some(recast)),
                 None => (None, None),
             };
@@ -431,7 +463,9 @@ pub fn exile_browser(
             // `may_play_lands` existed only the cast list was consulted,
             // so a may-play land showed its badge and never became
             // clickable.
-            let play = if cv.may_play_castable.contains(&c.id) {
+            let play = if let Some((_, recast)) = way_click(cv, c.id) {
+                Some((c.id, recast))
+            } else if cv.may_play_castable.contains(&c.id) {
                 Some((c.id, GraveyardRecast::MayPlay))
             } else if cv.may_play_lands.contains(&c.id) {
                 Some((c.id, GraveyardRecast::MayPlayLand))
@@ -446,7 +480,7 @@ pub fn exile_browser(
         })
         .collect();
     // Rebuilt while open as the graveyard browser is.
-    let junkyards: Vec<&Vec<String>> = cv.players.iter().map(|p| &p.attraction_junkyard).collect();
+    let junkyards: Vec<[&Vec<String>; 2]> = cv.players.iter().map(|p| [&p.attraction_junkyard, &p.scrapyard]).collect();
     let shown = format!("{owner_filter:?} {entries:?} {junkyards:?}");
     let mut scroll = ScrollPosition::default();
     if let Some((root, browser)) = open {
@@ -609,18 +643,22 @@ pub fn exile_browser(
                 });
             }
         }
-        // CR 718.4 — the Attraction junkyard is its own out-of-play pile.
+        // CR 718.4 — the Attraction junkyard is its own out-of-play pile, and
+        // so is Unstable's scrapyard of Contraptions.
         // It rides the exile browser rather than a fourth overlay: both are
         // "cards that left play and aren't coming back on their own".
-        for p in &cv.players {
-            if p.attraction_junkyard.is_empty() {
+        let piles = cv.players.iter().flat_map(|p| {
+            [("junkyard", p.seat, &p.attraction_junkyard), ("scrapyard", p.seat, &p.scrapyard)]
+        });
+        for (label, seat, pile) in piles {
+            if pile.is_empty() {
                 continue;
             }
             panel.spawn((
                 Text::new(format!(
-                    "{} — junkyard ({})",
-                    owner_label(p.seat),
-                    p.attraction_junkyard.len()
+                    "{} — {label} ({})",
+                    owner_label(seat),
+                    pile.len()
                 )),
                 ui_fonts.tf(14.0),
                 TextColor(theme::text_body()),
@@ -638,7 +676,7 @@ pub fn exile_browser(
                     Pickable::IGNORE,
                 ))
                 .with_children(|grid| {
-                    for name in p.attraction_junkyard.iter() {
+                    for name in pile.iter() {
                         let texture: Handle<Image> =
                             asset_server.load(scryfall::card_asset_path(name));
                         grid.spawn((
@@ -759,10 +797,45 @@ pub fn pile_tooltip(
     }
 }
 
+/// Take one of `ClientView::play_ways`: submit it, or arm the targeting cursor for one that is aimed.
+pub(crate) fn take_way(
+    way: &crabomination::net::PlayWay,
+    cv: Option<&crabomination::net::ClientView>,
+    targeting: &mut crate::game::TargetingState,
+    legal_targets: &mut crate::game::LegalTargets,
+    outbox: &crate::net_plugin::NetOutbox,
+) {
+    if !way.needs_target {
+        outbox.submit(way.action.clone());
+        return;
+    }
+    targeting.active = true;
+    targeting.pending_card_id = Some(way.card);
+    targeting.back_face_pending = false;
+    targeting.pending_way = Some(way.clone());
+    // Another half aims at what the catalog's front doesn't: the engine judges the pick.
+    use crabomination::game::GameAction as A;
+    let front = !matches!(
+        way.action,
+        A::CastAftermath { .. }
+            | A::CastSpellBack { .. }
+            | A::CastAdventure { .. }
+            | A::CastOmen { .. }
+            | A::CastSplitRight { .. }
+            | A::CastSplitFused { .. }
+            | A::CastDisturb { .. }
+            | A::ActivateAbility { .. }
+    );
+    *legal_targets = cv
+        .filter(|_| front)
+        .and_then(|cv| crate::systems::legal_target_filter::enumerate_for_cast(cv, &way.name, None))
+        .unwrap_or_default();
+}
+
 /// Click-to-cast for the viewer's own castable graveyard tiles, left or
 /// right button (right-click is the table's "do the useful thing" gesture):
-/// submits the recast action carried by the tile (Escape auto-picks its
-/// exile fodder) and closes the browser. A flashback whose spell needs a
+/// submits the recast action carried by the tile (the engine asks
+/// what an Escape exiles) and closes the browser. A flashback whose spell needs a
 /// target arms the targeting cursor instead, so the pick is the player's —
 /// the same flow a targeted hand cast takes, with the same catalog-enumerated
 /// legal set (rings on the legal permanents, the legal players' panels lit),
@@ -821,6 +894,13 @@ pub fn graveyard_recast_click(
             exile_state.open = false;
             return;
         }
+        if let GraveyardRecast::Way(i) = *recast {
+            let Some(way) = view.0.as_ref().and_then(|cv| cv.play_ways.get(i)).filter(|w| w.card == *card_id) else { continue };
+            take_way(way, view.0.as_ref(), &mut targeting, &mut legal_targets, &outbox);
+            state.open = false;
+            exile_state.open = false;
+            return;
+        }
         let armed_variant = match recast {
             GraveyardRecast::Flashback => Some(crate::game::HandCastVariant::Flashback),
             GraveyardRecast::Mayhem => Some(crate::game::HandCastVariant::Mayhem),
@@ -828,7 +908,8 @@ pub fn graveyard_recast_click(
             GraveyardRecast::Retrace => Some(crate::game::HandCastVariant::Retrace),
             _ => None,
         };
-        if let Some(variant) = armed_variant.filter(|_| item.needs_target) {
+        let plain_cast = matches!(recast, GraveyardRecast::Zone { how: crabomination::net::ZonePlayHow::Cast, .. });
+        if item.needs_target && (armed_variant.is_some() || plain_cast) {
             let legal = view
                 .0
                 .as_ref()
@@ -840,7 +921,7 @@ pub fn graveyard_recast_click(
             targeting.active = true;
             targeting.pending_card_id = Some(*card_id);
             targeting.back_face_pending = false;
-            targeting.pending_cast_variant = Some(variant);
+            targeting.pending_cast_variant = armed_variant;
             if let Some(l) = legal {
                 *legal_targets = l;
             }
@@ -875,29 +956,19 @@ pub fn graveyard_recast_click(
             },
             // A land under the same permission is played, not cast.
             GraveyardRecast::MayPlayLand => GameAction::PlayLand(*card_id),
-            GraveyardRecast::Ability(_) => continue, // handled above
-            GraveyardRecast::Escape(n) => {
-                // Auto-pick the first N *other* cards of the viewer's
-                // graveyard as the exile payment.
-                // The viewer's own graveyard — recasts are only offered
-                // there. (This read the browser's `owner`, which the cast
-                // strip doesn't set: a strip click after browsing an
-                // opponent's graveyard offered *their* cards as fodder.)
-                let exile_cards: Vec<crabomination::card::CardId> = view.0.as_ref()
-                    .and_then(|cv| cv.players.get(cv.your_seat))
-                    .map(|me| {
-                        me.graveyard.iter()
-                            .filter(|c| c.id != *card_id)
-                            .take(*n as usize)
-                            .map(|c| c.id)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if exile_cards.len() < *n as usize {
-                    continue; // not enough fodder — leave the browser open
-                }
+            GraveyardRecast::Zone { how, from_library } => match (how, from_library) {
+                (crabomination::net::ZonePlayHow::Cast, _) => GameAction::CastSpell {
+                    card_id: *card_id, target: None, additional_targets: vec![], mode: None, x_value: None,
+                },
+                (crabomination::net::ZonePlayHow::LandBack, _) => GameAction::PlayLandBack(*card_id),
+                (crabomination::net::ZonePlayHow::Land, true) => GameAction::PlayLand(*card_id),
+                (crabomination::net::ZonePlayHow::Land, false) => GameAction::PlayLandFromGraveyard(*card_id),
+            },
+            GraveyardRecast::Ability(_) | GraveyardRecast::Way(_) => continue, // handled above
+            // The engine asks which cards to exile.
+            GraveyardRecast::Escape(_) => {
                 GameAction::CastEscape {
-                    card_id: *card_id, exile_cards, target: None,
+                    card_id: *card_id, exile_cards: vec![], target: None,
                     additional_targets: vec![], mode: None, x_value: None,
                 }
             }

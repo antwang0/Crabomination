@@ -1,6 +1,6 @@
 //! Commander: the cards the **Doom Prevails** precon (MSC, Doctor Doom, King
 //! of Latveria) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_doom.rs`.
+//! `tests/recent_a/cmdr_doom.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
@@ -657,6 +657,7 @@ pub fn klaw_master_of_sound() -> CardDefinition {
                     rest_to_graveyard: false,
                     any_color: false,
                     take: 1,
+                    cast_only: false,
                 },
             },
         ],

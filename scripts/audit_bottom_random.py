@@ -26,6 +26,7 @@ import json
 import re
 import sys
 from pathlib import Path
+import rust_blocks
 
 import printed_name
 
@@ -45,15 +46,7 @@ def oracle_by_name() -> dict[str, str]:
 
 def _balanced(src: str, open_at: int) -> int:
     """Index of the `}` closing the `{` at `open_at`."""
-    depth = 0
-    for j in range(open_at, len(src)):
-        if src[j] == "{":
-            depth += 1
-        elif src[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return j
-    raise ValueError("unbalanced braces")
+    return rust_blocks.close(src, open_at)
 
 
 def random_helpers(src: str) -> list[str]:
@@ -75,6 +68,10 @@ def wants_random(oracle: str) -> bool:
         "random order" in s and "bottom" in s
         for s in re.split(r"(?<=[.])\s+", oracle)
     )
+
+
+# Cards whose clause is another card's, named: "activate the ability of each creature named Kinnan".
+QUOTED = {"The Kinnan Hirer"}
 
 
 def main() -> int:
@@ -109,7 +106,7 @@ def main() -> int:
             )
             if wants_random(text) and not has:
                 missing.append((nm.group(1), f.name))
-            elif has and not wants_random(text):
+            elif has and not wants_random(text) and nm.group(1) not in QUOTED:
                 spurious.append((nm.group(1), f.name))
 
     print(f"{seen} `LookPick` cards cross-referenced ({skipped} skipped: no cached text; "

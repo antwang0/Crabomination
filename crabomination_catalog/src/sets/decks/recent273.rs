@@ -1,6 +1,6 @@
 //! DMU/VOW gap batch — a magecraft-loot Wall, a kicker-wheel Bird, and a
 //! death-dig Elf. All on existing primitives. Tests in
-//! `tests/recent_b/recent273.rs`.
+//! `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, Predicate, SelectionRequirement as R,

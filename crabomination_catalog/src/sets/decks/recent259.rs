@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — the empty-library Elemental.
-//! Tests in `tests/recent_b/recent259.rs`.
+//! Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{CardDefinition, CardType, CreatureType, Keyword, StaticAbility, Subtypes};
 use crate::effect::{PlayerRef, Predicate, StaticEffect, Value};
@@ -43,7 +43,7 @@ pub fn living_conundrum() -> CardDefinition {
             StaticAbility {
                 description: "As long as there are no cards in your library, this creature \
                               has flying.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Flying,
                     condition: library_empty(),
                 },
@@ -51,7 +51,7 @@ pub fn living_conundrum() -> CardDefinition {
             StaticAbility {
                 description: "As long as there are no cards in your library, this creature \
                               has vigilance.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Vigilance,
                     condition: library_empty(),
                 },

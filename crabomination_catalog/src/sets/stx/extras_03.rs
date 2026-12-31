@@ -1,10 +1,5 @@
 //! Strixhaven supplemental cards — additions to the base STX catalog
 //! that flesh out the set with more castable spells and creatures.
-//!
-//! Cards added here typically need only existing engine primitives
-//! (ETB triggers, simple targeted effects, search/learn). Cards that
-//! depend on Mentor/Mutate/Lesson-sideboard primitives ship as their
-//! body half only and are marked 🟡 in `docs/CARD_BACKLOG.md` (Strixhaven section).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType,
@@ -1507,7 +1502,7 @@ pub fn coiling_oracle() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::RevealTopLandToBattlefieldElseHand {
             who: PlayerRef::You,
             tapped: false,
-            nonland_stays: false,
+            nonland_stays: false, look: false,
             may: false,
         })],
         ..Default::default()

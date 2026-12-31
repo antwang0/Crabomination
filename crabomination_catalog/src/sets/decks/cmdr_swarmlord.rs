@@ -1,6 +1,6 @@
 //! Commander: the cards the **Tyranid Swarm** precon (40K, The Swarmlord)
 //! needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_swarmlord.rs`.
+//! `tests/recent_a/cmdr_swarmlord.rs`.
 
 use std::sync::Arc;
 

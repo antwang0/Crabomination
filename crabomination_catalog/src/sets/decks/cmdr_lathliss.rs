@@ -1,6 +1,6 @@
 //! Commander: the cards the **Reign of Dragons** precon (FDC, Lathliss,
 //! Dragon Queen) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_lathliss.rs`.
+//! `tests/recent_a/cmdr_lathliss.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

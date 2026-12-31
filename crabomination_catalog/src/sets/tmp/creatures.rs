@@ -1287,6 +1287,7 @@ fn tmp_licid(
             effect: Effect::LicidAttach {
                 host: target_filtered(R::Creature),
                 end_cost: cost(&[color]),
+                gift: true,
             },
             ..Default::default()
         }],
@@ -1603,10 +1604,8 @@ pub fn vhati_il_dal() -> CardDefinition {
                     power: Value::ONE,
                     duration: Duration::EndOfTurn,
                 }),
-                crate::effect::VoteOption::new("Toughness", Effect::SetBasePT {
+                crate::effect::VoteOption::new("Toughness", Effect::SetBaseToughness {
                     what: target_filtered(R::Creature),
-                    // Base toughness 1 only: keep the base power, not the pumped one.
-                    power: Value::BasePowerOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::ONE,
                     duration: Duration::EndOfTurn,
                 }),
@@ -1625,14 +1624,14 @@ pub fn vhati_il_dal() -> CardDefinition {
 
 /// Rootwater Matriarch — {2}{U}{U} 2/3. "{T}: Gain control of target creature
 /// for as long as that creature is enchanted." The steal ends once the last
-/// Aura leaves it (CR 611.2c). Any creature is a legal target; an unenchanted
-/// one would come straight back, so the slot asks for an enchanted one.
+/// Aura leaves it (CR 611.2c). Any creature is a legal target; one unenchanted
+/// as this resolves stays where it is.
 pub fn rootwater_matriarch() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::GainControlWhileMatches {
-                what: target_filtered(R::Creature.and(R::IsEnchanted)),
+                what: target_filtered(R::Creature),
                 filter: R::IsEnchanted,
             },
             ..Default::default()

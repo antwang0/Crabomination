@@ -447,13 +447,10 @@ pub fn horrid_shadowspinner() -> CardDefinition {
         keywords: vec![Keyword::Lifelink],
         triggered_abilities: vec![on_attack(Effect::MayDo {
             description: "draw cards equal to its power, then discard that many".into(),
-            body: Box::new(Effect::WithX {
-                x: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Draw { who: Selector::You, amount: Value::XFromCost },
-                    Effect::Discard { who: Selector::You, amount: Value::XFromCost, random: false },
-                ])),
-            }),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Draw { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(Selector::This)) },
+                Effect::Discard { who: Selector::You, amount: Value::CardsDrawnThisEffect, random: false },
+            ])),
         })],
         ..Default::default()
     }
@@ -535,13 +532,13 @@ pub fn breathe_your_last() -> CardDefinition {
         cost: cost(&[generic(1), b(), b()]),
         card_types: vec![CardType::Instant],
         // Count colors before destroying so the life gain reads the live object.
-        effect: Effect::Seq(vec![
-            Effect::Destroy { what: target() },
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::ColorCountOf(std::sync::Arc::new(target())),
-            },
-        ]),
+        effect: Effect::WithX {
+            x: Value::ColorCountOf(std::sync::Arc::new(Selector::Target(0))),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Destroy { what: target() },
+                Effect::GainLife { who: Selector::You, amount: Value::XFromCost },
+            ])),
+        },
         ..Default::default()
     }
 }

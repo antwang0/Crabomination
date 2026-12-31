@@ -1,6 +1,6 @@
 //! Commander: the cards the **Merciless Rage** precon (C19, Anje
 //! Falkenrath) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_anje.rs`.
+//! `tests/recent_a/cmdr_anje.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope,
@@ -382,7 +382,7 @@ pub fn flayer_of_the_hatebound() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(Predicate::All(
                 vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::OwnedByYou) },
-                    Predicate::TriggerSourceEnteredFromGraveyard,
+                    Predicate::TriggerSourceEnteredStraightFromGraveyard,
                 ],
             )),
             effect: Effect::DealDamageEqualToPower { source: Selector::TriggerSource, target: target_any() },

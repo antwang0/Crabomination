@@ -1,6 +1,6 @@
 //! Commander: the cards the **Blast from the Past** precon (WHO, The Fourth
 //! Doctor + Sarah Jane Smith) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fourth_doctor.rs`.
+//! `tests/recent_a/cmdr_fourth_doctor.rs`.
 
 use std::sync::Arc;
 
@@ -88,10 +88,6 @@ fn token(name: &str, colors: Vec<Color>, types: Vec<CreatureType>, p: i32, t: i3
         keywords,
         ..Default::default()
     }
-}
-
-fn trigger_is(filter: R) -> Predicate {
-    Predicate::EntityMatches { what: Selector::TriggerSource, filter }
 }
 
 fn eot(what: Selector, keyword: Keyword) -> Effect {
@@ -193,7 +189,7 @@ pub fn the_first_doctor() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                    .with_filter(trigger_is(R::HasKeyword(Keyword::Cascade))),
+                    .with_filter(Predicate::CastSpellHasCascade),
                 effect: plus(target_filtered(R::Artifact.or(R::Creature)), 1),
             },
         ],

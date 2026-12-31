@@ -1544,8 +1544,8 @@ pub fn jovens_ferrets() -> CardDefinition {
                 },
                 Effect::AtEndOfCombat {
                     body: Box::new(Effect::If { cond: crate::effect::Predicate::SourceOnBattlefield, else_: Box::new(Effect::Noop), then: Box::new(Effect::Seq(vec![
-                        Effect::Tap { what: Selector::BlockingCreatures },
-                        Effect::SkipNextUntap { what: Selector::BlockingCreatures },
+                        Effect::Tap { what: Selector::EachPermanent(R::BlockedSourceThisCombat) },
+                        Effect::SkipNextUntap { what: Selector::EachPermanent(R::BlockedSourceThisCombat) },
                     ])) }),
                 },
             ]),

@@ -60,6 +60,7 @@ pub(super) fn event_color(ev: &crabomination::net::GameEventWire) -> Color {
         E::AttackerDeclared(_)
         | E::BlockerDeclared { .. }
         | E::AttackerWentUnblocked { .. }
+        | E::BecameBlocked { .. }
         | E::CombatResolved
         | E::FirstStrikeDamageResolved => theme::ACCENT_ORANGE,
 
@@ -131,6 +132,7 @@ fn event_topic(ev: &crabomination::net::GameEventWire) -> LogTopic {
         E::AttackerDeclared(_)
         | E::BlockerDeclared { .. }
         | E::AttackerWentUnblocked { .. }
+        | E::BecameBlocked { .. }
         | E::CombatResolved
         | E::FirstStrikeDamageResolved
         | E::CreatureFought { .. }
@@ -151,26 +153,17 @@ fn event_topic(ev: &crabomination::net::GameEventWire) -> LogTopic {
     }
 }
 
-/// The event's primary card, when one is identifiable — drives the log
-/// row's hover-preview. Deliberately the high-traffic variants only.
+/// The card a log row previews on hover: the first its line names.
 pub(super) fn event_primary_card(ev: &crabomination::net::GameEventWire) -> Option<crabomination::card::CardId> {
-    use crabomination::net::GameEventWire as E;
-    match ev {
-        E::CardDrawn { card_id, .. }
-        | E::CardDiscarded { card_id, .. }
-        | E::LandPlayed { card_id, .. }
-        | E::SpellCast { card_id, .. }
-        | E::CardMilled { card_id, .. }
-        | E::CreatureDied { card_id }
-        | E::CreatureSacrificed { card_id, .. }
-        | E::PermanentSacrificed { card_id, .. } => Some(*card_id),
-        E::BecameTarget { target, .. } => Some(*target),
-        // Ability activations are high-traffic — preview the source permanent
-        // (e.g. the adapt/pump creature or the activated planeswalker).
-        E::AbilityActivated { source, .. } => Some(*source),
-        E::LoyaltyAbilityActivated { planeswalker, .. } => Some(*planeswalker),
-        _ => None,
-    }
+    let first = std::cell::Cell::new(None);
+    ev.fmt_for_log(
+        &|id| {
+            first.set(first.get().or(Some(id)));
+            String::new()
+        },
+        &|_| String::new(),
+    );
+    first.get()
 }
 
 /// A line the log gets for something that happened.
@@ -243,12 +236,51 @@ pub(super) fn format_event(
     names: &crate::game::CardNames,
     view: Option<&crabomination::net::ClientView>,
 ) -> String {
-    ev.fmt_for_log(
+    in_second_person(&ev.fmt_for_log(
         &|id| names.get(id),
-        &|seat| {
-            view.map(|cv| player_name(cv, seat)).unwrap_or_else(|| format!("P{seat}"))
+        &|seat| match view.map(|cv| player_name(cv, seat)) {
+            // A player who hasn't given a name is called "You".
+            Some(name) if name == "You" => YOU.to_string(),
+            Some(name) => name,
+            None => format!("P{seat}"),
         },
-    )
+    ))
+}
+
+/// Stands for a player called "You" until the sentence around it is read.
+const YOU: &str = "\u{1}";
+
+/// The line with the player at [`YOU`] spoken to: "Your Bear", "you lose".
+fn in_second_person(line: &str) -> String {
+    let starts = line.starts_with(YOU);
+    let mut line = line
+        .replace("\u{1} is ", "\u{1} are ")
+        .replace("\u{1} wins", "\u{1} win")
+        .replace("\u{1} takes ", "\u{1} take ");
+    if starts {
+        line = line.replacen(" their ", " your ", 1);
+    }
+    if line.contains("\u{1}'s hand or by them") {
+        line = line.replace("by them", "by you");
+    }
+    let mut out = String::with_capacity(line.len() + 8);
+    for (i, part) in line.split(YOU).enumerate() {
+        let part = if i == 0 {
+            part
+        } else {
+            let first = out.is_empty() || out.ends_with("— ");
+            out.push_str(if first { "You" } else { "you" });
+            match part.strip_prefix("'s") {
+                Some(rest) => {
+                    out.push('r');
+                    rest
+                }
+                None => part,
+            }
+        };
+        out.push_str(part);
+    }
+    out
 }
 
 /// How many lines the panel draws at first, and how many more each time it is
@@ -674,6 +706,21 @@ mod tests {
         assert!(!more && lines.len() == 8);
     }
 
+    /// The player called "You" is spoken to, and a card named "You …" isn't.
+    #[test]
+    fn a_line_about_you_is_in_the_second_person() {
+        let name = |_: CardId| "You See a Guard".to_string();
+        let pn = |s: usize| if s == 0 { YOU.to_string() } else { "Bob".to_string() };
+        let say = |e: E| in_second_person(&e.fmt_for_log(&name, &pn));
+        assert_eq!(say(E::ColorlessManaAdded { player: 0, source: None }), "You added colorless mana");
+        assert_eq!(say(E::CardLeftGraveyard { player: 0, card_id: CardId(1) }), "You See a Guard left your graveyard");
+        assert_eq!(say(E::PlayerSearchedLibrary { player: 0 }), "You searched your library");
+        assert_eq!(say(E::PlayerSearchedLibrary { player: 1 }), "Bob searched their library");
+        assert_eq!(say(E::GameOver { winner: Some(0) }), "Game over — You win");
+        assert_eq!(say(E::PlayerBecameTarget { player: 1, caster: 0 }), "Bob targeted by you");
+        assert_eq!(say(E::TurnStarted { player: 0, turn: 3 }), "Turn 3 — You");
+    }
+
     /// Log lines name steps and counters in words, not `Debug` names
     /// ("Step → PreCombatMain", "+1 PlusOnePlusOne on …").
     #[test]
@@ -696,6 +743,15 @@ mod tests {
     /// A rejection names the card ("Card CardId(42) is …" reached the log),
     /// but only one the player may see: an opponent's hand card stays
     /// "that card".
+    #[test]
+    fn every_line_that_names_a_card_previews_it() {
+        let id = CardId(7);
+        for ev in [E::SpellCountered { card_id: id, player: 0 }, E::PermanentExiled { card_id: id }, E::TokenCreated { card_id: id }] {
+            assert_eq!(event_primary_card(&ev), Some(id), "{ev:?}");
+        }
+        assert_eq!(event_primary_card(&E::CoinFlipWon { player: 0 }), None);
+    }
+
     #[test]
     fn rejections_name_the_cards_the_player_can_see() {
         let mut g = crabomination::game::two_player_game();

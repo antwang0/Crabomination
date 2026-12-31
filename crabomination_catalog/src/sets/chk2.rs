@@ -701,15 +701,7 @@ pub fn shimatsu_the_bloodcloaked() -> CardDefinition {
         subtypes: types(vec![CreatureType::Demon, CreatureType::Spirit]),
         power: 0,
         toughness: 0,
-        as_enters_effect: Some(Effect::SacrificeAnyNumber {
-            who: PlayerRef::You,
-            filter: R::Permanent,
-            per_each: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
-            }),
-        }),
+        as_enters_effect: Some(crate::effect::shortcut::devour_filter(1, R::Permanent)),
         ..Default::default()
     }
 }
@@ -1745,7 +1737,7 @@ pub fn junkyo_bell() -> CardDefinition {
                         duration: Duration::EndOfTurn,
                     },
                     Effect::AtNextEndStep {
-                        body: Box::new(Effect::SacrificeSelected {
+                        body: Box::new(Effect::SacrificePermanent {
                             what: Selector::Target(0),
                         }),
                     },
@@ -1890,14 +1882,19 @@ pub fn shell_of_the_last_kappa() -> CardDefinition {
                 mana_cost: cost(&[generic(3)]),
                 tap_cost: true,
                 sac_cost: true,
-                effect: Effect::CastWithoutPayingImmediate {
-                    reduce_generic: 0,
-                                pay_own_cost: false,
-                    what: Selector::CardExiledWithSource,
-                    source_zone: crate::card::Zone::Exile,
-                    exile_after: false,
-                    copy: false,
-                },
+                // "A spell from among" them: one, its caster's pick.
+                effect: crate::effect::shortcut::choose_one_then(
+                    crate::effect::shortcut::castable_as(Selector::CardExiledWithSource, R::Any),
+                    PlayerRef::You,
+                    Effect::CastWithoutPayingImmediate {
+                        what: crate::effect::shortcut::chosen_one(),
+                        source_zone: crate::card::Zone::Exile,
+                        exile_after: false,
+                        copy: false,
+                        reduce_generic: 0,
+                        pay_own_cost: false,
+                    },
+                ),
                 ..Default::default()
             },
         ],

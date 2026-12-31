@@ -989,7 +989,7 @@ pub fn sarkhan_the_mad() -> CardDefinition {
             (
                 -2,
                 Effect::Seq(vec![
-                    Effect::SacrificePermanent {
+                    Effect::SacrificeSelected {
                         what: target_filtered(R::Creature),
                     },
                     Effect::CreateToken {
@@ -1242,10 +1242,10 @@ pub fn two_headed_giant() -> CardDefinition {
         on_tails: Box::new(on_tails),
     };
     CardDefinition {
-        triggered_abilities: vec![on_attack(flip(
+        triggered_abilities: vec![on_attack(crate::effect::shortcut::uncalled(flip(
             flip(grant_eot(Selector::This, Keyword::DoubleStrike), Effect::Noop),
             flip(Effect::Noop, grant_eot(Selector::This, Keyword::Menace)),
-        ))],
+        )))],
         ..creature(
             "Two-Headed Giant",
             cost(&[generic(2), r(), r()]),
@@ -1587,7 +1587,7 @@ pub fn incriminate() -> CardDefinition {
         choose_one_then(
             Selector::Both(Arc::new(target_filtered(R::Creature)), Arc::new(second)),
             PlayerRef::ControllerOf(Arc::new(Selector::Target(0))),
-            Effect::SacrificePermanent { what: chosen_one() },
+            Effect::SacrificeSelected { what: chosen_one() },
         ),
     )
 }

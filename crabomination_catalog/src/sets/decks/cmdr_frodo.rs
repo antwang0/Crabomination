@@ -1,6 +1,6 @@
 //! Commander: the cards the **Food and Fellowship** precon (LTC, Frodo,
 //! Adventurous Hobbit + Sam, Loyal Attendant) needed beyond what the catalog
-//! had. Tests in `tests/recent_b/cmdr_frodo.rs`.
+//! had. Tests in `tests/recent_a/cmdr_frodo.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,

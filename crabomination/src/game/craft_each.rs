@@ -77,6 +77,44 @@ impl GameState {
         let mut chosen = Vec::with_capacity(each.len());
         assign(&fits, &mut chosen).then(|| chosen.iter().map(|&i| pool[i].1).collect())
     }
+
+    /// The permanents a person sacrifices for `each` (CR 601.2b); `auto` for any other seat, and for a set that
+    /// doesn't pay.
+    pub(crate) fn person_sacrifices_each(
+        &mut self,
+        p: usize,
+        source: CardId,
+        each: &[SelectionRequirement],
+        auto: Vec<CardId>,
+    ) -> Vec<CardId> {
+        if !self.poses_to_person(p) {
+            return auto;
+        }
+        let fits: Vec<CardId> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.id != source && c.controller == p && self.sacrificeable_for_cost(c))
+            .filter(|c| each.iter().any(|f| self.evaluate_requirement_static(f, &Target::Permanent(c.id), p, Some(source))))
+            .map(|c| c.id)
+            .collect();
+        match self.person_pays_with(p, "Sacrifice which to pay the cost?", &fits, each.len() as u32) {
+            Some(picked) if self.each_met_by(p, each, &picked) => picked,
+            _ => auto,
+        }
+    }
+
+    /// The kind of counter a person takes off `id`, when it has several.
+    pub(crate) fn person_names_counter_on(&mut self, p: usize, id: CardId) -> Option<crate::card::CounterType> {
+        if !self.poses_to_person(p) {
+            return None;
+        }
+        let kinds: Vec<_> =
+            self.battlefield_find(id)?.counter_kinds().map(|(k, _)| k).filter(|k| self.counter_removable(id, *k)).collect();
+        let i = self.person_picks_option(p, Some(id), "Remove which counter?", kinds.len(), || {
+            kinds.iter().map(|k| k.label().to_string()).collect()
+        })?;
+        kinds.get(i).copied()
+    }
 }
 
 /// A distinct option per slot, by backtracking; `chosen` holds the picks.

@@ -307,14 +307,14 @@ pub fn ral_zarek() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -7,
-                effect: Effect::FlipCoin {
+                effect: crate::effect::shortcut::uncalled(Effect::FlipCoin {
                     count: Value::Const(5),
                     on_heads: Box::new(Effect::TakeExtraTurn {
                         who: PlayerRef::You,
                         count: Value::Const(1),
                     }),
                     on_tails: Box::new(Effect::Noop),
-                },
+                }),
                 ..Default::default()
             },
         ],

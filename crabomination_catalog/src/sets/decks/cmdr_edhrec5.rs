@@ -120,9 +120,7 @@ pub fn sauron_the_necromancer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
-            // CR 707.2 — the copy reads the card's printed values, so it is
-            // minted before the card leaves; the exile follows in the same
-            // resolution.
+            Effect::Exile { what: Selector::Target(0) },
             Effect::CreateTokenCopyOf {
                 who: PlayerRef::You,
                 count: Value::ONE,
@@ -139,7 +137,6 @@ pub fn sauron_the_necromancer() -> CardDefinition {
                 enters_with_counters: None,
                 remove_keywords: vec![],
             },
-            Effect::Exile { what: Selector::Target(0) },
             // CR 707.9b — "a Wraith instead of its other creature types".
             Effect::AmendCopiableValues {
                 what: Selector::LastCreatedToken,
@@ -260,7 +257,7 @@ pub fn saurons_ransom() -> CardDefinition {
         "Sauron's Ransom",
         cost(&[generic(1), u(), b()]),
         CardType::Instant,
-        Effect::Seq(vec![Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split: false }, tempt()]),
+        Effect::Seq(vec![Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split: false, face_down: true }, tempt()]),
     )
 }
 
@@ -686,7 +683,7 @@ pub fn oscorp_industries() -> CardDefinition {
         keywords: vec![Keyword::Mayhem(ManaCost::default())],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(
-                Predicate::EntityMatches { what: Selector::This, filter: R::EnteredFromGraveyardThisTurn },
+                Predicate::TriggerSourceEnteredStraightFromGraveyard,
             ),
             effect: Effect::LoseLife { who: Selector::You, amount: Value::Const(2) },
         }],
@@ -1842,7 +1839,7 @@ pub fn rotwidow_pack() -> CardDefinition {
                 make(spider_token(1, 2, Color::Green, false), 1),
                 Effect::LoseLife {
                     who: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::PermanentCountControlledByMatching(PlayerRef::You, R::Creature.and(spider())),
+                    amount: Value::PermanentCountControlledByMatching(PlayerRef::You, spider()),
                 },
             ]),
             ..Default::default()

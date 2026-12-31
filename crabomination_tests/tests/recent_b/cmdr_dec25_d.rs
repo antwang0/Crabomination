@@ -1358,7 +1358,7 @@ fn baron_bertram_sees_a_token_that_was_never_created() {
     script(&mut g, [yes()]);
     cast(&mut g, bear(), &[]);
     assert_eq!(tokens(&g, 0).len(), 2, "the copy and one Vampire");
-    assert_eq!(named(&g, "Vampire"), 1);
+    assert_eq!(named(&g, "Vampire Rogue"), 1);
 }
 
 /// CR 613.4c — "gets +1/+1 for each …" is a bonus: a base-P/T setter leaves it, and in a

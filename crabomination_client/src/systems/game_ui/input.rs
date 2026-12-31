@@ -42,10 +42,32 @@ pub(crate) fn default_attack_target_seat(cv: &crabomination::net::ClientView) ->
     cv.attackable_players.first().copied().or_else(others).unwrap_or(cv.your_seat)
 }
 
+/// The attack on permanent `id`, if the viewer may make one (`ClientView::attackable_permanents`).
+pub(crate) fn attackable_permanent(
+    cv: &crabomination::net::ClientView,
+    id: crabomination::card::CardId,
+) -> Option<crabomination::game::AttackTarget> {
+    use crabomination::game::AttackTarget;
+    cv.attackable_permanents
+        .iter()
+        .copied()
+        .find(|t| matches!(t, AttackTarget::Planeswalker(p) | AttackTarget::Battle(p) if *p == id))
+}
+
+/// Where a freshly added attacker goes: [`default_attack_target_seat`], or the first permanent there is to attack where no
+/// player can be.
+pub(crate) fn default_attack_target(cv: &crabomination::net::ClientView) -> crabomination::game::AttackTarget {
+    cv.attackable_permanents
+        .first()
+        .copied()
+        .filter(|_| cv.attackable_players.is_empty())
+        .unwrap_or_else(|| crabomination::game::AttackTarget::Player(default_attack_target_seat(cv)))
+}
+
 /// The batch "Attack All" submits: everyone [`attack_all`] names, at
-/// [`default_attack_target_seat`].
+/// [`default_attack_target`].
 pub(crate) fn attack_all_batch(cv: &crabomination::net::ClientView) -> Vec<crabomination::game::Attack> {
-    let target = crabomination::game::AttackTarget::Player(default_attack_target_seat(cv));
+    let target = default_attack_target(cv);
     attack_all(cv).map(|attacker| crabomination::game::Attack { attacker, target }).collect()
 }
 
@@ -193,17 +215,15 @@ pub fn handle_game_input(
             if mouse.just_pressed(MouseButton::Right)
                 || esc.owns(crate::systems::esc::EscSurface::BlockerPlan)
             {
-                blocking.selected_blocker = None;
+                blocking.step_back();
                 return;
             }
             if activate
                 && let Some((game_id, controller)) = hovered_bf.iter().next()
             {
                 if cv.may_declare_blocker(your_seat, controller.0) {
-                    let already_assigned = blocking.assignments.iter().any(|(b, _)| *b == game_id.0);
-                    let is_creature = cv.battlefield.iter().any(|c| c.id == game_id.0 && c.is_creature());
-                    if is_creature && !already_assigned {
-                        blocking.selected_blocker = Some(game_id.0);
+                    if cv.battlefield.iter().any(|c| c.id == game_id.0 && c.is_creature()) {
+                        blocking.pick(game_id.0, cv.most_blocks(game_id.0));
                     }
                 } else if let Some(blocker_id) = blocking.selected_blocker {
                     let is_attacker = cv.battlefield.iter().any(|c| c.id == game_id.0 && c.attacking);
@@ -211,8 +231,7 @@ pub fn handle_game_input(
                     // declaration illegal, so drop it here rather than let the
                     // server reject the batch.
                     if is_attacker && cv.block_is_legal(blocker_id, game_id.0) {
-                        blocking.assignments.push((blocker_id, game_id.0));
-                        blocking.selected_blocker = None;
+                        blocking.aim(game_id.0, cv.most_blocks(blocker_id));
                     }
                 }
             }
@@ -267,42 +286,21 @@ pub fn handle_game_input(
                 // plan, so that pairing is now two presses — which is the
                 // point of one action per press.
             } else if activate {
-                use crabomination::card::{CardType, Keyword};
                 use crabomination::game::AttackTarget;
-                let next_opp = default_attack_target_seat(cv);
 
                 let mut consumed = false;
                 if let Some((game_id, controller)) = hovered_bf.iter().next() {
-                    let bf = cv.battlefield.iter().find(|c| c.id == game_id.0);
-                    if cv.may_declare_attacker(your_seat, controller.0) {
-                        if attack_all(cv).any(|id| id == game_id.0) {
-                            if attacking.contains(game_id.0) {
-                                attacking.remove(game_id.0);
-                            } else {
-                                attacking
-                                    .plan
-                                    .push((game_id.0, AttackTarget::Player(next_opp)));
-                                attacking.last_added = Some(game_id.0);
-                            }
-                            consumed = true;
+                    // Before anything else: your own Siege is a target too.
+                    if let Some(target) = attackable_permanent(cv, game_id.0) {
+                        consumed = attacking.set_target_for_last_added(target);
+                    } else if cv.may_declare_attacker(your_seat, controller.0) && attack_all(cv).any(|id| id == game_id.0) {
+                        if attacking.contains(game_id.0) {
+                            attacking.remove(game_id.0);
+                        } else {
+                            attacking.plan.push((game_id.0, default_attack_target(cv)));
+                            attacking.last_added = Some(game_id.0);
                         }
-                    } else {
-                        // CR 506.2 — a "can't be attacked" walker (The
-                        // Aetherspark while attached) isn't a legal redirect,
-                        // so the click shouldn't arm a doomed declaration.
-                        let is_pw = bf
-                            .map(|c| {
-                                c.card_types.contains(&CardType::Planeswalker)
-                                    && !c.keywords.contains(&Keyword::CantBeAttacked)
-                            })
-                            .unwrap_or(false);
-                        if is_pw
-                            && attacking.set_target_for_last_added(
-                                AttackTarget::Planeswalker(game_id.0),
-                            )
-                        {
-                            consumed = true;
-                        }
+                        consumed = true;
                     }
                 }
                 if !consumed
@@ -381,6 +379,30 @@ pub fn handle_game_input(
                 }
                 return;
             }
+            // "Up to one target": Pass aims it at nothing.
+            if (binds.just_pressed(keyboard, crate::keybinds::Action::Pass) || btns.pass) && may_aim_at_nothing(cv, targeting) {
+                if let (Some(src), Some(idx)) = (targeting.pending_ability_source, targeting.pending_ability_index) {
+                    outbox.submit(ability_target_action(targeting, src, idx, None));
+                } else if let Some(id) = targeting.pending_card_id {
+                    outbox.submit(build_pending_cast(
+                        id,
+                        None,
+                        targeting.pending_mode,
+                        targeting.back_face_pending,
+                        targeting.pending_pay_times,
+                        targeting.pending_split,
+                        targeting.pending_gift,
+                        targeting.pending_omen,
+                        targeting.pending_kicked,
+                        targeting.pending_kicker_options.clone(),
+                        targeting.pending_helpers.clone(),
+                        targeting.pending_cast_variant,
+                        targeting.pending_way.as_ref(),
+                    ));
+                }
+                cancel_targeting(targeting, legal_targets);
+                return;
+            }
             if activate {
                 let is_ability_target = targeting.pending_ability_source.is_some();
                 let cast_back = targeting.back_face_pending;
@@ -415,14 +437,14 @@ pub fn handle_game_input(
                             targeting.pending_omen,
                             targeting.pending_kicked,
                             targeting.pending_kicker_options.clone(),
-                            targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
+                            targeting.pending_way.as_ref(),
                         ));
                     } else if let (Some(src), Some(idx)) =
                         (targeting.pending_ability_source, targeting.pending_ability_index)
                     {
-                        outbox.submit(ability_target_action(targeting, src, idx, target));
+                        outbox.submit(ability_target_action(targeting, src, idx, Some(target)));
                     } else {
                         continue;
                     }
@@ -461,7 +483,7 @@ pub fn handle_game_input(
                         return;
                     } else if is_ability_target {
                         if let (Some(src), Some(idx)) = (targeting.pending_ability_source, targeting.pending_ability_index) {
-                            outbox.submit(ability_target_action(targeting, src, idx, target));
+                            outbox.submit(ability_target_action(targeting, src, idx, Some(target)));
                             cancel_targeting(targeting, legal_targets);
                             return;
                         }
@@ -504,9 +526,9 @@ pub fn handle_game_input(
                             targeting.pending_omen,
                             targeting.pending_kicked,
                             targeting.pending_kicker_options.clone(),
-                            targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
+                            targeting.pending_way.as_ref(),
                         );
                         outbox.submit(action);
                         cancel_targeting(targeting, legal_targets);
@@ -524,7 +546,7 @@ pub fn handle_game_input(
                         return;
                     } else if is_ability_target {
                         if let (Some(src), Some(idx)) = (targeting.pending_ability_source, targeting.pending_ability_index) {
-                            outbox.submit(ability_target_action(targeting, src, idx, target));
+                            outbox.submit(ability_target_action(targeting, src, idx, Some(target)));
                             cancel_targeting(targeting, legal_targets);
                             return;
                         }
@@ -558,9 +580,9 @@ pub fn handle_game_input(
                             targeting.pending_omen,
                             targeting.pending_kicked,
                             targeting.pending_kicker_options.clone(),
-                            targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
+                            targeting.pending_way.as_ref(),
                         );
                         outbox.submit(action);
                         cancel_targeting(targeting, legal_targets);
@@ -589,7 +611,7 @@ pub fn handle_game_input(
                         targeting.pending_ability_source,
                         targeting.pending_ability_index,
                     ) {
-                        outbox.submit(ability_target_action(targeting, src, idx, target));
+                        outbox.submit(ability_target_action(targeting, src, idx, Some(target)));
                         cancel_targeting(targeting, legal_targets);
                         return;
                     }
@@ -619,9 +641,9 @@ pub fn handle_game_input(
                             targeting.pending_omen,
                             targeting.pending_kicked,
                             targeting.pending_kicker_options.clone(),
-                            targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
+                            targeting.pending_way.as_ref(),
                     );
                     outbox.submit(action);
                     cancel_targeting(targeting, legal_targets);
@@ -759,7 +781,7 @@ pub fn handle_game_input(
                         }
                         RightClick::KickerOptions => {
                             // Pay the largest affordable "and/or" kicker subset
-                            // (each rider is pure upside).
+                            // (each rider is pure upside; the play menu has the others).
                             let kickers = cv.kicker_option_sets.iter()
                                 .find(|(id, _)| *id == card_id)
                                 .and_then(|(_, sets)| sets.iter().max_by_key(|s| s.len()).cloned())
@@ -806,19 +828,15 @@ pub fn handle_game_input(
                         }
                     }
                 }
-            } else if let Some((game_id, controller)) = hovered_bf.iter().next() {
-                if controller.0 == your_seat {
-                    let card_id = game_id.0;
-                    let has_menu_entry = cv.battlefield.iter().find(|c| c.id == card_id)
-                        .is_some_and(has_ability_menu_entry);
-                    if has_menu_entry {
-                        r.pickers.ability_menu.card_id = Some(card_id);
-                        r.pickers.ability_menu.spawn_pos = windows.single().ok()
-                            .and_then(|w| w.cursor_position())
-                            .unwrap_or(Vec2::new(400.0, 300.0));
-                    } else {
-                        r.pickers.ability_menu.card_id = None;
-                    }
+            } else if let Some((game_id, _)) = hovered_bf.iter().next() {
+                let card_id = game_id.0;
+                let has_menu_entry = cv.battlefield.iter().find(|c| c.id == card_id)
+                    .is_some_and(|c| super::has_ability_menu_entry(cv, c));
+                if has_menu_entry {
+                    r.pickers.ability_menu.card_id = Some(card_id);
+                    r.pickers.ability_menu.spawn_pos = windows.single().ok()
+                        .and_then(|w| w.cursor_position())
+                        .unwrap_or(Vec2::new(400.0, 300.0));
                 } else {
                     r.pickers.ability_menu.card_id = None;
                 }
@@ -925,15 +943,13 @@ pub fn handle_game_input(
             }
         }
 
-        // Keyboard-specific: M opens the ability menu for the selected
-        // viewer-controlled battlefield card.
+        // Keyboard-specific: M opens the ability menu for the selected battlefield card.
         if kb_menu
-            && let Some((game_id, controller)) = hovered_bf.iter().next()
-            && controller.0 == your_seat
+            && let Some((game_id, _)) = hovered_bf.iter().next()
         {
             let card_id = game_id.0;
             let has_non_mana = cv.battlefield.iter().find(|c| c.id == card_id)
-                .is_some_and(has_ability_menu_entry);
+                .is_some_and(|c| super::has_ability_menu_entry(cv, c));
             if has_non_mana {
                 r.pickers.ability_menu.card_id = Some(card_id);
                 // Centre on the window if there's no cursor position.
@@ -1216,15 +1232,18 @@ fn build_pending_cast(
     mode: Option<usize>,
     cast_back: bool,
     pay_times: Option<(u32, crate::game::PayTimesMechanic)>,
-    split: Option<crate::game::SplitCastChoice>,
+    split: bool,
     gift: bool,
     omen: bool,
     kicked: bool,
     kicker_options: Vec<u8>,
-    spree_modes: Option<Vec<u8>>,
     helpers: Option<(Vec<CardId>, crate::game::HelperMechanic)>,
     variant: Option<crate::game::HandCastVariant>,
+    way: Option<&crabomination::net::PlayWay>,
 ) -> GameAction {
+    if let Some(way) = way {
+        return way.aimed(target);
+    }
     // An alternative cast shape chosen from the hand play-option menu
     // (Bestow, an Adventure half, Buyback, ...). Exclusive with the flag
     // soup below — the menu arms exactly one at a time.
@@ -1236,11 +1255,6 @@ fn build_pending_cast(
         return popups::helper_cast_action(mechanic, card_id, helpers, target, mode);
     }
     // CR 702.172 — a Spree/Tiered cast carries its chosen mode indices.
-    if let Some(spree_modes) = spree_modes {
-        return GameAction::CastSpellSpree {
-            card_id, spree_modes, target, additional_targets: vec![], x_value: None,
-        };
-    }
     // CR 702.165 — a promised Gift is its own cast action; it can't combine
     // with the split / pay-times / back-face shapes.
     if gift {
@@ -1268,19 +1282,16 @@ fn build_pending_cast(
         };
     }
     match (split, pay_times) {
-        (Some(crate::game::SplitCastChoice::Right), _) => GameAction::CastSplitRight {
+        (true, _) => GameAction::CastSplitRight {
             card_id, target, additional_targets: vec![], mode, x_value: None,
         },
-        (Some(crate::game::SplitCastChoice::Fused), _) => GameAction::CastSplitFused {
-            card_id, target, additional_targets: vec![], mode, x_value: None,
-        },
-        (None, Some((times, mechanic))) => {
+        (false, Some((times, mechanic))) => {
             popups::pay_times_cast_action(mechanic, card_id, times, target, mode)
         }
-        (None, None) if cast_back => GameAction::CastSpellBack {
+        (false, None) if cast_back => GameAction::CastSpellBack {
             card_id, target, additional_targets: vec![], mode, x_value: None,
         },
-        (None, None) => GameAction::CastSpell {
+        (false, None) => GameAction::CastSpell {
             card_id, target, additional_targets: vec![], mode, x_value: None,
         },
     }
@@ -1341,22 +1352,6 @@ pub(crate) fn mana_tap_pick(
             && c.controller == cv.your_seat
             && c.abilities.iter().any(|a| a.is_mana)
     })
-}
-
-/// Does right-clicking this permanent open the ability menu? True for a
-/// non-mana activated ability, a planeswalker's loyalty abilities (CR 606
-/// — these live in their own list, and a walker often has *no* activated
-/// abilities at all, which used to leave it with no menu and so no way to
-/// be used), or a prepared preparation card's "Cast <spell>" entry (SOS
-/// Prepare — a vanilla prepared creature has no abilities but still offers
-/// its spell).
-pub(crate) fn has_ability_menu_entry(c: &crabomination::net::PermanentView) -> bool {
-    c.abilities.iter().any(|a| !a.is_mana)
-        || !c.loyalty_abilities.is_empty()
-        || (c.prepare_spell_name.is_some()
-            && c.counters.iter().any(|(k, n)| {
-                *k == crabomination::card::CounterType::Prepared && *n > 0
-            }))
 }
 
 /// CR 702.78 — the creatures that can pay `spell`'s conspire: untapped,
@@ -1423,24 +1418,53 @@ fn submit_decision_target(
     ));
 }
 
+/// Is the spell or ability being aimed one that may go without a target (CR 601.2c, "up to one")?
+pub(crate) fn may_aim_at_nothing(cv: &crabomination::net::ClientView, targeting: &TargetingState) -> bool {
+    if targeting.pending_decision_target {
+        return false;
+    }
+    if let (Some(src), Some(idx)) = (targeting.pending_ability_source, targeting.pending_ability_index) {
+        let Some(p) = cv.battlefield.iter().find(|p| p.id == src) else { return false };
+        return if targeting.pending_ability_is_loyalty {
+            p.loyalty_abilities.iter().any(|a| a.index == idx && a.target_optional)
+        } else {
+            p.abilities.iter().any(|a| a.index == idx && a.target_optional)
+        };
+    }
+    // Another face or half aims at something of its own.
+    if targeting.back_face_pending || targeting.pending_omen || targeting.pending_split {
+        return false;
+    }
+    let Some(id) = targeting.pending_card_id else { return false };
+    cv.players.get(cv.your_seat).is_some_and(|me| {
+        me.hand.iter().any(|h| match h {
+            crabomination::net::HandCardView::Known(k) if k.id == id => match targeting.pending_mode {
+                Some(m) => k.modal_target_optional.get(m).copied().unwrap_or(false),
+                None => k.target_optional,
+            },
+            _ => false,
+        })
+    })
+}
+
 fn ability_target_action(
     targeting: &TargetingState,
     source: CardId,
     ability_index: usize,
-    target: Target,
+    target: Option<Target>,
 ) -> GameAction {
     if targeting.pending_ability_is_loyalty {
         GameAction::ActivateLoyaltyAbility {
             card_id: source,
             ability_index,
-            target: Some(target),
+            target,
             x_value: None,
         }
     } else {
         GameAction::ActivateAbility {
             card_id: source,
             ability_index,
-            target: Some(target),
+            target,
             additional_targets: Vec::new(),
             x_value: None,
             mode: targeting.pending_ability_mode,
@@ -1462,14 +1486,14 @@ pub(super) fn cancel_targeting(targeting: &mut TargetingState, legal: &mut crate
     targeting.pending_reconfigure_source = None;
     targeting.pending_prepare_source = None;
     targeting.pending_pay_times = None;
-    targeting.pending_spree_modes = None;
-    targeting.pending_split = None;
+    targeting.pending_split = false;
     targeting.pending_gift = false;
     targeting.pending_omen = false;
     targeting.pending_kicked = false;
     targeting.pending_kicker_options.clear();
     targeting.pending_helpers = None;
     targeting.pending_cast_variant = None;
+    targeting.pending_way = None;
     targeting.pending_reinforce = false;
     legal.permanents.clear();
     legal.players.clear();
@@ -1576,7 +1600,7 @@ mod attack_all_tests {
     fn a_loyalty_ability_is_sent_as_one() {
         let aimed = |loyalty| {
             let targeting = TargetingState { pending_ability_is_loyalty: loyalty, ..Default::default() };
-            ability_target_action(&targeting, CardId(3), 1, Target::Player(1))
+            ability_target_action(&targeting, CardId(3), 1, Some(Target::Player(1)))
         };
         assert!(matches!(aimed(true), GameAction::ActivateLoyaltyAbility { target: Some(Target::Player(1)), .. }));
         assert!(matches!(aimed(false), GameAction::ActivateAbility { target: Some(Target::Player(1)), .. }));
@@ -1638,6 +1662,36 @@ mod attack_all_tests {
             g.clone().perform_action(GameAction::DeclareAttackers(attack_all_batch(&cv))).is_ok(),
             "the engine takes the batch"
         );
+    }
+
+    /// CR 508.4: a click aims an attacker at a battle somebody else protects, as at a planeswalker, and at a Hydra's Head.
+    #[test]
+    fn an_attack_is_aimed_at_a_battle_or_a_head() {
+        use crabomination::game::AttackTarget;
+        let view = |g: &mut crabomination::game::GameState| {
+            g.step = TurnStep::DeclareAttackers;
+            g.priority.player_with_priority = 0;
+            crabomination::server::view::project(g, 0)
+        };
+        let aim = attackable_permanent;
+        let mut g = crabomination::game::two_player_game();
+        let siege = g.add_card_to_battlefield(0, catalog::invasion_of_zendikar());
+        g.battlefield_find_mut(siege).unwrap().protected_by = Some(1);
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let cv = view(&mut g);
+        assert_eq!((aim(&cv, siege), aim(&cv, bear)), (Some(AttackTarget::Battle(siege)), None));
+        g.battlefield_find_mut(siege).unwrap().protected_by = Some(0);
+        assert_eq!(aim(&view(&mut g), siege), None, "not your own");
+
+        let mut g = crabomination::game::two_player_game();
+        crabomination::variant::Variant::Hydra.set_up(&mut g, 1, crabomination::variant::Difficulty::Easy);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        let cv = view(&mut g);
+        let head = g.battlefield.iter().find(|c| c.controller == 1 && c.definition.is_creature()).unwrap().id;
+        assert_eq!(aim(&cv, head), Some(AttackTarget::Planeswalker(head)));
+        assert!(attack_all_batch(&cv).iter().any(|a| a.attacker == bear && a.target == AttackTarget::Player(1)), "the Hydra: a Head is chosen as it is hurt");
+        assert!(g.perform_action(GameAction::DeclareAttackers(attack_all_batch(&cv))).is_ok());
     }
 
     /// CR 509.1a — in a pod only an attacked seat (or its team) declares

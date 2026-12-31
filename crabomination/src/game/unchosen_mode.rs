@@ -48,6 +48,11 @@ impl GameState {
             }
             let (slot0, additional) =
                 self.auto_targets_for_effect_all_slots_sourced(&modes[i], controller, None, Some(source));
+            // "Up to one target": chosen with none (Kobayashi Maru's Hail on an empty table).
+            if slot0.is_none() && modes[i].min_targets_in_mode(None) == Some(0) {
+                available.push((i, Vec::new()));
+                continue;
+            }
             let Some(t) = slot0 else { continue };
             available.push((i, std::iter::once(t).chain(additional).collect()));
         }
@@ -125,7 +130,7 @@ impl GameState {
             _ => return,
         };
         let mode_texts = if crate::game::prompt_text() {
-            menu.iter().map(|(i, _)| modes[*i].effect_short_text()).collect()
+            menu.iter().map(|(i, _)| crate::server::view::mode_description(&modes[*i])).collect()
         } else {
             vec![String::new(); menu.len()]
         };

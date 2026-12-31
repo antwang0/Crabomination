@@ -7,6 +7,7 @@ use crate::card::{
     SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes, Supertype, TriggeredAbility,
     Value,
 };
+use crate::effect::shortcut::both;
 use crate::effect::{
     Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Selector, ZoneDest,
     shortcut::{draw, etb, target_any, target_filtered},
@@ -777,14 +778,21 @@ pub fn hull_breach() -> CardDefinition {
         "Hull Breach",
         cost(&[r(), g()]),
         Effect::ChooseMode(vec![
-            Effect::Destroy { what: target_filtered(R::Artifact) },
-            Effect::Destroy { what: target_filtered(R::Enchantment) },
-            Effect::Seq(vec![
-                Effect::Destroy { what: target_filtered(R::Artifact) },
-                Effect::Destroy {
-                    what: Selector::TargetFiltered { slot: 1, filter: R::Enchantment },
-                },
-            ]),
+            Effect::Destroy {
+                what: target_filtered(R::Artifact),
+            },
+            Effect::Destroy {
+                what: target_filtered(R::Enchantment),
+            },
+            Effect::Destroy {
+                what: both(
+                    target_filtered(R::Artifact),
+                    Selector::TargetFiltered {
+                        slot: 1,
+                        filter: R::Enchantment,
+                    },
+                ),
+            },
         ]),
     )
 }

@@ -119,6 +119,7 @@ impl GameState {
         if Self::targets_at_random(eff) {
             return self.draw_random_target(eff, controller, source);
         }
+        let first_avoid = avoid;
         let mut avoid: smallvec::SmallVec<[CardId; 8]> = avoid.iter().copied().collect();
         let mut skip = 0u64;
         loop {
@@ -138,7 +139,7 @@ impl GameState {
                     avoid.push(*id);
                     return self.auto_target_for_trigger_xc(eff, controller, &avoid, x, converge, source).or(Some(t));
                 }
-                return Some(t);
+                return Some(self.own_before_theirs(eff, controller, first_avoid, x, source).filter(|_| self.is_theirs(&t, controller)).unwrap_or(t));
             }
             // A protected player is passed over like a protected permanent
             // (Words of War at a pro-red opponent hits their creature).
@@ -150,10 +151,53 @@ impl GameState {
         }
     }
 
+    fn is_theirs(&self, t: &Target, seat: usize) -> bool {
+        matches!(t, Target::Permanent(id) if self.battlefield_find(*id).is_some_and(|c| !self.same_team(c.controller, seat)))
+    }
+
+    /// A gift with nobody new to give it to: one of the `avoided` permanents of `seat`'s own, the
+    /// source of the trigger among them, before an opponent's (a lone backup creature; Conclave
+    /// Sledge-Captain's third counter). A duel keeps its pick.
+    fn own_before_theirs(&self, eff: &Effect, seat: usize, avoided: &[CardId], x: u32, source: CardId) -> Option<Target> {
+        let pod = self.players.len() > 2 || self.commander_game();
+        if !pod || avoided.is_empty() || !eff.prefers_friendly_target() {
+            return None;
+        }
+        // One for each player goes to each player (Nils).
+        if eff.any_nested(&|e| matches!(e, Effect::ForEachPlayerTarget { .. } | Effect::ForEachOpponentTarget { .. })) {
+            return None;
+        }
+        // Copying the copier again and again is no gift.
+        if eff.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. } | Effect::CreateTokenCopiesHasteSac { .. })) {
+            return None;
+        }
+        let filter = eff.primary_target_filter().or_else(|| eff.target_filter_for_slot(0))?.resolve_x(x);
+        avoided
+            .iter()
+            .filter(|id| self.battlefield_find(**id).is_some_and(|c| c.controller == seat))
+            .map(|&id| Target::Permanent(id))
+            .filter(|t| {
+                self.evaluate_requirement_static(&filter, t, seat, Some(source))
+                    && self.check_target_legality(t, seat).is_ok()
+                    && !self.ability_target_has_protection(t, source)
+            })
+            .max_by_key(|t| self.slot_power(t))
+    }
+
+    /// Whether `controller` may choose the mode `m`: a person may take an "up to one target" mode for nothing,
+    /// which a headless pick passes over.
+    pub(crate) fn trigger_mode_open(&self, m: &Effect, controller: usize, source: CardId) -> bool {
+        !m.requires_target()
+            || self.trigger_mode_has_target(m, controller, source)
+            || (self.poses_to_person(controller) && m.min_targets_in_mode(None) == Some(0))
+    }
+
     /// CR 603.3c — can `m`, a mode of `source`'s trigger, find a target the
     /// source may aim at? The same pick `trigger_mode_and_target` then makes.
     pub(crate) fn trigger_mode_has_target(&self, m: &Effect, controller: usize, source: CardId) -> bool {
-        self.auto_target_for_trigger_xc(m, controller, &[source], 0, 0, source).is_some()
+        // A permanent's trigger reads the X it was cast with (Orcus, CR 107.3m).
+        let x = self.battlefield_find(source).map_or(0, |c| c.cast_x_value);
+        self.auto_target_for_trigger_xc(m, controller, &[source], x, 0, source).is_some()
     }
 
     /// Source-aware auto-target picker: with `avoid_source` set, any *other*
@@ -217,7 +261,7 @@ impl GameState {
         if let Some((fighter, _)) = self.fight_pair_pick(eff, controller, avoid.first().copied(), None) {
             return fighter;
         }
-        if let Some(picks) = self.portal_redirect_pick(eff, controller) {
+        if let Some(picks) = self.portal_redirect_pick(eff, controller).or_else(|| self.life_swap_pick(eff, controller)) {
             return picks.first().cloned();
         }
         if let Some(pick) = self.counter_kinds_pick(eff, controller, avoid) {
@@ -308,7 +352,7 @@ impl GameState {
             return None;
         };
         let (eff, source, controller) = (&pending.effect, pending.source, pending.controller);
-        if let Some(picks) = self.portal_redirect_pick(eff, controller) {
+        if let Some(picks) = self.portal_redirect_pick(eff, controller).or_else(|| self.life_swap_pick(eff, controller)) {
             return Some(picks.get(picked.len()).cloned());
         }
         match picked.first() {
@@ -364,7 +408,7 @@ impl GameState {
                 cp.toughness - c.damage as i32,
                 kws.has_kw(&Keyword::Deathtouch),
                 kws.has_kw(&Keyword::Indestructible),
-                c.definition.cost.cmc() as i32 + cp.power + cp.toughness,
+                (c.definition.cost.cmc() as i32).saturating_add(cp.power).saturating_add(cp.toughness),
             ))
         };
         let kills = |(p, _, dt, _, _): (i32, i32, bool, bool, i32), (_, t, _, ind, _): (i32, i32, bool, bool, i32)| {
@@ -507,7 +551,10 @@ impl GameState {
             .default_hostile_opponent(controller)
             .or_else(|| self.first_opponent_of(controller))
             .unwrap_or((controller + 1) % self.players.len());
-        let prefer_friendly = eff.prefers_friendly_target();
+        // An Aura says which side it is for in its bonus, not in its `Attach`: one
+        // cast for free (cascade, a reanimated Aura's peers) went anywhere.
+        let boon_aura = self.puts_a_boon(eff, avoid_source);
+        let prefer_friendly = boon_aura || eff.prefers_friendly_target();
         // Pods: a tap or "can't block" on the attack is for the attacked
         // player's blockers (`attack_clear.rs`).
         let clears = (!prefer_friendly).then(|| self.attacked_seat_to_clear(controller, eff)).flatten();
@@ -552,8 +599,7 @@ impl GameState {
 
         // CR 601.2c — Flagbearer: an opponent's Flagbearer must be chosen when
         // the slot can take it, so it outranks every other candidate here.
-        for fb in self.flagbearer_candidates(controller) {
-            let t = Target::Permanent(fb);
+        for t in self.flagbearer_candidates(controller) {
             if is_legal(&t) {
                 return Some(t);
             }
@@ -574,6 +620,12 @@ impl GameState {
                 && !self.counter_player_skip(aim, t, controller)
         };
         if accepts_player && !gathers {
+            // One more poison counter on them before one more energy for you.
+            if aim == CounterAim::AddPresent
+                && let Some(t) = self.opponents_in_turn_order(controller).map(Target::Player).find(|t| player_ok(t))
+            {
+                return Some(t);
+            }
             let player_primary = Target::Player(primary_player);
             if player_ok(&player_primary) { return Some(player_primary); }
             // An optional gift slot ("any number of target players each
@@ -731,10 +783,14 @@ impl GameState {
                 u8::from(
                     self.battlefield
                         .find_by_id(cid)
-                        .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary)),
+                        .is_some_and(|c| self.is_legendary_here(c)),
                 )
             }
         };
+        // Nothing would happen to it (`game/idle_aim.rs`).
+        let idle = |cid: CardId| self.battlefield.find_by_id(cid).is_some_and(|c| self.aim_is_idle(eff, c, controller));
+        // A hostile pick that floods the board or does nothing tries elsewhere first.
+        let wasted = |cid: CardId| self.removal_floods_board(controller, eff, cid) || idle(cid);
         let mut primary_candidates = collect_legal_on_player(primary_player);
         if prefer_friendly && !primary_candidates.is_empty() {
             // Sort by descending power so the strongest creature wins — except
@@ -761,6 +817,7 @@ impl GameState {
                 (
                     legend_copy(c.0),
                     already_untapped(c.0),
+                    idle(c.0),
                     !fans_out(c.0),
                     std::cmp::Reverse(counters(c.0)),
                     std::cmp::Reverse(c.1),
@@ -783,7 +840,7 @@ impl GameState {
             primary_candidates.sort_by_cached_key(|c| {
                 (
                     legend_copy(c.0),
-                    self.removal_floods_board(controller, eff, c.0),
+                    wasted(c.0),
                     hostile_ward(c.0),
                     bare(c.0),
                     clears.is_some() && self.no_blocker(c.0),
@@ -791,11 +848,9 @@ impl GameState {
                 )
             });
         }
-        // A hostile pick that floods the board (`removal_floods_board`) tries
-        // the other opponents first.
         let mut flooding = None;
         if let Some(&(cid, _)) = primary_candidates.first() {
-            if prefer_friendly || !self.removal_floods_board(controller, eff, cid) {
+            if prefer_friendly || !wasted(cid) {
                 return Some(Target::Permanent(cid));
             }
             flooding = Some(Target::Permanent(cid));
@@ -811,10 +866,10 @@ impl GameState {
                 .flat_map(collect_legal_on_player)
                 .collect();
             others.sort_by_cached_key(|c| {
-                (legend_copy(c.0), self.removal_floods_board(controller, eff, c.0), hostile_ward(c.0), std::cmp::Reverse(c.1))
+                (legend_copy(c.0), wasted(c.0), hostile_ward(c.0), std::cmp::Reverse(c.1))
             });
             if let Some(&(cid, _)) = others.first()
-                && (flooding.is_none() || !self.removal_floods_board(controller, eff, cid))
+                && (flooding.is_none() || !wasted(cid))
             {
                 return Some(Target::Permanent(cid));
             }
@@ -1217,6 +1272,27 @@ impl GameState {
             if !crate::game::actions::ward_cost_is_trivial(w)))
     }
 
+    /// Pods, CR 704.5j: `eff` would make `seat` a token copy of a legend it has already (Quasiduplicate on its own commander, which was
+    /// its biggest creature).
+    pub(crate) fn token_copy_dies(&self, eff: &Effect, slot: u8, seat: usize, id: CardId) -> bool {
+        self.commander_game()
+            && token_copy_of_slot(eff, slot)
+            && self.computed_permanent(id).is_some_and(|cp| {
+                cp.supertypes().contains(&crate::card::Supertype::Legendary)
+                    && self.battlefield.iter().any(|c| {
+                        c.controller == seat && self.computed_permanent_on(c).is_some_and(|o| o.def.name == cp.def.name)
+                    })
+            })
+    }
+
+    /// `eff` attaches an Aura its host is glad of.
+    fn puts_a_boon(&self, eff: &Effect, source: Option<CardId>) -> bool {
+        matches!(eff, Effect::Attach { .. })
+            && source
+                .and_then(|id| self.find_card_anywhere(id))
+                .is_some_and(|c| crate::server::bot::aura_is_boon(self, &c.definition))
+    }
+
     /// Pick legal targets for every slot the effect uses, returning
     /// `(slot 0, Vec<slot 1..>)`, each the best legal pick per
     /// `auto_target_for_effect_avoiding`'s preferences (slots via
@@ -1289,7 +1365,7 @@ impl GameState {
         if let Some(pick) = self.fight_pair_pick(eff, controller, source, None) {
             return pick;
         }
-        if let Some(mut picks) = self.portal_redirect_pick(eff, controller) {
+        if let Some(mut picks) = self.portal_redirect_pick(eff, controller).or_else(|| self.life_swap_pick(eff, controller)) {
             let first = picks.remove(0);
             return (Some(first), picks);
         }
@@ -1521,7 +1597,8 @@ impl GameState {
                     // creature", and the whole-effect classifier reads the
                     // gift and calls the whole spell friendly, which had the
                     // bot stunning its own board.
-                    let prefer_friendly = eff.prefers_friendly_target_for_slot(slot, mode);
+                    let prefer_friendly = eff.prefers_friendly_target_for_slot(slot, mode)
+                        || self.commander_game() && self.puts_a_boon(eff, source);
                     // A filter that rules out a side settles it: "you don't control"
                     // makes every candidate the wanted one (Hate Mirage's token copies
                     // read as a gift and were never cast), and "you control" the other
@@ -1530,8 +1607,15 @@ impl GameState {
                     let side_fixed = req.excludes_your_side() || req.excludes_opponents_side();
                     // 0 = wanted side, un-warded; 1 = wanted side, warded;
                     // 2 = the other side (a last resort, see `optional`).
+                    // Pods: the best permanent to copy is the best on the table (Spitting Image, Mythos of Illuna).
+                    let any_side = self.commander_game() && token_copy_of_slot(eff, slot);
                     let rank = |id: CardId, ctrl: usize| -> u8 {
-                        let wanted = side_fixed || (ctrl == controller) == prefer_friendly;
+                        if self.token_copy_dies(eff, slot, controller, id) {
+                            return 2;
+                        }
+                        // A teammate's is no victim, nor "yours" (CR 102.3).
+                        let wanted = (side_fixed || any_side || (ctrl == controller) == prefer_friendly)
+                            && (prefer_friendly || ctrl == controller || !self.same_team(ctrl, controller));
                         match (wanted, self.has_hostile_ward(id, controller)) {
                             (true, false) => 0,
                             (true, true) => 1,
@@ -1667,7 +1751,7 @@ fn best_graveyard_card(
     let n = state.players.len();
     let others = (1..n)
         .map(|k| (controller + k) % n)
-        .filter(|&s| s != opp && state.players[s].is_alive());
+        .filter(|&s| s != opp && state.players[s].is_alive() && (friendly || !state.same_team(s, controller)));
     let head = if friendly { [Some(controller), Some(opp)] } else { [Some(opp), None] };
     // An optional unfriendly slot that could name an opponent's card ("exile
     // up to two target cards from a single graveyard") is declined rather
@@ -1777,7 +1861,12 @@ impl GameState {
         (self.players[controller].hostile_player_targets
             || self.players.len() > 2
             || self.players.iter().any(|p| !p.commanders.is_empty()))
-            && eff.player_slot_is_hostile(slot, mode)
+            && (eff.player_slot_is_hostile(slot, mode) || self.sets_life_below(controller, eff))
+    }
+
+    /// "Target player's life total becomes 20" is a gift to whoever has less (Blessed Wind).
+    fn sets_life_below(&self, seat: usize, eff: &crate::effect::Effect) -> bool {
+        matches!(eff, crate::effect::Effect::SetLifeTotal { amount: crate::effect::Value::Const(n), .. } if *n < self.players[seat].life)
     }
 }
 
@@ -1794,7 +1883,7 @@ enum CounterAim {
 fn counter_aim(eff: &Effect) -> CounterAim {
     if eff.any_nested(&|e| matches!(e, Effect::RemoveCountersUpTo { .. } | Effect::RemoveAnyCounter { .. })) {
         CounterAim::Strip
-    } else if eff.any_nested(&|e| matches!(e, Effect::AddCounterOfPresentKind { .. })) {
+    } else if eff.any_nested(&|e| matches!(e, Effect::AddCounterOfPresentKind { .. } | Effect::AddCounterOfEachKindOn { .. })) {
         CounterAim::AddPresent
     } else {
         CounterAim::None
@@ -1814,14 +1903,30 @@ impl GameState {
             CounterAim::None => false,
             CounterAim::Strip => {
                 if friendly {
-                    pl.poison_counters == 0 && pl.rad_counters == 0
+                    self.effective_poison(p) == 0 && pl.rad_counters == 0
                 } else {
                     pl.energy == 0 && pl.experience == 0 && pl.tickets == 0
                 }
             }
             CounterAim::AddPresent => {
-                if friendly { pl.experience == 0 && pl.energy == 0 } else { pl.poison_counters == 0 }
+                if friendly { pl.experience == 0 && pl.energy == 0 } else { self.effective_poison(p) == 0 }
             }
         }
+    }
+}
+
+/// "Create a token that's a copy of target ..", the target in `slot`, legendary if that is. Not a mode's of several: its slots are its
+/// own (Rootcast Apprenticeship).
+pub(crate) fn token_copy_of_slot(eff: &Effect, slot: u8) -> bool {
+    use crate::effect::{PlayerRef, Selector};
+    match eff {
+        Effect::CreateTokenCopyOf { who: PlayerRef::You, source, non_legendary: false, .. } => match source {
+            Selector::Target(n) => *n == slot,
+            Selector::TargetFiltered { slot: n, .. } => *n == slot,
+            _ => false,
+        },
+        Effect::Seq(steps) => steps.iter().any(|e| token_copy_of_slot(e, slot)),
+        Effect::OptionalTargets { body, .. } => token_copy_of_slot(body, slot),
+        _ => false,
     }
 }

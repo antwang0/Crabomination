@@ -90,7 +90,7 @@ fn chocobo_racetrack_makes_bird_on_landfall() {
     g.perform_action(GameAction::PlayLand(land)).expect("play land");
     drain_stack(&mut g);
     let birds = g.battlefield.iter()
-        .filter(|c| c.is_token && c.definition.name == "Racetrack Bird").count();
+        .filter(|c| c.is_token && c.definition.name == "Bird").count();
     assert_eq!(birds, 1, "one Bird token from landfall");
 }
 
@@ -2400,7 +2400,7 @@ fn retrieve_the_esper_makes_robot() {
         card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Retrieve the Esper");
     drain_stack(&mut g);
-    let robot = g.battlefield.iter().find(|c| c.is_token && c.definition.name == "Robot").unwrap();
+    let robot = g.battlefield.iter().find(|c| c.is_token && c.definition.name == "Robot Warrior").unwrap();
     assert_eq!((robot.power(), robot.toughness()), (3, 3), "3/3 from hand cast (no counters)");
 }
 
@@ -2909,7 +2909,7 @@ fn call_the_mountain_chocobo_fetches_and_makes_bird() {
     }).expect("cast Call the Mountain Chocobo");
     drain_stack(&mut g);
     assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Mountain"), "Mountain in hand");
-    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Chocobo").count(), 1, "one Bird token");
+    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Bird").count(), 1, "one Bird token");
 }
 
 /// Traveling Chocobo lets you cast Bird spells and play lands off the top.
@@ -5604,27 +5604,18 @@ fn lightning_army_of_one_staggers_damage() {
     assert_eq!(g.players[1].life, life - 6, "staggered: 3 damage doubled to 6");
 }
 
-/// A blighted land loses its land types and printed abilities under Ultima,
-/// and its granted "{T}: Add {C}" replaces them; the colorless mirror adds a
-/// second {C}.
+/// Ultima: a land tapped for {C} gives another. (What it blights: `recent_b::last_rulings_a`.)
 #[test]
-fn ultima_blights_lands_and_doubles_colorless() {
+fn ultima_doubles_colorless() {
     let mut g = two_player_game();
     g.add_card_to_battlefield(0, catalog::ultima_origin_of_oblivion());
-    let forest = g.add_card_to_battlefield(1, catalog::forest());
-    g.battlefield_find_mut(forest).unwrap().add_counters(CounterType::Blight, 1);
-    let cp = g.computed_permanent(forest).expect("blighted forest");
-    assert!(cp.subtypes().land_types.is_empty(), "lost its land types");
-    // Our own blighted land taps for {C}{C} (granted {T}:Add{C} + mirror).
-    let mine = g.add_card_to_battlefield(0, catalog::forest());
-    g.battlefield_find_mut(mine).unwrap().add_counters(CounterType::Blight, 1);
+    let wastes = g.add_card_to_battlefield(0, catalog::wastes());
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
-    let printed = g.battlefield_find(mine).unwrap().definition.activated_abilities.len();
     g.perform_action(GameAction::ActivateAbility {
-        card_id: mine, ability_index: printed, target: None,
+        card_id: wastes, ability_index: 0, target: None,
         additional_targets: vec![], x_value: None, mode: None,
-    }).expect("tap blighted land for colorless");
+    }).expect("tap for colorless");
     assert_eq!(g.players[0].mana_pool.colorless_amount(), 2, "one C plus the mirrored C");
 }
 

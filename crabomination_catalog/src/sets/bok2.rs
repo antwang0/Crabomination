@@ -813,6 +813,8 @@ pub fn opal_eye_kondas_yojimbo() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 effect: Effect::PreventNextFromChosenSourceToTeam {
+            creatures_only: false,
+            deals: false,
                     gain_life_colors: vec![],
                     amount: Value::Const(i32::MAX),
                     to: Selector::This,
@@ -904,6 +906,8 @@ pub fn shining_shoal() -> CardDefinition {
             "Shining Shoal",
             cost(&[crate::mana::x(), w(), w()]),
             Effect::PreventNextFromChosenSourceToTeam {
+            creatures_only: false,
+            deals: false,
                     gain_life_colors: vec![],
                 amount: Value::XFromCost,
                 to: crate::effect::shortcut::target_any(),
@@ -1000,7 +1004,8 @@ pub fn shuriken() -> CardDefinition {
                 tap_cost: true,
                 unattach_cost: true,
                 effect: Effect::Seq(vec![
-                    Effect::DealDamage {
+                    Effect::DealDamageFrom {
+                        source: Selector::AttachmentGranting,
                         to: target_filtered(R::Creature),
                         amount: Value::Const(2),
                     },

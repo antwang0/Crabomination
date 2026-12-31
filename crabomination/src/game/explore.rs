@@ -91,14 +91,10 @@ impl GameState {
                     count: n,
                     placer: self.resolution_causer,
                 });
-                self.turn.permanents_gained_counter_this_turn.insert(cid);
             }
             if is_land == Some(false) && self.explorer_bins_top(cid, controller) {
                 let card = self.players[controller].library.remove(0);
-                let id = card.id;
-                if !self.route_to_graveyard(card, events) {
-                    events.push(GameEvent::CardRevealedIntoGraveyard { player: controller, card_id: id });
-                }
+                self.bin_off_library(controller, card, events);
             }
         }
         if !self.players[controller].explored_this_turn {

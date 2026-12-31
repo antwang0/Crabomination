@@ -918,12 +918,7 @@ pub fn six_sided_die() -> CardDefinition {
                     (
                         1,
                         1,
-                        Effect::SetBasePT {
-                            what: it(),
-                            power: Value::BasePowerOf(std::sync::Arc::new(it())),
-                            toughness: Value::ONE,
-                            duration: Duration::EndOfTurn,
-                        },
+                        Effect::SetBaseToughness { what: it(), toughness: Value::ONE, duration: Duration::EndOfTurn },
                     ),
                     (2, 2, Effect::AddCounter { what: it(), kind: CounterType::MinusOneMinusOne, amount: Value::Const(2) }),
                     (
@@ -1518,7 +1513,7 @@ pub fn desmond_miles() -> CardDefinition {
                 applies_to: Selector::This,
                 power: Value::Sum(vec![
                     Value::count(Selector::EachPermanent(
-                        R::Creature.and(assassin()).and(R::ControlledByYou).and(R::OtherThanSource),
+                        assassin().and(R::ControlledByYou).and(R::OtherThanSource),
                     )),
                     Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: assassin() },
                 ]),
@@ -1667,7 +1662,7 @@ pub fn lydia_frye() -> CardDefinition {
             effect: Effect::Surveil {
                 who: PlayerRef::You,
                 amount: Value::count(Selector::EachPermanent(
-                    R::Creature.and(assassin()).and(R::Tapped).and(R::ControlledByYou),
+                    assassin().and(R::Tapped).and(R::ControlledByYou),
                 )),
             },
         }],
@@ -2555,7 +2550,7 @@ pub fn ranger_class() -> CardDefinition {
                 event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
                     .with_filter(Predicate::SourceClassLevelAtLeast(2)),
                 effect: Effect::AddCounter {
-                    what: target_filtered(R::Creature.and(R::IsAttacking).and(R::ControlledByYou)),
+                    what: target_filtered(R::Creature.and(R::IsAttacking)),
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
                 },

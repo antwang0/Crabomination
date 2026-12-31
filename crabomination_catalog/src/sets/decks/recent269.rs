@@ -1,6 +1,6 @@
 //! Gap batch — a stun-tapping unblockable Crab, a modal ramp/pump instant, a
 //! one-or-two pump, a grindy Sloth, a fragile Illusion, and a mana-sink Elf.
-//! All on existing primitives. Tests in `tests/recent_b/recent269.rs`.
+//! All on existing primitives. Tests in `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

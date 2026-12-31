@@ -14,6 +14,9 @@ bodies included), one field class at a time (TODO NEXT, Commander item 13):
 A row lists the kinds the oracle names but the definition never mentions
 ("missing") and the P/T kinds the definition uses but the oracle never names
 ("extra"). Named kinds are matched by CamelCase ("oil counter" -> `Oil`).
+
+`--gate` prints only the stand-ins: a named kind the definition puts, removes
+or counts that the oracle never names (17 cards had one until 2026-12-27).
 """
 
 import json
@@ -29,12 +32,22 @@ PT = {
     "+1/+1": "PlusOnePlusOne", "-1/-1": "MinusOneMinusOne", "-0/-1": "MinusZeroMinusOne",
     "-1/-0": "MinusOneMinusZero", "+1/+0": "PlusOnePlusZero", "+0/+1": "PlusZeroPlusOne",
     "+2/+0": "PlusTwoPlusZero", "+0/+2": "PlusZeroPlusTwo", "+2/+2": "PlusTwoPlusTwo",
-    "-0/-2": "MinusZeroMinusTwo",
+    "-0/-2": "MinusZeroMinusTwo", "+1/+2": "PlusOnePlusTwo", "-2/-1": "MinusTwoMinusOne", "-2/-2": "MinusTwoMinusTwo",
 }
 # Keyword counters (CR 122.1b) are keyword grants, not `CounterType`s.
 KEYWORDS = {"flying", "first strike", "double strike", "deathtouch", "hexproof", "indestructible",
             "lifelink", "menace", "reach", "trample", "vigilance", "haste", "shield", "stun",
             "decayed"}
+# Where a kind is a counter, not a card type or a step.
+PLACE = re.compile(r"\b(?:kind: |counter: |counter_type: |CounterAdded\(|WithCounter\(|WhileHasCounter\(|Some\(\(?)([A-Z]\w+)\b")
+# Read by hand: a kind the engine keeps a rule's tally in, or a word the match misreads.
+ALLOW = {
+    "Shroomsday, Feast Spoiler",  # a cancelled "poison"; it counts time
+    "Moth Herb Elixir",  # "acquired taste counter"
+    "Bucket List",  # five boxes, a kind for each
+    # Duel-frozen with charge counters; `commander_texts.rs` has the printed kind.
+    "Gemstone Caverns", "Gemstone Mine", "Icatian Javelineers", "Wishclaw Talisman",
+}
 NAMED = re.compile(r"\b([a-z][a-z\-]*) counters?\b")
 SKIP_WORDS = {"a", "the", "of", "those", "that", "each", "any", "one", "two", "three", "x", "more",
               "additional", "many", "those", "same", "kind", "other", "all", "no", "remove",
@@ -65,11 +78,42 @@ def oracle_of(card):
     return re.sub(r"\([^)]*\)", "", text)  # reminder text
 
 
+def counter_kinds():
+    src = open(os.path.join(ROOT, "crabomination_base", "src", "card.rs"), encoding="utf-8").read()
+    body = src.split("pub enum CounterType", 1)[1].split("\n}", 1)[0]
+    # A rule's own counters: no card need name them.
+    return set(re.findall(r"^    ([A-Z]\w+),", body, re.M)) - set(PT.values()) - {"Lore", "Defense", "Loyalty", "Prepared", "Level", "Time"}
+
+
+def stand_ins(rows, oracle_text):
+    kinds = counter_kinds()
+    out = []
+    for name, dbg in rows:
+        oracle = oracle_text(name)
+        if oracle is None or name in ALLOW or "counter" not in oracle or re.search(r"\bstation\b", oracle, re.I):
+            continue
+        said = {camel(w.group(1)) for w in NAMED.finditer(oracle.lower())}
+        used = {m.group(1) for m in PLACE.finditer(dbg)} & kinds
+        bare = re.sub(r"[^a-z]", "", oracle.lower())
+        wrong = sorted(k for k in used - said if k.lower() not in bare)
+        if wrong:
+            out.append(f"{name}: {', '.join(wrong)}")
+    return sorted(out)
+
+
 def main():
     rows = [l.rstrip("\n").split("\t", 1) for l in open(sys.argv[1], encoding="utf-8") if "\t" in l]
     pod = pod_idents() if "--pod" in sys.argv else None
     cache = json.load(open(CACHE, encoding="utf-8"))
     lower = {k.lower(): v for k, v in cache.items()}
+    if "--gate" in sys.argv:
+        def text(name):
+            card = cache.get(name) or lower.get(name.lower())
+            return oracle_of(card) if isinstance(card, dict) else None
+        bad = stand_ins(rows, text)
+        print("\n".join(bad))
+        print(f"# {len(bad)} stand-ins", file=sys.stderr)
+        sys.exit(1 if bad else 0)
     out = []
     for name, dbg in rows:
         if pod is not None and snake(name) not in pod:

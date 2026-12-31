@@ -254,6 +254,7 @@ impl GameState {
             // One at defense 0 is on its way out (CR 704.5v), not looking for a protector.
             .filter(|c| c.definition.is_battle() && c.counter_count(crate::card::CounterType::Defense) > 0)
             .filter(|c| match c.protected_by {
+                own if c.definition.is_control_point() => own != Some(c.controller),
                 Some(pr) if pr == c.controller => true,
                 Some(pr) if self.players.get(pr).is_some_and(|pl| pl.is_alive()) => false,
                 _ => !self.attacking.iter().any(|a| a.target == AttackTarget::Battle(c.id)),
@@ -261,6 +262,10 @@ impl GameState {
             .map(|c| (c.id, c.controller))
             .collect();
         for (id, ctrl) in stale {
+            if let Some(c) = self.battlefield_find_mut(id).filter(|c| c.definition.is_control_point()) {
+                c.protected_by = Some(ctrl);
+                continue;
+            }
             match self.choose_opponent_at_once(ctrl, id, "Choose the Siege's protector") {
                 Some(q) => {
                     if let Some(c) = self.battlefield_find_mut(id) {

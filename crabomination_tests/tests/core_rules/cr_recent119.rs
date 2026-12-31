@@ -33,6 +33,7 @@ fn cr_608_2_each_seat_answers_before_any_top_card_moves() {
             tapped: false,
             nonland_stays: false,
             may: true,
+            look: false,
         },
         ..Default::default()
     });

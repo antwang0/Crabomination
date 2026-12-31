@@ -132,6 +132,7 @@ impl crate::game::GameState {
         let spell = card.definition.is_instant() || card.definition.is_sorcery();
         let granted = spell
             && (self.players[seat].next_is_spell_storm_this_turn
+                || self.emblem_statics(seat).any(|e| matches!(e, crate::effect::StaticEffect::GrantStormToISSpells))
                 || self.battlefield.iter().any(|c| {
                     c.controller == seat
                         && self

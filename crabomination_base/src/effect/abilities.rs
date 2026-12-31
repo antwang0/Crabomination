@@ -39,6 +39,8 @@ pub enum ExtraManaKind {
     Fixed(crate::mana::Color),
     /// The source's ETB-chosen color (Utopia Sprawl).
     ChosenColor,
+    /// [`Mirror`](Self::Mirror) for any permanent `filter` matches, land or not (Eloren Wilds).
+    MirrorAnyPermanent,
     /// One {C}, only when the tap produced colorless mana — however much
     /// (Forsaken Monument's ruling). The one kind whose `filter` may match a
     /// nonland: Ultima says "a land", Forsaken Monument "a permanent".
@@ -696,6 +698,9 @@ pub enum StaticEffect {
     /// "Players have no maximum hand size" — every player, not only the
     /// controller (Price of Knowledge). Read by `effective_max_hand_size`.
     AllPlayersNoMaximumHandSize,
+
+    /// "Players don't lose the game for drawing from an empty library" (Mine, Mine, Mine!; CR 104.3c).
+    NobodyLosesToEmptyLibrary,
     /// CR 601.2f — "[filter] spells you cast cost `less` less to cast", where
     /// `less` names COLORED pips (Ragemonger's "{B}{R} less"). Applied via
     /// `ManaCost::reduce_by_cost`, so an unmatched colored pip falls back to
@@ -1150,6 +1155,11 @@ pub enum StaticEffect {
     /// game" (Platinum Angel). Consulted by the SBA loss checks,
     /// `lose_to_empty_draw`, and the win/lose one-shot effects.
     ControllerCantLoseGame,
+    /// "[This] can't leave the battlefield as long as a [filter] is on the battlefield" (Xenagos Ascended).
+    CantLeaveWhile { filter: SelectionRequirement },
+    /// A `Keyword::Ward` standing in for "whenever this becomes the target of a *spell* an opponent controls, counter that
+    /// spell unless ..." (Reality Smasher).
+    WardHearsOnlySpells,
     /// "You can't lose the game" and no more (Lich's Mastery): an opponent can still win it (CR 104.2b).
     ControllerCantLose,
     /// CR 615 — "As long as this is untapped, if a creature would deal combat
@@ -1273,6 +1283,10 @@ pub enum StaticEffect {
     /// least one Flagbearer on the battlefield if able. Enforced at cast /
     /// activation time by `flagbearer_violation`.
     FlagbearersMustBeTargeted,
+    /// "You are a Flagbearer" (Enroll in the Coalition): a player to be chosen as one.
+    ControllerIsFlagbearer,
+    /// "You can bargain any permanent instead of just artifacts, enchantments, and tokens" (Dan, Shrewd Trader).
+    ControllerBargainsAnyPermanent,
     /// CR 119.7 — the players `target` names can't gain life (Erebos, God of
     /// the Dead: each opponent). `compute_battlefield` sets their
     /// `Player.cannot_gain_life` each recompute, and `adjust_life` drops
@@ -1652,6 +1666,9 @@ pub enum StaticEffect {
     MaySpendManaAsAnyColorForCreatureSpells,
     /// The same for Case spells (Case File Auditor).
     MaySpendManaAsAnyColorForCaseSpells,
+    /// "You may spend mana as though it were mana of any color to cast spells you don't
+    /// own or to activate abilities of permanents you control but don't own" (Nathan Drake).
+    MaySpendManaAsAnyColorForUnowned,
     /// The planeswalker-spell half of the same (Oath of Nissa).
     MaySpendManaAsAnyColorForPlaneswalkerSpells,
     /// "As long as this is on the stack, spells that target it cost {N} more
@@ -1807,6 +1824,33 @@ pub enum StaticEffect {
     /// "If an opponent would create one or more tokens, or put one or more counters on a permanent or player, they
     /// make half that many instead, rounded down" (Halving Season).
     OpponentsTokensAndCountersHalved,
+    /// "Commander enchantment": this Aura stays on its commander through every face-up zone (the five "Taught by …").
+    CommanderEnchantment,
+    /// "Your maximum life total is N" (You Compleat Me), on an emblem.
+    ControllerLifeCap(i32),
+    /// An emblem's "If you would lose the game, instead your life total becomes 20, shuffle your graveyard into your library, you lose all
+    /// poison counters, and you lose this emblem" (Puresteel Angel).
+    EmblemSavesOnce,
+    /// "You can't attack with an odd number of creatures" (Rule with an Even Hand).
+    ControllerAttacksInEvenNumbers,
+    /// "Players can't become the monarch" (Fioran Reformist's democracy).
+    NobodyBecomesMonarch,
+    /// "+1/+1 counters give −1/−1 and −1/−1 counters give +1/+1" (Uh, Squen & Cragg Made a Card).
+    CountersWorkBackwards,
+    /// "Each creature card in your graveyard has fossilize", at its mana cost less {N} (Sue, Everlasting Dinosaur).
+    GraveyardCreaturesHaveFossilize { less: u32 },
+    /// "Tapped creatures can block" (Siege Elemental): everyone's.
+    EveryTappedCreatureCanBlock,
+    /// "Your opponents can't … remove poison counters" (Quest Compleated Beast).
+    OpponentsKeepPoison,
+    /// "If a player would create a Treasure token, instead an opponent of your choice loses N life" (The No Mana Bard).
+    TreasuresBecomeLifeLoss { life: i32 },
+    /// "If an opponent would create a Treasure token beyond the first one they create each turn, instead you draw a card" (Dockbreacher).
+    OpponentsExtraTreasuresBecomeDraws,
+    /// "If an opponent would create a [name], they create [into] instead" (Bloodspatter Vampire).
+    OpponentsTokenNamedBecomes { name: String, into: crate::card::TokenDefinition },
+    /// Has the activated abilities of all other permanents (Vazal, the Compleat).
+    HasActivatedAbilitiesOfOtherPermanents,
     /// "You may ignore the words 'Activate only as a sorcery' while activating abilities" (Terry Pin); equip's too.
     IgnoreActivateOnlyAsSorcery,
     /// The doubling half alone — "if you would put one or more counters on a
@@ -1894,6 +1938,16 @@ pub enum StaticEffect {
     /// Class). Ignored rolls never happened: no results-table arm, no doubles,
     /// no trigger. Read by `GameState::extra_dice_for`; instances stack.
     RollExtraDiceIgnoreLowest(u32),
+    /// "If a Rigger you control would assemble a Contraption, it assembles two
+    /// Contraptions instead." (Steamflogger Boss.)
+    RiggersAssembleTwo,
+    /// "Increase the result of each die you roll by N" (Squirrel-Powered Scheme).
+    YourDieResultsRaised(u8),
+    /// "If you would roll a die, instead roll two of those dice and ignore one
+    /// of those results" (Krark's Other Thumb).
+    YourDiceRolledTwice,
+    /// "If you roll a 3 on a six-sided die, you may reroll that die" (Clam-I-Am).
+    YouMayRerollThrees,
     /// CR 706.2 — "After you roll a die, you may pay 1 life. If you do,
     /// increase or decrease the result by 1. Do this only once each turn"
     /// (Night Shift of the Living Dead). Read by the `RollDie` resolver.
@@ -1950,6 +2004,9 @@ pub enum StaticEffect {
     /// CR 702.36b — "All morph costs cost {amount} more" (Exiled Doomsayer).
     /// Applies to the turn-face-up cost, not to casting a card face down.
     MorphCostsMore { amount: u32 },
+    /// CR 702.138 — this card's escape exiles any number of other cards with
+    /// this many card types among them, not a count of cards (Nethergoyf).
+    EscapeExilesCardTypes(u32),
     /// CR 615 — "If a source would deal `max` or less damage to this creature,
     /// prevent that damage" (Callous Giant). Per-event, all-or-nothing: a
     /// larger event is unaffected.
@@ -2261,6 +2318,9 @@ pub enum StaticEffect {
         #[serde(default)]
         include_self: bool,
     },
+    /// "If a source you control would deal damage, it deals that much plus
+    /// `amount` instead" (I Call for Slaughter): to anything, whatever the source.
+    YourSourcesDealExtraDamage { amount: u32 },
     /// CR 614 — "If a [color] instant or sorcery spell you control would deal
     /// damage, it deals double that damage instead" (Fire Servant). Applies
     /// only while the damage source is a *spell* of that color with one of the
@@ -2412,6 +2472,9 @@ pub enum StaticEffect {
     /// each turn has casualty N." Read by `GameState::casualty_for` (the
     /// `CastSpellCasualty` action and the bot's casualty block).
     FirstInstantSorceryHasCasualty(u32),
+
+    /// "Each instant and sorcery spell you cast has casualty N" (Silverquill, the Disputant).
+    InstantsAndSorceriesHaveCasualty(u32),
     /// Rod of Absorption — "Whenever a player casts an instant or sorcery
     /// spell, exile it instead of putting it into a graveyard as it
     /// resolves." Read at the end of spell resolution
@@ -2621,6 +2684,8 @@ pub enum StaticEffect {
     /// of Transformation). Pairs with `MatchingAreChosenTypeToo` for the
     /// battlefield half, which layers handle.
     OwnedCardsOffBattlefieldAreChosenTypeToo { filter: SelectionRequirement },
+    /// Conspiracy: the same, instead of the creature types they have.
+    OwnedCardsOffBattlefieldAreChosenType { filter: SelectionRequirement },
     /// The fixed-type sibling: matching creature spells you control and cards
     /// you own off the battlefield are `creature_type` too (Roshan, Hidden
     /// Magister's Assassins; the battlefield half is `AddCreatureTypeToMatching`).
@@ -2645,6 +2710,9 @@ pub enum StaticEffect {
         add: crate::card::CardType,
         #[serde(default)]
         nonland: bool,
+        /// Permanent spells you control, not cards elsewhere (Secret Arcade).
+        #[serde(default)]
+        spells_only: bool,
     },
     /// Six: during the controller's turn, nonland permanent cards in their
     /// graveyard have retrace (CR 702.55).
@@ -2655,6 +2723,8 @@ pub enum StaticEffect {
     /// CR 702.133 — "each [filter] card in your graveyard has jump-start"
     /// (Niv-Mizzet, Supreme), read by `GameState::effective_jump_start`.
     GraveyardCardsHaveJumpStart { filter: SelectionRequirement },
+    /// "Spells you cast with jump-start aren't exiled" (Jiffy, Vehicle Repairer).
+    JumpStartDoesntExile,
     /// CR 702.190 — "Creature cards in your graveyard have sneak [cost]. You
     /// may cast creature spells from your graveyard using their sneak
     /// abilities" (Ninja Teen's level 3): a printed sneak is used as printed,
@@ -2902,7 +2972,7 @@ pub enum StaticEffect {
     /// equip cost and bonus are all computed per artifact.
     ArtifactsAreEquipment,
     /// "[filter] artifacts are Equipment in addition to their other types
-    /// and have 'Equipped creature gets +`power`/+0' and equip `equip`"
+    /// and have 'Equipped creature gets +`power`/+`toughness`' and equip `equip`"
     /// (Arterial Alchemy: Blood tokens you control). `filter` reads the
     /// source's controller as "you". Rides Bludgeon Brawl's per-artifact pass.
     /// `filtered_equip` is a cheaper "equip [quality] {N}" (Gemcutter
@@ -2911,6 +2981,8 @@ pub enum StaticEffect {
         filter: SelectionRequirement,
         equip: crate::mana::ManaCost,
         power: i32,
+        #[serde(default)]
+        toughness: i32,
         #[serde(default)]
         filtered_equip: Option<Box<(SelectionRequirement, crate::mana::ManaCost)>>,
     },
@@ -2922,6 +2994,8 @@ pub enum StaticEffect {
     /// `of`" (Infinite Reflection: nontoken creatures, the enchanted creature;
     /// Essence of the Wild: creatures, this). Applied where `enters_as_copy` is.
     CreaturesEnterAsCopyOf { filter: SelectionRequirement, of: crate::effect::Selector },
+    /// The same of a card by name (The Inspector Inspector).
+    CreaturesEnterAsCopyOfNamed { filter: SelectionRequirement, name: String },
     /// CR 606.3 override — "You may activate loyalty abilities of planeswalkers
     /// you control on any player's turn any time you could cast an instant."
     /// (Teferi, Temporal Archmage's emblem.) Printed on a planeswalker it
@@ -3185,17 +3259,12 @@ pub enum StaticEffect {
         #[serde(default)]
         all_players: bool,
     },
-    /// "As long as [condition], this has [keyword]" (Freya Crescent: during
-    /// your turn, flying). Emits a layer-6 self `AddKeyword` while the
-    /// `Predicate` holds (source as context). Unlike `SelfHasKeywordWhile`,
-    /// which tests the source's own characteristics, this reads game state.
-    SelfHasKeywordIf { keyword: Keyword, condition: Predicate },
     /// CR 905.2b — the source has every keyword its controller noted while
     /// drafting cards with the source's name (Animus of Predation). No
     /// keywords outside a drafted game.
     SelfHasDraftNotedKeywords,
     /// "As long as [condition], this is an artifact creature" — the type-line
-    /// analogue of `SelfHasKeywordIf`. Emits a layer-4 `AddCardType(Creature)`
+    /// analogue of `SelfHasKeywordWhilePredicate`. Emits a layer-4 `AddCardType(Creature)`
     /// self-effect while the predicate holds (Midnight Mangler — a Vehicle that
     /// is a creature during turns other than its controller's; the printed P/T
     /// already carry the stats). Read via live game state.
@@ -3220,6 +3289,17 @@ pub enum StaticEffect {
     /// [+N] to activate" (Carth the Lion). Shifts every loyalty ability's
     /// cost by +N for the controller.
     LoyaltyAbilitiesCostExtra(i32),
+    /// The same of [filter] planeswalkers' (Tomik, Devoted to Chaos).
+    MatchingLoyaltyAbilitiesCostExtra { filter: SelectionRequirement, amount: i32 },
+    /// "If an opponent would be dealt commander damage, they receive triple that amount of commander damage instead": the
+    /// tally alone (Triple Threat).
+    CommanderDamageToOpponentsTripled,
+    /// "Your speed can increase beyond 4" (Gomif, Fast Racer).
+    SpeedUncapped,
+    /// "Any number of Role enchantments can be attached to this" (Maeve, Wearer of Many Hats): CR 704.5z passes it by.
+    KeepsEveryRole,
+    /// "If a source you control would deal exactly N damage, it deals M instead" (Mijo, the Bull).
+    YourDamageOfExactlyBecomes { exactly: u32, instead: u32 },
     /// CR 614 — "If a modular triggered ability would put one or more +1/+1
     /// counters on a creature you control, that many plus N are put instead"
     /// (Zabaz, the Glimmerwasp).
@@ -3575,6 +3655,38 @@ pub enum StaticEffect {
     /// (Rhet-Tomb Mystic). Consulted by `cycle_card` and the hand view for a
     /// card with no printed cycling; only its controller's hand is granted.
     GrantCyclingToYourHandCards { filter: SelectionRequirement, cost: crate::mana::ManaCost },
+    /// A plane whose other statics speak of every player's things ("instant
+    /// and sorcery cards in graveyards have flashback" — Otaria): each seat has
+    /// them. Read by `GameState::seat_static_sources`.
+    EachPlayerHasThese,
+    /// Naktamun: each creature card in your graveyard has embalm at its mana cost.
+    GraveyardCreaturesHaveEmbalm,
+    /// The Caldaia: creature spells you cast from your hand have blitz `cost`.
+    CreatureSpellsFromHandHaveBlitz { cost: crate::mana::ManaCost },
+    /// The Matrix of Time: during your turn, you may play cards exiled with
+    /// this (`GameState::sync_planar_controller` renews the permission).
+    PlayExiledWithThisOnYourTurn,
+    /// Grixis: [`GraveyardCardsHaveUnearth`](Self::GraveyardCardsHaveUnearth) at the card's own mana cost.
+    GraveyardCardsHaveUnearthAtManaCost { filter: SelectionRequirement },
+    /// Edge of Malacol: "if a creature you control would untap during your
+    /// untap step, put `n` +1/+1 counters on it instead."
+    CountersInsteadOfUntapping { n: u32 },
+    /// The Western Cloud: prevent all damage that would be dealt to `filter` you control.
+    PreventAllDamageToYours { filter: SelectionRequirement },
+    /// Kessig: prevent all combat damage that would be dealt by `filter`.
+    PreventAllCombatDamageByMatching { filter: SelectionRequirement },
+    /// Skybreen: spells that share a card type with the top card of a library can't be cast.
+    NoSpellSharingATypeWithALibraryTop,
+    /// Windriddle Palaces: you may play lands and cast spells from the top of any player's library.
+    PlayFromAnyLibraryTop,
+    /// Prahv: "if you attacked with creatures this turn, you can't cast spells."
+    ControllerCantCastAfterAttacking,
+    /// The Doctor's Tomb: a creature that would die is exiled and its controller loses `n` life.
+    DyingCreaturesExiledTheirControllersLose { n: i32 },
+    /// Two Streams Facility: who last chose green anchor (the source's
+    /// `modes_chosen`, 0) may play an additional land; who chose red waterfall
+    /// (1) has creatures with +2/+0 and haste.
+    AnchorOrWaterfall,
     /// Ichor Elixir — "If you would roll one or more planar dice, instead roll
     /// that many planar dice plus one and ignore one." Read by
     /// `GameState::planar_die_face`.
@@ -3717,11 +3829,6 @@ pub enum StaticEffect {
     /// types and abilities. Pair with a `GrantActivatedAbility` over
     /// `NamedBySource` lands for the "{T}: Add one mana of any color" half.
     NamedLandsNeutralized,
-    /// Ultima, Origin of Oblivion — every land carrying a blight counter
-    /// loses all land types and abilities while this source remains. Pair
-    /// with a `GrantActivatedAbility` over `WithCounter(Blight)` lands for
-    /// the "{T}: Add {C}" half.
-    BlightedLandsNeutralized,
     /// Quina, Qu Gourmet — "If one or more tokens would be created under your
     /// control, those tokens plus a [definition] token are created instead."
     /// Applied once per resolution that minted 1+ tokens for the controller
@@ -4074,6 +4181,12 @@ pub enum StaticEffect {
     /// "A player losing unspent mana causes that player to lose that much
     /// life" (Yurlok of Scorch Thrash). Global; applied as pools empty.
     PlayersLoseLifeForUnspentMana,
+    /// "Whenever a player loses one or more unspent mana, each of that player's opponents creates a Treasure token" (Mana Max):
+    /// a trigger pushed where the pools empty.
+    UnspentManaBecomesOpponentsTreasure,
+    /// "If a creature would get + some amount of power or toughness until end of turn, instead it gets - that amount"
+    /// (Surprise, Nerd!). Two of them cancel out.
+    BoostsThisTurnInverted,
     /// CR 500.4 exception — "Players don't lose unspent mana as steps and
     /// phases end" (Upwelling). Every player's pool survives step/phase ends
     /// with its colors intact (it still empties at end of turn via cleanup's
@@ -4311,6 +4424,9 @@ pub enum StaticEffect {
         /// reflexive trigger off this prevention only, not any removal.
         #[serde(default)]
         deal_removed: bool,
+        /// "If you can't, sacrifice it" (Underdark Beholder): fewer counters than damage.
+        #[serde(default)]
+        or_sacrifice: bool,
     },
     /// Mindsplice Apparatus — "[filter] spells you cast cost {1} less to
     /// cast for each [kind] counter on this artifact."
@@ -4371,8 +4487,8 @@ pub enum StaticEffect {
     /// CR 602.5a summoning-sickness gate on {T}/{Q} costs (Tyvar, Jubilant
     /// Brawler; Thousand-Year Elixir kin).
     ControllerCreatureAbilitiesAsThoughHaste,
-    /// CR 122.1 — Solemnity-style lock: "Counters can't be put on permanents
-    /// or players." While any instance is on the battlefield, every placement
+    /// CR 122.1 — Solemnity: "Players can't get counters. Counters can't be put on
+    /// artifacts, creatures, enchantments, or lands." While any instance is on the battlefield, every placement
     /// site (`Effect::AddCounter`, `Effect::Proliferate`, enters-with-counters)
     /// drops the counters.
     CountersCantBePlaced,
@@ -4427,6 +4543,9 @@ pub enum StaticEffect {
         /// (Dauthi Voidwalker — its sac ability frees one for a free play).
         #[serde(default)]
         void_counter: bool,
+        /// "If a card or token would be put", "if a black or red permanent"; else a token dies past it (CR 111.1).
+        #[serde(default)]
+        tokens: bool,
         /// Link each exiled card back to this static's source
         /// (`exiled_with`), so "you may play cards exiled with this" can find
         /// them (Valgavoth, Terror Eater).
@@ -4437,7 +4556,12 @@ pub enum StaticEffect {
     /// put it on top of its owner's library instead." Consulted in
     /// `remove_from_battlefield_to_graveyard_raw`; the printed "may" is
     /// auto-taken. Pulmonic Sliver ("All Slivers have …").
-    DiesToLibraryTopInstead { filter: crate::card::SelectionRequirement },
+    /// `may`: its controller is asked (Pulmonic Sliver); a headless seat does.
+    DiesToLibraryTopInstead {
+        filter: crate::card::SelectionRequirement,
+        #[serde(default)]
+        may: bool,
+    },
     /// CR 614 — "If [a matching permanent] would die, return it to its owner's
     /// hand instead." Sibling of `DiesToLibraryTopInstead`, consulted at the
     /// same site. Necromancer's Magemark ("If a creature you control that's
@@ -4615,13 +4739,6 @@ pub enum StaticEffect {
     /// is equal to its mana cost" (Herigast, Erupting Nullkite): from any zone
     /// it's cast from; a printed alternative cost wins.
     GrantEmergeToSpells { filter: SelectionRequirement },
-    /// "Permanents you control have: whenever one or more +1/+1 counters are put
-    /// on this permanent, put an additional +1/+1 counter on it. This ability
-    /// triggers only once each turn." Cursed Wombat. Consulted in the
-    /// `Effect::AddCounter` +1/+1 path: after counters land on a permanent whose
-    /// controller has this static, one extra is added the first time each turn
-    /// (guarded by `permanents_amplified_counter_this_turn`).
-    CounterAmplifierOncePerTurn,
     /// CR 614 — "If a nontoken creature an opponent controls would die, exile
     /// it instead." Consulted in `remove_from_battlefield_to_graveyard`: an
     /// opponent's nontoken creature bound for a graveyard from the battlefield
@@ -4689,6 +4806,8 @@ pub enum StaticEffect {
     /// the Falling Leaf. Symmetric: gated at the cast dispatch for *every*
     /// seat that isn't the active player, including the static's controller.
     PlayersCastOnlyOnOwnTurn,
+    /// CR 118.9 — "Players can't cast spells by paying alternative costs or without paying their mana costs" (Htbr).
+    NoAlternativeCosts,
     /// "During your turn, your opponents can't cast spells or activate
     /// abilities of artifacts, creatures, or enchantments." Grand Abolisher.
     /// Blocks both the cast dispatch (like `OpponentsCantCastDuringYourTurn`)
@@ -4775,7 +4894,11 @@ pub enum StaticEffect {
     /// (`GameState::granted_offspring_cost`) for a creature spell with no
     /// kicker or offspring of its own; the copy is made by the granting
     /// permanent's trigger over `SelectionRequirement::PaidGrantedOffspring`.
-    CreatureSpellsGainOffspring { cost: crate::mana::ManaCost },
+    /// `commanders`: only commander spells do, and the copy isn't legendary (Proud Parent).
+    CreatureSpellsGainOffspring { cost: crate::mana::ManaCost, commanders: bool },
+    /// "[filter] spells you cast have squad {cost}. Tokens created this way aren't legendary" (CR 702.157 — Robby, Another
+    /// Dwarf). Read by `GameState::squad_cost_for`; the trigger is `game/offspring.rs`'s.
+    SpellsHaveSquad { filter: SelectionRequirement, cost: crate::mana::ManaCost },
     /// "[filter] spells you cast have improvise" (CR 702.126 — Inspiring
     /// Statuary). Rides the convoke grant's cast gate and helper paths.
     GrantImproviseToSpells { filter: SelectionRequirement },
@@ -4838,6 +4961,10 @@ pub enum StaticEffect {
     /// from among creatures you control"): `CastSelfFromGraveyard` whose
     /// graveyard cast also pays `cost`.
     CastSelfFromGraveyardWithCost(crate::card::AdditionalCastCost),
+    /// "Bestow—[mana], [`cost`]" (CR 702.103a): what the bestow cost asks beside its
+    /// mana; `from_graveyard`: "you may cast this card from your graveyard using its
+    /// bestow ability" (Detective's Phoenix).
+    BestowAlsoCosts { cost: crate::card::AdditionalCastCost, from_graveyard: bool },
     /// "You may cast this card from your graveyard if you pay {1} more for each …"
     /// (Risen Executioner): `extra` generic, counted as it is cast.
     CastSelfFromGraveyardForMore { extra: Value },
@@ -4940,6 +5067,8 @@ pub enum StaticEffect {
     /// off the spell's controller, like
     /// `YourSpellsHaveSplitSecondIfArtifactManaSpent`.
     YourISSpellsHaveSplitSecond,
+    /// "Spells you cast have split second" (The Misty Stepper).
+    YourSpellsHaveSplitSecond,
     /// "Creatures your opponents control can't have +1/+1 counters put on
     /// them" (Blightbeetle). Read by `scaled_counter_count`, which zeroes any
     /// +1/+1 placement onto a creature an opponent of this static's
@@ -5771,6 +5900,8 @@ pub struct LoyaltyAbility {
 pub enum KeywordDonors {
     /// Cards exiled with the source (Death-Mask Duplicant).
     ExiledWithSource,
+    /// Creature cards exiled with the source (Soulflayer).
+    CreatureCardsExiledWithSource,
     /// Creature cards in any graveyard (Cairn Wanderer).
     CreatureCardsInGraveyards,
     /// Exiled creature cards with a counter of this kind (Rayami's blood).
@@ -5799,6 +5930,10 @@ pub enum RulebreakerCards {
     Auras,
     /// Land cards (Grizzlegom, Hurloon Hero: "can have any land cards").
     Lands,
+    /// Every card (The Paradise Bird).
+    Any,
+    /// Cards that can create a token of this name (The Waffle Restaurant's Food).
+    CreatingToken(String),
 }
 
 /// Where [`Effect::SettleUncast`](super::Effect::SettleUncast) puts a card

@@ -105,7 +105,14 @@ impl GameState {
             self.scratch.pending_cost_events.extend(became);
         } else {
             self.scratch.target_trigger_depth += 1;
+            // CR 603.10 — the rest of the batch still reads what died in it, and
+            // this dispatch would end by clearing that: Stalking Vengeance's
+            // second death, or a Bear swept away beside a Judith.
+            let batch = std::mem::take(&mut self.died_card_snapshots);
             self.dispatch_triggers_for_events(&became);
+            for (id, snap) in batch.iter() {
+                self.died_card_snapshots.insert(*id, snap.clone());
+            }
             self.scratch.target_trigger_depth -= 1;
         }
     }

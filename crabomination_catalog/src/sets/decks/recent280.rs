@@ -1,6 +1,6 @@
 //! LTR gap batch — Food makers, a looter, a scry-grower, Ring-tempt removal,
 //! an Amass trick, and a base-P/T set. All on existing primitives. Tests in
-//! `tests/recent_b/recent280.rs`.
+//! `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType,

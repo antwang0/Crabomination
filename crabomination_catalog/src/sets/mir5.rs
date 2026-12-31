@@ -581,9 +581,9 @@ pub fn dream_cache() -> CardDefinition {
         cost(&[generic(2), u()]),
         Effect::Seq(vec![
             crate::effect::shortcut::draw(3),
-            Effect::ChooseMode(vec![
-                Effect::ChooseFromHandToTopOfLibrary { who: PlayerRef::You, count: Value::Const(2) },
-                Effect::PutCardsFromHandOnBottom { who: Selector::You, count: Value::Const(2) },
+            crate::effect::shortcut::your_choice_of([
+                ("Both on top", Effect::ChooseFromHandToTopOfLibrary { who: PlayerRef::You, count: Value::Const(2) }),
+                ("Both on the bottom", Effect::PutCardsFromHandOnBottom { who: Selector::You, count: Value::Const(2) }),
             ]),
         ]),
     )
@@ -712,7 +712,7 @@ pub fn basalt_golem() -> CardDefinition {
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::ForEach {
                     selector: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
-                    body: Box::new(Effect::Seq(vec![Effect::SacrificePermanent { what: Selector::TriggerSource },
+                    body: Box::new(Effect::Seq(vec![Effect::SacrificeSelected { what: Selector::TriggerSource },
                     Effect::CreateToken {
                         who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         count: Value::ONE,
@@ -813,11 +813,11 @@ pub fn malignant_growth() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::Draw {
                         who: Selector::Player(PlayerRef::ActivePlayer),
-                        amount: growth.clone(),
+                        amount: growth,
                     },
                     Effect::DealDamage {
                         to: Selector::Player(PlayerRef::ActivePlayer),
-                        amount: growth,
+                        amount: Value::CardsDrawnThisEffect,
                     },
                 ]),
             },
@@ -926,6 +926,8 @@ pub fn shadowbane() -> CardDefinition {
         "Shadowbane",
         cost(&[generic(1), w()]),
         Effect::PreventNextFromChosenSourceToTeam {
+            creatures_only: true,
+            deals: false,
             amount: Value::Const(0),
             to: Selector::None,
             one_event: true,

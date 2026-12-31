@@ -2,7 +2,7 @@
 //! Praetors' Voice) needed beyond what the catalog had (Champion of Lambholt
 //! is Token Triumph's, `cmdr_emmara.rs`; Dreadship Reef is Devour for
 //! Power's, `cmdr_mimeoplasm.rs`). Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 //!
 //! Duneblast's "choose up to one" keeps the caster's pick, or none
 //! (`Effect::ChooseOneAmong` with a no-op `chosen` branch).

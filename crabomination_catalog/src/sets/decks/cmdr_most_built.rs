@@ -1825,7 +1825,8 @@ pub fn wrenn_and_realmbreaker() -> CardDefinition {
                     filter: R::PermanentCard,
                     take: Value::ONE,
                     otherwise: None,
-                },
+mandatory: false,
+},
                 ..Default::default()
             },
             LoyaltyAbility {

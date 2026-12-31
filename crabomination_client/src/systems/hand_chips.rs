@@ -5,6 +5,8 @@
 //!   Unraveler). It folds into the same cyan alt-cast border as Dash, kicker
 //!   and the rest, so the border alone can't say *why* the card is playable —
 //!   or that it costs nothing.
+//! - **{4}{G}** over one that takes other mana than it prints
+//!   (`KnownCard::price`): a tax, a discount, its own "costs {1} less".
 //! - **🖰** over a hand card whose right-click does something particular
 //!   ([`hand_menu::right_click`]: pitch it, pay its kicker, conspire, flip it
 //!   to its back face, …). Right-click was a priority cascade with nothing
@@ -46,6 +48,8 @@ const HINT_COLOUR: Color = Color::srgb(0.45, 0.88, 1.0);
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Chips {
     free: bool,
+    /// What it takes now, where that isn't what is printed.
+    price: Option<String>,
     /// The right-click hint: `Some("")` is the glyph alone, `Some(what)` the
     /// glyph and what the click does.
     right_click: Option<String>,
@@ -90,7 +94,9 @@ fn hand_chips(cv: &ClientView, plays: bool, hovered: Option<CardId>, flipped: &F
                 .then(|| hand_menu::right_click(cv, k).hint(cv, k, flipped.flipped.contains(&k.id)))
                 .flatten()
                 .map(|what| if hovered == Some(k.id) { what } else { String::new() });
-            let chips = Chips { free: cv.free_castable_hand.contains(&k.id), right_click };
+            let free = cv.free_castable_hand.contains(&k.id);
+            let price = k.price.as_ref().filter(|_| !free).map(|p| p.summary());
+            let chips = Chips { free, price, right_click };
             (chips != Chips::default()).then_some((k.id, chips))
         })
         .collect()
@@ -130,12 +136,11 @@ pub fn sync_hand_chips(
         .map(|(id, gtf, _)| (id.0, gtf.transform_point(corner_local)))
         .collect();
     // The hovered permanent: the input handler opens its ability menu for
-    // one you control that has an entry.
-    if plays && let Some((id, controller, gtf)) = battlefield.iter().next() {
-        let menu = controller.0 == cv.your_seat
-            && cv.battlefield.iter().find(|p| p.id == id.0).is_some_and(super::game_ui::has_ability_menu_entry);
+    // one that has an entry for you.
+    if plays && let Some((id, _, gtf)) = battlefield.iter().next() {
+        let menu = cv.battlefield.iter().find(|p| p.id == id.0).is_some_and(|p| super::game_ui::has_ability_menu_entry(cv, p));
         if menu {
-            desired.insert(id.0, Chips { free: false, right_click: Some("Abilities".into()) });
+            desired.insert(id.0, Chips { right_click: Some("Abilities".into()), ..default() });
             corner.insert(id.0, gtf.transform_point(corner_local));
         }
     }
@@ -201,6 +206,11 @@ fn spawn_row(commands: &mut Commands, ui_fonts: &UiFonts, card: CardId, chips: C
                     c.spawn((Text::new("FREE"), ui_fonts.tf(13.0), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE));
                 });
             }
+            if let Some(price) = &chips.price {
+                row.spawn(chip()).with_children(|c| {
+                    crate::mana_text::spawn_text(c, ui_fonts, price, 13.0, theme::ACCENT_GOLD).insert(Pickable::IGNORE);
+                });
+            }
             if let Some(what) = &chips.right_click {
                 row.spawn(chip()).with_children(|c| {
                     let text = if what.is_empty() { MOUSE.to_string() } else { format!("{MOUSE} {what}") };
@@ -236,13 +246,18 @@ mod tests {
         assert_eq!(chips[&kicker].right_click.as_deref(), Some("Pay kicker"));
         assert_eq!(chips[&mdfc].right_click.as_deref(), Some(""), "glyph only off hover");
         assert!(!chips.contains_key(&plain), "a menu of just Cast is no hint");
-        assert_eq!(chips[&free], Chips { free: true, right_click: Some(String::new()) });
+        assert_eq!(chips[&free], Chips { free: true, price: None, right_click: Some(String::new()) });
 
         let chips = hand_chips(&cv, true, Some(mdfc), &flipped);
         assert_eq!(chips[&mdfc].right_click.as_deref(), Some("Flip to Shatterskull, the Hammer Pass"));
         let flipped = FlippedHandCards { flipped: [mdfc].into() };
         let chips = hand_chips(&cv, true, Some(mdfc), &flipped);
         assert_eq!(chips[&mdfc].right_click.as_deref(), Some("Flip to Shatterskull Smashing"));
+
+        // A price that isn't the printed one is on it, hovered or not.
+        g.add_card_to_battlefield(1, catalog::sphere_of_resistance());
+        let taxed = crabomination::server::view::project(&g, 0);
+        assert_eq!(hand_chips(&taxed, false, None, &flipped)[&plain].price.as_deref(), Some("{2}{G}"));
 
         // While right-click belongs to something else, only FREE shows.
         let chips = hand_chips(&cv, false, Some(kicker), &flipped);

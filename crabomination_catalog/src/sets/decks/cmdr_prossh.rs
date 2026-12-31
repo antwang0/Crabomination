@@ -1,6 +1,6 @@
 //! Commander: the cards the **Power Hungry** precon (C13, Prossh, Skyraider
 //! of Kher) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_prossh.rs`.
+//! `tests/recent_a/cmdr_prossh.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

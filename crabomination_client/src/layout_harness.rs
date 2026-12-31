@@ -33,7 +33,7 @@
 //! `--game-over` ends the fixture game, client-side, with a win-chance
 //! series behind it;
 //! `--hand N` gives the viewer N cards in hand; `--decision scry|search|
-//! discard|bottom|choose|color|triggers` opens that decision's modal over the
+//! discard|bottom|choose|color|triggers|mulligan` opens that decision's modal over the
 //! board, client-side (`bottom` is the put-back after a mulligan, `choose` a
 //! pick from the graveyard), and
 //! `--hover-card NAME` then hovers the modal's card of that name;
@@ -116,6 +116,8 @@ pub struct HarnessArgs {
     /// `--looks`: every seat has a portrait, a playmat and card backs of its
     /// own, for this run ([`sample_look`]).
     pub looks: bool,
+    /// `--own-menu NAME`: the viewer has this permanent too, and its ability menu is open.
+    pub own_menu: Option<String>,
     /// `--zoom-card NAME`: the camera looks down on this card of the
     /// viewer's from close by.
     pub zoom_card: Option<String>,
@@ -172,6 +174,7 @@ pub enum HarnessDecision {
     Choose,
     Color,
     Triggers,
+    Mulligan,
 }
 
 impl HarnessDecision {
@@ -184,6 +187,7 @@ impl HarnessDecision {
             "choose" => Some(HarnessDecision::Choose),
             "color" => Some(HarnessDecision::Color),
             "triggers" => Some(HarnessDecision::Triggers),
+            "mulligan" => Some(HarnessDecision::Mulligan),
             _ => None,
         }
     }
@@ -234,6 +238,7 @@ impl HarnessArgs {
             ui_size: value("--ui-size").and_then(|v| v.parse().ok()),
             color_blind: args.iter().any(|a| a == "--color-blind"),
             high_contrast: args.iter().any(|a| a == "--high-contrast"),
+            own_menu: value("--own-menu"),
             zoom_card: value("--zoom-card"),
             demo_damage: args.iter().any(|a| a == "--demo-damage"),
             recap: args.iter().any(|a| a == "--recap"),
@@ -663,6 +668,21 @@ pub fn collapse_log_for_screenshot(
     }
 }
 
+/// `--own-menu NAME`: open that permanent's ability menu, once.
+pub fn open_ability_menu_for_screenshot(
+    args: Res<HarnessArgs>,
+    view: Res<crate::net_plugin::CurrentView>,
+    mut menu: ResMut<crate::game::AbilityMenuState>,
+    mut done: Local<bool>,
+) {
+    let (Some(name), Some(cv), false) = (args.own_menu.as_deref(), view.0.as_ref(), *done) else { return };
+    if let Some(p) = cv.battlefield.iter().find(|p| p.controller == cv.your_seat && p.name == name) {
+        menu.card_id = Some(p.id);
+        menu.spawn_pos = Vec2::new(700.0, 420.0);
+        *done = true;
+    }
+}
+
 /// `--zoom-card NAME`: put the camera close over that card, at the home
 /// pose's angle. Runs after `camera_zoom`, which would ease it home.
 pub fn zoom_on_card_for_screenshot(
@@ -743,6 +763,7 @@ pub fn inject_damage_for_screenshot(
                 amount,
                 to_player: None,
                 to_card: Some(p.id),
+                from: None,
             });
         }
     }
@@ -1156,10 +1177,10 @@ pub fn fire_impacts_for_screenshot(
     }
     for (seat, name, amount) in [(opponent, "Walking Ballista", 5), (viewer, "Luminarch Aspirant", 2)] {
         if let Some(id) = find(cv, seat, name) {
-            events.0.push(E::DamageDealt { amount, to_player: None, to_card: Some(id) });
+            events.0.push(E::DamageDealt { amount, to_player: None, to_card: Some(id), from: None });
         }
     }
-    events.0.push(E::DamageDealt { amount: 3, to_player: Some(opponent), to_card: None });
+    events.0.push(E::DamageDealt { amount: 3, to_player: Some(opponent), to_card: None, from: None });
     if let Some(id) = find(cv, viewer, "Tarmogoyf") {
         events.0.push(E::Explored { card_id: id, controller: viewer });
     }
@@ -1434,6 +1455,14 @@ pub fn stage_decision_for_screenshot(
         }
         HarnessDecision::Discard => DecisionWire::Discard { player, count: 1, hand: cards },
         HarnessDecision::Bottom => DecisionWire::PutOnLibrary { player, count: 2, hand: cards, bottom: true },
+        HarnessDecision::Mulligan => DecisionWire::Mulligan {
+            player,
+            hand: cards,
+            mulligans_taken: 1,
+            serum_powders: vec![],
+            owed: if cv.players.len() > 2 { [0, 1] } else { [1, 2] },
+            first_draw_skipped: cv.players.len() <= 2,
+        },
         HarnessDecision::Color => {
             use crabomination::mana::Color;
             let legal = vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green];

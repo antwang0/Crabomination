@@ -275,13 +275,15 @@ impl MenuFields {
         }
         let mut rng = rand::rng();
         let lead = match self.lead {
+            // A challenge deck plays itself: nobody need sit behind it.
+            _ if variant.challenge().is_some() => seats - 1,
             Lead::You => 0,
             // In Emperor they are the one beside you.
             Lead::Bot if variant == Variant::Emperor => 1,
             Lead::Bot => rng.random_range(1..seats),
             Lead::Anyone => rng.random_range(0..seats),
         };
-        variant.set_up(state, lead);
+        variant.set_up(state, lead, self.difficulty);
     }
 }
 

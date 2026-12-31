@@ -38,6 +38,81 @@ impl GameState {
         }
     }
 
+    /// What a pod seat's `namer` would lock, best name first: a spell lock (Meddling Mage) an opponent's commander, an
+    /// activation lock (Pithing Needle) a planeswalker or an ability that isn't mana, a damage shield (Gideon's
+    /// Intervention) the biggest creature. `None` for a permanent that locks nothing.
+    pub(super) fn names_to_lock(&self, namer: CardId, seat: usize) -> Option<Vec<&crate::card::CardInstance>> {
+        use crate::effect::StaticEffect as SE;
+        if !self.commander_game() {
+            return None;
+        }
+        let source = self.battlefield_find(namer)?;
+        let has = |f: fn(&SE) -> bool| self.live_statics(source).iter().any(|sa| f(&sa.effect));
+        let spells = has(|e| {
+            matches!(
+                e,
+                SE::NamedSpellCantBeCast
+                    | SE::OpponentsCantCastNamed
+                    | SE::NamedSpellTax { .. }
+                    | SE::OpponentsNamedSpellTax { .. }
+                    | SE::EnchantedPlayerNamedSpellTax { .. }
+            )
+        }) || source.definition.triggered_abilities.iter().any(|t| {
+            matches!(t.event.filter, Some(crate::effect::Predicate::TriggerObjectNameMatchesNamedCard))
+        });
+        let abilities = has(|e| {
+            matches!(
+                e,
+                SE::NamedSourcesAbilitiesCantBeActivated
+                    | SE::NamedSourcesAbilitiesCantBeActivatedInclMana
+                    | SE::NamedSourcesActivationTax { .. }
+            )
+        });
+        let damage = has(|e| matches!(e, SE::PreventDamageToYouAndYoursFromNamed));
+        if !(spells || abilities || damage) {
+            return None;
+        }
+        let foes: Vec<usize> =
+            (0..self.players.len()).filter(|&p| !self.same_team(p, seat) && self.players[p].is_alive()).collect();
+        let mv = |c: &crate::card::CardInstance| c.definition.cost.cmc();
+        let board = || self.battlefield.iter().filter(|c| foes.contains(&c.controller) && !c.face_down);
+        let mut out: Vec<&crate::card::CardInstance> = Vec::new();
+        if damage {
+            let mut hitters: Vec<_> = board().filter(|c| self.computed_is_creature(c)).collect();
+            let power = |c: &crate::card::CardInstance| self.computed_permanent(c.id).map_or(0, |cp| cp.power);
+            hitters.sort_by_key(|c| std::cmp::Reverse(power(c)));
+            out.extend(hitters);
+        }
+        if abilities {
+            let walker = |c: &crate::card::CardInstance| self.computed_has_card_type(c, crate::card::CardType::Planeswalker);
+            let works = |c: &&crate::card::CardInstance| {
+                walker(c)
+                    || c.definition.activated_abilities.iter().any(|a| !crate::game::actions::is_mana_ability(&a.effect))
+            };
+            let mut working: Vec<_> = board().filter(works).collect();
+            working.sort_by_key(|c| std::cmp::Reverse((walker(c), !self.is_land_now(c), mv(c))));
+            out.extend(working);
+        }
+        if spells {
+            // Still to be cast: one in play is a lock for later.
+            let mut leaders: Vec<_> = foes
+                .iter()
+                .flat_map(|&p| self.players[p].commanders.iter())
+                .filter_map(|&id| self.find_card_anywhere(id))
+                .collect();
+            leaders.sort_by_key(|c| (self.battlefield_find(c.id).is_some(), std::cmp::Reverse(mv(c))));
+            out.extend(leaders);
+            // "A noncreature card name" (Council of the Absolute) is no commander's: what they hold, then what they cast.
+            let mut held: Vec<_> = foes.iter().flat_map(|&p| self.players[p].hand.iter()).collect();
+            held.sort_by_key(|c| std::cmp::Reverse(mv(c)));
+            out.extend(held);
+            out.extend(foes.iter().flat_map(|&p| self.players[p].graveyard.iter()));
+        }
+        let mut seen = std::collections::HashSet::new();
+        out.retain(|c| seen.insert(c.definition.name));
+        (!out.is_empty()).then_some(out)
+    }
+
     /// A person's quick picks name only cards they could know of: the ranking
     /// a bot plays by reads the opponent's hand and library.
     pub(crate) fn without_hidden_names(&self, mut decision: Decision, seat: usize) -> Decision {

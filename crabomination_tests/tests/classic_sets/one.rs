@@ -457,7 +457,7 @@ fn tyrranax_rex_keywords() {
     assert!(catalog::tyrranax_rex().keywords.iter().any(|k| matches!(k, Keyword::CantBeCountered)));
 }
 
-/// Thrun has indestructible only on his controller's turn (SelfHasKeywordIf).
+/// Thrun has indestructible only on his controller's turn (SelfHasKeywordWhilePredicate).
 #[test]
 fn thrun_indestructible_only_your_turn() {
     let mut g = two_player_game();
@@ -4057,10 +4057,11 @@ fn churning_reservoir_oil_gate() {
     let fang = g.add_card_to_battlefield(0, catalog::atraxas_skitterfang());
     g.battlefield_find_mut(fang).unwrap().add_counters(CounterType::Oil, 1);
     let ctx = crabomination::game::effects::EffectContext::for_ability(fang, 0, None);
-    g.resolve_effect(&crabomination::effect::Effect::RemoveCounter {
+    let events = g.resolve_effect(&crabomination::effect::Effect::RemoveCounter {
         what: crabomination::effect::Selector::This, kind: CounterType::Oil,
         amount: crabomination::effect::Value::ONE,
     }, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&events);
     act(&mut g).expect("oil was removed this turn");
     drain_stack(&mut g);
     assert!(g.battlefield.iter().any(|c| c.definition.name == "Phyrexian Goblin"));

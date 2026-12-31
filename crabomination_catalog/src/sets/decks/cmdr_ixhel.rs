@@ -1,6 +1,6 @@
 //! Commander: the cards the **Corrupting Influence** precon (ONC, Ixhel,
 //! Scion of Atraxa) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

@@ -66,7 +66,7 @@ impl GameState {
             }
         }
         // Melira's cap applies (CR 614.16).
-        if self.players[p].poison_counters > 0 {
+        if self.effective_poison(p) > 0 {
             self.add_poison(p, 1, placer, events);
         }
     }
@@ -79,7 +79,7 @@ impl GameState {
         for (kind, had) in self.player_counters_held(p) {
             self.give_player_counters(p, kind, had, placer, events);
         }
-        let poison = self.players[p].poison_counters;
+        let poison = self.effective_poison(p);
         self.add_poison(p, poison, placer, events);
     }
 }

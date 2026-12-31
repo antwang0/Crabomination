@@ -11,7 +11,10 @@ impl GameState {
     /// `tgt` is attacking and some `PreventAllDamageToAttackingMatching`
     /// static on the battlefield covers it.
     pub(crate) fn attacking_damage_shielded(&self, tgt: CardId) -> bool {
-        if !self.attacking.iter().any(|a| a.attacker == tgt) {
+        if self.prevention_off()
+            || !self.battlefield.has_damage_shield(super::card_can_shield_damage)
+            || !self.attacking.iter().any(|a| a.attacker == tgt)
+        {
             return false;
         }
         let Some(card) = self.battlefield_find(tgt) else { return false };

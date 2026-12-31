@@ -759,6 +759,7 @@ pub fn whiskervale_forerunner() -> CardDefinition {
                     count: Value::Const(5),
                     pick_filter: Some(R::Creature.and(R::ManaValueAtMost(3))),
                     to_battlefield,
+                    may_keep_in_hand: true,
                     optional: true,
                     rest_bottom_random: true,
                     ..Default::default()
@@ -1291,7 +1292,7 @@ pub fn come_back_wrong() -> CardDefinition {
                 // (indestructible/regenerated creatures stay put; tokens vanish).
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
-                    filter: R::Creature.and(R::InGraveyard),
+                    filter: R::InGraveyard.and(R::Creature),
                 },
                 then: Box::new(Effect::Seq(vec![
                     Effect::Move {

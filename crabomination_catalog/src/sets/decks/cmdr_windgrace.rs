@@ -1,7 +1,7 @@
 //! Commander: the cards the **Nature's Vengeance** precon (C18, Lord
 //! Windgrace) needed beyond what the catalog had (Forge of Heroes and Moldgraf
 //! Monstrosity landed with Exquisite Invention and Death Toll). Tests in
-//! `tests/recent_b/cmdr_windgrace.rs`.
+//! `tests/recent_a/cmdr_windgrace.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind, EventScope,
@@ -265,7 +265,27 @@ pub fn gyrus_waker_of_corpses() -> CardDefinition {
                         what: target_filtered(R::Creature.and(R::InYourGraveyard).and(R::PowerLessThanSource)),
                         to: ZoneDest::Exile,
                     },
-                    Effect::TokenCopyAttackingUntilEndOfCombat { source: Selector::LastMoved, sacrifice: false },
+                    Effect::CreateTokenCopyOf {
+                        who: PlayerRef::You,
+                        count: Value::ONE,
+                        source: Selector::LastMoved,
+                        extra_creature_types: vec![],
+                        extra_card_types: vec![],
+                        override_pt: None,
+                        override_colors: None,
+                        enters_tapped: true,
+                        non_legendary: false,
+                        legendary: false,
+                        extra_keywords: vec![],
+                        no_mana_cost: false,
+                        enters_with_counters: None,
+                        remove_keywords: vec![],
+                    },
+                    // "Attacking": whom, you choose.
+                    Effect::JoinCombatAttackingChosen {
+                        what: Selector::LastCreatedToken,
+                        cleanup: crate::effect::AttackingTokenCleanup::ExileAtEndOfCombat,
+                    },
                 ])),
             },
         }],
@@ -347,7 +367,7 @@ pub fn nesting_dragon() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(dragon) },
         }],
-        ..token("Dragon Egg", 0, 2, vec![CreatureType::Dragon], vec![Keyword::Defender])
+        ..token("Dragon Egg", 0, 2, vec![CreatureType::Dragon, CreatureType::Egg], vec![Keyword::Defender])
     };
     CardDefinition {
         keywords: vec![Keyword::Flying],

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Keen Engineering** precon (FDC, Sai, Master
 //! Thopterist) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs`.
+//! `tests/recent_a/cmdr_fdc.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus,

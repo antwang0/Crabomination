@@ -1044,7 +1044,7 @@ pub fn anduril_flame_of_the_west() -> CardDefinition {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::If {
                     cond: Predicate::EntityMatches {
-                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                        what: Selector::TriggerSource,
                         filter: SelectionRequirement::HasSupertype(Supertype::Legendary),
                     },
                     then: Box::new(Effect::CreateTokenAttacking {
@@ -1838,15 +1838,7 @@ pub fn stern_marshal() -> CardDefinition {
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(crate::effect::Predicate::All(vec![
-                crate::effect::Predicate::IsTurnOf(crate::effect::PlayerRef::You),
-                crate::effect::Predicate::Any(vec![
-                    crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::Upkeep),
-                    crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::Draw),
-                    crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::PreCombatMain),
-                    crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::PumpPT {
                 what: target_filtered(SelectionRequirement::Creature),
                 power: Value::Const(2),

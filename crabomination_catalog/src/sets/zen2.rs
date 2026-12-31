@@ -1515,7 +1515,7 @@ pub fn explorers_scope() -> CardDefinition {
             triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-                effect: Effect::RevealTopLandToBattlefieldElseHand { who: PlayerRef::You, tapped: true, nonland_stays: true, may: true },
+                effect: Effect::RevealTopLandToBattlefieldElseHand { who: PlayerRef::You, tapped: true, nonland_stays: true, look: true, may: true },
             }],
             ..Default::default()
         }),
@@ -1709,6 +1709,7 @@ pub fn merfolk_wayfinder() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(3),
             filter: R::HasLandType(LandType::Island),

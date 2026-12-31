@@ -16,7 +16,7 @@ impl GameState {
             Effect::Seq(steps) => self.own_searcher(steps.first()?, ctx),
             Effect::OneSearch { body, .. } | Effect::Repeat { body, .. } => self.own_searcher(body, ctx),
             Effect::Search { who, .. } | Effect::SearchUpToN { who, .. } | Effect::SearchAnyNumber { who, .. } => {
-                self.resolve_player(who, ctx)
+                (!who.is_fan_out()).then(|| self.resolve_player(who, ctx)).flatten()
             }
             _ => None,
         }
@@ -49,7 +49,7 @@ impl GameState {
         let p = ctx.controller;
         let you = |who: &Selector| match who {
             Selector::You => true,
-            Selector::Player(r) => self.resolve_player(r, ctx) == Some(p),
+            Selector::Player(r) => !r.is_fan_out() && self.resolve_player(r, ctx) == Some(p),
             _ => false,
         };
         match cost {

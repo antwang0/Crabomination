@@ -1,5 +1,5 @@
 //! Commander: the cards the **Grave Danger** precon (SCD, Gisa and Geralf)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_fdc.rs`
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_fdc.rs`
 //! (the precon-batch module).
 
 use crate::card::{
@@ -192,9 +192,13 @@ pub fn havengul_lich() -> CardDefinition {
 pub fn laboratory_drudge() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
-                .with_filter(Predicate::UsedGraveyardThisTurn { who: PlayerRef::You }),
-            effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
+            event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
+            // No intervening "if": it always triggers, and looks as it resolves (ruling).
+            effect: Effect::If {
+                cond: Predicate::UsedGraveyardThisTurn { who: PlayerRef::You },
+                then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         ..creature(
             "Laboratory Drudge",
@@ -446,6 +450,7 @@ pub fn unbreathing_horde() -> CardDefinition {
                 single: true,
                 even_without: true,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         ..creature("Unbreathing Horde", cost(&[generic(2), b()]), vec![CreatureType::Zombie], 0, 0)

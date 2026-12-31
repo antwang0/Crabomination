@@ -15,7 +15,7 @@ use crate::card::{
 };
 use crate::card::{CounterType, DynamicPt, EventKind, EventScope, EventSpec};
 use crate::card::{StaticAbility, StaticEffect};
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     each_your_creature, etb, etb_explore, explore, investigate, on_attack, on_dies, on_mutate,
     revolt_value, target_filtered,
 };
@@ -1290,16 +1290,12 @@ pub fn torch_the_tower() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Bargain],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: target_filtered(
-                    SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
-                ),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::If {
                 cond: Predicate::SpellWasBargained,
                 then: Box::new(Effect::Seq(vec![
                     Effect::DealDamage {
-                        to: Selector::Target(0),
+                        to: target_filtered(SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker)),
                         amount: Value::Const(3),
                     },
                     Effect::Scry {
@@ -1308,7 +1304,7 @@ pub fn torch_the_tower() -> CardDefinition {
                     },
                 ])),
                 else_: Box::new(Effect::DealDamage {
-                    to: Selector::Target(0),
+                    to: target_filtered(SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker)),
                     amount: Value::Const(2),
                 }),
             },
@@ -1657,8 +1653,8 @@ pub fn tarmogoyf() -> CardDefinition {
             creature_types: vec![CreatureType::Lhurgoyf],
             ..Default::default()
         },
-        power: 1,
-        toughness: 2,
+        power: 0,
+        toughness: 1,
         ..Default::default()
     }
 }
@@ -14454,10 +14450,11 @@ pub fn territorial_kavu() -> CardDefinition {
                         else_: Box::new(Effect::Noop),
                     },
                     // "Exile up to one target card from a graveyard."
-                    Effect::ExileUpToNFromGraveyards {
-                        count: Value::Const(1),
-                        of: None,
-                        single: true,
+                    Effect::OptionalTargets {
+                        min: 0,
+                        body: Box::new(Effect::Exile {
+                            what: crate::effect::shortcut::target_filtered(SelectionRequirement::Any.from_any_graveyard()),
+                        }),
                     },
                 ]),
         }],
@@ -15929,21 +15926,8 @@ pub fn glaring_fleshraker() -> CardDefinition {
     }
 }
 
-/// Detective's Phoenix — {2}{R} Enchantment Creature — Phoenix, 2/2 with
-/// Flying and haste. Printed: "Bestow—{R}, Collect evidence 6. / Enchanted
-/// creature gets +2/+2 and has flying and haste. / You may cast this card
-/// from your graveyard using its bestow ability."
-///
-/// ⚠ It shipped with an invented "dies → return to hand at the next end step
-/// if you control a Detective" trigger — a clause the card does not print,
-/// with a doc comment calling it "the printed conditional gate". Found by
-/// `scripts/audit_synthesised_name.py`.
-///
-/// 🟡 The body is the printed body and nothing else: Bestow (CR 702.103) has
-/// no `Keyword::Bestow` primitive and Collect evidence has no cost form, so
-/// the whole bestow half — the alternative cost, the Aura mode, its +2/+2 and
-/// keyword grant, and the graveyard-cast permission that hangs off it — is
-/// the named gap. See `INCOMPLETE_CARDS.md`.
+/// Detective's Phoenix — {2}{R} 2/2 Phoenix enchantment creature, flying and
+/// haste. Its bestow half is `commander_texts.rs`'s (cube-frozen).
 pub fn detectives_phoenix() -> CardDefinition {
     CardDefinition {
         name: "Detective's Phoenix",
@@ -17506,7 +17490,7 @@ pub fn voice_of_the_provinces() -> CardDefinition {
 /// A 3/3 colorless Phyrexian Golem artifact creature token.
 fn phyrexian_golem_token() -> crate::card::TokenDefinition {
     crate::card::TokenDefinition {
-        name: "Golem".into(),
+        name: "Phyrexian Golem".into(),
         power: 3,
         toughness: 3,
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -18475,7 +18459,7 @@ pub fn helix_pinnacle() -> CardDefinition {
             self_counter_cost_reduction: None,
             effect: Effect::AddCounter {
                 what: Selector::This,
-                kind: CounterType::Charge,
+                kind: CounterType::Tower,
                 amount: Value::XFromCost,
             },
             ..Default::default()
@@ -18485,7 +18469,7 @@ pub fn helix_pinnacle() -> CardDefinition {
                 filter: Some(Predicate::ValueAtLeast(
                     Value::CountersOn {
                         what: std::sync::Arc::new(Selector::This),
-                        kind: CounterType::Charge,
+                        kind: CounterType::Tower,
                     },
                     Value::Const(100),
                 )),
@@ -18787,6 +18771,7 @@ pub fn thundertrap_trainer() -> CardDefinition {
                 count: Value::Const(4),
                 filter: SelectionRequirement::Noncreature.and(SelectionRequirement::Nonland),
                 distinct_powers: false,
+                may: false,
             }),
         ],
         ..Default::default()
@@ -19821,6 +19806,7 @@ pub fn torsten_founder_of_benalia() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: Effect::RevealTopTakeMatchingToHand {
+                    may: true,
                     who: PlayerRef::You,
                     count: Value::Const(7),
                     filter: SelectionRequirement::Creature.or(SelectionRequirement::Land),
@@ -24446,13 +24432,14 @@ pub fn rest_in_peace() -> CardDefinition {
             opponents_only: false,
         })],
         static_abilities: vec![StaticAbility {
-            description: "If a card would be put into a graveyard from anywhere, exile it instead.",
+            description: "If a card or token would be put into a graveyard from anywhere, exile it instead.",
             effect: StaticEffect::ExileCardsBoundForGraveyard {
                 opponents_only: false,
                 own_only: false,
                 colors: None,
                 card_types: None,
                 void_counter: false,
+                tokens: true,
                 stamp_source: false,
             },
         }],
@@ -24479,6 +24466,7 @@ pub fn leyline_of_the_void() -> CardDefinition {
                 colors: None,
                 card_types: None,
                 void_counter: false,
+                tokens: false,
                 stamp_source: false,
             },
         }],
@@ -28924,7 +28912,7 @@ pub fn rogues_gloves() -> CardDefinition {
 /// Specter's Shroud — {2} Equipment. Equipped creature gets +1/+0. Whenever it
 /// deals combat damage to a player, that player discards a card. Equip {1}.
 pub fn specters_shroud() -> CardDefinition {
-    combat_damage_equipment(
+    let mut d = combat_damage_equipment(
         "Specter's Shroud",
         cost(&[generic(2)]),
         cost(&[generic(1)]),
@@ -28935,7 +28923,10 @@ pub fn specters_shroud() -> CardDefinition {
             amount: Value::Const(1),
             random: false,
         },
-    )
+    );
+    // "Whenever equipped creature deals combat damage": the Equipment's own (CR 603.3a).
+    d.equipped_bonus.as_mut().unwrap().triggers_on_equipment = true;
+    d
 }
 
 /// Mask of Memory — {2} Equipment. Whenever equipped creature deals combat
@@ -29863,7 +29854,7 @@ pub fn blood_seeker() -> CardDefinition {
                     filter: SelectionRequirement::Creature,
                 }),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::Const(1),
             },
         }],
@@ -36322,7 +36313,7 @@ pub fn risen_reef() -> CardDefinition {
             effect: Effect::RevealTopLandToBattlefieldElseHand {
                 who: PlayerRef::You,
                 tapped: true,
-                nonland_stays: false,
+                nonland_stays: false, look: true,
                 may: true,
             },
         }],
@@ -36399,7 +36390,7 @@ pub fn master_splicer() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::Const(1),
             definition: std::sync::Arc::new(TokenDefinition {
-                name: "Golem".into(),
+                name: "Phyrexian Golem".into(),
                 power: 3,
                 toughness: 3,
                 card_types: vec![CardType::Artifact, CardType::Creature],
@@ -36602,13 +36593,12 @@ pub fn death_baron() -> CardDefinition {
     use crate::card::StaticAbility;
     use crate::effect::StaticEffect;
     let tribe = || {
+        use SelectionRequirement as R;
+        // "Skeletons you control and other Zombies you control": a Baron made a Skeleton counts.
         Selector::EachPermanent(
-            SelectionRequirement::HasCreatureType(CreatureType::Zombie)
-                .or(SelectionRequirement::HasCreatureType(
-                    CreatureType::Skeleton,
-                ))
-                .and(SelectionRequirement::ControlledByYou)
-                .and(SelectionRequirement::OtherThanSource),
+            R::HasCreatureType(CreatureType::Skeleton)
+                .or(R::HasCreatureType(CreatureType::Zombie).and(R::OtherThanSource))
+                .and(R::ControlledByYou),
         )
     };
     CardDefinition {
@@ -37084,7 +37074,7 @@ pub fn anafenza_the_foremost() -> CardDefinition {
             effect: StaticEffect::ExileDyingOpponentCreatures { when_you_do: None, tokens_too: false },
         }, StaticAbility {
             description: "If a creature card not on the battlefield would be put into an opponent's graveyard, exile that card instead.",
-            effect: StaticEffect::ExileCardsBoundForGraveyard { opponents_only: true, own_only: false, colors: None, card_types: Some(vec![CardType::Creature]), void_counter: false, stamp_source: false },
+            effect: StaticEffect::ExileCardsBoundForGraveyard { opponents_only: true, own_only: false, colors: None, card_types: Some(vec![CardType::Creature]), void_counter: false, tokens: false, stamp_source: false },
         }],
         ..Default::default()
     }
@@ -37650,6 +37640,7 @@ pub fn goblin_ringleader() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![etb(Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(4),
             filter: SelectionRequirement::HasCreatureType(CreatureType::Goblin),
@@ -38047,7 +38038,7 @@ pub fn kiki_jiki_mirror_breaker() -> CardDefinition {
                 },
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextEndStep,
-                    body: Box::new(Effect::SacrificeSelected {
+                    body: Box::new(Effect::SacrificePermanent {
                         what: Selector::LastCreatedToken,
                     }),
                 },
@@ -38947,7 +38938,7 @@ pub fn wellwisher() -> CardDefinition {
 pub fn timberwatch_elf() -> CardDefinition {
     use crate::effect::Duration;
     let elf_count = || Value::CountMatching {
-        sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Creature)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Permanent)),
         filter: SelectionRequirement::HasCreatureType(CreatureType::Elf),
     };
     CardDefinition {
@@ -47720,6 +47711,7 @@ pub fn sanctifier_en_vec() -> CardDefinition {
                 colors: Some(vec![Color::Black, Color::Red]),
                 card_types: None,
                 void_counter: false,
+                tokens: true,
                 stamp_source: false,
             },
         }],
@@ -47728,8 +47720,7 @@ pub fn sanctifier_en_vec() -> CardDefinition {
 }
 
 /// Suppression Field — {1}{W} Enchantment. Activated abilities cost {2} more
-/// to activate unless they're mana abilities. (Loyalty activations are not
-/// taxed yet — only regular activated abilities.)
+/// to activate unless they're mana abilities, loyalty abilities included.
 pub fn suppression_field() -> CardDefinition {
     CardDefinition {
         name: "Suppression Field",
@@ -47885,7 +47876,7 @@ pub fn reflection_of_kiki_jiki() -> CardDefinition {
                 },
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextEndStep,
-                    body: Box::new(Effect::SacrificeSelected {
+                    body: Box::new(Effect::SacrificePermanent {
                         what: Selector::LastCreatedToken,
                     }),
                 },
@@ -52339,8 +52330,8 @@ pub fn pack_rat() -> CardDefinition {
             creature_types: vec![CreatureType::Rat],
             ..Default::default()
         },
-        power: 1,
-        toughness: 1,
+        power: 0,
+        toughness: 0,
         dynamic_pt: Some(DynamicPt::CreaturesOfTypeControlled {
             creature_type: CreatureType::Rat,
         }),
@@ -52664,7 +52655,8 @@ pub fn ocelot_pride() -> CardDefinition {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::types::TurnStep::End),
                 EventScope::YourControl,
-            ),
+            )
+            .with_filter(Predicate::LifeGainedThisTurnAtLeast { who: PlayerRef::You, at_least: Value::Const(1) }),
             effect: Effect::Seq(vec![
                 Effect::Ascend {
                     who: PlayerRef::You,
@@ -53145,8 +53137,8 @@ pub fn platinum_emperion() -> CardDefinition {
 }
 
 /// Madcap Experiment — {3}{R} Sorcery. Reveal until an artifact, put it onto
-/// the battlefield, rest to the bottom; damage = cards revealed (modeled as
-/// life loss via the reveal rider).
+/// the battlefield, rest to the bottom; damage = cards revealed (a duel's
+/// frozen text loses life; `commander_texts.rs` has the damage).
 pub fn madcap_experiment() -> CardDefinition {
     CardDefinition {
         name: "Madcap Experiment",
@@ -53663,6 +53655,7 @@ pub fn necrodominance() -> CardDefinition {
                     colors: None,
                     card_types: None,
                     void_counter: false,
+                tokens: true,
                 stamp_source: false,
                 },
             },
@@ -54340,7 +54333,7 @@ pub fn recross_the_paths() -> CardDefinition {
                 },
                 cap: Value::Const(200),
                 life_per_revealed: 0,
-                miss_dest: RevealMissDest::BottomRandom,
+                miss_dest: RevealMissDest::BottomAnyOrder,
             },
             Effect::ClashWithOpponent {
                 on_lose: None,
@@ -55335,7 +55328,7 @@ pub fn nadu_winged_wisdom() -> CardDefinition {
             effect: Effect::RevealTopLandToBattlefieldElseHand {
                 who: PlayerRef::You,
                 tapped: false,
-                nonland_stays: false,
+                nonland_stays: false, look: false,
                 may: false,
             },
         }],
@@ -56836,6 +56829,9 @@ pub fn fractured_identity() -> CardDefinition {
         cost: cost(&[generic(3), w(), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::Exile {
+                what: target_filtered(SelectionRequirement::Permanent.and(SelectionRequirement::Nonland)),
+            },
             // `EachPlayerDoes` re-seats "you" per player: the mint arm resolves
             // its own `who` singularly, so a bare fan-out ref there would give
             // exactly one player a copy — exact at two seats, one copy short
@@ -56846,9 +56842,7 @@ pub fn fractured_identity() -> CardDefinition {
                 extra_keywords: vec![],
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                source: target_filtered(
-                    SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
-                ),
+                source: Selector::Target(0),
                 extra_creature_types: vec![],
                 extra_card_types: vec![],
                 override_pt: None,
@@ -56860,9 +56854,6 @@ pub fn fractured_identity() -> CardDefinition {
                 enters_with_counters: None,
                 remove_keywords: vec![],
                 }),
-            },
-            Effect::Exile {
-                what: Selector::Target(0),
             },
         ]),
         ..Default::default()
@@ -56884,6 +56875,9 @@ pub fn gifts_ungiven() -> CardDefinition {
             chosen_to: ZoneDest::Graveyard,
             rest_to: ZoneDest::Hand(PlayerRef::You),
             filter: None,
+            exact: false,
+            any_names: false,
+            unlike: false,
         },
         ..Default::default()
     }
@@ -57027,7 +57021,9 @@ pub fn guan_yu_sainted_warrior() -> CardDefinition {
         power: 3,
         toughness: 5,
         keywords: vec![Keyword::Horsemanship],
-        triggered_abilities: vec![on_dies(Effect::MayDo {
+        triggered_abilities: vec![{
+            // "Into your graveyard": a thief's doesn't trigger.
+            let mut t = on_dies(Effect::MayDo {
             description: "Shuffle Guan Yu into your library?".into(),
             body: Box::new(Effect::Move {
                 what: Selector::This,
@@ -57036,7 +57032,10 @@ pub fn guan_yu_sainted_warrior() -> CardDefinition {
                     pos: crate::effect::LibraryPosition::Shuffled,
                 },
             }),
-        })],
+        });
+            t.event = t.event.with_filter(crate::effect::Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::OwnedByYou });
+            t
+        }],
         ..Default::default()
     }
 }
@@ -57101,9 +57100,9 @@ pub fn porphyry_nodes() -> CardDefinition {
             ),
         }],
         // A state trigger (CR 603.8), not an upkeep check.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(SelectionRequirement::Creature),
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         ..Default::default()
     }
 }
@@ -57630,7 +57629,6 @@ pub fn conspicuous_snoop() -> CardDefinition {
 /// opponent discards two. Only during your turn, before combat.
 pub fn cao_cao_lord_of_wei() -> CardDefinition {
     use crate::card::ActivatedAbility;
-    use crate::game::types::TurnStep;
     CardDefinition {
         name: "Cao Cao, Lord of Wei",
         cost: cost(&[generic(3), b(), b()]),
@@ -57644,16 +57642,7 @@ pub fn cao_cao_lord_of_wei() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(vec![
-                    Predicate::CurrentStepIs(TurnStep::Upkeep),
-                    Predicate::CurrentStepIs(TurnStep::Draw),
-                    Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                    // "before attackers are declared" includes beginning of combat.
-                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::Discard {
                 who: target_filtered(SelectionRequirement::OpponentPlayer),
                 amount: Value::Const(2),
@@ -63217,7 +63206,7 @@ pub fn parcelbeast() -> CardDefinition {
             effect: Effect::RevealTopLandToBattlefieldElseHand {
                 who: PlayerRef::You,
                 tapped: false,
-                nonland_stays: false,
+                nonland_stays: false, look: true,
                 may: true,
             },
             ..Default::default()
@@ -63282,8 +63271,7 @@ pub fn kogla_the_titan_ape() -> CardDefinition {
 /// Mythos of Illuna — {2}{U}{U} Sorcery. Create a token that's a copy of
 /// target permanent. If {R}{G} was spent to cast it, the token instead has
 /// "when this token enters, if it's a creature, it fights up to one target
-/// creature you don't control", its target chosen as that triggers. (Gap: a
-/// later copy of the token lacks the ability.)
+/// creature you don't control", its target chosen as that triggers.
 pub fn mythos_of_illuna() -> CardDefinition {
     CardDefinition {
         name: "Mythos of Illuna",
@@ -63853,7 +63841,8 @@ pub fn cunning_nightbonder() -> CardDefinition {
             StaticAbility {
                 description: "Flash spells you cast can't be countered.",
                 effect: StaticEffect::SpellsUncounterable {
-                    filter: SelectionRequirement::HasKeyword(Keyword::Flash),
+                    // "You cast": a copy can be countered.
+                    filter: SelectionRequirement::HasKeyword(Keyword::Flash).and(SelectionRequirement::NotToken),
                 },
             },
         ],
@@ -65351,8 +65340,6 @@ pub fn patagia_tiger() -> CardDefinition {
 /// the controller has to choose to use. Found by
 /// `scripts/audit_invented_rider.py`.
 ///
-/// 🟡 `CounterType::Foreshadow` does not exist; `Tide` stands in. The name is
-/// only ever read by this card, so the substitution is cosmetic.
 pub fn ominous_seas() -> CardDefinition {
     CardDefinition {
         name: "Ominous Seas",
@@ -65363,14 +65350,14 @@ pub fn ominous_seas() -> CardDefinition {
             event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl),
             effect: Effect::AddCounter {
                 what: Selector::This,
-                kind: CounterType::Tide,
+                kind: CounterType::Foreshadow,
                 amount: Value::Const(1),
             },
         }],
         activated_abilities: vec![crate::card::ActivatedAbility {
             // "Remove eight foreshadow counters from this enchantment:" — the
             // removal is the cost (CR 602.5b), paid on activation.
-            remove_counter_cost: Some((CounterType::Tide, 8)),
+            remove_counter_cost: Some((CounterType::Foreshadow, 8)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
@@ -66217,6 +66204,7 @@ pub fn winota_joiner_of_forces() -> CardDefinition {
                     .and(SelectionRequirement::HasCreatureType(CreatureType::Human)),
                 return_at_end_of_combat: false,
                 plain: false,
+                that_player: false,
             },
         }],
         ..Default::default()
@@ -67478,17 +67466,15 @@ pub fn rain_of_salt() -> CardDefinition {
         name: "Rain of Salt",
         cost: cost(&[generic(4), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
-            Effect::Destroy {
-                what: target_filtered(SelectionRequirement::Land),
-            },
-            Effect::Destroy {
-                what: Selector::TargetFiltered {
+        effect: Effect::Destroy {
+            what: both(
+                target_filtered(SelectionRequirement::Land),
+                Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Land.and(SelectionRequirement::OtherThanTargetSlot(0)),
                 },
-            },
-        ]),
+            ),
+        },
         ..Default::default()
     }
 }

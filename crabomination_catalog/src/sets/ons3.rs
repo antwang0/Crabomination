@@ -243,7 +243,7 @@ pub fn read_the_runes() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Draw { who: Selector::You, amount: Value::XFromCost },
             Effect::Repeat {
-                count: Value::XFromCost,
+                count: Value::CardsDrawnThisEffect,
                 body: Box::new(Effect::MaySacrifice {
                     description: "Sacrifice a permanent instead of discarding?".into(),
                     filter: R::Permanent,
@@ -255,7 +255,7 @@ pub fn read_the_runes() -> CardDefinition {
             Effect::Discard {
                 who: Selector::You,
                 amount: Value::Diff(
-                    std::sync::Arc::new(Value::XFromCost),
+                    std::sync::Arc::new(Value::CardsDrawnThisEffect),
                     std::sync::Arc::new(Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: R::Any }),
                 ),
                 random: false,
@@ -632,6 +632,7 @@ pub fn tempting_wurm() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerMayPutPermanentFromHand {
             filter: R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land),
             others_only: true,
+            opponents_only: true,
             repeat: true,
             step: 0,
             put_this_round: false,
@@ -1002,6 +1003,7 @@ pub fn goblin_machinist() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
             effect: Effect::RevealUntilNonlandThen {
+                any_order: true,
                 then: Box::new(Effect::PumpPT {
                     what: Selector::This,
                     power: Value::LastRevealedManaValue,
@@ -1025,6 +1027,7 @@ pub fn kaboom() -> CardDefinition {
             min_targets: 0,
             filter: R::Player.or(R::Planeswalker),
             effect: Box::new(Effect::RevealUntilNonlandThen {
+                any_order: true,
                 then: Box::new(Effect::DealDamage {
                     to: Selector::Target(0),
                     amount: Value::LastRevealedManaValue,

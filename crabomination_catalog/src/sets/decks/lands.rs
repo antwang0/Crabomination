@@ -211,13 +211,7 @@ pub fn undercity_sewers() -> CardDefinition {
 /// any color. If there are no mining counters on Gemstone Mine, sacrifice
 /// it."
 ///
-/// Modeled with a self-source ETB trigger that adds 3 charge counters
-/// (engine has no `Mining` counter, so `Charge` stands in — gameplay-
-/// equivalent for any non-proliferate interactions). The activated ability
-/// folds the "remove a counter" cost into the resolved effect: remove → add
-/// mana of any color → if no counters left, sacrifice. With the natural
-/// progression (3 → 2 → 1 → 0 + sac), this taps the land for three mana
-/// total before it dies.
+/// Demo-frozen with charge counters; `commander_texts.rs` has the mining ones.
 pub fn gemstone_mine() -> CardDefinition {
     use crate::card::CounterType;
     CardDefinition {
@@ -1126,10 +1120,10 @@ pub fn restless_cottage() -> CardDefinition {
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(crabomination_base::tokens::food_token()),
             },
-            Effect::MayDo {
-                description: "Exile up to one target card from a graveyard".into(),
+            Effect::OptionalTargets {
+                min: 0,
                 body: Box::new(Effect::Exile {
-                    what: crate::effect::shortcut::target_filtered(SelectionRequirement::Any),
+                    what: crate::effect::shortcut::target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                 }),
             },
         ]),
@@ -2532,18 +2526,31 @@ pub fn cave_of_the_frost_dragon() -> CardDefinition {
 pub fn hive_of_the_eye_tyrant() -> CardDefinition {
     use crate::card::{CreatureType, Keyword, SelectionRequirement as R};
     use crate::effect::shortcut::target_filtered;
-    afr_land(
+    let mut d = afr_land(
         "Hive of the Eye Tyrant",
         Color::Black,
         cost(&[generic(3), crate::mana::b()]),
         3,
         3,
-        vec![CreatureType::Horror],
+        vec![CreatureType::Beholder],
         vec![Keyword::Menace],
         Some(Effect::Exile {
             what: target_filtered(R::InGraveyard.and(R::OwnedByDefendingPlayer)),
         }),
-    )
+    );
+    // The attack trigger is the animation's gift, once for each activation.
+    let gift = d.triggered_abilities.remove(0);
+    let animate = &mut d.activated_abilities[1];
+    let become_ = std::mem::replace(&mut animate.effect, Effect::Noop);
+    animate.effect = Effect::Seq(vec![
+        become_,
+        Effect::GrantTriggeredAbility {
+            what: Selector::This,
+            trigger: Box::new(gift),
+            duration: crate::effect::Duration::EndOfTurn,
+        },
+    ]);
+    d
 }
 
 /// Lair of the Hydra — {X}{G}: X/X Hydra.

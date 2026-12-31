@@ -4,7 +4,7 @@ use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,
     Keyword, SelectionRequirement as R, Subtypes, Supertype, TriggeredAbility,
 };
-use crate::effect::shortcut::{draw, target_any, target_filtered};
+use crate::effect::shortcut::{both, draw, target_any, target_filtered};
 use crate::effect::{
     Duration, Effect, MillShareAxis, PlayerRef, Predicate, Selector, Value, ZoneDest,
 };
@@ -188,20 +188,26 @@ pub fn carrionette() -> CardDefinition {
             effect: Effect::UnlessPlayerPays {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: crate::card::WardCost::Mana(cost(&[generic(2)])),
-                then: Box::new(Effect::Seq(vec![
-                    Effect::Exile {
-                        what: Selector::TargetFiltered {
+                then: Box::new(Effect::Exile {
+                    what: both(
+                        Selector::TargetFiltered {
                             slot: 0,
                             filter: crate::card::SelectionRequirement::Creature,
                         },
-                    },
-                    Effect::Exile { what: Selector::This },
-                ])),
+                        Selector::This,
+                    ),
+                }),
                 if_paid: None,
             },
             ..Default::default()
         }],
-        ..creature("Carrionette", cost(&[generic(1), b()]), vec![CreatureType::Skeleton], 1, 1)
+        ..creature(
+            "Carrionette",
+            cost(&[generic(1), b()]),
+            vec![CreatureType::Skeleton],
+            1,
+            1,
+        )
     }
 }
 
@@ -253,7 +259,7 @@ pub fn magmasaur() -> CardDefinition {
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Seq(vec![
-                    Effect::SacrificeSelected { what: Selector::This },
+                    Effect::SacrificePermanent { what: Selector::This },
                     Effect::DealDamage {
                         to: Selector::EachPermanent(
                             R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
@@ -377,36 +383,30 @@ pub fn phyrexian_grimoire() -> CardDefinition {
     }
 }
 
-/// Reap — {1}{G} Instant. Slot 0 is the opponent; slots 1-4 are graveyard
-/// cards, each returned only if the opponent's black permanent count reaches
-/// that far (four is the practical ceiling for "up to X").
-///
-/// The graveyard slots carry `InYourGraveyard` because the card says "from
-/// your graveyard": a bare `Selector::Target(n)` declares no filter, so
-/// `target_filter_for_slot` never surfaced the slot and the four returns
-/// picked nothing at all.
+/// Reap — {1}{G} Instant. Slot 0 is the opponent, the rest graveyard cards, as many as that opponent's black permanents
+/// as it is cast.
 pub fn reap() -> CardDefinition {
     use crate::mana::g;
     let blacks = Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
         who: PlayerRef::Target(0),
         filter: R::HasColor(crate::mana::Color::Black),
     }));
-    let take = |slot: u8| Effect::If {
-        cond: Predicate::ValueAtLeast(blacks.clone(), Value::Const(slot as i32)),
-        then: Box::new(Effect::Move {
-            what: Selector::TargetFiltered { slot, filter: R::InYourGraveyard },
-            to: ZoneDest::Hand(PlayerRef::You),
-        }),
-        else_: Box::new(Effect::Noop),
-    };
     CardDefinition {
         name: "Reap",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::OptionalTargets {
-            min: 1,
-            body: Box::new(Effect::Seq(std::iter::once(crate::effect::shortcut::declare_target_opponent()).chain((1..=4).map(take)).collect())),
-        },
+        x_as_cast: Some(blacks),
+        effect: Effect::SlotGroups(vec![
+            crate::effect::shortcut::declare_target_opponent(),
+            Effect::CapTargetsAtX {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 20,
+                    min_targets: 0,
+                    filter: R::InYourGraveyard,
+                    effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
+                }),
+            },
+        ]),
         ..Default::default()
     }
 }
@@ -558,15 +558,15 @@ pub fn flowstone_sculpture() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::ChooseMode(vec![
-                Effect::AddCounter {
+            effect: crate::effect::shortcut::your_choice_of([
+                ("A +1/+1 counter", Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
-                },
-                grant(Keyword::Flying),
-                grant(Keyword::FirstStrike),
-                grant(Keyword::Trample),
+                }),
+                ("Flying", grant(Keyword::Flying)),
+                ("First strike", grant(Keyword::FirstStrike)),
+                ("Trample", grant(Keyword::Trample)),
             ]),
             ..Default::default()
         }],
@@ -659,6 +659,8 @@ fn rider_licid(
         effect: Effect::LicidAttach {
             host: target_filtered(R::Creature),
             end_cost: cost(&[color]),
+            // The two that trigger hurt the host's controller.
+            gift: triggers.is_empty(),
         },
         ..Default::default()
     }];
@@ -904,27 +906,27 @@ pub fn phyrexian_splicer() -> CardDefinition {
     artifact(
         "Phyrexian Splicer",
         cost(&[generic(2)]),
-        vec![ActivatedAbility {
-            mana_cost: cost(&[generic(2)]),
-            tap_cost: true,
-            effect: Effect::MoveChosenKeyword {
-                options: vec![
-                    Keyword::Flying,
-                    Keyword::FirstStrike,
-                    Keyword::Trample,
-                    Keyword::Shadow,
-                ],
-                from: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: crate::card::SelectionRequirement::Creature,
-                },
-                to: Selector::TargetFiltered {
-                    slot: 1,
-                    filter: crate::card::SelectionRequirement::Creature.and(crate::card::SelectionRequirement::OtherThanTargetSlot(0)),
-                },
-            },
-            ..Default::default()
-        }],
+        // "Choose an ability" is part of activating it, so one apiece.
+        [Keyword::Flying, Keyword::FirstStrike, Keyword::Trample, Keyword::Shadow]
+            .into_iter()
+            .map(|k| ActivatedAbility {
+                mana_cost: cost(&[generic(2)]),
+                tap_cost: true,
+                effect: Effect::Seq(vec![
+                    Effect::LoseKeyword {
+                        what: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::HasKeyword(k.clone())) },
+                        keyword: k.clone(),
+                        duration: Duration::EndOfTurn,
+                    },
+                    Effect::GrantKeyword {
+                        what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) },
+                        keyword: k,
+                        duration: Duration::EndOfTurn,
+                    },
+                ]),
+                ..Default::default()
+            })
+            .collect(),
     )
 }
 
@@ -980,16 +982,12 @@ pub fn echo_chamber() -> CardDefinition {
 /// Whim of Volrath — {U} Instant, buyback {2}. Rewrite one colour word or one
 /// basic land type on a permanent for the turn.
 pub fn whim_of_volrath() -> CardDefinition {
-    let what = || target_filtered(R::Permanent);
     CardDefinition {
         name: "Whim of Volrath",
         cost: cost(&[u()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Buyback(cost(&[generic(2)]))],
-        effect: Effect::ChooseMode(vec![
-            Effect::ReplaceColorWord { what: what(), duration: Duration::EndOfTurn },
-            Effect::ReplaceBasicLandType { what: what(), duration: Duration::EndOfTurn },
-        ]),
+        effect: crate::sets::decks::cmdr_kit::reword(R::Permanent, Duration::EndOfTurn),
         ..Default::default()
     }
 }
@@ -1084,7 +1082,7 @@ pub fn duplicity() -> CardDefinition {
     fn bin_the_pile() -> Effect {
         Effect::Move {
             what: Selector::CardsInZone {
-                who: PlayerRef::You,
+                who: PlayerRef::EachPlayer,
                 zone: crate::card::Zone::Exile,
                 filter: R::ExiledWithSource,
             },

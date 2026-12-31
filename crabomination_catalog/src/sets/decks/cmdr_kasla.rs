@@ -1,6 +1,6 @@
 //! Commander: the cards the **Divine Convocation** precon (MOC, Kasla, the
 //! Broken Halo) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kasla.rs`.
+//! `tests/recent_a/cmdr_kasla.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,
@@ -91,7 +91,7 @@ pub fn angel_of_salvation() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Convoke, Keyword::Flying],
         triggered_abilities: vec![etb(Effect::PreventNextDamageDivided {
             total: Value::Const(5),
-            filter: R::Any,
+            filter: R::any_target(),
             max_targets: 5,
         })],
         ..creature("Angel of Salvation", cost(&[generic(6), w(), w()]), vec![CreatureType::Angel], 5, 5)

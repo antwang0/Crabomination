@@ -37,6 +37,7 @@ fn cr_614_16_doubling_season_doubles_lizrog() {
     g.add_card_to_battlefield(0, catalog::doubling_season());
     let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.battlefield_find_mut(src).unwrap().add_counters(CounterType::PlusOnePlusOne, 3);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([9; 1].map(crabomination::decision::DecisionAnswer::Amount)));
     let lizrog = g.move_card_to_battlefield_for_test(0, catalog::galloping_lizrog());
     drain_stack(&mut g);
     // 3 removed -> 6 placed -> doubled to 12.

@@ -234,7 +234,7 @@ pub fn ravenous_amulet() -> CardDefinition {
                     },
                     Effect::AddCounter {
                         what: Selector::This,
-                        kind: CounterType::Charge,
+                        kind: CounterType::Soul,
                         amount: Value::ONE,
                     },
                 ]),
@@ -248,7 +248,7 @@ pub fn ravenous_amulet() -> CardDefinition {
                     who: Selector::Player(PlayerRef::EachOpponent),
                     amount: Value::CountersOn {
                         what: std::sync::Arc::new(Selector::This),
-                        kind: CounterType::Charge,
+                        kind: CounterType::Soul,
                     },
                 },
                 ..Default::default()

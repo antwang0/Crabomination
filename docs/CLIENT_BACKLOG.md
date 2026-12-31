@@ -40,13 +40,41 @@ kind needs arms in `counter_coins.rs` and `counter_tooltip.rs`.)
 Shipped rows were dropped in the same pass unless they carried an open
 residual; bodies are otherwise verbatim.
 
+## What a person could not do (2026-12-27) — shipped, with residuals
+
+The method: list what the engine has (`GameAction`, `ClientView`) and grep the client for each, then ask how each is
+*reached*; `CRAB_POD_LISTED=1` pods print the plays a bot makes that no list offers a person.
+
+- ✅ **The ability menu opens for whatever has a row in it** (`popups::has_ability_menu_entry`): it wanted an activated
+  ability, so a plain Vehicle couldn't be crewed, a Mount saddled, a morph turned up or a Room unlocked. **Equip** has a
+  row too (it was only the E key), and what can be equipped or crewed now glows. "Any player may activate" works on
+  another player's permanent.
+- ✅ **Ways to play** (`ClientView::play_ways`): foretold and plotted cards, adventurers in exile, delve, escape, mutate,
+  ninjutsu, casualty, companions and a dozen more, in the hand menu and the cast strip. Each row names its cost.
+- ✅ **Blocks**: a creature that can block several attackers may; a blocker clicked again is moved, and a right-click takes
+  the blocks back.
+- ✅ **Questions**: X, the cards that pay a cost, Phyrexian mana (mana or life), riot, devour, a wish's card, modes in words.
+- ✅ The log says what dealt each damage and previews any card it names; the end screen names the hardest hitter.
+- ✅ A card's own menu was under its hover preview: while a `ui_card_hover::CardMenu` is open, no table card previews.
+- ✅ **Aiming an ability, a loyalty ability or an Equipment rings its targets** (`ClientView::aims`, `game/aims.rs`,
+  `legal_target_filter::ring_the_aimed`) and says what it does. Only spells and triggers did: the highlight began on an
+  opponent an equip can't be aimed at. A filter the client can't judge no longer hides targets under a "non-", and your
+  own shrouded creature isn't ringed.
+- ✅ A menu row says what the ability does ("Target creature gains haste until end of turn", not "Grant keyword"), and a
+  prompt says what its target is ("another target nonblack creature with power 2 or less"): `view::ability_row_text`,
+  `SelectionRequirement::target_noun`. Costs, conditions and triggers too (`server/{cost_words,trigger_words}.rs`, `effect/words.rs`); `scripts/cost_rows.py` lists what still differs from the card. The rare ones too since 2026-12-27 (`effect/words_rare.rs`); `recent_b::spoken_words::few_abilities_have_no_words` counts the abilities that still go by their variant's name.
+- ✅ The log speaks to you ("You added", "your graveyard", "You win") and is in the past tense throughout.
+- Seen on a screen: the Vehicle's crew row, the violet glow, the Greaves equipped by mouse. The rest is checked by unit tests over
+  projected views.
+
 ## Open, seen while fixing batch 25's client items (2026-12-23)
 
-- `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
 - winit 0.30.13 panics now and then when the mouse is unplugged on Wayland ("failed to get pointer data", a pointer event
   after the release; once in ~100 unplugs in a nested KWin, 2026-12-24, with and without `deck_drop::wayland`).
 - A pod's Medium and Hard are the same bot. In a duel Medium beats Easy 87 % (FRA) and 72 % (SOS) of the time, and Hard beats
   Medium 76 % and 68 % (ML_NOTES x77, 2026-12-25).
+- Not seen on screen: a library's playable top card on the graveyard's cast strip (`ClientView::zone_plays`, Future Sight,
+  Crucible of Worlds), 2026-12-26; its tests pass.
 - Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
   buttons, chess clock, animated and transformed cards, pad input.
 
@@ -185,11 +213,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
   first (unchoosable ones folded away, not dimmed in place).
 - ✅ **Scry / surveil / order by drag** (2026-12-25). Seen: per-tile ← → buttons and a
   click-to-toggle "Top" caption. Two rows (top, bottom) and drag between.
-- **Remember a trigger order.** No "always this order" for the same set of
-  sources (grep: nothing stores one).
-- **Ask for attention.** No `request_user_attention` anywhere: a bot search
-  or a remote player ends while the window is behind another and nothing
-  says it is your move (the YourTurn sound cue is the only signal).
+- ✅ **Remember a trigger order**: "Always use this order" (`decision_ui::order`), undone in the Esc menu.
+- ✅ **Ask for attention**: the window asks when a move is yours and it is behind another (`systems::attention`).
 
 **B. Reading the table**
 - ✅ **HUD chips explain themselves on hover** (2026-12-13). A generic
@@ -210,10 +235,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
   of your turn, three lines — played, cast, attacked, life change — from the
   events the log already has. The log itself is half "Step → …" lines in a
   bot pod (seen), which is the event-filter ⏳ below.
-- **Pods: follow the active seat.** Keys 1-6 move the camera; nothing moves
-  it for you. Option: lean toward the active opponent's board on their
-  turn, home on yours. And once you're out (seen): your empty quarter stays
-  reserved — refit to the seats left.
+- 🟡 **Pods: follow the active seat.** ✅ Settings, "Follow the turn (pods)", off by default: the camera leans toward the board of whoever's
+  turn it is (`camera_zoom::lean_pose`, 2026-12-28). Open: once you're out (seen) your empty quarter stays reserved — refit to the seats left.
 - **A place for the player as a target.** Seen (`--combat plan`): attack
   arrows end on a ring floating over the opponent's back-row lands.
 
@@ -221,13 +244,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **Modern is one matchup.** Read: `build_demo_state()` — BRG combo vs
   Goryo's Vengeance, every game, unless a decklist is imported. A duel deck
   picker like Commander's (stock lists + Your Decks, and the bot's deck).
-- **Sealed: open a pool and build it.** Read: Sealed deals two generated
-  decks (`CRAB_SEALED_DECK` is the only way to bring one). The draft
-  deckbuilder on a six-pack pool, starting from the learned builder's list
-  (`sealed_opponent_build`) with a "Suggest" button.
-- **Opponent strength.** Read (`menu/bots.rs`): one pilot, env vars only.
-  Random, heuristic and the net search all exist; the menu needs the
-  dial (TODO's "Multiple Difficulty Levels" predates the bots).
+- ✅ **Sealed: open a pool and build it** ("Open a Sealed Pool", `deck_builder::NewDeck::Pool`).
+- ✅ **Opponent strength** — see the section below.
 - ✅ **Deck picker rows** (2026-12-25: tiles, without the side pane). Seen: text only, "(GU)" where the client has mana
   pips, long names wrap and clip ("Zndrsplt/Okaun"). Pips, sort by power /
   colour filter, and a side pane: commander art, Oracle text, curve, the 99.
@@ -241,8 +259,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
   groups by what they are about (2026-12-25, "Puzzles").
 - ✅ **Win chance over the game** is the strip in a replay's panel (see
   "Replays"), with the turning points under it.
-- **Spectate controls.** A bots-only match follows the Settings speed slider
-  (`systems::watching`); it still has no pause or step. Its replay has both.
+- ✅ **Spectate controls** (2026-12-28): a watched match of bots has Pause (the pass key) and Next Move (`watching::PaceButton`).
 - ✅ **Log: copy / save / search** (2026-12-24, see "Twelve at once").
 - ✅ **Draft** (2026-12-25, without a grade chip). Seen: pick help is a "#12" in small type at the card's foot,
   picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
@@ -256,9 +273,9 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **Small windows.** Seen at 1280x720: the hint panel's last line runs off
   the bottom edge; a duel hand shows its top half only; in a pod the P/T
   chips are as big as the cards (chips don't scale with card size).
-- **Mulligan prompt.** "Mulligan N — keep this hand?" could count lands /
-  spells and say play or draw.
-- **Raw ids in the log.** Seen: "Bot 1 drew #197" (with D's raw-text items).
+- ✅ **Mulligan prompt** (2026-12-28): it counts lands, says what a keep and another mulligan put on the bottom, and no longer tells the first
+  player of a pod that they skip a draw (CR 103.5c, 103.8c).
+- ✅ **Raw ids in the log** are names.
 
 ## Code audit, ten areas (2026-11-23) — fixed (the last of it 2026-12-22)
 
@@ -592,7 +609,8 @@ Left:
 
 - ⏳ A chosen printing of a card (**Art** in the deck builder) shows in your look for
   you only; others see the picture they have of it.
-- ⏳ Bots have no looks.
+- ⏳ Bots have no mat or back; in a Commander game their portrait is their commander, as is that of
+  anyone who picked none (`view::look_of`).
 - ⏳ The reason speaks of casting a card the ordinary way. A card whose other half or
   other cost could still be paid for says nothing.
 - ⏳ A browser keeps no unfinished games: the journal is a file.
@@ -788,9 +806,8 @@ browser, a gamepad, more than two people.
 - ✅ The deck builder says what the server has to say: who left, or that that was
   too much chat at once. None of its shortcuts work while the chat has the
   keyboard.
-- ⏳ The chat shows its last eight lines or so and can't be scrolled. What was said
-  at the table isn't in the match's log. The card shown large under the pointer
-  can cover the panel.
+- ⏳ The card shown large under the pointer can cover the panel. (The chat scrolls
+  back 300 lines, and what was said at the table opens the match's log.)
 
 ## Sealed with friends (2026-12-23) — shipped, with residuals
 

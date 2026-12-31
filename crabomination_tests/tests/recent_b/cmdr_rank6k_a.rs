@@ -324,6 +324,7 @@ fn cartouche_of_ambition_buffs_and_shrinks() {
     let bear = ready(&mut g, 0, catalog::grizzly_bears());
     let foe = ready(&mut g, 1, catalog::grizzly_bears());
     let c = g.add_card_to_hand(0, catalog::cartouche_of_ambition());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     cast(&mut g, c, Some(Target::Permanent(bear)));
     assert_eq!(pt(&g, bear), (3, 3));
     assert!(

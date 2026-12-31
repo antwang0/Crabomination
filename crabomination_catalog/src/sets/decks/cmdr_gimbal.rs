@@ -1,6 +1,6 @@
 //! Commander: the cards the **Tinker Time** precon (MOC, Gimbal, Gremlin
 //! Prodigy) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_gimbal.rs`.
+//! `tests/recent_a/cmdr_gimbal.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
@@ -348,7 +348,7 @@ pub fn rashmi_and_ragavan() -> CardDefinition {
                     x: Value::Diff(std::sync::Arc::new(artifacts), std::sync::Arc::new(Value::ONE)),
                     body: Box::new(Effect::CastWithoutPayingImmediate {
                         what: Selector::ExiledThisResolution {
-                            filter: R::Nonland.and(R::ManaValueAtMostXFromCost),
+                            filter: R::ManaValueAtMostXFromCost.as_a_spell(),
                         },
                         source_zone: crate::card::Zone::Exile,
                         exile_after: false,

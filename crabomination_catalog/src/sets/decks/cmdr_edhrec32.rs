@@ -325,7 +325,7 @@ pub fn metamorphic_alteration() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        as_enters_effect: Some(Effect::ChoosePermanentForSource { filter: R::Creature }),
+        as_enters_effect: Some(Effect::ChoosePermanentForSource { optional: false, filter: R::Creature }),
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature is a copy of the chosen creature.",
             effect: StaticEffect::AttachedIsCopyOfChosen,

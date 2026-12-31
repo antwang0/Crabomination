@@ -806,14 +806,34 @@ fn two_v_two_rejects_attack_on_teammate_planeswalker() {
     .expect("seat 0 may attack opposing-team Karn");
 }
 
+/// CR 802.4a — with turns of their own (Team vs. Team, Emperor), a teammate's
+/// creature can't block for the player attacked, "blocks if able" or not.
+#[test]
+fn cr_802_4a_a_teammate_blocks_only_for_itself() {
+    let mut g = multi_player_game(4);
+    g.assign_teams(vec![vec![0, 1], vec![2, 3]]).unwrap();
+    let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let screen = g.add_card_to_battlefield(3, catalog::razorgrass_screen());
+    g.clear_sickness(attacker);
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(2) }])).unwrap();
+    g.step = TurnStep::DeclareBlockers;
+    assert!([2, 3].map(|s| g.may_declare_blocks(s)) == [true, false]);
+    g.priority.player_with_priority = 2;
+    assert!(!g.would_accept(GameAction::DeclareBlockers(vec![(screen, attacker)])));
+    g.perform_action(GameAction::DeclareBlockers(vec![])).expect("the Screen isn't asked");
+}
+
 /// 2v2: when the active player attacks one opposing-team seat, the
 /// *other* member of the defending team may block on their teammate's
-/// behalf. Pre-Phase-D the blocker.controller had to equal the exact
-/// defending seat; now any same-team member can block.
+/// behalf where the team's turns are shared (CR 805.10d). Pre-Phase-D the
+/// blocker.controller had to equal the exact defending seat.
 #[test]
 fn two_v_two_teammate_can_block_for_partner() {
     let mut g = multi_player_game(4);
     g.assign_teams(vec![vec![0, 1], vec![2, 3]]).unwrap();
+    g.shared_team_turns = true;
     let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.clear_sickness(attacker);
     // The teammate-blocker is controlled by seat 3, but attack targets
@@ -1576,7 +1596,7 @@ fn cr_506_4_a_token_warp_world_shuffles_away_leaves_combat() {
         .expect("attack");
     assert!(g.attacking().iter().any(|a| a.attacker == token));
     let ctx = EffectContext::for_ability(token, 0, None);
-    g.resolve_effect(&crabomination::effect::Effect::WarpWorld, &ctx).expect("Warp World");
+    g.resolve_effect(&crabomination::effect::Effect::WarpWorld { planeswalkers: false }, &ctx).expect("Warp World");
     assert!(g.battlefield_find(token).is_none(), "the token ceased to exist");
     assert!(g.attacking().iter().all(|a| a.attacker != token), "and is no longer attacking");
 }

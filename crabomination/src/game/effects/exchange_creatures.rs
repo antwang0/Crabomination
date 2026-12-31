@@ -29,7 +29,7 @@ impl GameState {
                 .filter(|c| c.controller == p && g.computed_is_creature(c))
                 .map(|c| {
                     let cp = g.computed_permanent(c.id);
-                    (cp.map_or(0, |cp| cp.power + cp.toughness), c.id, c.definition.name.to_string())
+                    (cp.map_or(0, |cp| cp.power.saturating_add(cp.toughness)), c.id, c.definition.name.to_string())
                 })
                 .collect();
             v.sort_by_key(|&(w, id, _)| (w, id));

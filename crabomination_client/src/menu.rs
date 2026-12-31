@@ -31,7 +31,7 @@ use crabomination::mana::{Color as MtgColor, ColorSet};
 use crabomination::sos_mode::College;
 use crabomination::invite::{self, JoinTarget};
 use crabomination::net::LobbyFormat;
-use crabomination::variant::Variant;
+use crabomination::variant::{Difficulty, Variant};
 use crabomination::server::game_record::Journal;
 use crabomination::server::{
     Bot, ClientChannel, HeuristicBot, MatchOptions, Resumed, SeatOccupant, run_match_full, run_match_with, seat_pair,
@@ -693,6 +693,8 @@ pub(crate) struct MenuFields {
     pub(crate) duel_decks: Decks,
     pub(crate) variant: Variant,
     pub(crate) lead: Lead,
+    /// Of a challenge deck.
+    pub(crate) difficulty: Difficulty,
     /// One of the player's own cubes (`crate::cubes`), by its name, in place of
     /// the built-in one.
     pub(crate) cube: Option<DeckName>,
@@ -737,6 +739,7 @@ impl Default for MenuFields {
             duel_decks: Decks::default(),
             variant: Variant::None,
             lead: Lead::You,
+            difficulty: Default::default(),
             cube: None,
         }
     }
@@ -1182,6 +1185,9 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
         load_champion_once();
     }
     let mut state = crate::layout_harness::fixture_state(seats, args.partners, args.hand);
+    if let Some(def) = args.own_menu.as_deref().and_then(crabomination::catalog::lookup_by_name) {
+        state.add_card_to_battlefield(0, def);
+    }
     if let Some(depth) = args.stack {
         crate::layout_harness::put_spells_on_stack(&mut state, depth);
     }

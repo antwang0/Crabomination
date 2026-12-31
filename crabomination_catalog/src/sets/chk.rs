@@ -79,17 +79,20 @@ pub fn kodamas_might() -> CardDefinition {
     }
 }
 
-/// Hinder — {1}{U}{U} Instant. Counter target spell; its owner puts it on the
-/// top or bottom of their library instead of the graveyard.
+/// Hinder — {1}{U}{U} Instant. Counter target spell; it goes to the top or bottom of its
+/// owner's library, as you choose, instead of the graveyard.
 pub fn hinder() -> CardDefinition {
     CardDefinition {
         name: "Hinder",
         cost: cost(&[generic(1), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::CounterSpellToZone {
-            what: target_filtered(SelectionRequirement::IsSpellOnStack),
-            zone: crate::effect::CounteredSpellZone::OwnerLibraryTopOrBottom,
-        },
+        effect: crate::effect::shortcut::your_choice_of([
+            ("Bottom of its owner's library", crate::effect::CounteredSpellZone::OwnerLibraryBottom),
+            ("Top of its owner's library", crate::effect::CounteredSpellZone::OwnerLibraryTop),
+        ]
+        .map(|(label, zone)| {
+            (label, Effect::CounterSpellToZone { what: target_filtered(SelectionRequirement::IsSpellOnStack), zone })
+        })),
         ..Default::default()
     }
 }
@@ -466,15 +469,15 @@ pub fn kodama_of_the_center_tree() -> CardDefinition {
             creature_type: CreatureType::Spirit,
         }),
         // Soulshift X (2005 rulings): X is the Spirits you controlled just
-        // before it died, itself included, so it may return itself. Read as its
-        // last-known power (its CDA) — exact unless it was pumped.
+        // before it died, itself included, so it may return itself: its
+        // characteristic-defining power, pumps and counters aside.
         triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::MayDo {
             description: "Soulshift X — return a Spirit from your graveyard".to_string(),
             body: Box::new(Effect::Move {
                 what: target_filtered(
                     SelectionRequirement::InYourGraveyard
                         .and(SelectionRequirement::HasCreatureType(CreatureType::Spirit))
-                        .and(SelectionRequirement::ManaValueAtMostSourcePower),
+                        .and(SelectionRequirement::ManaValueAtMostSourceBasePower),
                 ),
                 to: ZoneDest::Hand(PR::You),
             }),
@@ -1455,14 +1458,16 @@ pub fn jugan_the_rising_star() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![crate::effect::shortcut::on_dies(
-            Effect::DistributeCounters {
+        // "You may distribute."
+        triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::DistributeCounters {
                 total: Value::Const(5),
                 counter: CounterType::PlusOnePlusOne,
                 filter: SelectionRequirement::Creature,
                 max_targets: 5,
-            },
-        )],
+            }),
+        })],
         ..Default::default()
     }
 }
@@ -3664,7 +3669,7 @@ pub fn otherworldly_journey() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Instant],
         subtypes: arcane(),
-        effect: Effect::ExileReturnNextEndStep { loyalty: false,
+        effect: Effect::ExileReturnNextEndStep { loyalty: false, any_type: true,
             what: target_filtered(SelectionRequirement::Creature),
         },
         ..Default::default()
@@ -5933,10 +5938,8 @@ pub fn budoka_gardener() -> CardDefinition {
                     card_types: vec![CardType::Creature],
                     colors: vec![Color::Green],
                     subtypes: spirit(vec![CreatureType::Elemental]),
-                    static_abilities: vec![crate::card::StaticAbility {
-                        description: "This creature's power and toughness are each equal to the number of lands you control.",
-                        effect: crate::card::StaticEffect::SelfBasePtFromValue { power: lands_you_control(), toughness: lands_you_control() },
-                    }],
+                    // "Where X is": counted once, as it is made.
+                    dynamic_pt: Some((lands_you_control(), lands_you_control())),
                     ..Default::default()
                 }),
             },

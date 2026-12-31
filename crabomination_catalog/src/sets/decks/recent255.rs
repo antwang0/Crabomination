@@ -1,6 +1,6 @@
 //! MKM (Murders at Karlov Manor) Case enchantments — second batch.
 //! Cases ride `CardDefinition.case` (`CaseData.to_solve` at the end step,
-//! `solved_*` once solved). Tests in `tests/recent_b/recent255.rs`.
+//! `solved_*` once solved). Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

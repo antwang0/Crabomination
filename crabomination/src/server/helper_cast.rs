@@ -143,6 +143,58 @@ pub(super) fn pick_waterbend_cast(state: &GameState, seat: usize) -> Option<BotS
     None
 }
 
+/// CR 701.67 / 702.51 — Commander games only: an ability whose cost helpers may tap for (Geyser
+/// Leaper, Heirloom Epic), paid with idle creatures and artifacts where mana alone falls short.
+pub(super) fn pick_waterbend_ability(state: &GameState, seat: usize) -> Option<GameAction> {
+    if state.players[seat].commanders.is_empty() || state.step != TurnStep::PostCombatMain {
+        return None;
+    }
+    for source in state.battlefield.iter().filter(|c| c.controller == seat) {
+        for (ability_index, ab) in source.definition.activated_abilities.iter().enumerate() {
+            if !(ab.waterbend || ab.convoke) || ab.mana_cost.has_x() {
+                continue;
+            }
+            let (target, additional_targets) = if ab.effect.requires_target() {
+                let (t, extras) = state.auto_targets_for_effect_all_slots(&ab.effect, seat, None);
+                if t.is_none() {
+                    continue;
+                }
+                (t, extras)
+            } else {
+                (None, Vec::new())
+            };
+            let mut helpers: Vec<(bool, i32, CardId)> = state
+                .battlefield
+                .iter()
+                .filter(|h| h.controller == seat && !h.tapped && !(ab.tap_cost && h.id == source.id))
+                .filter_map(|h| {
+                    let creature = state.computed_is_creature(h);
+                    let fits = creature || !ab.convoke && state.computed_has_card_type(h, crate::card::CardType::Artifact);
+                    let mana = h.definition.activated_abilities.iter().any(|a| crate::game::actions::is_mana_ability(&a.effect));
+                    fits.then_some((mana, if creature { h.power() } else { -1 }, h.id))
+                })
+                .collect();
+            helpers.sort_unstable();
+            let cost = if ab.convoke { ab.mana_cost.cmc() } else { ab.mana_cost.generic_total() };
+            // The fewest that pay for it, and not the whole team home on defence.
+            for n in 1..=helpers.len().min(cost as usize) {
+                let action = GameAction::ActivateAbilityWaterbend {
+                    card_id: source.id,
+                    ability_index,
+                    target: target.clone(),
+                    additional_targets: additional_targets.clone(),
+                    x_value: None,
+                    helpers: helpers[..n].iter().map(|h| h.2).collect(),
+                };
+                if state.would_accept(action.clone()) {
+                    return Some(action);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn plain(card_id: CardId) -> GameAction {
     GameAction::CastFromCommandZone {
         card_id,
@@ -162,7 +214,7 @@ type ColorFit = Box<dyn Fn(&[crate::mana::Color]) -> bool>;
 /// (one per colored pip they can cover first, then generic) and delve cards,
 /// enough between them for its whole cost plus `tax` — `None` if a spell that
 /// can't spend mana can't be paid in full.
-fn payment(state: &GameState, seat: usize, card: &CardInstance, tax: u32) -> Option<(Vec<CardId>, Vec<CardId>)> {
+pub(crate) fn payment(state: &GameState, seat: usize, card: &CardInstance, tax: u32) -> Option<(Vec<CardId>, Vec<CardId>)> {
     let kw = &card.definition.keywords;
     let (convoke, improvise, delve) =
         (kw.has_kw(&Keyword::Convoke), kw.has_kw(&Keyword::Improvise), kw.has_kw(&Keyword::Delve));

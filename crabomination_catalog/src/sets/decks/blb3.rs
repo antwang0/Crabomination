@@ -1,5 +1,5 @@
 //! Bloomburrow gap batch — the mythic legends and Ral. Tests in
-//! `tests/recent_b/blb3.rs`.
+//! `tests/recent_a/blb3.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

@@ -955,7 +955,19 @@ pub fn world_queller() -> CardDefinition {
             effect: Effect::MayDo {
                 description: "Choose a card type; each player sacrifices a permanent of it".into(),
                 body: Box::new(Effect::Seq(vec![
-                    Effect::ChooseCardTypeForSource,
+                    Effect::ChooseCardTypeFromForSource {
+                        options: vec![
+                            CardType::Creature,
+                            CardType::Artifact,
+                            CardType::Enchantment,
+                            CardType::Planeswalker,
+                            CardType::Land,
+                            CardType::Battle,
+                            CardType::Kindred,
+                            CardType::Instant,
+                            CardType::Sorcery,
+                        ],
+                    },
                     Effect::Sacrifice {
                         who: Selector::Player(PlayerRef::EachPlayer),
                         count: Value::Const(1),

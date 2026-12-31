@@ -263,7 +263,7 @@ fn a_target_player_effect_offers_no_permanent() {
 #[test]
 fn every_targeting_spell_or_ability_says_what_it_targets() {
     /// Effects whose slot is a spell or ability on the stack.
-    const SPELL_TARGETING: [&str; 16] = [
+    const SPELL_TARGETING: [&str; 17] = [
         "CounterSpell",
         "CounterSpellIfNameExiledWithSource",
         "CounterSpellExileSameNamed",
@@ -280,6 +280,7 @@ fn every_targeting_spell_or_ability_says_what_it_targets() {
         "CopySpell",
         "CounterSpellExileMayPlayFree",
         "ChooseNewTargetsForSpell",
+        "ChangeTargetsOfSpell",
     ];
     fn holds_spell_target(v: &Value) -> bool {
         match v {
@@ -1029,6 +1030,8 @@ fn every_reanimating_move_says_which_zone_its_target_is_in() {
     // Wail of War's second mode names its zone on its own `ApplyToTargets`; the
     // slot walker, asked of the whole card, answers with the first mode's opponent.
     bad.retain(|r| !r.starts_with("Wail of War "));
+    // Reap's cards say `InYourGraveyard` in their own slot group; the walker answers with the first group's opponent.
+    bad.retain(|r| !r.starts_with("Reap "));
     assert!(
         bad.is_empty(),
         "{} reanimating bodies name no zone, so their target can be a \
@@ -1254,7 +1257,22 @@ fn the_primary_target_filter_agrees_with_the_slot_walker_on_slot_zero() {
             bodies.push(("loyalty", &l.effect));
         }
         for (kind, body) in bodies {
-            let Some(slot0) = body.target_filter_for_slot(0) else { continue };
+            let Some(slot0) = body.target_filter_for_slot(0) else {
+                // The cast checks the slot walker alone: Chef's Kiss took a creature for its target spell,
+                // Flash Foliage any creature at all. (A kicked branch has its filter kicked; a slot past 0
+                // is the primary walker's when 0 is bound; a trigger's target is picked off the primary one.)
+                let kicked = body.target_filter_for_slot_in_mode_kicked(0, None, true).is_some();
+                if kind != "triggered"
+                    && !kicked
+                    && body.requires_target()
+                    && let Some(p) = body.primary_target_filter()
+                    && body.target_filter_for_slot(1) != Some(p)
+                    && !matches!(def.name, "Lorehold Revival" | "Lorehold Searing Wisdom")
+                {
+                    bad.push(format!("{} ({kind}) — slot 0 has no filter but the primary walker says {p:?}", def.name));
+                }
+                continue;
+            };
             covered += 1;
             match body.primary_target_filter() {
                 None => bad.push(format!("{} ({kind}) — slot 0 is {slot0:?}", def.name)),
@@ -1739,7 +1757,7 @@ fn every_wrapper_the_census_recurses_into_surfaces_its_slot_filter() {
         ("AtNextEndStep", Effect::AtNextEndStep { body: b(aimed()) }),
         ("AtYourNextUpkeep", Effect::AtYourNextUpkeep { body: b(aimed()) }),
         ("ChooseSector", Effect::ChooseSector { body: b(aimed()) }),
-        ("RevealUntilNonlandThen", Effect::RevealUntilNonlandThen { then: b(aimed()) }),
+        ("RevealUntilNonlandThen", Effect::RevealUntilNonlandThen { then: b(aimed()), any_order: true }),
         ("ChooseCreatureTypeThen", Effect::ChooseCreatureTypeThen {
             who: me(), then: b(aimed()),
         }),

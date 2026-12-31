@@ -1,6 +1,6 @@
 //! Bloomburrow gap batch — an expend Raccoon lord, and two Gift spells (a
 //! flicker-removal instant and a gift wrath). Tests in
-//! `tests/recent_b/recent285.rs`.
+//! `tests/recent_a/recent_283_290.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Gift, SelectionRequirement as R, Subtypes,
@@ -36,7 +36,7 @@ pub fn parting_gust() -> CardDefinition {
         cost: cost(&[w(), w()]),
         card_types: vec![CardType::Instant],
         // No gift: exile-and-return (with a +1/+1 counter) at the next end step.
-        effect: Effect::ExileReturnNextEndStep { loyalty: false,
+        effect: Effect::ExileReturnNextEndStep { loyalty: false, any_type: true,
             what: target_filtered(R::Creature.and(R::NotToken)),
         },
         gift: Some(Box::new(Gift {

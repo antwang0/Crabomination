@@ -78,6 +78,7 @@ pub(crate) fn accumulate_payload_colors(pool: &ManaPayload, set: &mut crate::man
         | ManaPayload::AnyColorOfSource
         | ManaPayload::AnyColorAmongExiledWithSource
         | ManaPayload::AnyColorAmongYourPermanents
+        | ManaPayload::AnyColorAmongPermanents
         | ManaPayload::OneOfEachColorAmongYourPermanents
         | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
         | ManaPayload::OneOfEachColorAmongExiledWithSource => *set = crate::mana::ColorSet::all(),
@@ -175,6 +176,7 @@ pub(crate) fn palette_is_live(eff: &Effect) -> bool {
             | ManaPayload::AnyColorAmongLegendaryCreatureCardsInYourGraveyard
             | ManaPayload::AnyColorAmongCardsInYourGraveyard
             | ManaPayload::AnyColorAmongYourPermanents
+            | ManaPayload::AnyColorAmongPermanents
             | ManaPayload::OneOfEachColorAmongYourPermanents
             | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
             | ManaPayload::AnyColorAmongExiledWithSource

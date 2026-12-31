@@ -1,6 +1,6 @@
 //! Commander: the cards the **Limit Break** precon (FIC, Final Fantasy VII,
 //! Cloud, Ex-SOLDIER) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_cloud_fic.rs`.
+//! `tests/recent_a/cmdr_cloud_fic.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, ConditionalEquipBonus, CounterType, CreatureType,
@@ -109,7 +109,7 @@ pub fn avalanche_of_sector_7() -> CardDefinition {
             event: EventSpec::new(kind, EventScope::OpponentControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Artifact }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::ONE,
             },
         })

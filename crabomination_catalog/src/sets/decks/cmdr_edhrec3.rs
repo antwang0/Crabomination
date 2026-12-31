@@ -715,6 +715,9 @@ pub fn emergent_ultimatum() -> CardDefinition {
                 chosen_to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Shuffled },
                 rest_to: ZoneDest::ExileWithSourceStamp,
                 filter: Some(R::Monocolored),
+                exact: false,
+                any_names: false,
+                unlike: false,
             },
             Effect::CastAnyOrderWithoutPaying {
                 what: Selector::CardExiledWithSource,
@@ -922,24 +925,19 @@ pub fn orcus_prince_of_undeath() -> CardDefinition {
         },
         Effect::LoseLife { who: Selector::You, amount: Value::XFromCost },
     ]);
-    let reanimate = Effect::WithX {
-        x: Value::XFromCost,
-        body: Box::new(Effect::ReflexiveTrigger {
-            body: Box::new(Effect::CapTargetsAt {
-                amount: Value::XFromCost,
-                body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
-                    min_targets: 0,
-                    filter: R::Creature.and(R::InYourGraveyard).and(R::SlotsTotalManaValueAtMostX),
-                    effect: Box::new(Effect::Seq(vec![
-                        Effect::Move {
-                            what: Selector::Target(0),
-                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                        },
-                        Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
-                    ])),
-                }),
-            }),
+    let reanimate = Effect::CapTargetsAt {
+        amount: Value::XFromCost,
+        body: Box::new(Effect::ApplyToTargets {
+            max_targets: 15,
+            min_targets: 0,
+            filter: R::Creature.and(R::InYourGraveyard).and(R::SlotsTotalManaValueAtMostX),
+            effect: Box::new(Effect::Seq(vec![
+                Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                },
+                Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
+            ])),
         }),
     };
     CardDefinition {
@@ -1215,6 +1213,9 @@ pub fn burning_rune_demon() -> CardDefinition {
                 chosen_to: ZoneDest::Hand(PlayerRef::You),
                 rest_to: ZoneDest::Graveyard,
                 filter: Some(R::Not(std::sync::Arc::new(R::HasName("Burning-Rune Demon".into())))),
+                exact: true,
+                any_names: false,
+                unlike: false,
             }),
         })],
         ..creature(
@@ -2250,15 +2251,20 @@ pub fn world_at_war() -> CardDefinition {
         cost: cost(&[generic(3), r(), r()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Rebound],
-        effect: Effect::Seq(vec![
-            Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
-            Effect::AtTheAddedCombat {
-                body: Box::new(Effect::Untap {
-                    what: Selector::EachPermanent(R::Creature.and(R::AttackedThisTurn)),
-                    up_to: None,
-                }),
-            },
-        ]),
+        // Cast in a third main phase, it adds nothing (its ruling): the second is over.
+        effect: Effect::If {
+            cond: Predicate::IsFirstCombatPhaseThisTurn,
+            then: Box::new(Effect::Seq(vec![
+                Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
+                Effect::AtTheAddedCombat {
+                    body: Box::new(Effect::Untap {
+                        what: Selector::EachPermanent(R::Creature.and(R::AttackedThisTurn)),
+                        up_to: None,
+                    }),
+                },
+            ])),
+            else_: Box::new(Effect::Noop),
+        },
         ..Default::default()
     }
 }
@@ -2399,13 +2405,7 @@ pub fn maximum_carnage() -> CardDefinition {
         saga_chapters: vec![
             (
                 1,
-                Effect::Seq(vec![
-                    Effect::Goad { what: Selector::EachPermanent(R::Creature) },
-                    Effect::WheneverCreatureEntersUntilYourNextTurn {
-                        filter: R::Creature,
-                        body: Box::new(Effect::Goad { what: Selector::TriggerSource }),
-                    },
-                ]),
+                Effect::AttackElsewhereUntilYourNextTurn { opponents_only: false },
             ),
             (
                 2,
@@ -2628,49 +2628,12 @@ fn loyalty(cost: i32, effect: Effect) -> LoyaltyAbility {
     LoyaltyAbility { loyalty_cost: cost, effect, ..Default::default() }
 }
 
-/// CR 701.71a — "empower Jace N": with no Jace planeswalker token, create a
-/// blue one with 0 loyalty, "[−1]: Surveil 1" and "[−3]: Draw a card"; then
-/// put N loyalty counters on a Jace token you control.
-fn empower_jace(n: i32) -> Effect {
-    use crate::card::CounterType;
-    let jace_token = || R::IsToken.and(R::HasPlaneswalkerType(PlaneswalkerSubtype::Jace)).and(R::ControlledByYou);
-    Effect::Seq(vec![
-        Effect::If {
-            cond: Predicate::ValueAtMost(
-                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(jace_token()))),
-                Value::Const(0),
-            ),
-            then: Box::new(Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: Arc::new(TokenDefinition {
-                    name: "Jace".into(),
-                    card_types: vec![CardType::Planeswalker],
-                    colors: vec![Color::Blue],
-                    subtypes: Subtypes { planeswalker_subtypes: vec![PlaneswalkerSubtype::Jace], ..Default::default() },
-                    loyalty_abilities: vec![
-                        loyalty(-1, Effect::Surveil { who: PlayerRef::You, amount: Value::ONE }),
-                        loyalty(-3, Effect::Draw { who: Selector::You, amount: Value::ONE }),
-                    ],
-                    ..Default::default()
-                }),
-            }),
-            else_: Box::new(Effect::Noop),
-        },
-        Effect::AddCounter {
-            what: Selector::GreatestPowerTopN { filter: jace_token(), count: Value::ONE },
-            kind: CounterType::Loyalty,
-            amount: Value::Const(n),
-        },
-    ])
-}
-
 /// Sanctum Lurker — {2}{B} 3/2 Horror. ETB: empower Jace 1. Your
 /// planeswalkers survive 0 loyalty (CR 704.5i) and have "[+2]: 1 damage to
 /// each opponent and you gain 1 life."
 pub fn sanctum_lurker() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(empower_jace(1))],
+        triggered_abilities: vec![etb(Effect::EmpowerJace { who: PlayerRef::You, count: Value::ONE })],
         static_abilities: vec![
             StaticAbility {
                 description: "Planeswalkers you control aren't put into their owners' graveyards for having 0 loyalty.",
@@ -3197,7 +3160,7 @@ pub fn wheel_of_misfortune() -> CardDefinition {
         name: "Wheel of Misfortune",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::WheelOfMisfortune { max: 20 },
+        effect: Effect::WheelOfMisfortune { max: 999 },
         ..Default::default()
     }
 }
@@ -3832,7 +3795,7 @@ pub fn maralen_fae_ascendant() -> CardDefinition {
                 Effect::ExileTopAndGrantMayPlay {
                     who: PlayerRef::Target(0),
                     count: Value::Const(2),
-                    duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                    duration: crate::card::MayPlayDuration::ThisTurnWhileSource { source: crate::card::CardId(0) },
                     pay_any_color: false,
                     max_mana_value: None,
                     pay_own_cost: false,

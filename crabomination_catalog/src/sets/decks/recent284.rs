@@ -1,7 +1,7 @@
 //! Bloomburrow permanent **Gift** cards (CR 702.165) on the new
 //! `Predicate::SourceGiftPromised` gate: an ETB clause keys on whether the gift
 //! was promised at cast (Scrapshooter fires only when it was; Kitnap's stun
-//! only when it wasn't). Tests in `tests/recent_b/recent284.rs`.
+//! only when it wasn't). Tests in `tests/recent_a/recent_283_290.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, Gift, Keyword,

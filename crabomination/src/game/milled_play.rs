@@ -31,7 +31,7 @@ impl GameState {
     fn kagha_reaches(&self, p: usize, card_id: CardId) -> bool {
         !self.players[p].milled_once_used_this_turn
             && self.milled_static(p, |e| matches!(e, StaticEffect::MayPlayOwnMilledPermanentOncePerTurn))
-            && self.players[p].milled_ids_this_turn.contains(&card_id)
+            && self.players[p].binned_from_library_this_turn.contains(&card_id)
             && self.players[p].graveyard.iter().any(|c| c.id == card_id && c.definition.is_permanent())
     }
 
@@ -40,7 +40,7 @@ impl GameState {
     pub(crate) fn milled_play_owner(&self, p: usize, card_id: CardId) -> Option<usize> {
         if self.coram_live(p)
             && let Some(o) = (0..self.players.len()).find(|&o| {
-                self.players[o].milled_ids_this_turn.contains(&card_id)
+                self.players[o].binned_from_library_this_turn.contains(&card_id)
                     && self.players[o].graveyard.iter().any(|c| c.id == card_id)
             })
         {
@@ -83,43 +83,16 @@ impl GameState {
         if blocked {
             return None;
         }
-        let at = self.graveyard_index(owner, card_id);
-        let card = Self::take_card(&mut self.players[owner].graveyard, card_id)?;
-        self.players[p].hand.push(card);
-        self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-        let mut r = self.cast_spell_with_convoke(
-            card_id,
-            target,
-            additional_targets,
-            mode,
-            x_value,
-            &[],
-            &[],
-            CastFlags::default(),
-        );
-        self.casting_hop = None;
-        if r.is_ok()
-            && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(owner, at, c))
-        {
-            return Some(r);
-        }
-        match &mut r {
-            Err(_) => {
-                if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                    self.players[owner].send_to_graveyard(card);
-                }
+        self.players[owner].graveyard.iter().find(|c| c.id == card_id)?;
+        Some(self.cast_out_of_graveyard(p, owner, card_id, |_| {}, |g| {
+            g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default())
+        }, |g, _| {
+            if kagha {
+                g.players[p].milled_once_used_this_turn = true;
+            } else {
+                g.players[p].milled_spell_cast_this_turn = true;
             }
-            Ok(evs) => {
-                if kagha {
-                    self.players[p].milled_once_used_this_turn = true;
-                } else {
-                    self.players[p].milled_spell_cast_this_turn = true;
-                }
-                self.entered_from_graveyard_this_turn.insert(card_id);
-                self.note_left_graveyard(owner, card_id, evs);
-            }
-        }
-        Some(r)
+        }))
     }
 
     /// Play a milled land under the permission (it still uses the land drop,
@@ -140,6 +113,13 @@ impl GameState {
         }
         if !self.can_player_play_land(p) {
             return Some(Err(GameError::AlreadyPlayedLand));
+        }
+        if let Some(e) = self.land_play_barred(p, card_id) {
+            return Some(Err(e));
+        }
+        let buried = self.players[owner].graveyard.iter().find(|c| c.id == card_id).cloned()?;
+        if let Err(e) = self.pay_land_toll(p, &buried) {
+            return Some(Err(e));
         }
         let card = Self::take_card(&mut self.players[owner].graveyard, card_id)?;
         if kagha {

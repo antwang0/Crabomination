@@ -383,7 +383,7 @@ pub fn beamsplitter_mage() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                .with_filter(crate::effect::shortcut::cast_is_instant_or_sorcery()),
+                .with_filter(crate::effect::shortcut::cast_targets_only_this()),
             effect: Effect::CopyForChosenOtherTargetableCreature,
         }],
         ..Default::default()
@@ -681,12 +681,13 @@ pub fn the_dragon_kami_reborn() -> CardDefinition {
             Selector::EachMatching {
                 zone: ZoneRef::Exile,
                 filter: R::HasCardType(CardType::Creature)
+                    .as_a_spell()
                     .and(R::OwnedByYou)
                     .and(R::WithCounter(CounterType::Hatching)),
             },
             PlayerRef::You,
             Effect::CastWithoutPayingImmediate {
-                what: chosen_one(),
+                what: crate::effect::shortcut::castable_as(chosen_one(), R::HasCardType(CardType::Creature)),
                 source_zone: Zone::Exile,
                 exile_after: false,
                 copy: false,

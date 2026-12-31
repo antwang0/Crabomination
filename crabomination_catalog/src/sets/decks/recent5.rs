@@ -29,7 +29,7 @@ pub fn plaguecrafter() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
             body: Box::new(Effect::If {
-                cond: Predicate::SelectorExists(Selector::ControlledBy { who: PlayerRef::You, filter: victim() }),
+                cond: Predicate::CanSacrifice { who: PlayerRef::You, filter: victim() },
                 then: Box::new(Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: victim() }),
                 else_: Box::new(Effect::Discard { who: Selector::You, amount: Value::ONE, random: false }),
             }),

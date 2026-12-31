@@ -318,11 +318,11 @@ pub fn phylactery_lich() -> CardDefinition {
             }),
             other: Box::new(Effect::Noop),
         }),
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(
                 R::WithCounter(CounterType::Phylactery).and(R::ControlledByYou),
             ),
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         ..creature("Phylactery Lich", cost(&[b(), b(), b()]), vec![CreatureType::Zombie], 5, 5)
     }
 }
@@ -1146,9 +1146,12 @@ pub fn necrotic_plague() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
-            effect: Effect::ReturnSelfAttachedToChoiceOf {
-                chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
+            effect: Effect::OpponentChoosesPermanentThen {
+                filter: R::Creature.and(R::ControlledByOpponentOfTriggerSubjects),
+                body: Box::new(Effect::ReturnSelfAttachedToTarget),
+                chooser: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                theirs: false,
+                untargeted: false,
             },
         }],
         ..Default::default()

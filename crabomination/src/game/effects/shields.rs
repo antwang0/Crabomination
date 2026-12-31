@@ -90,6 +90,23 @@ impl GameState {
         Ok(())
     }
 
+    /// `Effect::PreventNextToSelfBySpellNamed`.
+    pub(super) fn prevent_next_to_self_by_spell_named(&mut self, name: &str, ctx: &EffectContext) -> Result<(), GameError> {
+        let spell = self.stack.iter().rev().find_map(|si| match si {
+            crate::game::StackItem::Spell { card, .. } if card.definition.name == name => Some(card.id),
+            _ => None,
+        });
+        if let (Some(spell), Some(me)) = (spell, ctx.source) {
+            self.turn.prevention_shields.push(PreventionShield {
+                target: PreventionTarget::Permanent(me),
+                remaining: Some(1),
+                source: Some(spell),
+                ..Default::default()
+            });
+        }
+        Ok(())
+    }
+
     /// Judgment of Alexander's trigger for damage from `source`, when that is a
     /// creature on the battlefield (else there is nothing to deal damage to).
     pub(super) fn queue_commanders_answer(&mut self, seat: usize, by: CardId, source: Option<CardId>) {

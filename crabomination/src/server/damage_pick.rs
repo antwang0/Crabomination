@@ -63,7 +63,7 @@ fn player_unhurt(state: &GameState, player: usize, seat: usize) -> bool {
     state.no_damage_reaches(player, seat)
         || !state.prevention_off()
             && state.turn.prevention_shields.iter().any(|s| {
-                matches!(s.target, PT::Player(p) | PT::PlayerAndPermanents(p) if p == player)
+                matches!(s.target, PT::Player(p) | PT::PlayerAndPermanents(p) | PT::PlayerAndCreatures(p) if p == player)
                     && s.remaining.is_none()
                     && !s.one_event
                     && !s.combat_only
@@ -271,8 +271,7 @@ pub(super) fn trim_own_side_of_hostile_slot(state: &GameState, seat: usize, lega
         }
         // A spell's cast-time "up to N" slots (Jaya's Immolating Inferno).
         ResumeContext::CastExtraTargetPick { action, .. } => match &**action {
-            crate::game::GameAction::CastSpell { card_id, additional_targets, mode, .. }
-            | crate::game::GameAction::CastFromCommandZone { card_id, additional_targets, mode, .. } => {
+            crate::game::GameAction::CastSpell { card_id, additional_targets, mode, .. } => {
                 (&state.find_card_anywhere(*card_id)?.definition.effect, 1 + additional_targets.len(), *mode)
             }
             _ => return None,

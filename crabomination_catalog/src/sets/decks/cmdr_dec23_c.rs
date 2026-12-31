@@ -362,7 +362,7 @@ pub fn ordruun_mentor() -> CardDefinition {
 pub fn nettling_imp() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![only_if(
-            Predicate::All(vec![not(your_turn()), before_attackers()]),
+            Predicate::All(vec![not(your_turn()), crate::sets::before_attackers()]),
             tap_act(
                 cost(&[]),
                 seq(vec![
@@ -1239,6 +1239,7 @@ pub fn erratic_mutation() -> CardDefinition {
             1,
             R::Creature,
             Effect::RevealUntilNonlandThen {
+                any_order: true,
                 then: Box::new(pump_by(
                     Selector::Target(0),
                     Value::LastRevealedManaValue,
@@ -1753,6 +1754,7 @@ pub fn rock_hydra() -> CardDefinition {
                 single: false,
                 even_without: false,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         )],
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),
@@ -1800,21 +1802,6 @@ fn pick_four(lands: Selector, who: PlayerRef) -> Effect {
 
 fn blue_or_black() -> R {
     color(Color::Blue).or(color(Color::Black))
-}
-
-/// Before the active player's attackers are declared.
-fn before_attackers() -> Predicate {
-    Predicate::Any(
-        [
-            TurnStep::Untap,
-            TurnStep::Upkeep,
-            TurnStep::Draw,
-            TurnStep::PreCombatMain,
-            TurnStep::BeginCombat,
-        ]
-        .map(Predicate::CurrentStepIs)
-        .to_vec(),
-    )
 }
 
 fn aimed() -> R {

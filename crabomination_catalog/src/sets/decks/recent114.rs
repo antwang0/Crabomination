@@ -161,18 +161,11 @@ pub fn ajanis_chosen() -> CardDefinition {
                 }),
             },
             Effect::If {
-                cond: Predicate::All(vec![
-                    Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
-                        filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
-                    },
-                    Predicate::EntityMatches {
-                        // Any creature's Aura of yours — a removal Aura on an
-                        // opponent's creature may move to the Cat too.
-                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::TriggerSource)),
-                        filter: SelectionRequirement::Creature,
-                    },
-                ]),
+                // Whatever it enchants: one that can't enchant the Cat stays put.
+                cond: Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
+                },
                 then: Box::new(Effect::MayDo {
                     description: "Attach the Aura to the Cat token?".to_string(),
                     body: Box::new(Effect::Attach {

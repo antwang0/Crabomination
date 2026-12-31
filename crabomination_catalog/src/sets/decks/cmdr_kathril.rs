@@ -1,6 +1,6 @@
 //! Commander: the cards the **Symbiotic Swarm** precon (C20, Kathril, Aspect
 //! Warper) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kathril.rs`.
+//! `tests/recent_a/cmdr_kathril.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,
@@ -49,22 +49,6 @@ fn kathril_keywords() -> Vec<Keyword> {
         Keyword::Trample,
         Keyword::Vigilance,
     ]
-}
-
-/// "This has [kw] as long as [count] ≥ 1", one static per keyword.
-fn keyword_while(kws: Vec<Keyword>, count: impl Fn(R) -> Value) -> Vec<StaticAbility> {
-    kws.into_iter()
-        .map(|kw| StaticAbility {
-            description: "Has this keyword while a matching creature card is there.",
-            effect: StaticEffect::PumpTeamIf {
-                condition: Predicate::ValueAtLeast(count(R::Creature.and(R::HasKeyword(kw.clone()))), Value::ONE),
-                applies_to: Selector::This,
-                power: 0,
-                toughness: 0,
-                keywords: vec![kw],
-            },
-        })
-        .collect()
 }
 
 /// Kathril, Aspect Warper — entering, a counter of each listed keyword a
@@ -134,6 +118,7 @@ pub fn ajani_unyielding() -> CardDefinition {
                 loyalty_cost: 2,
                 x_cost: false,
                 effect: Effect::RevealTopTakeMatchingToHand {
+                    may: false,
                     who: PlayerRef::You,
                     count: Value::Const(3),
                     filter: R::Permanent.and(R::Nonland),
@@ -343,7 +328,7 @@ pub fn nesting_grounds() -> CardDefinition {
                 mana_cost: cost(&[generic(1)]),
                 sorcery_speed: true,
                 effect: Effect::MoveOneCounter {
-                    from: target_filtered(R::Permanent.and(R::ControlledByYou).and(R::WithAnyCounter)),
+                    from: target_filtered(R::Permanent.and(R::ControlledByYou)),
                     to: Selector::TargetFiltered { slot: 1, filter: R::Permanent.and(R::OtherThanTargetSlot(0)) },
                 },
                 ..Default::default()
@@ -482,7 +467,10 @@ pub fn soulflayer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Delve],
         links_delved_cards: true,
-        static_abilities: keyword_while(kws, Value::CardsExiledWithSourceMatching),
+        static_abilities: vec![StaticAbility {
+            description: "Has each listed keyword a creature card exiled with its delve ability has.",
+            effect: StaticEffect::GainKeywordsOfCards { from: KeywordDonors::CreatureCardsExiledWithSource, keywords: kws },
+        }],
         ..creature("Soulflayer", cost(&[generic(4), b(), b()]), vec![CreatureType::Demon], 4, 4)
     }
 }

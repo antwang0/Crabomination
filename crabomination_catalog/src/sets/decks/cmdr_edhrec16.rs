@@ -847,16 +847,10 @@ pub fn akroma_vision_of_ixidor() -> CardDefinition {
         Keyword::Trample,
         Keyword::Vigilance,
     ];
-    let any_hexproof = Color::ALL.into_iter().map(Keyword::HexproofFromColor).fold(
-        R::HasKeyword(Keyword::Hexproof)
-            .or(R::HasKeyword(Keyword::HexproofFromMonocolored))
-            .or(R::HasKeyword(Keyword::HexproofFromMulticolored)),
-        |f, k| f.or(R::HasKeyword(k)),
-    );
     let per_keyword: Vec<Effect> = listed
         .into_iter()
         .map(R::HasKeyword)
-        .chain([any_hexproof, R::HasProtection, R::HasPartner])
+        .chain([R::HasHexproof, R::HasProtection, R::HasPartner])
         .map(|filter| Effect::If {
             cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter },
             then: Box::new(Effect::PumpPT {
@@ -892,11 +886,11 @@ pub fn angelic_overseer() -> CardDefinition {
         static_abilities: vec![
             static_ab(
                 "As long as you control a Human, this creature has hexproof.",
-                StaticEffect::SelfHasKeywordIf { keyword: Keyword::Hexproof, condition: human() },
+                StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Hexproof, condition: human() },
             ),
             static_ab(
                 "As long as you control a Human, this creature has indestructible.",
-                StaticEffect::SelfHasKeywordIf { keyword: Keyword::Indestructible, condition: human() },
+                StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Indestructible, condition: human() },
             ),
         ],
         ..creature("Angelic Overseer", cost(&[generic(3), w(), w()]), vec![CreatureType::Angel], 5, 3)

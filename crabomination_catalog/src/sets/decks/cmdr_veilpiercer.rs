@@ -1,6 +1,6 @@
 //! Commander: the cards the **Miracle Worker** precon (DSC, Aminatou, Veil
 //! Piercer) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_veilpiercer.rs`.
+//! `tests/recent_a/cmdr_veilpiercer.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EntersAsCopy, EventKind, EventScope,
@@ -300,42 +300,41 @@ pub fn redress_fate() -> CardDefinition {
     }
 }
 
-/// Secret Arcade // Dusty Parlor — your nonland permanents are enchantments;
-/// each enchantment spell you cast puts its mana value in counters on up to
-/// one creature — with Secret Arcade unlocked, any permanent spell (the only
-/// enchantment-spell payoff in the deck reads it).
+/// Secret Arcade // Dusty Parlor — your nonland permanents and permanent
+/// spells are enchantments; each enchantment spell you cast puts its mana value
+/// in counters on up to one creature.
 pub fn secret_arcade_dusty_parlor() -> CardDefinition {
     room(
         "Secret Arcade // Dusty Parlor",
         RoomDoor {
             name: "Secret Arcade".to_string(),
             cost: cost(&[generic(4), w()]),
-            static_abilities: vec![StaticAbility {
+            static_abilities: std::iter::once(StaticAbility {
                 description: "Nonland permanents you control and permanent spells you control are enchantments in addition to their other types.",
                 effect: StaticEffect::AddCardTypeToMatching {
                     applies_to: Selector::EachPermanent(R::Nonland.and(R::ControlledByYou)),
                     card_type: CardType::Enchantment,
                     artifact_subtype: None,
                 },
-            }],
+            })
+            .chain([CardType::Artifact, CardType::Creature, CardType::Planeswalker, CardType::Battle].map(|having| StaticAbility {
+                description: "Permanent spells you control are enchantments in addition to their other types.",
+                effect: StaticEffect::OwnedCardsOffBattlefieldHaveCardType {
+                    having,
+                    add: CardType::Enchantment,
+                    nonland: false,
+                    spells_only: true,
+                },
+            }))
+            .collect(),
             ..Default::default()
         },
         RoomDoor {
             name: "Dusty Parlor".to_string(),
             cost: cost(&[generic(2), w()]),
             triggered_abilities: vec![TriggeredAbility {
-                // Secret Arcade makes your permanent spells enchantments too.
-                event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::Any(vec![
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Enchantment },
-                    Predicate::All(vec![
-                        // A cast spell that isn't an instant or sorcery is a permanent spell.
-                        Predicate::EntityMatches {
-                            what: Selector::TriggerSource,
-                            filter: R::Not(std::sync::Arc::new(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)))),
-                        },
-                        Predicate::EntityMatches { what: Selector::This, filter: R::RoomDoorUnlocked(1) },
-                    ]),
-                ])),
+                event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
+                    .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Enchantment }),
                 effect: Effect::OptionalTargets {
                     min: 0,
                     body: Box::new(Effect::AddCounter {

@@ -1,5 +1,5 @@
 //! MID/VOW gap batch — a modified-matters pump and a tuck-and-Zombie tempo
-//! instant. All on existing primitives. Tests in `tests/recent_b/recent272.rs`.
+//! instant. All on existing primitives. Tests in `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, Predicate, SelectionRequirement as R,

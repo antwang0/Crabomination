@@ -6,7 +6,7 @@ use crate::card::{
     SelectionRequirement as R, StaticAbility, StateTriggeredAbility, Subtypes, TriggeredAbility,
     WardCost, Zone,
 };
-use crate::effect::shortcut::{deal, draw, etb, etb_draw, etb_loot, target_filtered};
+use crate::effect::shortcut::{both, deal, draw, etb, etb_draw, etb_loot, target_filtered};
 use crate::effect::{
     Duration, Effect, Predicate, PlayerRef, Selector, StaticEffect, Value, ZoneDest,
 };
@@ -619,15 +619,15 @@ pub fn lava_storm() -> CardDefinition {
     instant(
         "Lava Storm",
         cost(&[generic(3), r(), r()]),
-        Effect::ChooseMode(vec![
-            Effect::DealDamage {
+        crate::effect::shortcut::your_choice_of([
+            ("Attacking creatures", Effect::DealDamage {
                 to: Selector::EachPermanent(R::Creature.and(R::IsAttacking)),
                 amount: Value::Const(2),
-            },
-            Effect::DealDamage {
+            }),
+            ("Blocking creatures", Effect::DealDamage {
                 to: Selector::EachPermanent(R::Creature.and(R::IsBlocking)),
                 amount: Value::Const(2),
-            },
+            }),
         ]),
     )
 }
@@ -1156,7 +1156,7 @@ pub fn betrothed_of_fire() -> CardDefinition {
             },
             ActivatedAbility {
                 sac_other_may_be_source: true,
-                sac_other_filter: Some((R::AttachedToSource, 1)),
+                sac_other_filter: Some((R::IsHostOfSource, 1)),
                 effect: Effect::PumpPT {
                     what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                     power: Value::Const(2),
@@ -1295,22 +1295,32 @@ pub fn goblin_vandal() -> CardDefinition {
 pub fn goblin_grenadiers() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_unblocked(Effect::MayDo {
-            description: "Sacrifice Goblin Grenadiers to destroy a creature and a land?"
-                .to_string(),
+            description: "Sacrifice Goblin Grenadiers to destroy a creature and a land?".to_string(),
             body: Box::new(Effect::Seq(vec![
                 Effect::SacrificeSource,
                 // "If you do": a second trigger finds it already gone.
                 Effect::If {
                     cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
-                    then: Box::new(Effect::Seq(vec![
-                        Effect::Destroy { what: target_filtered(R::Creature) },
-                        Effect::Destroy { what: Selector::TargetFiltered { slot: 1, filter: R::Land } },
-                    ])),
+                    then: Box::new(Effect::Destroy {
+                        what: both(
+                            target_filtered(R::Creature),
+                            Selector::TargetFiltered {
+                                slot: 1,
+                                filter: R::Land,
+                            },
+                        ),
+                    }),
                     else_: Box::new(Effect::Noop),
                 },
             ])),
         })],
-        ..creature("Goblin Grenadiers", cost(&[generic(3), r()]), vec![CreatureType::Goblin], 2, 2)
+        ..creature(
+            "Goblin Grenadiers",
+            cost(&[generic(3), r()]),
+            vec![CreatureType::Goblin],
+            2,
+            2,
+        )
     }
 }
 
@@ -1344,7 +1354,7 @@ pub fn tolarian_entrancer() -> CardDefinition {
             // so this used to gain control of a creature you already had.
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::GainControl {
-                    what: Selector::EachPermanent(R::BlockedSourceThisTurn),
+                    what: Selector::EachPermanent(R::BlockedSourceThisCombat),
                     to: None,
                     duration: Duration::Permanent,
                 }),
@@ -1528,19 +1538,7 @@ pub fn gaeas_blessing() -> CardDefinition {
             "Gaea's Blessing",
             cost(&[generic(1), g()]),
             Effect::Seq(vec![
-                Effect::ApplyToTargets {
-                    max_targets: 3,
-                    min_targets: 0,
-                    // "from their graveyard" — one graveyard.
-                    filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
-                    effect: Box::new(Effect::Move {
-                        what: Selector::Target(0),
-                        to: ZoneDest::Library {
-                            who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                            pos: crate::effect::LibraryPosition::Shuffled,
-                        },
-                    }),
-                },
+                crate::sets::shuffle_back(3),
                 draw(1),
             ]),
         )
@@ -1727,19 +1725,10 @@ pub fn choking_vines() -> CardDefinition {
     }
 }
 
-/// Desperate Gambit — {R}. One flip: double the next hit, or waste it. The
-/// source is your pick among permanents you control (a spell source is not offered).
+/// Desperate Gambit — {R}. One flip: double the next hit of a source you control, a spell
+/// among them, or waste it.
 pub fn desperate_gambit() -> CardDefinition {
-    use crate::effect::shortcut::{choose_one_then, chosen_one};
-    instant(
-        "Desperate Gambit",
-        cost(&[r()]),
-        choose_one_then(
-            Selector::EachPermanent(R::ControlledByYou),
-            PlayerRef::You,
-            Effect::CoinFlipDoubleOrPreventNextDamage { what: chosen_one() },
-        ),
-    )
+    instant("Desperate Gambit", cost(&[r()]), Effect::CoinFlipDoubleOrPreventNextDamage { what: Selector::None })
 }
 
 /// Doomsday — {B}{B}{B}. Five cards left, half your life gone.

@@ -2371,7 +2371,7 @@ fn master_splicer_creates_and_buffs_golem() {
     let id = g.add_card_to_battlefield(0, catalog::master_splicer());
     g.fire_self_etb_triggers(id, 0);
     drain_stack(&mut g);
-    let golem_id = g.battlefield.iter().find(|c| c.definition.name == "Golem")
+    let golem_id = g.battlefield.iter().find(|c| c.definition.name == "Phyrexian Golem")
         .expect("Golem token minted").id;
     let cp = g.compute_battlefield();
     let golem = cp.iter().find(|c| c.id == golem_id).unwrap();

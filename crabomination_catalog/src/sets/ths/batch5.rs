@@ -35,18 +35,6 @@ fn creature(
     }
 }
 
-/// "Return that card to the battlefield under your control" — the shared body
-/// of Rescue from the Underworld's two delayed returns.
-fn reanimate_slot0() -> Effect {
-    Effect::Move {
-        what: Selector::Target(0),
-        to: ZoneDest::Battlefield {
-            controller: PlayerRef::You,
-            tapped: false,
-        },
-    }
-}
-
 fn legend(
     name: &'static str,
     mana: ManaCost,
@@ -149,6 +137,9 @@ pub fn curse_of_the_swine() -> CardDefinition {
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::Seq(vec![
+                    Effect::Exile {
+                        what: Selector::Target(0),
+                    },
                     Effect::CreateToken {
                         who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         count: Value::ONE,
@@ -164,9 +155,6 @@ pub fn curse_of_the_swine() -> CardDefinition {
                             },
                             ..Default::default()
                         }),
-                    },
-                    Effect::Exile {
-                        what: Selector::Target(0),
                     },
                 ])),
             }),
@@ -369,9 +357,7 @@ pub fn psychic_intrusion() -> CardDefinition {
     }
 }
 
-/// Rescue from the Underworld — {4}{B} Instant. Sacrifice a creature as an
-/// additional cost; at the beginning of your next upkeep return both it and
-/// target creature card in your graveyard, then exile this card.
+/// Rescue from the Underworld — both come back in one move.
 pub fn rescue_from_the_underworld() -> CardDefinition {
     CardDefinition {
         name: "Rescue from the Underworld",
@@ -381,30 +367,16 @@ pub fn rescue_from_the_underworld() -> CardDefinition {
             filter: R::Creature,
             count: 1,
         }],
-        effect: Effect::Seq(vec![
-            Effect::DelayUntilWithCapture {
-                kind: DelayedTriggerKind::YourNextUpkeep,
-                capture: Selector::Target(0),
-                // Slot 0 declares its filter here rather than through a bare
-                // `Selector::Target(0)`: the slot walker reads the filter off
-                // the *body*, and with none "target creature card in your
-                // graveyard" enumerates every permanent in every zone.
-                // Resolution is unchanged — both selectors name slot 0.
-                body: Box::new(Effect::Move {
-                    what: Selector::TargetFiltered {
-                        slot: 0,
-                        filter: R::Creature.from_your_graveyard(),
-                    },
-                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                }),
-            },
-            Effect::DelayUntilWithCapture {
-                kind: DelayedTriggerKind::YourNextUpkeep,
-                capture: Selector::SacrificedCard,
-                body: Box::new(reanimate_slot0()),
-            },
-            Effect::ExileSource,
-        ]),
+        // Slot 0 declares its filter in the body: the slot walker reads it there.
+        effect: Effect::DelayUntilWithCapture {
+            kind: DelayedTriggerKind::YourNextUpkeep,
+            capture: Selector::Both(std::sync::Arc::new(Selector::Target(0)), std::sync::Arc::new(Selector::SacrificedCard)),
+            body: Box::new(Effect::Move {
+                what: Selector::TargetFiltered { slot: 0, filter: R::Creature.from_your_graveyard() },
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            }),
+        },
+        exile_on_resolve: true,
         ..Default::default()
     }
 }
@@ -545,7 +517,7 @@ pub fn underworld_cerberus() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::Seq(vec![
-                Effect::ExileSource,
+                Effect::Exile { what: Selector::This },
                 Effect::Move {
                     what: Selector::CardsInZone {
                         who: PlayerRef::EachPlayer,

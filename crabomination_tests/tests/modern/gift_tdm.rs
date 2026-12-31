@@ -3424,7 +3424,7 @@ fn sensor_splicer_makes_a_golem_with_vigilance_anthem() {
     let id = g.add_card_to_battlefield(0, catalog::sensor_splicer());
     g.fire_self_etb_triggers(id, 0);
     drain_stack(&mut g);
-    let golem = g.battlefield.iter().find(|c| c.definition.name == "Golem").expect("Golem minted");
+    let golem = g.battlefield.iter().find(|c| c.definition.name == "Phyrexian Golem").expect("Golem minted");
     let cp = g.computed_permanent(golem.id).unwrap();
     assert_eq!((cp.power, cp.toughness), (3, 3));
     assert!(cp.subtypes().creature_types.contains(&CreatureType::Golem));
@@ -3438,7 +3438,7 @@ fn maul_splicer_makes_two_golems_with_trample() {
     let id = g.add_card_to_battlefield(0, catalog::maul_splicer());
     g.fire_self_etb_triggers(id, 0);
     drain_stack(&mut g);
-    let golems: Vec<_> = g.battlefield.iter().filter(|c| c.definition.name == "Golem").collect();
+    let golems: Vec<_> = g.battlefield.iter().filter(|c| c.definition.name == "Phyrexian Golem").collect();
     assert_eq!(golems.len(), 2, "minted two Golems");
     let cp = g.computed_permanent(golems[0].id).unwrap();
     assert!(cp.keywords().contains(&Keyword::Trample), "Golem anthem grants trample");
@@ -3482,7 +3482,7 @@ fn wing_splicer_grants_golems_flying() {
     let id = g.add_card_to_battlefield(0, catalog::wing_splicer());
     g.fire_self_etb_triggers(id, 0);
     drain_stack(&mut g);
-    let golem = g.battlefield.iter().find(|c| c.definition.name == "Golem").expect("Golem minted");
+    let golem = g.battlefield.iter().find(|c| c.definition.name == "Phyrexian Golem").expect("Golem minted");
     assert!(g.computed_permanent(golem.id).unwrap().keywords().contains(&Keyword::Flying),
         "Golem anthem grants flying");
 }

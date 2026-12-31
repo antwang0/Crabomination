@@ -21,12 +21,6 @@ use crate::effect::{
 };
 use crate::mana::{cost, generic, r, u, w, Color};
 
-/// "This Spacecraft isn't a creature": below its creature band's threshold
-/// (CR 722 — a Spacecraft is a creature only from its P/T band on).
-fn below_band(min: u32) -> Predicate {
-    Predicate::Not(Box::new(Predicate::SourceHasCountersAtLeast { counter: CounterType::Charge, n: min }))
-}
-
 fn noncreature_cast() -> EventSpec {
     EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
         .with_filter(Predicate::CastSpellMatches(R::Noncreature))
@@ -43,10 +37,7 @@ pub fn romulan_bird_of_prey() -> CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Spacecraft], ..Default::default() },
         static_abilities: vec![StaticAbility {
             description: "Cloaking Device — As long as this Spacecraft isn't a creature, it has hexproof.",
-            effect: StaticEffect::WhileCondition {
-                condition: below_band(8),
-                inner: Box::new(StaticEffect::GrantKeyword { applies_to: Selector::This, keyword: Keyword::Hexproof }),
-            },
+            effect: StaticEffect::GrantKeyword { applies_to: Selector::EachPermanent(R::OtherThanSource.negate().and(R::Noncreature)), keyword: Keyword::Hexproof },
         }],
         triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: noncreature_cast().with_filter(Predicate::All(vec![

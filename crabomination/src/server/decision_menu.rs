@@ -368,6 +368,10 @@ fn other_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
     for c in p.graveyard.iter().filter(|c| c.definition.is_land()) {
         cands.push(GameAction::PlayLandFromGraveyard(c.id));
     }
+    let land_back = |c: &&crate::card::CardInstance| c.definition.has_modal_land_back();
+    for c in p.graveyard.iter().chain(p.library.first()).chain(g.exile.iter()).filter(land_back) {
+        cands.push(GameAction::PlayLandBack(c.id));
+    }
     for c in p.library.first().into_iter().chain(g.exile.iter()).filter(|c| c.definition.is_land()) {
         cands.push(GameAction::PlayLand(c.id));
     }
@@ -625,10 +629,10 @@ fn attack_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<Game
     use crate::game::{Attack, AttackTarget};
     let mut targets = vec![AttackTarget::Player(g.next_alive_seat(seat))];
     for c in g.battlefield.iter().filter(|c| c.controller != seat) {
-        if c.definition.is_planeswalker() {
+        if c.definition.is_planeswalker() || g.attackable_creature(c) {
             targets.push(AttackTarget::Planeswalker(c.id));
         }
-        if c.definition.card_types.contains(&crate::card::CardType::Battle) {
+        if c.definition.is_battle() {
             targets.push(AttackTarget::Battle(c.id));
         }
     }

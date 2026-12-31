@@ -157,7 +157,7 @@ pub fn earthbender_ascension() -> CardDefinition {
             // Landfall — a quest counter; CR 603.12 "When you do, if it has
             // four or more quest counters on it" is a reflexive trigger with an
             // intervening if (CR 603.4), checked again on resolution.
-            crate::effect::shortcut::landfall(Effect::Seq(vec![
+            crate::effect::shortcut::landfall(crate::effect::shortcut::if_counters(
                 Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::Quest,
@@ -187,7 +187,7 @@ pub fn earthbender_ascension() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            ])),
+            )),
         ],
         ..Default::default()
     }

@@ -48,11 +48,6 @@ fn keep(keyword: Keyword) -> Effect {
     Effect::GrantKeyword { what: Selector::This, keyword, duration: Duration::Permanent }
 }
 
-/// "Choose one at random" of printed cards, as a filter.
-fn one_of(names: &[&str]) -> R {
-    names.iter().map(|k| named(k)).reduce(R::or).unwrap_or(R::Any)
-}
-
 /// There — {U} Instant, Lesson. Flicker your creature.
 pub fn there() -> CardDefinition {
     lesson(instant(
@@ -179,6 +174,7 @@ pub fn gobland() -> CardDefinition {
         activated_abilities: vec![tap_add(Color::Red)],
         power: 2,
         toughness: 1,
+        color_indicator: vec![Color::Red],
         ..land("Gobland")
     }
 }
@@ -291,6 +287,7 @@ pub fn wrenn_and_one() -> CardDefinition {
                 Effect::CreateEmblem { who: PlayerRef::You, name: "Wrenn and One".into(), triggered: vec![bloom], statics: vec![] },
             ),
         ],
+        color_indicator: vec![Color::Green],
         ..land("Wrenn and One")
     }
 }
@@ -313,7 +310,7 @@ pub fn wowzer_the_aspirational() -> CardDefinition {
     wins.event = wins.event.with_filter(Predicate::All(all));
     CardDefinition {
         supertypes: vec![Supertype::Legendary, Supertype::Snow],
-        triggered_abilities: vec![shortcut::intervening_if(wins)],
+        triggered_abilities: vec![shortcut::recheck_filter(wins)],
         ..creature(
             "Wowzer, the Aspirational",
             cost(&[colorless(1), w(), u(), b(), r(), g(), snow_mana()]),
@@ -454,7 +451,7 @@ pub fn luxior_ignited() -> CardDefinition {
             scale: Some(crate::card::EquipScale {
                 per_power: 1,
                 per_toughness: 1,
-                count_self_counters: Some(CounterType::Loyalty),
+                count_all_self_counters: true,
                 ..Default::default()
             }),
             ..Default::default()
@@ -838,9 +835,11 @@ pub fn arcanum_things() -> CardDefinition {
             Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
         ])
     });
+    let here = Predicate::EntityMatches { what: Selector::This, filter: R::OnBattlefield.and(R::OwnedByYou) };
     CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
-        activated_abilities: vec![act(cost(&[generic(2), w()]), swap)],
+        // CR 701.12a: all of the exchange or none of it.
+        activated_abilities: vec![act(cost(&[generic(2), w()]), when(here, swap))],
         ..equipment(
             "Arcanum Things",
             cost(&[generic(1), w()]),

@@ -3,10 +3,11 @@
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
-    EventSpec, Keyword, LandType, SelectionRequirement as R, Subtypes, Supertype, TriggeredAbility,
+    EventSpec, Keyword, LandType, SelectionRequirement as R, StaticAbility, Subtypes,
+    Supertype, TriggeredAbility,
 };
 use crate::effect::shortcut::{on_attack, target_filtered};
-use crate::effect::{Duration, Effect, PlayerRef, Predicate, Selector, Value, ZoneDest};
+use crate::effect::{Duration, Effect, PlayerRef, Predicate, Selector, StaticEffect, Value, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w, x};
 
@@ -305,9 +306,9 @@ pub fn kukemssa_serpent() -> CardDefinition {
             ..Default::default()
         }],
         // CR 603.8 — "when you control no Islands, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             R::HasLandType(LandType::Island).and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         ..creature("Kukemssa Serpent", cost(&[generic(3), u()]), vec![CreatureType::Serpent], 4, 3)
     }
 }
@@ -365,18 +366,33 @@ pub fn mangaras_blessing() -> CardDefinition {
     }
 }
 
-/// Torrent of Lava — {X}{R}{R}: X to everything on the ground.
+/// Torrent of Lava — {X}{R}{R}: X to everything on the ground; a creature may duck a point of it.
 pub fn torrent_of_lava() -> CardDefinition {
-    sorcery(
-        "Torrent of Lava",
-        cost(&[x(), r(), r()]),
-        Effect::DealDamage {
-            to: Selector::EachPermanent(
-                R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
-            ),
-            amount: Value::XFromCost,
-        },
-    )
+    CardDefinition {
+        static_abilities: vec![StaticAbility {
+            description: "As long as Torrent of Lava is on the stack, each creature has \"{T}: Prevent the next 1 damage that would be dealt to this creature by Torrent of Lava this turn.\"",
+            effect: StaticEffect::GrantActivatedAbility {
+                applies_to: Selector::EachPermanent(R::Creature),
+                ability: ActivatedAbility {
+                    tap_cost: true,
+                    effect: Effect::PreventNextToSelfBySpellNamed { name: "Torrent of Lava".into() },
+                    ..Default::default()
+                }
+                .into(),
+                condition: None,
+            },
+        }],
+        ..sorcery(
+            "Torrent of Lava",
+            cost(&[x(), r(), r()]),
+            Effect::DealDamage {
+                to: Selector::EachPermanent(
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
+                ),
+                amount: Value::XFromCost,
+            },
+        )
+    }
 }
 
 /// Kaervek's Purge — {X}{B}{R}: kill a creature at exactly X, and burn its
@@ -544,7 +560,7 @@ pub fn flash() -> CardDefinition {
             haste: false,
             sacrifice_eot: false,
             return_eot: false,
-            then: None,
+            then: Some(Box::new(Effect::SacrificeUnlessItsCostPaid { what: Selector::LastMoved, less: 2 })),
         },
     )
 }

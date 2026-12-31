@@ -353,6 +353,28 @@ pub struct Deck {
     pub sideboard: Vec<CardDefinition>,
 }
 
+/// CR 717.2a / 718.2 — an Attraction deck (or Unstable's Contraption deck) for constructed play: none, or at least
+/// `least` cards, no two of a name, each legal in `format`.
+pub fn validate_supplementary_deck(kind: &str, names: impl Iterator<Item = &'static str>, least: usize, format: Format) -> Result<(), String> {
+    let mut names: Vec<&str> = names.collect();
+    if names.is_empty() {
+        return Ok(());
+    }
+    if let Some(name) = names.iter().find(|n| matches!(format.legality(n), Legality::Out | Legality::Banned)) {
+        return Err(format!("{name} isn't legal here"));
+    }
+    let count = names.len();
+    names.sort_unstable();
+    names.dedup();
+    if names.len() < count {
+        return Err(format!("your {kind} deck has two of a card"));
+    }
+    if count < least {
+        return Err(format!("your {kind} deck has {count} cards, and needs {least}"));
+    }
+    Ok(())
+}
+
 /// Basic land names that are exempt from the copies-per-deck limit.
 const BASIC_LANDS: &[&str] = &["Plains", "Island", "Swamp", "Mountain", "Forest",
                                 "Wastes", "Snow-Covered Plains", "Snow-Covered Island",
@@ -778,6 +800,8 @@ pub fn commanders_may_pair(a: &CardDefinition, b: &CardDefinition) -> bool {
         || label(a).is_some_and(|x| label(b).is_some_and(|y| x == y))
         || is_background_pair(a, b)
         || is_background_pair(b, a)
+        || leads_beside(a, b)
+        || leads_beside(b, a)
         || is_doctor_pair(a, b)
         || is_doctor_pair(b, a)
 }
@@ -799,6 +823,17 @@ fn is_doctor_pair(companion: &CardDefinition, doctor: &CardDefinition) -> bool {
                 && t.contains(&CreatureType::TimeLord)
                 && t.contains(&CreatureType::Doctor)
         }
+}
+
+/// `commander` says `other` "can also be your commander" (`Keyword::AlsoCommander`).
+fn leads_beside(commander: &CardDefinition, other: &CardDefinition) -> bool {
+    commander.keywords.iter().any(|k| match k {
+        crate::card::Keyword::AlsoCommander(which) => {
+            let card = crate::card::CardInstance::new(crate::card::CardId(u32::MAX), other.clone(), 0);
+            crate::game::layers::requirement_matches_card(which, &card, 0)
+        },
+        _ => false,
+    })
 }
 
 /// `commander` has Choose a Background and `other` is a legendary Background.
@@ -891,6 +926,8 @@ fn rulebreaker_allows(cards: &crate::effect::RulebreakerCards, card: &CardDefini
         }
         RC::Auras => card.is_aura(),
         RC::Lands => card.is_land(),
+        RC::Any => true,
+        RC::CreatingToken(name) => crate::color_identity::creates_token(card, Some(name)),
         RC::CreaturesWithPowerAtLeast(n) => creature && card.power >= *n,
         RC::InstantsAndSorceries => {
             [crate::card::CardType::Instant, crate::card::CardType::Sorcery].iter().any(|t| card.card_types.contains(t))
@@ -948,7 +985,8 @@ pub fn validate_commander_deck(
     };
     for cmd in &deck.commanders {
         let as_background = background_pair && is_background(cmd) && cmd.is_legendary();
-        if !(is_legal_commander(cmd) || as_background) {
+        let beside = deck.commanders.iter().any(|c| is_legal_commander(c) && leads_beside(c, cmd));
+        if !(is_legal_commander(cmd) || as_background || beside) {
             cmd_errors.push(CommanderDeckError::IllegalCommander { card_name: cmd.name });
         }
     }

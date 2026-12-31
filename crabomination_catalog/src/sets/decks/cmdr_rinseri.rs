@@ -1,6 +1,6 @@
 //! Commander: the cards the **Raining Cats and Dogs** Secret Lair Commander
 //! deck (SLD, Rin and Seri, Inseparable) needed beyond what the catalog had.
-//! Tests in `tests/recent_b/cmdr_rinseri.rs`.
+//! Tests in `tests/recent_a/cmdr_rinseri.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -89,11 +89,11 @@ pub fn rin_and_seri_inseparable() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
                     to: target_any(),
-                    amount: Value::count(yours(R::Creature.and(R::HasCreatureType(CreatureType::Dog)))),
+                    amount: Value::count(yours(R::HasCreatureType(CreatureType::Dog))),
                 },
                 Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::count(yours(R::Creature.and(R::HasCreatureType(CreatureType::Cat)))),
+                    amount: Value::count(yours(R::HasCreatureType(CreatureType::Cat))),
                 },
             ]),
             ..Default::default()

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Blight Curse** precon (ECC, Auntie Ool,
 //! Cursewretch) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_auntie.rs`.
+//! `tests/recent_a/cmdr_auntie.rs`.
 
 use std::sync::Arc;
 
@@ -557,13 +557,12 @@ pub fn blowfly_infestation() -> CardDefinition {
 pub fn flourishing_defenses() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: minus_counters_put(),
-            // One token per counter: the event carries how many were put.
+            event: minus_counters_put().per_counter(),
             effect: may(
-                "Create an Elf Warrior for each -1/-1 counter?",
+                "Create an Elf Warrior?",
                 make(
                     token("Elf Warrior", vec![Color::Green], vec![CreatureType::Elf, CreatureType::Warrior], 1, 1),
-                    Value::TriggerEventAmount,
+                    Value::ONE,
                 ),
             ),
         }],

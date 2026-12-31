@@ -1,6 +1,6 @@
 //! Commander: the cards the **Undead Unleashed** precon (MIC, Wilhelt, the
 //! Rotcleaver) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_wilhelt.rs`.
+//! `tests/recent_a/cmdr_wilhelt.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,
@@ -218,7 +218,7 @@ pub fn empty_the_laboratory() -> CardDefinition {
         "Empty the Laboratory",
         cost(&[x(), u(), u()]),
         Effect::Seq(vec![
-            Effect::Sacrifice { who: Selector::You, count: Value::XFromCost, filter: R::Creature.and(zombie()) },
+            Effect::Sacrifice { who: Selector::You, count: Value::XFromCost, filter: zombie() },
             Effect::RevealUntilMatchingToBattlefield {
                 filter: R::Creature.and(zombie()),
                 count: Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: zombie() },
@@ -366,6 +366,7 @@ pub fn hour_of_eternity() -> CardDefinition {
                 min_targets: 0,
                 filter: R::Creature.and(R::InYourGraveyard),
                 effect: Box::new(Effect::Seq(vec![
+                    Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },
                     Effect::CreateTokenCopyOf {
                         who: PlayerRef::You,
                         count: Value::ONE,
@@ -386,7 +387,6 @@ pub fn hour_of_eternity() -> CardDefinition {
                         what: Selector::LastCreatedToken,
                         creature_types: vec![CreatureType::Zombie],
                     },
-                    Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },
                 ])),
             }),
         },

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Multiverse Reforged** precon (FRC, Jace,
 //! Multiverse Architect) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_jace.rs`.
+//! `tests/recent_a/cmdr_jace.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind,

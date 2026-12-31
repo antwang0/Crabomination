@@ -1,5 +1,5 @@
 //! Commander: the cards the **Blame Game** precon (MKC, Nelly Borca) needed
-//! beyond what the catalog had. Tests in `tests/recent_b/cmdr_nelly.rs`.
+//! beyond what the catalog had. Tests in `tests/recent_a/cmdr_nelly.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Evasive Maneuvers** precon (C13, Derevi,
 //! Empyrial Tactician) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_derevi.rs`.
+//! `tests/recent_a/cmdr_derevi.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,

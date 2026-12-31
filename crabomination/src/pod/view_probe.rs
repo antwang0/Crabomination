@@ -67,7 +67,7 @@ fn public_names(g: &GameState) -> HashSet<&'static str> {
         out.insert(d.name);
         out.extend(d.back_face.as_ref().map(|b| b.name));
         out.extend(c.front_face.as_ref().map(|f| f.name));
-        for part in c.meld_parts.iter().chain(c.mutate_stack.iter()) {
+        for part in c.component_cards() {
             out.insert(part.definition.name);
         }
     };

@@ -1,5 +1,5 @@
 //! Commander: the cards the **Science!** precon (PIP, Dr. Madison Li) needed
-//! beyond what the catalog had. Tests in `tests/recent_b/cmdr_madison.rs`.
+//! beyond what the catalog had. Tests in `tests/recent_a/cmdr_madison.rs`.
 
 use std::sync::Arc;
 
@@ -693,16 +693,16 @@ pub fn synth_eradicator() -> CardDefinition {
                 link_to_source: false,
                 face_down: false,
             },
-            Effect::ChooseMode(vec![
-                energy(2),
-                Effect::GrantMayPlay {
+            crate::effect::shortcut::your_choice_of([
+                ("Get {E}{E}", energy(2)),
+                ("You may play the card this turn", Effect::GrantMayPlay {
                     what: Selector::LastMoved,
                     duration: crate::card::MayPlayDuration::EndOfThisTurn,
                     to_owner: false,
                     exile_after: false,
                     pay_own_cost: true,
                     any_color: false,
-                },
+                }),
             ]),
         ]))],
         activated_abilities: vec![ActivatedAbility {
@@ -848,8 +848,8 @@ pub fn c_a_m_p() -> CardDefinition {
 
 /// Endurance Bobblehead — {3} Artifact — Bobblehead. {T}: Add one mana of any
 /// color. {3}, {T}: Up to X target creatures you control get +1/+0 and gain
-/// indestructible until end of turn, X the Bobbleheads you control (counted as
-/// the ability resolves). Sorcery speed.
+/// indestructible until end of turn, X the Bobbleheads you control as you
+/// activate it. Sorcery speed.
 pub fn endurance_bobblehead() -> CardDefinition {
     bobblehead(
         "Endurance Bobblehead",

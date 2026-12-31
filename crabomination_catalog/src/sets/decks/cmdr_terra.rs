@@ -1,6 +1,6 @@
 //! Commander: the cards the **Revival Trance** precon (FIC, Final Fantasy VI,
 //! Terra, Herald of Hope) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_terra.rs`.
+//! `tests/recent_a/cmdr_terra.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

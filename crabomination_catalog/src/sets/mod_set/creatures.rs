@@ -2175,7 +2175,7 @@ pub fn suture_priest() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "Have that player lose 1 life?".into(),
                     body: Box::new(Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                        who: Selector::Player(PlayerRef::TriggerEventPlayer),
                         amount: Value::Const(1),
                     }),
                 },
@@ -3996,9 +3996,9 @@ pub fn dandan() -> CardDefinition {
     use crate::effect::Predicate;
     CardDefinition {
         // CR 603.8 — "when you control no …, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             SelectionRequirement::HasLandType(LandType::Island).and(SelectionRequirement::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         name: "Dandân",
         cost: cost(&[u(), u()]),
         card_types: vec![CardType::Creature],
@@ -5713,7 +5713,10 @@ pub fn hauntwoods_shrieker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g()]),
             effect: Effect::TurnFaceUpFree {
-                what: target_filtered(SelectionRequirement::FaceDown),
+                what: crate::effect::Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(target_filtered(SelectionRequirement::FaceDown)),
+                    filter: SelectionRequirement::FaceDownCreatureCard,
+                },
                 if_cant: None,
             },
             ..Default::default()
@@ -9887,6 +9890,7 @@ pub fn dauthi_voidwalker() -> CardDefinition {
                 colors: None,
                 card_types: None,
                 void_counter: true,
+                tokens: false,
                 stamp_source: false,
             },
         }],

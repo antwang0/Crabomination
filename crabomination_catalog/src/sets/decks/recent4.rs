@@ -366,6 +366,7 @@ pub fn show_and_tell() -> CardDefinition {
                 .or(SelectionRequirement::Enchantment)
                 .or(SelectionRequirement::Land),
             others_only: false,
+            opponents_only: false,
             repeat: false,
             step: 0,
             put_this_round: false,
@@ -542,7 +543,6 @@ pub fn snap() -> CardDefinition {
             Effect::Untap {
                 what: Selector::EachPermanent(
                     SelectionRequirement::Land
-                        .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::Tapped),
                 ),
                 up_to: Some(Value::Const(2)),

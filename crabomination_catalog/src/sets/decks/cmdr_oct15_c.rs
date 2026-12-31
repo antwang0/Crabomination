@@ -1585,6 +1585,7 @@ pub fn oathsworn_knight() -> CardDefinition {
                 single: true,
                 even_without: false,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         ..creature("Oathsworn Knight", cost(&[generic(1), b(), b()]), vec![CreatureType::Human, CreatureType::Knight], 0, 0)
@@ -2117,7 +2118,8 @@ pub fn arni_brokenbrow() -> CardDefinition {
                     ]),
                     Value::Sum(vec![Value::ONE, Value::BasePowerOf(std::sync::Arc::new(Selector::This))]),
                 ),
-                then: Box::new(Effect::SetBasePower {
+                then: Box::new(crate::effect::shortcut::your_choice_of([
+                    ("Set his base power", Effect::SetBasePower {
                     what: Selector::This,
                     power: Value::Sum(vec![
                         Value::ONE,
@@ -2125,6 +2127,8 @@ pub fn arni_brokenbrow() -> CardDefinition {
                     ]),
                     duration: Duration::EndOfTurn,
                 }),
+                    ("Leave it", Effect::Noop),
+                ])),
                 else_: Box::new(Effect::Noop),
             },
         )],

@@ -17,3 +17,6 @@ pub mod rna;
 pub mod sos;
 #[path = "../../../src/sets/thb.rs"]
 pub mod thb;
+
+#[path = "decks.rs"]
+pub mod decks;

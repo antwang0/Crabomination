@@ -37,6 +37,11 @@ fn re_deals(s: &crate::game::types::PreventionShield) -> bool {
     s.redirect_to.is_some() || s.redirect_to_player.is_some() || s.reflect_by.is_some() || s.reflect
 }
 
+/// Does this shield replace damage rather than prevent it (CR 614.9)?
+fn replaces_damage(s: &crate::game::types::PreventionShield) -> bool {
+    s.destroy || s.redirect_to.is_some() || s.redirect_to_player.is_some()
+}
+
 /// Which of the damage-prevention funnel's battlefield statics exist right
 /// now, as a bit per family, gathered in one walk.
 ///
@@ -110,11 +115,11 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
     // The lane's predicate is this match's own arm list, so a clear lane is
     // a zero mask without the walk (PERF `(-240)`); a board with any of the
     // twelve walks as before.
-    if !state.battlefield.has_prevent_static() {
+    if !state.battlefield.has_prevent_static() && state.command_zone_sources().next().is_none() {
         return 0;
     }
     let mut m = 0u32;
-    for card in state.battlefield.iter() {
+    for card in state.battlefield.iter().chain(state.command_zone_sources()) {
         for sa in state.live_statics(card) {
             m |= match sa.effect {
                 SE::DamageCantBePrevented => prevent_static::CANT_PREVENT,
@@ -351,11 +356,7 @@ impl GameState {
                     break;
                 }
                 let card = self.players[p].library.remove(0);
-                let cid = card.id;
-                if !self.route_to_graveyard(card, events) {
-                    self.note_milled(p, cid);
-                    events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                }
+                self.mill_card(p, card, events);
             }
             if !self.damage_is_unpreventable_now(source) {
                 return true;
@@ -411,9 +412,13 @@ impl GameState {
                 // CR 800.4a — they leave now, not at the next sweep.
                 self.settle_then_sweep_mid_resolution(events);
             } else {
-                for _ in 0..amount {
-                    let Some(card) = self.players[p].graveyard.pop() else { break };
-                    let cid = card.id;
+                let yard: Vec<crate::card::CardId> = self.players[p].graveyard.iter().rev().map(|c| c.id).collect();
+                let n = (amount as usize).min(yard.len());
+                let picked = self
+                    .person_picks(p, None, format!("Exile {n} cards from your graveyard"), &yard, (n, n), crate::decision::PickValue::Cost)
+                    .unwrap_or_else(|| yard[..n].to_vec());
+                for cid in picked {
+                    let Some(card) = Self::take_card(&mut self.players[p].graveyard, cid) else { continue };
                     self.exile.push(card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                     self.note_exiled_from_graveyard(p, cid, events);
@@ -448,11 +453,7 @@ impl GameState {
                     break;
                 }
                 let card = self.players[o].library.remove(0);
-                let cid = card.id;
-                if !self.route_to_graveyard(card, events) {
-                    self.note_milled(o, cid);
-                    events.push(GameEvent::CardMilled { player: o, card_id: cid });
-                }
+                self.mill_card(o, card, events);
             }
         }
     }
@@ -578,7 +579,9 @@ impl GameState {
             (*p == protected
                 && Some(*to) != aimed_at
                 && !(*creatures_only && aimed_noncreature)
-                && self.battlefield_find(*to).is_some())
+                && self.battlefield_find(*to).is_some_and(|c| {
+                    self.computed_is_creature(c) || self.computed_has_card_type(c, crate::card::CardType::Planeswalker)
+                }))
             .then_some(*to)
         })
     }
@@ -608,7 +611,14 @@ impl GameState {
             .iter()
             .enumerate()
             .filter(|(_, sh)| sh.source == src && sh.to_player.is_none_or(|p| ent == EntityRef::Player(p)))
-            .min_by_key(|(i, sh)| (sh.to_player.is_none(), sh.one_instance, *i))
+            // CR 609.7b — "a red source": one that is no longer red isn't shielded against.
+            .filter(|(_, sh)| {
+                sh.while_it_is.as_ref().is_none_or(|f| {
+                    self.battlefield_find(src).is_none()
+                        || self.evaluate_requirement_static(f, &crate::game::types::Target::Permanent(src), 0, None)
+                })
+            })
+            .min_by_key(|(i, sh)| (sh.to_player.is_none(), sh.one_instance && !sh.spent, *i))
             .map(|(i, _)| i)
     }
 
@@ -792,8 +802,16 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> bool {
         // Read first: a `_mut` find can unshare the card's data (CoW).
-        if self.battlefield_find(cid).is_none_or(|c| c.counter_count(CounterType::Shield) == 0) {
+        // Combat damage dealt together is one event: one counter, not one a source.
+        let shed = combat && self.scratch.combat_counter_shed.contains(&cid);
+        if !shed && self.battlefield_find(cid).is_none_or(|c| c.counter_count(CounterType::Shield) == 0) {
             return false;
+        }
+        if shed {
+            return !self.damage_is_unpreventable_now_for(source, combat);
+        }
+        if combat {
+            self.scratch.combat_counter_shed.push(cid);
         }
         let Some(c) = self.battlefield_find_mut(cid) else { return false };
         c.remove_counters(CounterType::Shield, 1);
@@ -898,6 +916,64 @@ impl GameState {
         self.damage_is_unpreventable(source, combat_masked(prevent_static_scan(self), combat))
     }
 
+    /// "If damage would be dealt to this while it has a [kind] counter, prevent that damage and remove
+    /// that many counters" (Polukranos, Unchained): whether it applies to `amount` for `cid`. The counters
+    /// go though the damage can't be prevented (CR 615.12).
+    fn shed_counters_for_damage(
+        &mut self,
+        cid: crate::card::CardId,
+        amount: u32,
+        combat: bool,
+        prevented: bool,
+        events: &mut Vec<GameEvent>,
+    ) -> bool {
+        if amount == 0 {
+            return false;
+        }
+        let Some((kind, single, deal_removed, or_sacrifice)) = self.battlefield_find(cid).and_then(|c| {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::PreventDamageByRemovingCounters { kind, single, even_without, deal_removed, or_sacrifice } => {
+                    (even_without || c.counter_count(kind) > 0 || combat && self.scratch.combat_counter_shed.contains(&cid))
+                        .then_some((kind, single, deal_removed, or_sacrifice))
+                }
+                _ => None,
+            })
+        }) else {
+            return false;
+        };
+        if prevented {
+            events.push(GameEvent::DamagePrevented { amount, to_player: None, to_card: Some(cid) });
+        }
+        // Damage dealt together is one event: one counter, not one a source.
+        if single && combat {
+            if self.scratch.combat_counter_shed.contains(&cid) {
+                return true;
+            }
+            self.scratch.combat_counter_shed.push(cid);
+        }
+        // CR 122.8-style bookkeeping: the counters removed are an event
+        // (Protean Hydra's "whenever a +1/+1 counter is removed").
+        if let Some(c) = self.battlefield_find_mut(cid) {
+            let had = c.counter_count(kind);
+            c.remove_counters(kind, if single { 1 } else { amount });
+            let removed = had - c.counter_count(kind);
+            let controller = c.controller;
+            if removed > 0 {
+                events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: kind, count: removed });
+                // CR 603.12 — Magma Pummeler's "when counters are removed
+                // this way, it deals that much damage to any target".
+                if deal_removed {
+                    self.queue_prevention_reflexive_damage(cid, controller, removed, false);
+                }
+            }
+            // Underdark Beholder: "If you can't, sacrifice it."
+            if or_sacrifice && removed < amount {
+                self.sacrifice_by(&EffectContext::for_ability(cid, controller, None), cid, controller, events);
+            }
+        }
+        true
+    }
+
     /// [`apply_prevention_shields`](Self::apply_prevention_shields) with
     /// [`prevent_static_scan`]'s mask: each battlefield-static leg of the
     /// funnel is skipped when no permanent carries its family. See
@@ -919,7 +995,33 @@ impl GameState {
         // CR 615.12 — unpreventable damage leaves every shield untouched,
         // Dark Sphere's half-shield included.
         if self.damage_is_unpreventable(source, combat_masked(statics, combat)) {
-            return amount;
+            // "Prevent that damage and put that many +1/+1 counters on it": the counters
+            // still go on (Gatta and Luzzu's ruling).
+            if amount > 0
+                && let EntityRef::Permanent(cid) = ent
+                && self.turn.prevention_shields.iter().any(|s| s.counters_stand && s.target == PreventionTarget::Permanent(cid))
+            {
+                let n = self.place_counters(cid, CounterType::PlusOnePlusOne, amount);
+                if n > 0 {
+                    events.push(GameEvent::CounterAdded {
+                        card_id: cid,
+                        counter_type: CounterType::PlusOnePlusOne,
+                        count: n,
+                        placer: self.resolution_causer,
+                    });
+                }
+            }
+            if let EntityRef::Permanent(cid) = ent
+                && statics & prevent_static::REMOVE_COUNTERS != 0
+            {
+                self.shed_counters_for_damage(cid, amount, combat, false, events);
+            }
+            // A redirection or "destroy it instead" prevents nothing, so it still applies.
+            return if self.turn.prevention_shields.iter().any(replaces_damage) {
+                self.apply_shields(ent, amount, source, events, combat, true)
+            } else {
+                amount
+            };
         }
         // Dark Sphere — "prevent half that damage, rounded down" from the next
         // source to hit you this turn. One shield, one damage event.
@@ -1009,7 +1111,8 @@ impl GameState {
             // CR 615.8 — a "next time it would deal damage" shield expires
             // after soaking one instance; the source's other shields stay.
             if shield.one_instance {
-                self.damage_prevented_sources.remove(pos);
+                self.damage_prevented_sources[pos].spent = true;
+                self.note_one_shot_spent(combat);
             }
             if amount > 0 {
                 let (to_player, to_card) = match ent {
@@ -1096,6 +1199,7 @@ impl GameState {
             let shaved: u32 = self
                 .battlefield
                 .iter()
+                .chain(self.command_zone_sources())
                 .filter(|c| c.controller == p)
                 .flat_map(|c| self.live_statics(c).iter())
                 .filter_map(|sa| match &sa.effect {
@@ -1327,7 +1431,7 @@ impl GameState {
                         .filter(|_| {
                             self.computed_permanent(cid).is_some_and(|cp| {
                                 cp.card_types().contains(&crate::card::CardType::Creature)
-                                    && cp.subtypes().creature_types.contains(&crate::card::CreatureType::Hero)
+                                    && cp.is_type(crate::card::CreatureType::Hero)
                             })
                         })
                         .map(|c| c.controller),
@@ -1364,45 +1468,10 @@ impl GameState {
                 return 1;
             }
         }
-        // "If damage would be dealt to this while it has a [kind] counter,
-        // prevent that damage and remove that many counters" (Polukranos,
-        // Unchained). Prevents the whole event; removes min(amount, counters).
-        if statics & prevent_static::REMOVE_COUNTERS != 0
-            && let EntityRef::Permanent(cid) = ent
-            && amount > 0
-            && let Some((kind, single, deal_removed)) = self.battlefield_find(cid).and_then(|c| {
-                self.live_statics(c).iter().find_map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::PreventDamageByRemovingCounters {
-                        kind,
-                        single,
-                        even_without,
-                        deal_removed,
-                    } => (even_without || c.counter_count(kind) > 0).then_some((kind, single, deal_removed)),
-                    _ => None,
-                })
-            })
+        if let EntityRef::Permanent(cid) = ent
+            && statics & prevent_static::REMOVE_COUNTERS != 0
+            && self.shed_counters_for_damage(cid, amount, combat, true, events)
         {
-            events.push(GameEvent::DamagePrevented {
-                amount,
-                to_player: None,
-                to_card: Some(cid),
-            });
-            // CR 122.8-style bookkeeping: the counters removed are an event
-            // (Protean Hydra's "whenever a +1/+1 counter is removed").
-            if let Some(c) = self.battlefield_find_mut(cid) {
-                let had = c.counter_count(kind);
-                c.remove_counters(kind, if single { 1 } else { amount });
-                let removed = had - c.counter_count(kind);
-                let controller = c.controller;
-                if removed > 0 {
-                    events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: kind, count: removed });
-                    // CR 603.12 — Magma Pummeler's "when counters are removed
-                    // this way, it deals that much damage to any target".
-                    if deal_removed {
-                        self.queue_prevention_reflexive_damage(cid, controller, removed, false);
-                    }
-                }
-            }
             return 0;
         }
         // Phyrexian Vindicator — "If damage would be dealt to this creature,
@@ -1516,6 +1585,21 @@ impl GameState {
         if self.turn.prevention_shields.is_empty() {
             return amount;
         }
+        self.apply_shields(ent, amount, source, events, combat, false)
+    }
+
+    /// The turn's shields over one damage event; `replacements_only` for damage
+    /// that can't be prevented (CR 615.12).
+    fn apply_shields(
+        &mut self,
+        ent: EntityRef,
+        amount: u32,
+        source: Option<crate::card::CardId>,
+        events: &mut Vec<GameEvent>,
+        combat: bool,
+        replacements_only: bool,
+    ) -> u32 {
+        use crate::game::types::PreventionTarget;
         let (to_player, to_card, key) = match ent {
             EntityRef::Player(p) => (Some(p), None, PreventionTarget::Player(p)),
             EntityRef::Permanent(c) => (None, Some(c), PreventionTarget::Permanent(c)),
@@ -1536,6 +1620,12 @@ impl GameState {
                 .battlefield_find(c)
                 .filter(|c| self.computed_is_creature(c))
                 .map(|c| PreventionTarget::CreaturesOf(c.controller)),
+            _ => None,
+        };
+        let walker_of = match ent {
+            EntityRef::Permanent(c) if self.turn.prevention_shields.iter().any(|s| matches!(s.target, PreventionTarget::PlaneswalkersOf(_))) => {
+                self.battlefield_find(c).filter(|c| self.computed_has_card_type(c, crate::card::CardType::Planeswalker)).map(|c| c.controller)
+            }
             _ => None,
         };
         let mut remaining = amount;
@@ -1586,6 +1676,8 @@ impl GameState {
                 .is_some_and(|d| d.is_instant() || d.is_sorcery());
         let src_grounded = self.turn.prevention_shields.iter().any(|s| s.from_ground_attackers)
             && source.is_some_and(|s| self.is_or_was_attacking(s) && !self.permanent_has_keyword(s, &crate::card::Keyword::Flying));
+        let src_attacking = self.turn.prevention_shields.iter().any(|s| s.from_attackers)
+            && source.is_some_and(|id| self.is_or_was_attacking(id));
         let src_flying = self.turn.prevention_shields.iter().any(|s| s.from_flying)
             && source.is_some_and(|id| self.source_is_flying_creature(id));
         // Judgment of Alexander asks whether the soaked damage came from a creature still here to be answered.
@@ -1615,7 +1707,7 @@ impl GameState {
             .prevention_shields
             .iter()
             .filter_map(|s| s.redirect_to)
-            .filter(|id| self.battlefield_find(*id).is_none())
+            .filter(|id| self.battlefield_find(*id).is_none_or(|c| !self.can_be_dealt_damage(c)))
             .collect();
         for (i, shield) in self
             .turn
@@ -1626,9 +1718,17 @@ impl GameState {
                 (s.target == key
                     || Some(s.target) == team_key
                     || Some(s.target) == creature_key
+                    || match (s.target, ent) {
+                        (PreventionTarget::PlayerAndCreatures(p), EntityRef::Player(q)) => p == q,
+                        (PreventionTarget::PlayerAndCreatures(p), _) => creature_key == Some(PreventionTarget::CreaturesOf(p)),
+                        (PreventionTarget::PlaneswalkersOf(p), _) => walker_of == Some(p),
+                        _ => false,
+                    }
                     || s.target == PreventionTarget::Anything)
+                    && (!replacements_only || replaces_damage(s))
                     && (s.source.is_none() || s.source == source)
                     && (!s.from_creatures || src_creature)
+                    && (!s.from_attackers || src_attacking)
                     && (!s.from_spells || src_spell)
                     && (!s.from_flying || src_flying)
                     && (!s.from_ground_attackers || src_grounded)
@@ -1726,12 +1826,15 @@ impl GameState {
         }
         // Drop spent "next N" shields and used one-event shields.
         let mut idx = 0;
-        self.turn.prevention_shields.retain(|s| {
-            let spent = s.remaining == Some(0) || spent_one_event.contains(&idx);
+        self.turn.prevention_shields.retain_mut(|s| {
+            s.spent |= spent_one_event.contains(&idx);
             idx += 1;
-            !spent
+            s.remaining != Some(0)
         });
-        if prevented > 0 {
+        if !spent_one_event.is_empty() {
+            self.note_one_shot_spent(combat);
+        }
+        if prevented > 0 && !replacements_only {
             events.push(GameEvent::DamagePrevented { amount: prevented, to_player, to_card });
         }
         for (seat, by) in answered {
@@ -1988,6 +2091,15 @@ impl GameState {
         {
             return;
         }
+        // CR 120.1 — nor is a permanent that is neither a creature, a planeswalker nor a battle.
+        if let EntityRef::Permanent(id) = ent
+            && !self.permanent_is_creature(id)
+            && self.battlefield_find(id).is_some_and(|c| {
+                !c.definition.is_battle() && !self.computed_has_card_type(c, crate::card::CardType::Planeswalker)
+            })
+        {
+            return;
+        }
         // CR 510.2 — combat damage a replacement rerouted here is still combat
         // damage: the noncombat-only arms below skip it, and the caller has
         // already scaled it once (CR 614.5).
@@ -2028,7 +2140,8 @@ impl GameState {
         {
             let r = self.turn.next_damage_redirect[idx];
             if !r.whole_turn {
-                self.turn.next_damage_redirect.remove(idx);
+                self.turn.next_damage_redirect[idx].spent = true;
+                self.note_one_shot_spent(combat);
             }
             let to = r.to;
             self.in_damage_redirect = true;
@@ -2256,15 +2369,15 @@ impl GameState {
         // Desperate Gambit — "the next time that source would deal damage this
         // turn, it deals double that damage instead". One-shot per entry.
         // Combat damage took it in `attached_combat_damage_doubling`.
-        let amount = match source
+        let gambits = source
             .filter(|_| !combat)
-            .and_then(|s| self.turn.double_next_damage_from.iter().position(|&d| d == s))
-        {
-            Some(i) => {
-                self.turn.double_next_damage_from.remove(i);
-                amount.saturating_mul(2)
-            }
-            None => amount,
+            .map_or(0, |s| self.turn.double_next_damage_from.iter().filter(|&&d| d == s).count());
+        let amount = if gambits > 0 {
+            self.turn.doubles_spent.extend(source);
+            self.note_one_shot_spent(combat);
+            amount.saturating_mul(1 << gambits.min(31))
+        } else {
+            amount
         };
         // CR 614.5 — Solphim, Mayhem Dominus: a noncombat-only doubler scoped
         // to "a source you control" hitting an opponent / their permanent.
@@ -2326,7 +2439,7 @@ impl GameState {
         // CR 615 — Sekki, Seasons' Guide: prevent the damage, trading that
         // many +1/+1 counters for that many Spirit tokens.
         if let EntityRef::Permanent(tgt) = ent
-            && self.trade_counters_for_damage(tgt, amount, source, events)
+            && self.trade_counters_for_damage(tgt, amount, source, combat, events)
         {
             return;
         }
@@ -2439,7 +2552,7 @@ impl GameState {
         });
         if let Some((src, caster)) = sorcery_caster {
             match self.turn.sorcery_damage_this_turn.iter_mut().find(|(s, _, _)| *s == src) {
-                Some(entry) => entry.2 += amount,
+                Some(entry) => entry.2 = entry.2.saturating_add(amount),
                 None => self.turn.sorcery_damage_this_turn.push((src, caster, amount)),
             }
         }
@@ -2617,7 +2730,7 @@ impl GameState {
                         // resolves off noncombat damage too.
                         c.dealt_damage_this_turn = true;
                         c.dealt_noncombat_damage_this_turn |= !combat;
-                        c.damage_dealt_to_this_turn += amount;
+                        c.damage_dealt_to_this_turn = c.damage_dealt_to_this_turn.saturating_add(amount);
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);
                             c.record_damage_from(src, amount);
@@ -2717,7 +2830,7 @@ impl GameState {
                     if is_creature {
                         c.dealt_damage_this_turn = true;
                         c.dealt_noncombat_damage_this_turn |= !combat;
-                        c.damage_dealt_to_this_turn += amount;
+                        c.damage_dealt_to_this_turn = c.damage_dealt_to_this_turn.saturating_add(amount);
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);
                             c.record_damage_from(src, amount);
@@ -3158,19 +3271,22 @@ impl GameState {
             .map_or(owner, |c| c.controller);
         if self.battlefield_find(anchor_id).is_some() {
             self.remove_from_battlefield_to_exile(anchor_id);
-            events.push(GameEvent::PermanentExiled { card_id: anchor_id });
+            self.push_exiled_off_field(anchor_id, events);
         }
         Some((owner, name))
     }
 
     /// CR 614.12a — "enters with a counter for each … card in your graveyard" is
     /// counted before the card leaves: one returned from there counts itself
-    /// (Diregraf Colossus; Ulamog, the Defiler from exile).
+    /// (Diregraf Colossus; Ulamog, the Defiler from exile). [`Self::count_entering_together`] counts for several at once.
     fn count_entering_counters_in_place(&mut self, cid: CardId, dest: &ZoneDest, ctx: &EffectContext) {
         let ZoneDest::Battlefield { controller, .. } = dest else { return };
         let card = self.exile.iter().chain(self.players.iter().flat_map(|p| p.graveyard.iter())).find(|c| c.id == cid);
         let Some(card) = card else { return };
         let Some((_, value)) = card.definition.enters_with_counters.clone() else { return };
+        if self.scratch.entering_counters_counted.iter().any(|(id, _)| *id == cid) {
+            return;
+        }
         // Only a count of cards where it is: the battlefield is read as it enters.
         let counts_there = |v: &crate::effect::Value| {
             let text = format!("{v:?}");
@@ -3182,7 +3298,25 @@ impl GameState {
         let owner = card.owner;
         let seat = self.resolve_player(controller, ctx).unwrap_or(owner);
         let n = self.evaluate_value(&value, &EffectContext::for_ability(cid, seat, None));
-        self.scratch.entering_counters_counted = Some((cid, n));
+        self.scratch.entering_counters_counted.push((cid, n));
+    }
+
+    /// Cards put onto the battlefield at once each count the others where they were (two Grave-Trolls, a Troll and a Bear).
+    /// The caller clears the counts once they have moved.
+    pub(crate) fn count_entering_together(&mut self, cards: &[CardId], dest: &ZoneDest, ctx: &EffectContext) {
+        if cards.len() > 1 {
+            for &cid in cards {
+                self.count_entering_counters_in_place(cid, dest, ctx);
+            }
+        }
+    }
+
+    /// CR 120.1 — damage is dealt to creatures, planeswalkers and battles.
+    fn can_be_dealt_damage(&self, c: &crate::card::CardInstance) -> bool {
+        use crate::card::CardType as T;
+        self.computed_is_creature(c)
+            || self.computed_has_card_type(c, T::Planeswalker)
+            || self.computed_has_card_type(c, T::Battle)
     }
 
     pub fn move_card_to(
@@ -3195,10 +3329,23 @@ impl GameState {
         // CR 607 — the linked-exile stamp, applied after the hop lands.
         if matches!(dest, ZoneDest::ExileWithSourceStamp) {
             self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
-            if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
-                c.exiled_with = ctx.source;
-            }
+            self.stamp_exiled(cid, |c| c.exiled_with = ctx.source);
             return;
+        }
+        if let ZoneDest::Battlefield { controller, tapped } = dest {
+            let pile = self.exiled_pile(cid);
+            if !pile.is_empty() {
+                // The merged permanent's own owner is no longer a card's to ask.
+                let controller = match controller {
+                    PlayerRef::OwnerOf(_) => PlayerRef::OwnerOfMoved,
+                    p => p.clone(),
+                };
+                let dest = ZoneDest::Battlefield { controller, tapped: *tapped };
+                for part in pile {
+                    self.move_card_to(part, &dest, ctx, events);
+                }
+                return;
+            }
         }
         // The Master, Multiplied — your own trigger can't exile your creature
         // token.
@@ -3233,13 +3380,17 @@ impl GameState {
             self.drop_old_links(cid);
         }
         // CR 400.4a — a nonpermanent card that would enter the battlefield
-        // remains in its previous zone. Face-down cards are exempt: they enter
+        // remains in its previous zone (CR 712.14a: a modal card as its front). Face-down cards are exempt: they enter
         // as 2/2 creatures (CR 708.2a), whatever the real card's types are.
         if matches!(dest, ZoneDest::Battlefield { .. })
             && self.find_card_anywhere(cid).is_some_and(|c| {
-                !c.face_down && !c.definition.is_permanent() && c.definition.back_face.is_none()
+                !c.face_down && !c.definition.is_permanent()
             })
         {
+            return;
+        }
+        // "[This] can't leave the battlefield" (Xenagos Ascended).
+        if !matches!(dest, ZoneDest::Battlefield { .. }) && self.cant_leave(cid) {
             return;
         }
         // Worms of the Earth — "lands can't enter the battlefield". The card
@@ -3278,12 +3429,14 @@ impl GameState {
                     .chain(pl.library.iter().map(|c| (c, Zone::Library)))
                     .any(|(c, zone)| {
                         // CR 701.40f — a card about to be manifested is still
-                        // the card it was in this zone.
+                        // the card it was in this zone; but no card at all is
+                        // manifested past the Cage (ruling 2019-07-12).
                         c.id == cid
-                            && self.battlefield_entry_from_zone_blocked(c.face_up_def.as_ref().unwrap_or(&c.definition), zone)
+                            && (c.face_down && self.graveyard_library_locked()
+                                || self.battlefield_entry_from_zone_blocked(c.face_up_def.as_ref().unwrap_or(&c.definition), zone))
                     })
             });
-            if blocked {
+            if blocked || self.turn.nothing_enters_from_exile && self.exile.iter().any(|c| c.id == cid) {
                 return;
             }
         }
@@ -3463,6 +3616,9 @@ impl GameState {
                 // Prized Amalgam's gate — record gy→battlefield entries.
                 if matches!(resolved_dest, ZoneDest::Battlefield { .. }) {
                     self.entered_from_graveyard_this_turn.insert(cid);
+                    if self.entered_from_hand_this_turn.contains(&cid) {
+                        self.entered_from_hand_this_turn.remove(&cid);
+                    }
                 }
                 // "When this card is put into your hand from your graveyard"
                 // (Golgari Brownscale). Emitted for any graveyard→hand return.
@@ -3501,6 +3657,13 @@ impl GameState {
             // distinguish them from cast / reanimate-from-graveyard entries.
             if matches!(resolved_dest, ZoneDest::Battlefield { .. }) {
                 self.entered_from_exile_this_turn.insert(cid);
+                // A blinked one entered from exile, wherever it came from before.
+                if self.entered_from_graveyard_this_turn.contains(&cid) {
+                    self.entered_from_graveyard_this_turn.remove(&cid);
+                }
+                if self.entered_from_hand_this_turn.contains(&cid) {
+                    self.entered_from_hand_this_turn.remove(&cid);
+                }
             }
             self.place_card_in_dest(card, owner, &resolved_dest, events);
             return;
@@ -3615,6 +3778,31 @@ impl GameState {
         }
     }
 
+    /// [`Self::place_card_in_dest`] for a card just taken out of `default_player`'s library: one that can't enter the
+    /// battlefield from there (Grafdigger's Cage, Worms of the Earth; CR 101.2) goes back, to the bottom. Every arm that
+    /// lifts cards off a library before it places them comes through here; `move_card_to` asks for itself.
+    pub(crate) fn place_from_library(
+        &mut self,
+        card: CardInstance,
+        default_player: usize,
+        dest: &ZoneDest,
+        events: &mut Vec<GameEvent>,
+    ) {
+        if let ZoneDest::IfCard { filter, then, else_ } = dest {
+            let next = if self.evaluate_requirement_on_card(filter, &card, default_player) { then } else { else_ };
+            let next = (**next).clone();
+            return self.place_from_library(card, default_player, &next, events);
+        }
+        if matches!(dest, ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. })
+            && self.battlefield_entry_from_zone_blocked(&card.definition, crate::card::Zone::Library)
+        {
+            let owner = card.owner;
+            self.players[owner].library.push(card);
+            return;
+        }
+        self.place_card_in_dest(card, default_player, dest, events)
+    }
+
     pub(crate) fn place_card_in_dest(
         &mut self,
         mut card: CardInstance,
@@ -3675,7 +3863,10 @@ impl GameState {
         // leaves as its two component cards; the melded shell ceases to
         // exist.
         if !card.meld_parts.is_empty() && intended != crate::card::Zone::Battlefield {
-            for part in std::mem::take(&mut card.meld_parts) {
+            for mut part in std::mem::take(&mut card.meld_parts) {
+                if intended == crate::card::Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_in_dest(part, default_player, dest, events);
             }
             return;
@@ -3683,7 +3874,11 @@ impl GameState {
         // CR 702.140e — a merged (mutated) permanent leaving the battlefield
         // becomes its individual component cards in that zone.
         if !card.mutate_stack.is_empty() && intended != crate::card::Zone::Battlefield {
-            for part in std::mem::take(&mut card.mutate_stack) {
+            self.drop_pile_copies(card.id);
+            for mut part in std::mem::take(&mut card.mutate_stack) {
+                if intended == crate::card::Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_in_dest(part, default_player, dest, events);
             }
             return;
@@ -3701,6 +3896,7 @@ impl GameState {
         // battlefield, exile, or the command zone is put into its owner's
         // face-up "junkyard" pile in the command zone instead.
         if !card.definition.attraction_lights.is_empty()
+            && !card.is_token
             && matches!(
                 intended,
                 crate::card::Zone::Hand
@@ -3713,6 +3909,13 @@ impl GameState {
             let owner = card.owner;
             card.controller = owner;
             self.players[owner].attraction_junkyard.push(card);
+            return;
+        }
+        if card.definition.is_contraption_card()
+            && !card.is_token
+            && matches!(intended, crate::card::Zone::Hand | crate::card::Zone::Library | crate::card::Zone::Graveyard)
+        {
+            self.scrap(card);
             return;
         }
         // CR 122.2 — counters are not retained when an object changes
@@ -3886,7 +4089,7 @@ impl GameState {
             }
             ZoneDest::Exile | ZoneDest::ExileWithSourceStamp => {
                 let cid = card.id;
-                self.note_exiled_mana_value(card.printed_cmc());
+                self.note_exiled_mana_value(self.zone_mana_value(&card));
                 self.exile.push(card);
                 // Record for `Selector::ExiledThisResolution` ("if you exiled
                 // a [type] card this way" — Bonehoard Dracosaur).
@@ -3989,8 +4192,9 @@ impl GameState {
                 // its printed defense, and (CR 310.9a / 310.12a) its
                 // controller chooses one of their opponents to protect it.
                 if card.definition.is_battle() {
-                    let defense = card.definition.defense;
-                    if defense > 0 {
+                    if card.definition.defense > 0 {
+                        // Doubled as loyalty is (Doubling Season ruling 2024-11-08).
+                        let defense = self.scaled_counter_count(p, CounterType::Defense, card.definition.defense, false);
                         card.counters.insert(CounterType::Defense, defense);
                     }
                     if card.protected_by.is_none() {
@@ -4005,7 +4209,7 @@ impl GameState {
                 // in a self-ability ctx on the new permanent: exact for
                 // `Value::Const(N)`; X-on-cast bodies would need the cast-time
                 // x_value plumbed through `move_card_to` (tracked separately).
-                let enters_spec = card.definition.enters_with_counters.clone();
+                let mut enters_spec = card.definition.enters_with_counters.clone();
                 // CR 614.12 — "enters with N counters if you cast it from your
                 // hand" (Patched Plaything) reads the resolving card's cast
                 // zone via `Predicate::CastFromHand`. Capture it before the
@@ -4028,6 +4232,11 @@ impl GameState {
                 let copied = self.apply_enters_as_copy(cid, ctrl, events);
                 if copied {
                     self.reseed_entering_counters_after_copy(cid);
+                    if self.copy_entry_refused(cid, ctrl, true, events) {
+                        return;
+                    }
+                    // CR 707.5 — it enters with what it copies enters with.
+                    enters_spec = self.battlefield_find(cid).and_then(|c| c.definition.enters_with_counters.clone());
                 }
                 // CR 614.12 — the as-enters replacements apply on EVERY
                 // battlefield entry (reanimation, blink, put-onto-the-
@@ -4040,7 +4249,8 @@ impl GameState {
                 let mut counter_specs: Vec<(crate::card::CounterType, crate::effect::Value)> =
                     Vec::new();
                 // CR 614.12 / 113.10b — none from a stripped entrant's own ability.
-                let counted = take_opt_scratch!(self.entering_counters_counted).filter(|(id, _)| *id == cid);
+                let counted = self.scratch.entering_counters_counted.iter().position(|(id, _)| *id == cid);
+                let counted = counted.map(|i| self.scratch.entering_counters_counted.remove(i));
                 if let Some((kind, value)) = enters_spec.filter(|_| !self.lost_all_abilities(cid)) {
                     counter_specs.push((kind, counted.map_or(value, |(_, n)| crate::effect::Value::Const(n))));
                 }
@@ -4102,10 +4312,7 @@ impl GameState {
                 }
                 self.note_entering_loyalty(cid, events);
                 // CR 702.32 / 702.63 — Fading / Vanishing enter-with-counters.
-                // A copy's were seeded with the copy, above.
-                if !copied {
-                    self.apply_fading_vanishing_etb(cid, events);
-                }
+                self.apply_fading_vanishing_etb(cid, events);
                 // CR 715.2b — a Saga entering from anywhere (reanimated,
                 // blinked, or a Dominant's exile-and-return-transformed) gets
                 // its first lore counter; the cast path does this itself.
@@ -4149,6 +4356,7 @@ impl GameState {
         events.push(GameEvent::PermanentLeftBattlefield {
             card_id: was.id,
             controller: was.controller,
+            replaced_death: false,
         });
         self.died_card_snapshots.insert(was.id, was);
     }
@@ -4363,6 +4571,7 @@ impl GameState {
             })
             .map(|c| c.id)
             .collect();
+        let mut tokens: Vec<(usize, (&'static str, crate::card::CreatureType, crate::mana::Color), i32)> = Vec::new();
         for cid in linked {
             let Some(pos) = self.exile.iter().position(|c| c.id == cid) else {
                 continue;
@@ -4378,29 +4587,19 @@ impl GameState {
                 }
                 _ => None,
             };
-            if let Some((name, creature_type, color)) = token {
+            if let Some(kind) = token {
                 let owner = self.exile[pos].owner;
                 let mv = self.zone_mana_value(&self.exile[pos]) as i32;
                 self.exile[pos].exiled_by = None;
-                let def = crate::card::CardDefinition {
-                    name,
-                    cost: crate::mana::ManaCost::default(),
-                    card_types: vec![crate::card::CardType::Creature],
-                    subtypes: crate::card::Subtypes {
-                        creature_types: vec![creature_type],
-                        ..Default::default()
-                    },
-                    color_indicator: vec![color],
-                    power: mv,
-                    toughness: mv,
-                    ..Default::default()
-                };
-                // CR 111.1 — the owner's token takes their multipliers.
-                self.mint_tokens_scaled(def.into(), owner, 1, false, events);
+                // One token a player, for the sum of the cards they own (2020-09-25).
+                match tokens.iter_mut().find(|t| t.0 == owner && t.1.0 == kind.0) {
+                    Some(t) => t.2 += mv,
+                    None => tokens.push((owner, kind, mv)),
+                }
                 continue;
             }
-            let mut card = self.exile.remove(pos);
-            let return_to = card.exiled_by.take().map(|l| l.return_to);
+            let return_to = self.exile[pos].exiled_by.map(|l| l.return_to);
+            let card = self.exile_remove_at(pos);
             let owner = card.owner;
             // CR 800.4a — a departed owner's card leaves the game rather than
             // return: the departure pass exiled a stolen Yannik, whose return
@@ -4448,6 +4647,20 @@ impl GameState {
                     });
                 }
             }
+        }
+        for (owner, (name, creature_type, color), mv) in tokens {
+            let def = crate::card::CardDefinition {
+                name,
+                cost: crate::mana::ManaCost::default(),
+                card_types: vec![crate::card::CardType::Creature],
+                subtypes: crate::card::Subtypes { creature_types: vec![creature_type], ..Default::default() },
+                color_indicator: vec![color],
+                power: mv,
+                toughness: mv,
+                ..Default::default()
+            };
+            // CR 111.1 — the owner's token takes their multipliers.
+            self.mint_tokens_scaled(def.into(), owner, 1, false, events);
         }
     }
 

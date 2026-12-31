@@ -5,7 +5,7 @@
 //! flag read.
 
 use super::GameState;
-use crate::card::{CardId, CardType, EnchantmentSubtype, Supertype};
+use crate::card::{CardId, CardType, EnchantmentSubtype};
 use crate::effect::StaticEffect;
 
 impl GameState {
@@ -33,7 +33,7 @@ impl GameState {
             any_storied |= storied(self, c);
             let d = &c.definition;
             if self.computed_has_card_type(c, CardType::Artifact)
-                || d.supertypes.contains(&Supertype::Legendary)
+                || self.is_legendary_here(c)
                 || d.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Saga)
             {
                 count += 1;

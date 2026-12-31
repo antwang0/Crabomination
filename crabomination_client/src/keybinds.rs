@@ -288,6 +288,15 @@ pub fn binding(action: Action) -> &'static Binding {
 #[derive(Component, Clone, Copy)]
 pub struct KeyLabel(Action, &'static str);
 
+impl KeyLabel {
+    /// Say something else, on the same key.
+    pub fn reword(label: &mut Mut<KeyLabel>, words: &'static str) {
+        if label.1 != words {
+            label.1 = words;
+        }
+    }
+}
+
 /// The text of a [`KeyLabel`]: on its default key until the next update.
 pub fn key_text(action: Action, words: &'static str) -> (Text, KeyLabel) {
     (Text::new(words.replace("{}", &key_label(binding(action).default))), KeyLabel(action, words))
@@ -296,7 +305,7 @@ pub fn key_text(action: Action, words: &'static str) -> (Text, KeyLabel) {
 /// Keep every [`KeyLabel`] on its shortcut's live key.
 pub fn update_key_labels(binds: Res<Keybinds>, mut labels: Query<(&mut Text, Ref<KeyLabel>)>) {
     for (mut text, label) in &mut labels {
-        if binds.is_changed() || label.is_added() {
+        if binds.is_changed() || label.is_changed() {
             let want = label.1.replace("{}", &binds.label(label.0));
             if text.0 != want {
                 text.0 = want;

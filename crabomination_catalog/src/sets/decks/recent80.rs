@@ -291,9 +291,9 @@ pub fn goblin_recruiter() -> CardDefinition {
 pub fn sea_serpent() -> CardDefinition {
     CardDefinition {
         // CR 603.8 — "when you control no …, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             R::HasLandType(LandType::Island).and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         name: "Sea Serpent",
         cost: cost(&[generic(5), u()]),
         card_types: vec![CardType::Creature],

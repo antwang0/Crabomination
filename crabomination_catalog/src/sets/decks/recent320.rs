@@ -1,5 +1,5 @@
 //! Mirrodin (MRD) gap batch 5 — the imprint artifacts, the evasion/tax
-//! creatures and the upkeep engines. Tests in `recent_b/mrd`.
+//! creatures and the upkeep engines. Tests in `recent_a/mrd`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -466,11 +466,11 @@ pub fn glissa_sunseeker() -> CardDefinition {
         supertypes: vec![crate::card::Supertype::Legendary],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::Destroy {
-                what: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: R::Artifact.and(R::ManaValueEqualsYourUnspentMana),
-                },
+            // The "if" is asked as it resolves (ruling), not of the target.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ManaValueEqualsYourUnspentMana },
+                then: Box::new(Effect::Destroy { what: Selector::TargetFiltered { slot: 0, filter: R::Artifact } }),
+                else_: Box::new(Effect::Noop),
             },
             ..Default::default()
         }],

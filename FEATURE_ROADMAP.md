@@ -93,7 +93,7 @@ listed here).
 | CR 102.3 a teammate is not an opponent (team variants) | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `GameState::same_team`, never `seat != controller`, wherever the text says "opponent" (each-opponent player statics, crimes, opponents' graveyards, taxes). 🟡 `layers.rs::requirement_matches_card_typed`'s `ControlledByOpponent` leaf has no `GameState` (a `CardMatch` static with an opponent leaf still reads a teammate as one). `cr_recent150::cr_102_3_*` |
 | CR 810.6 / 103.8b the starting Two-Headed Giant team skips its first draw step | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `game/mod.rs::starting_side_skips_first_draw`; `cr_recent150::cr_810_6_*` |
 | CR 805 shared team turns (Two-Headed Giant, Archenemy) | ✅ *since 2026-12-22 (hundred-eighty-ninth)* | `game/shared_turn.rs`: `on_active_team` is "your turn", `for_each_active_member` walks a per-player turn action, `next_turn_seat` rotates by team, `declare_team_attack` is 805.10b's one attack; the bot merges both members' picks (`server/team_attack.rs`). `core_rules/cr_805.rs`. Open: 805.8's control of a player's whole team, the client's `active_player == your_seat` reads |
-| CR 904.2a-b Archenemy: every other player is one team | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `game/mod.rs::seat_archenemy`; `arc::cr_904_2_*`. |
+| CR 904.2a-b Archenemy: every other player is one team | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `game/mod.rs::seat_archenemy`; `arc::cr_904_2_*`. All 102 schemes since 2026-12-28 (`arc.rs`, `decks/schemes_b.rs`). |
 | Bots play the multiplayer variants (CR 801, 803, 804, 807-811, 901, 904) | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `CRAB_POD_VARIANT=2hg / emperor / grand / alternating / teams / range1 / left / right / deploy / planechase / archenemy` on any pod run (`pod/variant.rs`) |
 | CR 104.4b a drain loop against a seat that cannot lose is a draw | ✅ *since 2026-10-18 (`015XaGkQ`)* | `stack.rs::resolve_top_of_stack` counts it as growth for `growth_loop.rs`; `cr_recent113::cr_104_4b_a_life_drain_loop_against_a_seat_that_cannot_lose_is_a_draw` |
 | CR 704.3 / 104.3d — a "can't lose" source dying in the same SBA check still covers its seat (it wins once its last opponent leaves, CR 104.2a) | ✅ *since 2026-12-17 (hundred-thirty-sixth)* | `game/sba_loss_cover.rs::loss_cover_at_pass_start`, read by the loss checks at the end of `stack.rs::check_state_based_actions_pass` (deaths come first in the pass). `cr_recent150::cr_704_3_a_cant_lose_source_dying_in_the_same_check_still_protects` |
@@ -104,7 +104,7 @@ listed here).
 | CR 702.16j "protection from each of your opponents" on a permanent | ✅ *since 2026-10-21 (`01Jywzky`)* | `Keyword::ProtectionFromEachOpponent` (`ProtectionKind::EachOpponent`) at the targeting, ability-source, blocking and damage sites. Figure of Fable; `recent_b::cmdr_01jy_a::cr_702_16j_*` |
 | CR 502.3 an emblem's per-opponent untap cap | ✅ *since 2026-10-21 (`01Jywzky`)* | `StaticEffect::OpponentsMaxUntapsPerStep`, read from the owner's emblems by the untap step. Dovin Baan's −7 |
 | CR 800.1 — how many players | ✅ *2..=64* | `game::MAX_SEATS` (per-seat masks are `u64`), asserted in `GameState::new`; `bot_ladder` clamps `--seats`/`--pod-decks` (`core_rules::multiplayer::cr_800_1_a_game_holds_at_most_max_seats_players`) |
-| CR 508.1d "during [player]'s next turn, creatures they control attack [this] if able" | ✅ *since 2026-09-24* | `Effect::LureCreaturesToSourceNextTurn` + `PlayerCold.attack_lure`, `game/attack_lure.rs`; the bot's `restore_forced_attackers` honours it (Gideon Jura; `recent_b::cmdr_isperia`) |
+| CR 508.1d "during [player]'s next turn, creatures they control attack [this] if able" | ✅ *since 2026-09-24* | `Effect::LureCreaturesToSourceNextTurn` + `PlayerCold.attack_lure`, `game/attack_lure.rs`; the bot's `restore_forced_attackers` honours it (Gideon Jura; `recent_a::cmdr_isperia`) |
 | CR 508.1 / 508.1d player-level next-turn requirements (Rowan Kenrith, The Second Doctor); "if that creature had to attack this combat" (Firkraag) | ✅ *since 2026-10-04 (`016kc94f`)* | `Player::attacks_if_able_next_turn` + `side_attacks_if_able` (`game/attack_lure.rs`); `Player::next_turn_attack_bans` (`game/attack_ban.rs`, read by `player_cant_be_attacked_at_all`, the declare check and `permanent_cant_be_attacked`); `ColdState::had_to_attack` + `R::HadToAttackThisCombat`. Tests `cr_508_1d_rowan_kenrith_*`, `the_second_doctor_bars_*`, `cr_508_1d_firkraag_reads_*` |
 | CR 508.1 "can't attack you or planeswalkers you control this turn" and "each opponent who attacked you … can't cast spells" | ✅ *since 2026-10-21 (`01KPxZ3H`)* | `Effect::CantAttackPlayerOrWalkersThisTurn` (`cant_attack_player_this_turn` + `ColdState::cant_attack_walkers_this_turn`); `StaticEffect::OpponentsWhoAttackedYouCantCast` over `PlayerCold::attacked_walkers_of_this_turn`. Sandswirl Wanderglyph (`recent_b::cmdr_01kp_a::cr_508_1_sandswirl_wanderglyph_*`) |
 | CR 707.10c "for each other opponent, copy that spell" aimed at that player or their permanent | ✅ *since 2026-10-21 (`01KPxZ3H`)* | `Effect::CopySpellForEachOtherOpponent` (`copy_redirect.rs`); `R::SpellTargetsOnlyOneOpponentOrTheirs` gates the watcher; the pod bot arms it ahead of a hostile spell (`server/next_spell_copy.rs`). Zevlor |
@@ -131,7 +131,7 @@ listed here).
 | CR 508.1 / 509.1 / 802.4a declarations come before anyone has priority; attacked players declare blocks in turn order; what went unblocked is settled once, after the last | ✅ *since 2026-12-23 (`modern_decks` two-hundred-first)*; 🟡 a duel outside Commander still lets the declarer act first (trained pools) | `game/declare_first.rs` (`Declaring`, one byte); `GameError::DeclareFirst`; tests `core_rules/multiplayer.rs::cr_509_1_*`, `cr_508_1_*`, `cr_800_4a_a_departed_defender_owes_no_blocks` |
 | CR 601.2 / 107.3 / 118.8 a cast from exile (impulse draw, theft) or the command zone, a free cast and a flashback pay {X}, additional costs and kickers, and count colors spent | ✅ *since 2026-12-23 (two-hundred-first)* | `game/exile_cast.rs` (`HopFrom::Exile`), `game/additional_costs.rs`; tests `core_rules/free_cast_asks.rs`; sweep `meta_sweep zone / command / flashback / free` |
 | CR 508.1 / 614.1a "you can't be attacked except by …" until your next turn, one seat of N | ✅ *since 2026-10-14 (`01PxmVAG`)* | `Player.attackable_only_by_until_next_turn`, stamped by Island Sanctuary's draw replacement (`game/draw_skip_shield.rs`), enforced per player-targeted attack in `declare_attackers`, cleared as that seat's turn begins; the pod spill planner leaves a shielded seat alone (`server/pod_attack.rs`). `recent_b::cmdr_rank6k_g` |
-| CR 508.1d requirements naming a defender obey the most they can — a tie is a free pick | ✅ *since 2026-10-06* | `game/attack_requirements.rs` (engine and bot share the score); `Effect::MustAttackPlayerThisCombat` (Ruhan); `core_rules::cr_recent112`, `recent_b::cmdr_zedruu::ruhan_*` |
+| CR 508.1d requirements naming a defender obey the most they can — a tie is a free pick | ✅ *since 2026-10-06* | `game/attack_requirements.rs` (engine and bot share the score); `Effect::MustAttackPlayerThisCombat` (Ruhan); `core_rules::cr_recent112`, `recent_a::cmdr_zedruu::ruhan_*` |
 | CR 508.1d / 509.1c creature-level requirements against an attacker or blocker cap: the most obeyed | ✅ *since 2026-10-07* | `combat.rs::attack_cap_leaves_no_room` / `block_cap_shuts_out` — a bound creature a full Silent Arbiter / Crawlspace cap shuts out is excused; the bot trims to the cap keeping bound attackers. A goaded creature that can't attack alone stays home only when no other creature can join it (the bot adds a partner); Okk likewise; Magnetic Web groups likewise. `cr_recent115` |
 | CR 509.1c a block that answers no requirement gives way to one that would (a lure, a must-be-blocked attacker) | ✅ *since 2026-12-23* | `combat.rs::block_may_give_way` (Commander games); `combat_keywords.rs::cr_509_1c_a_block_that_answers_nothing_gives_way` |
 | CR 614.6 an enchanted player's cards go under their library instead of to the graveyard (Wheel of Sun and Moon) | ✅ *since 2026-12-23* | `graveyard_bottomed_for`, a subset of `graveyard_exiled_for`; `cmdr_dec23_c.rs::cr_614_6_…` |
@@ -219,7 +219,7 @@ listed here).
 | CR 903.8 a granted alternative cost for a commander cast from the command zone | ✅ *since 2026-09-26* | `actions.rs::effective_alternative_cost_in` offers Rooftop Storm's {0} at `AltCastZone::Command`, tax on top; the bot reads the effective cost (Kentaro, Henzie too) |
 | CR 701.6a moving a spell is not countering it | ✅ *since 2026-09-26* | `Effect::MoveSpellToZone` — no `uncounterable` skip; 15 "return / put / exile target spell" cards and Commit // Memory. `cr_rules::cr_701_6a_*` |
 | "Do this only once each turn" limits the action, not the trigger | ✅ *since 2026-09-26* | `Predicate::SourceDoneThisTurn` + `Effect::MarkDoneThisTurn` via `shortcut::{may_once_each_turn, once_each_turn_on_take}` |
-| Triggers that function from exile while a card exiled itself (Cosima's voyage) | ✅ *since 2026-09-26* | `TriggerZone::WhileSelfExiled` (keyed on `exiled_with == id`), `Effect::Voyage` in `effects/voyage.rs`; bot in `server/voyage.rs` (`recent_b::cmdr_esika::cosima_voyages_and_comes_home_with_its_counters`) |
+| Triggers that function from exile while a card exiled itself (Cosima's voyage) | ✅ *since 2026-09-26* | `TriggerZone::WhileSelfExiled` (keyed on `exiled_with == id`), `Effect::Voyage` in `effects/voyage.rs`; bot in `server/voyage.rs` (`recent_a::cmdr_esika::cosima_voyages_and_comes_home_with_its_counters`) |
 | CR 701.40a turning face up for the mana cost is manifest's / cloak's rule only | ✅ *since 2026-09-26* | `CardInstance::turn_up_by_morph_only` (Missy's Cyberman path, `Effect::TurnFaceDown`), read by `actions.rs::turn_up_mana_cost` |
 | A printed "any number of target players / opponents" is a target set, not a fan-out | ✅ *since 2026-10-26 (`01HuMdRo`)* | `ApplyToTargets { max_targets: 8, min_targets: 0, filter: R::Player \| R::OpponentPlayer }` with `Selector::Target(0)` per seat: Priest of Forgotten Gods, Hollow Marauder, Thraben Charm mode 2, Officious Interrogation (`cost_per_extra_target`, CR 601.2f). `Effect::player_slot_is_hostile` reads an all-hostile `Seq` as hostile. The remaining printed-but-single rows are in INCOMPLETE's "any number of target" list |
 | A printed "target opponent / target player" clause resolves to one seat | ✅ | `scripts/audit_target_opponent.py` (mirror of `audit_each_opponent`): 1 left (Consumed by Greed, whose gift branch owns slot 0). `--picked` (2026-11-28) is the sibling class — "target opponent" coded as the engine's `HostileOpponent` pick, so ward / hexproof never apply: 2 left (Coveted Falcon, INCOMPLETE row; Ral Zarek, SOS pool). CARD_BACKLOG's "TARGET-clause class" has the four traps, incl. the two engine ones: a player slot aims at the caster unless the seat's `hostile_player_targets` flag is on (it is in `EvalWeights::default()`), and `friendliness_of_targeting_children` once read `any` over a `Seq` |
@@ -249,7 +249,7 @@ listed here).
 | Partner—[text] (Friends forever, Survivors, Character select, Father & son) | ✅ | `Keyword::PartnerLabel(label)` + `commanders_may_pair`'s label equality (CR 702.124i); Elmar + Sophina |
 | Doctor's companion | ✅ | `Keyword::DoctorsCompanion` + `format::is_doctor_pair` (CR 702.124m); `CreatureType::TimeLord`; The Third Doctor + Graham O'Brien in `sets/cmdr.rs` |
 | Monarch, the initiative, goad, myriad, melee, voting / council's dilemma, tempting offer, join forces | ✅ *piloted* | `effect.rs` (`IsMonarch`, `HasInitiative`, `Goad` — read only through `GameState::goaders` (`game/goad.rs`; CR 611.2b, incl. "for as long as you control [this]" ending on a control change; `AttachedIsGoaded`), `Myriad` (copies read copiable values — CR 707.2, eighty-sixth), `MeleeOpponentCount`, `VoteTally` — `PerVoteLastFirst` runs a council's dilemma in printed order apart from the ballot order, Elrond, sixtieth; `TemptingOffer`, `JoinForces`), `dungeons.rs`; the layer gather memo witnesses the monarch / initiative (`gather_key`, CR 726 — hundred-ninth). Piloted by `pod::decks::ADRIANA_MAIN` (27 such cards); `cr_702_122_the_multiplayer_native_seat_plays_a_pod_game` asserts they stay in the 99; myriad's "you may" declines a runaway doubler copy (CR 702.116a, `turtle_power.rs`, *2026-12-20*) |
-| "Whenever a player attacks one of your opponents" (CR 508.1) | ✅ | `EventScope::OpponentOfYoursAttacked`, after the declaration: once per attacked player per listener that player opposes; attacker in `Target(0)`, attacked opponent as `Triggerer`. Breena, Combat Calligrapher (`recent_b/cmdr_breena.rs`) |
+| "Whenever a player attacks one of your opponents" (CR 508.1) | ✅ | `EventScope::OpponentOfYoursAttacked`, after the declaration: once per attacked player per listener that player opposes; attacker in `Target(0)`, attacked opponent as `Triggerer`. Breena, Combat Calligrapher (`recent_a/cmdr_breena.rs`) |
 | Join forces | ✅ | `Effect::JoinForces` (CR 207.2c) over `ask_seat_amount` — turn order from the controller, every ask before every payment; Minds Aglow / Collective Voyage / Mana-Charged Dragon |
 | Eminence (abilities that function from the command zone) | ✅ | CR 113.6b: triggers via `EventSpec.zone: TriggerZone::{Printed, CommandZoneToo, CommandZoneOnly}` (step gather in `stack.rs`, SpellCast dispatch in `actions.rs`, event dispatcher in `mod.rs`, the "whenever you attack" walk in `combat.rs`); statics via `CardDefinition.statics_in_command_zone` + `CardInstance::command_zone_statics_active`. Edgar Markov / Arahbo / Oloro / The Ur-Dragon / Sidar Jabari; a command-zone damage source is attributed to its owner (`deal_damage_to_from`, Sahir) |
 | Commander ninjutsu | ✅ *piloted since 2026-09-20* | `Keyword::CommanderNinjutsu` (CR 702.49d) + `move_card_to`'s CR 408 command-zone arm; Yuriko is a pod deck. The cost auto-taps (CR 602.2b); bot candidate `pick_ninjutsu` |
@@ -519,16 +519,17 @@ Each unblocks a large swath of cards.
 - 🟡 **Face-down permanents** (708) — `face_up_def` stashes the real card; Manifest
   / ManifestDread + `TurnFaceUp`; Morph/Megamorph cast-face-down ✅. Remaining:
   Disguise/Cloak edge cases (both core paths ship — see Tier 4).
-- 🟡 **Ante / conspiracy / sticker / attraction** zones. Ante ✅ (CR 407 — see
+- ✅ **Ante / conspiracy / sticker / attraction** zones. Ante ✅ (CR 407 — see
   "Recently closed"); dungeons ✅ (CR 309); **attractions ✅** (CR 717 — the
   command-zone Attraction deck + junkyard, `Effect::OpenAnAttraction`, the
   precombat-main roll-to-visit turn-based action, and Visit triggers keyed to
   each card's lit-up numbers). Stickers ✅ (CR 123 — all four kinds and ticket
-  costs: `crabomination_base::sticker`, `game/stickers.rs`). Remaining: conspiracy.
+  costs: `crabomination_base::sticker`, `game/stickers.rs`). Conspiracies ✅ (`GameAction::RevealConspiracy`).
 - ✅ **Emblems** as command-zone objects — `Player.emblems` + `CreateEmblem`,
   carrying both triggered and **static (anthem) abilities** (Vivien Reid's −8;
   synthesized into continuous effects in `gather_continuous_effects`).
-- ⏳ **Sideboard zone** + "from outside the game" (wishes, companions).
+- ✅ **Sideboard zone** + "from outside the game": `Player.sideboard`, wishes (`Effect::WishToHand`), companions
+  (`GameAction::CompanionToHand`). Commander has none (CR 903.11).
 
 ## Tier 4 — Keyword & ability mechanics (the long tail)
 
@@ -736,7 +737,7 @@ Each a small targeted feature; sweep batch by batch.
   Oppressive Rays; charged to the attacker's/blocker's own controller from the
   Propaganda tax pool). Open: granted must-attack with future-turn duration,
   multiplayer goad-target clause.
-- ⏳ **Planeswalker / Battle as attack targets** UI + redirection.
+- ✅ **Planeswalkers and battles as attack targets**, in the client too.
 - ✅ **Goad**, **Lure**, **Provoke**, **Ninjutsu swap**.
 - ✅ **Multiplayer attack options** (CR 802 / 803) — `GameState.attack_option`
   picks between "every opponent is a defending player" (the Free-for-All
@@ -768,7 +769,7 @@ Each a small targeted feature; sweep batch by batch.
    layer-aware, with planeswalker-target rows; the client HUD flags a projected
    life total ≤ 0 with a "☠ LETHAL" tag. Remaining: multi-blocker damage-order
    nuance.
-4. ⏳ **Undo / mana-tap rollback** — undo un-committed taps before a spell locks in.
+4. ✅ **Undo** — take-backs (`server/undo.rs`, `systems/takeback.rs`), asked of the table in a game with people.
 5. ✅ **Targeting arrows on the stack** — `draw_stack_arrows` (primary +
    additional-target slots; counter magic points at its spell).
 6. ✅ **Hold-priority toggle** — `H` / "Auto-pass" flips
@@ -792,7 +793,7 @@ Each a small targeted feature; sweep batch by batch.
 - ✅ Browsable **graveyard / exile** zones (`V` toggles exile, with source
   annotations); library shows a count chip only.
 - ✅ **Search / Scry / Surveil / Mulligan** picker UIs (top/bottom toggles, reorder
-  buttons). Drag-and-drop reorder ⏳.
+  buttons, or by dragging: `decision_ui/order.rs`).
 - ✅ **London mulligan** bottoming; Serum Powder gets its own button.
 - ✅ **Floating life deltas**; per-turn life-history sparkline (`I` toggles a
   per-seat, one-column-per-turn panel — `game_ui::life_graph`).
@@ -800,18 +801,17 @@ Each a small targeted feature; sweep batch by batch.
   amber→red near loss.
 - ✅ **P/T + loyalty badges** — modified creatures get a floating `P/T` badge;
   planeswalkers always carry a `◆loyalty` badge (`systems/pt_label`).
-- ⏳ **Hand sorting / auto-tap prefs / "play tapped land" prompt**.
+- ✅ **Hand sorting** (`gameplay.sort_hand`). ⏳ A "play tapped land" prompt.
 - ✅ **Squad / Replicate pay-N stepper**; impending countdown badge; NameCard
   picker.
 - ✅ **Reminder text & rules tooltips** — hover info panel from the catalog
   (type line, P/T, keyword reminders, oracle-ish ability panel).
-- 🟡 **Hotkey legend** ✅ (F1 / `?`); remappable keys ⏳.
+- ✅ **Hotkey legend** (F1 / `?`), keys remappable with clashes shown (`keybinds.rs`, `systems/keymap_panel.rs`).
 - 🟡 **Highlight legal plays** — `ClientView` carries castable/pitchable/kickable/spliceable
   hand, activatable permanents, legal attackers/blockers (step-aware). Remaining:
   per-target hint layers.
-- ⏳ **Animations & SFX** polish; board-state pings/alerts.
-- ✅ **Settings menu** (window/resolution/quality/gameplay, persisted);
-  audio/accessibility tabs ⏳.
+- ✅ **Animations, sound and alerts** (`systems/{animate,impact,sound,attention}.rs`, `log_links::BoardPing`).
+- ✅ **Settings menu** (window, resolution, quality, gameplay, sound, colors; persisted).
 - ✅ **Battlefield organization** — identical tokens pile with ×N badges.
 
 ## Tier 9 — Multiplayer & social

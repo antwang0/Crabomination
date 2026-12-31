@@ -1,5 +1,5 @@
 //! Commander: the cards the **Painbow** precon (DMC, Jared Carthalion)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_jared.rs`.
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_jared.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
@@ -150,6 +150,8 @@ pub fn archelos_lagoon_mystic() -> CardDefinition {
 /// Fallaji Wayfarer — all colors; your multicolored spells have convoke.
 pub fn fallaji_wayfarer() -> CardDefinition {
     CardDefinition {
+        // In every zone (CR 604.3).
+        color_override: Some(Color::ALL.to_vec()),
         static_abilities: vec![
             StaticAbility {
                 description: "Fallaji Wayfarer is all colors. This ability doesn't affect its color identity.",
@@ -335,7 +337,7 @@ pub fn primeval_spawn() -> CardDefinition {
                     what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(10) },
                 },
                 Effect::CastAnyOrderWithoutPaying {
-                    what: Selector::CardExiledWithSource,
+                    what: Selector::ExiledThisResolution { filter: R::Any },
                     source_zone: Zone::Exile,
                     filter: None,
                     cap: None,

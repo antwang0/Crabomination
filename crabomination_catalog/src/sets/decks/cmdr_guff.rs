@@ -1,6 +1,6 @@
 //! Commander: the cards the **Planeswalker Party** precon (CMM, Commodore
 //! Guff) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_guff.rs`.
+//! `tests/recent_a/cmdr_guff.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
@@ -151,12 +151,12 @@ pub fn chandra_awakened_inferno() -> CardDefinition {
                 LoyaltyAbility { condition: None,
                     loyalty_cost: 0,
                     x_cost: true,
-                    effect: Effect::Seq(vec![
-                        Effect::ExileIfWouldDieThisTurn {
-                            what: target_filtered(R::Creature.or(R::Planeswalker)),
-                        },
-                        Effect::DealDamage { to: Selector::Target(0), amount: Value::XFromCost },
-                    ]),
+                    effect: Effect::DamageThisWayExiles {
+                        body: Box::new(Effect::DealDamage {
+                            to: target_filtered(R::Creature.or(R::Planeswalker)),
+                            amount: Value::XFromCost,
+                        }),
+                    },
                 },
             ],
         )
@@ -297,25 +297,22 @@ pub fn jace_mirror_mage() -> CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2)]))],
         triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
-            then: Box::new(Effect::Seq(vec![
-                Effect::CreateTokenCopyOf {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    source: Selector::This,
-                    extra_creature_types: vec![],
-                    extra_card_types: vec![],
-                    override_pt: None,
-                    override_colors: None,
-                    enters_tapped: false,
-                    non_legendary: true,
-                    legendary: false,
-                    extra_keywords: vec![],
-                    no_mana_cost: false,
-                    enters_with_counters: None,
-                    remove_keywords: vec![],
-                },
-                Effect::SetLoyalty { what: Selector::LastCreatedToken, value: Value::ONE },
-            ])),
+            then: Box::new(Effect::CreateTokenCopyOf {
+                who: PlayerRef::You,
+                count: Value::ONE,
+                source: Selector::This,
+                extra_creature_types: vec![],
+                extra_card_types: vec![],
+                override_pt: Some((crate::effect::STARTING_LOYALTY, 1)),
+                override_colors: None,
+                enters_tapped: false,
+                non_legendary: true,
+                legendary: false,
+                extra_keywords: vec![],
+                no_mana_cost: false,
+                enters_with_counters: None,
+                remove_keywords: vec![],
+            }),
             else_: Box::new(Effect::Noop),
         }))],
         ..walker(
@@ -329,10 +326,15 @@ pub fn jace_mirror_mage() -> CardDefinition {
                     0,
                     Effect::Seq(vec![
                         Effect::Draw { who: Selector::You, amount: Value::ONE },
-                        Effect::RemoveCounter {
-                            what: Selector::This,
-                            kind: CounterType::Loyalty,
-                            amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastCardYouDrew)),
+                        // A replaced draw reveals nothing, whatever was drawn before.
+                        Effect::If {
+                            cond: Predicate::ValueAtLeast(Value::CardsDrawnThisEffect, Value::ONE),
+                            then: Box::new(Effect::RemoveCounter {
+                                what: Selector::This,
+                                kind: CounterType::Loyalty,
+                                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastCardYouDrew)),
+                            }),
+                            else_: Box::new(Effect::Noop),
                         },
                     ]),
                 ),

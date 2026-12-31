@@ -10,7 +10,7 @@ use crate::card::CardId;
 use crate::decision::PickValue;
 use crate::effect::{Effect, Selector};
 use crate::game::GameState;
-use crate::game::types::GameError;
+use crate::game::types::{GameError, GameEvent};
 
 impl GameState {
     /// Out of combat it goes; what it alone was blocking becomes unblocked.
@@ -76,5 +76,24 @@ impl GameState {
             self.blocked_attackers.push(chosen);
         }
         Ok(())
+    }
+}
+
+impl GameState {
+    /// `Effect::BlockUnblockedAttackersOfYou` (Noble Ox).
+    pub(crate) fn block_all_unblocked(&mut self, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+        let me = ctx.controller;
+        let Some(ox) = ctx.source.filter(|&id| self.battlefield_find(id).is_some()) else { return };
+        let loose: Vec<CardId> = self
+            .attacking
+            .iter()
+            .filter(|a| a.target == crate::game::types::AttackTarget::Player(me) && !self.blocked_attackers.contains(&a.attacker))
+            .map(|a| a.attacker)
+            .collect();
+        for attacker in loose {
+            self.add_block(ox, attacker);
+            self.blocked_attackers.push(attacker);
+            events.push(GameEvent::BlockerDeclared { blocker: ox, attacker });
+        }
     }
 }

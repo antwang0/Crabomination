@@ -8,7 +8,7 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Effect, Predicate,
     SelectionRequirement as R, Selector, SplitCard, SplitHalf, Subtypes, Supertype, Value,
 };
-use crate::effect::shortcut::{on_dies, target_any, target_filtered};
+use crate::effect::shortcut::{both, on_dies, target_any, target_filtered};
 use crate::effect::{Duration, PlayerRef, ZoneDest};
 use crate::mana::{Color, b, cost, g, generic, r, u, w, x};
 
@@ -206,19 +206,16 @@ pub fn rise_fall() -> CardDefinition {
         name: "Rise // Fall",
         cost: cost(&[u(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
-            Effect::Move {
-                what: target_filtered(R::InGraveyard.and(R::Creature)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
-            },
-            Effect::Move {
-                what: Selector::TargetFiltered {
+        effect: Effect::Move {
+            what: both(
+                target_filtered(R::InGraveyard.and(R::Creature)),
+                Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Creature,
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
-            },
-        ]),
+            ),
+            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        },
         split: Some(Box::new(SplitCard {
             right: SplitHalf {
                 cost: cost(&[b(), r()]),

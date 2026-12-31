@@ -1,5 +1,5 @@
 //! Mirrodin (MRD) gap batch 3 — the Entwine modals, the untap-toll artifact
-//! creatures, and the artifact-recursion utility. Tests in `recent_b/mrd`.
+//! creatures, and the artifact-recursion utility. Tests in `recent_a/mrd`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind,

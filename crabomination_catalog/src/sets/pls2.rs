@@ -910,6 +910,7 @@ pub fn march_of_souls() -> CardDefinition {
                 ..Default::default()
             }),
             no_regen: true,
+            buried: false,
         },
     )
 }
@@ -1120,7 +1121,7 @@ pub fn riths_charm() -> CardDefinition {
                 count: Value::Const(3),
                 definition: std::sync::Arc::new(saproling()),
             },
-            Effect::PreventAllDamageFromChosenSourceThisTurn { filter: R::Permanent, gain_life_from_colors: vec![] },
+            Effect::PreventAllDamageFromChosenSourceThisTurn { filter: R::Any, gain_life_from_colors: vec![] },
         ]),
     )
 }
@@ -1603,7 +1604,7 @@ pub fn dralnus_pet() -> CardDefinition {
                 Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::LastDiscardedManaValue,
+                    amount: Value::CastDiscardedManaValue,
                 },
             ])),
             else_: Box::new(Effect::Noop),

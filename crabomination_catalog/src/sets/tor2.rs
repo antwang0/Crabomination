@@ -591,9 +591,9 @@ pub fn reborn_hero() -> CardDefinition {
 /// Barbarian Outcast — {1}{R} 2/2 that needs a Swamp to stay.
 pub fn barbarian_outcast() -> CardDefinition {
     CardDefinition {
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::ControlledBy { who: PlayerRef::You, filter: R::HasLandType(LandType::Swamp) },
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         ..creature(
             "Barbarian Outcast",
             cost(&[generic(1), r()]),
@@ -864,9 +864,9 @@ pub fn last_laugh() -> CardDefinition {
                 },
             ]),
         }],
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(R::Creature),
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         ..enchantment("Last Laugh", cost(&[generic(2), b(), b()]))
     }
 }

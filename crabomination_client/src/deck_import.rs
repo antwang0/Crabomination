@@ -196,7 +196,7 @@ fn text_of(bytes: &[u8]) -> Option<String> {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn looks_like_a_list(text: &str) -> bool {
     let list = crabomination::decklist::parse_decklist(text);
-    let mut known: Vec<_> = [&list.main, &list.commanders, &list.sideboard, &list.attractions]
+    let mut known: Vec<_> = [&list.main, &list.commanders, &list.sideboard, &list.attractions, &list.contraptions]
         .into_iter()
         .flatten()
         .map(|card| card().name)

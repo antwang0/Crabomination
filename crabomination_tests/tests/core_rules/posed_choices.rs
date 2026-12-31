@@ -104,7 +104,7 @@ fn milled_cards_up_to_n_and_the_otherwise() {
             amount: Value::Const(3),
             filter: R::Creature,
             take: Value::Const(2),
-            otherwise: Some(Box::new(Effect::GainLife { who: Selector::You, amount: Value::Const(3) })),
+            otherwise: Some(Box::new(Effect::GainLife { who: Selector::You, amount: Value::Const(3) })), mandatory: false
         };
         resolve(&mut g, effect);
         answer(&mut g, DecisionAnswer::Cards(top[1..1 + n].to_vec()));
@@ -395,16 +395,16 @@ fn cr_608_2d_a_cast_from_the_cards_just_exiled_is_the_players() {
     let (mut g, ids) = etali();
     let library = g.players[0].library.len();
     assert!(g.exile.is_empty(), "the resolution has not started");
-    assert!(g.submit_decision(DecisionAnswer::Amount(1)).is_err(), "not an answer to a yes/no");
+    assert!(g.submit_decision(DecisionAnswer::Amount(1)).is_err(), "not an answer to a pick");
     assert!(g.pending_decision.is_some(), "so the question stands");
-    assert_eq!(answer(&mut g, DecisionAnswer::Bool(true)), 0);
+    assert_eq!(answer(&mut g, DecisionAnswer::Cards(vec![ids[0]])), 0);
     let Some(Decision::ChooseTarget { legal, .. }) = g.pending_decision.as_ref().map(|p| &p.decision) else {
         panic!("the bolt's target: {:?}", g.pending_decision)
     };
     assert!(legal.contains(&Target::Player(2)));
     answer(&mut g, DecisionAnswer::Target(Target::Player(2)));
     assert_eq!(g.players[0].library.len(), library, "still nothing exiled");
-    answer(&mut g, DecisionAnswer::Bool(false));
+    answer(&mut g, DecisionAnswer::Cards(vec![]));
     drain_stack(&mut g);
     assert_eq!(g.exile.iter().map(|c| c.id).collect::<Vec<_>>(), vec![ids[1]], "the bear was declined");
     assert_eq!((g.players[1].life, g.players[2].life), (20, 17));
@@ -414,12 +414,12 @@ fn cr_608_2d_a_cast_from_the_cards_just_exiled_is_the_players() {
 #[test]
 fn cr_800_4a_a_rehearsed_question_survives_a_departure() {
     let (mut g, ids) = etali();
-    answer(&mut g, DecisionAnswer::Bool(true));
+    answer(&mut g, DecisionAnswer::Cards(vec![ids[0]]));
     g.concede(2);
     to_question(&mut g);
-    answer(&mut g, DecisionAnswer::Bool(true));
+    answer(&mut g, DecisionAnswer::Cards(vec![ids[0]]));
     answer(&mut g, DecisionAnswer::Target(Target::Player(1)));
-    answer(&mut g, DecisionAnswer::Bool(true));
+    answer(&mut g, DecisionAnswer::Cards(vec![ids[1]]));
     drain_stack(&mut g);
     assert!(g.battlefield_find(ids[1]).is_some());
     assert_eq!(g.players[1].life, 17);
@@ -475,7 +475,7 @@ fn an_arm_with_several_picks_asks_each_once() {
     let knight = g.add_card_to_battlefield(1, catalog::white_knight());
     let what = Selector::EachPermanent(R::Creature);
     resolve(&mut g, Effect::ReplaceColorWord { what, duration: crabomination::effect::Duration::EndOfTurn });
-    assert_eq!(palette(&g).len(), 5, "the one word it prints is no choice");
+    assert_eq!(palette(&g).len(), 4, "the one word it prints is no choice, nor its own replacement");
     answer(&mut g, DecisionAnswer::Color(Color::Green));
     assert!(g.pending_decision.is_none());
     assert!(g.computed_permanent(knight).unwrap().keywords().contains(&Keyword::Protection(Color::Green)));

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Ahoy Mateys** precon (LCC, Admiral Brass,
 //! Unsinkable) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_brass.rs`.
+//! `tests/recent_a/cmdr_brass.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -411,6 +411,7 @@ pub fn gemcutter_buccaneer() -> CardDefinition {
                 filter: R::HasArtifactSubtype(ArtifactSubtype::Treasure).and(R::ControlledByYou),
                 equip: cost(&[generic(3)]),
                 power: 2,
+                toughness: 0,
                 filtered_equip: Some(Box::new((pirate(), cost(&[generic(1)])))),
             },
         }],
@@ -798,7 +799,11 @@ pub fn zara_renegade_recruiter() -> CardDefinition {
                         what: chosen_one(),
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
-                    Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                    Effect::JoinCombatAttackingPlayer {
+                        what: Selector::LastMoved,
+                        defender: PlayerRef::DefendingPlayer,
+                        or_walker: true,
+                    },
                     Effect::ReturnToOwnersHandAtNextEndStep { what: Selector::LastMoved },
                 ]),
             )),

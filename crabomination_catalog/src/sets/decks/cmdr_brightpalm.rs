@@ -1,6 +1,6 @@
 //! Commander: the cards the **Call for Backup** precon (MOC, Bright-Palm,
 //! Soul Awakener) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_brightpalm.rs`.
+//! `tests/recent_a/cmdr_brightpalm.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

@@ -368,7 +368,7 @@ pub fn apostle_of_invasion() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
             description: "Corrupted — has double strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::DoubleStrike,
                 condition: Predicate::CorruptedActive {
                     who: PlayerRef::You,
@@ -407,7 +407,7 @@ pub fn bloated_contaminator() -> CardDefinition {
 pub fn bonepicker_skirge() -> CardDefinition {
     let corrupted_keyword = |keyword: Keyword| StaticAbility {
         description: "Corrupted — has deathtouch and lifelink.",
-        effect: StaticEffect::SelfHasKeywordIf {
+        effect: StaticEffect::SelfHasKeywordWhilePredicate {
             keyword,
             condition: Predicate::CorruptedActive {
                 who: PlayerRef::You,
@@ -739,7 +739,7 @@ pub fn thrun_breaker_of_silence() -> CardDefinition {
         ],
         static_abilities: vec![StaticAbility {
             description: "During your turn, Thrun has indestructible.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Indestructible,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -1287,6 +1287,7 @@ pub fn karumonix_the_rat_king() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![etb(Effect::RevealTopTakeMatchingToHand {
+            may: true,
             who: PlayerRef::You,
             count: Value::Const(5),
             filter: SelectionRequirement::HasCreatureType(CreatureType::Rat),
@@ -3307,7 +3308,7 @@ pub fn duelist_of_deep_faith() -> CardDefinition {
         keywords: vec![Keyword::Toxic(1)],
         static_abilities: vec![StaticAbility {
             description: "During your turn, this creature has first strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::FirstStrike,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -4210,14 +4211,14 @@ pub fn evolved_spinoderm() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Trample as long as it has two or fewer oil counters.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Trample,
                     condition: Predicate::ValueAtMost(oil(), Value::Const(2)),
                 },
             },
             StaticAbility {
                 description: "Otherwise, hexproof.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Hexproof,
                     condition: Predicate::ValueAtLeast(oil(), Value::Const(3)),
                 },
@@ -5634,6 +5635,7 @@ pub fn indoctrination_attendant() -> CardDefinition {
             description: "Return another permanent you control to hand for a Mite?".into(),
             body: Box::new(Effect::Seq(vec![
                 Effect::ChoosePermanentForSource {
+                    optional: false,
                     filter: SelectionRequirement::Permanent
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::OtherThanSource),
@@ -6497,6 +6499,10 @@ pub fn nahiri_the_unforgiving() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: 0,
                 effect: Effect::Seq(vec![
+                    Effect::Move {
+                        what: Selector::Target(0),
+                        to: ZoneDest::Exile,
+                    },
                     Effect::CreateTokenCopyOf {
                         who: PlayerRef::You,
                         count: Value::ONE,
@@ -6522,10 +6528,6 @@ pub fn nahiri_the_unforgiving() -> CardDefinition {
                     // "That token gains haste": not copiable (CR 707.2).
                     Effect::GrantKeyword { what: Selector::LastCreatedTokens, keyword: Keyword::Haste, duration: Duration::Permanent },
                     Effect::ExileLastCreatedTokensAtNextEndStep,
-                    Effect::Move {
-                        what: Selector::Target(0),
-                        to: ZoneDest::Exile,
-                    },
                 ]),
                 ..Default::default()
             },
@@ -6660,6 +6662,12 @@ pub fn kaya_intangible_slayer() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -3,
                 effect: Effect::Seq(vec![
+                    Effect::Move {
+                        what: target_filtered(
+                            SelectionRequirement::Creature.or(SelectionRequirement::Enchantment),
+                        ),
+                        to: ZoneDest::Exile,
+                    },
                     Effect::If {
                         cond: Predicate::Not(Box::new(Predicate::EntityMatches {
                             what: Selector::Target(0),
@@ -6684,12 +6692,6 @@ pub fn kaya_intangible_slayer() -> CardDefinition {
                             remove_keywords: vec![],
                         }),
                         else_: Box::new(Effect::Noop),
-                    },
-                    Effect::Move {
-                        what: target_filtered(
-                            SelectionRequirement::Creature.or(SelectionRequirement::Enchantment),
-                        ),
-                        to: ZoneDest::Exile,
                     },
                 ]),
                 ..Default::default()
@@ -6972,6 +6974,7 @@ pub fn green_suns_twilight() -> CardDefinition {
             cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
             then: Box::new(Effect::LookPickToHand(Box::new(LookPick {
                 to_battlefield: true,
+                may_keep_in_hand: true,
                 rest_bottom_random: true,
                 who: PlayerRef::You,
                 count: x_plus_one(),
@@ -7027,6 +7030,10 @@ pub fn kinzu_of_the_bleak_coven() -> CardDefinition {
                     description: "Pay 2 life to exile it for a 1/1 toxic copy?".into(),
                     amount: Value::Const(2),
                     body: Box::new(Effect::Seq(vec![
+                        Effect::Move {
+                            what: Selector::TriggerSource,
+                            to: ZoneDest::Exile,
+                        },
                         Effect::CreateTokenCopyOf {
                             who: PlayerRef::You,
                             count: Value::ONE,
@@ -7042,10 +7049,6 @@ pub fn kinzu_of_the_bleak_coven() -> CardDefinition {
                             no_mana_cost: false,
                             enters_with_counters: None,
                             remove_keywords: vec![],
-                        },
-                        Effect::Move {
-                            what: Selector::TriggerSource,
-                            to: ZoneDest::Exile,
                         },
                     ])),
                     else_: None,
@@ -7334,7 +7337,7 @@ pub fn expand_the_sphere() -> CardDefinition {
 }
 
 /// Goliath Hatchery — {4}{G}{G}. ETB: two 3/3 toxic Beasts. Corrupted — your
-/// upkeep draws cards equal to your best total toxic value.
+/// upkeep draws cards equal to a chosen creature's total toxic value.
 pub fn goliath_hatchery() -> CardDefinition {
     CardDefinition {
         name: "Goliath Hatchery",
@@ -7354,10 +7357,14 @@ pub fn goliath_hatchery() -> CardDefinition {
                 .with_filter(Predicate::CorruptedActive {
                     who: PlayerRef::You,
                 }),
-                effect: Effect::Draw {
-                    who: Selector::You,
-                    amount: Value::GreatestToxicAmongControlled(PlayerRef::You),
-                },
+                effect: crate::effect::shortcut::choose_one_then(
+                    Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
+                    PlayerRef::You,
+                    Effect::Draw {
+                        who: Selector::You,
+                        amount: Value::TotalToxicOf(std::sync::Arc::new(crate::effect::shortcut::chosen_one())),
+                    },
+                ),
             },
         ],
         ..Default::default()
@@ -7712,7 +7719,7 @@ pub fn graaz_unstoppable_juggernaut() -> CardDefinition {
 pub fn encroaching_mycosynth() -> CardDefinition {
     let off_battlefield = |having: CardType| StaticAbility {
         description: "The same is true for permanent spells you control and nonland permanent cards you own that aren't on the battlefield.",
-        effect: StaticEffect::OwnedCardsOffBattlefieldHaveCardType { having, add: CardType::Artifact, nonland: true },
+        effect: StaticEffect::OwnedCardsOffBattlefieldHaveCardType { having, add: CardType::Artifact, nonland: true, spells_only: false },
     };
     let mut static_abilities = vec![StaticAbility {
         description: "Nonland permanents you control are artifacts in addition to their other types.",

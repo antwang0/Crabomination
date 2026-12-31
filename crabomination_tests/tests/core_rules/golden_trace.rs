@@ -599,7 +599,19 @@ const POD_DIGESTS: &[PodDigest] = &[
     // the only definitions changed in these decks; not bisected further).
     // 2026-12-25: 2027 -> 2026 actions — a blocker's power, not its toughness,
     // is what the greedy block plan deals (bisected).
-    (3, 0x903_0001, Some(0), 2026, 323, 58),
+    // 2026-12-25: 2026 -> 1542 actions, 323 -> 226 plays, 58 -> 42 turns — whose
+    // side an aim nobody makes takes (`player_slot_is_hostile`, a "0 - X" pump, a
+    // life gift); same winner, not bisected further.
+    // 2026-12-26: seat 0 at 1542 / 226 / 42 -> seat 2 at 1887 / 278 / 55 — ~45 more
+    // `commander_texts.rs` rows and the rulings fixes behind them; not bisected.
+    // 2026-12-27: seat 2 at 1887 / 278 / 55 -> seat 0 at 2124 / 317 / 64 — what a pod bot does with its
+    // permanents' abilities (`server/{seal,idle_value,combat_ability,answer_ability}.rs`); not bisected.
+    // 2026-12-27: a small creature with a tap ability the bot would use stays
+    // home from an attack (`tap_maker::wants_its_tap`; moved by it alone).
+    // 2026-12-28: 1477 -> 1388 actions, 211 -> 195 plays, 40 -> 38 turns — a pod bot weighs what it never
+    // did (cards it may play from exile, plot, whom an Aura is for, bites, instants in combat, X targets;
+    // ENGINE_BACKLOG "two-hundred-sixtieth"); not bisected between them.
+    (3, 0x903_0001, Some(0), 1388, 195, 38),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a
@@ -628,7 +640,9 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-24: a "deals combat damage to a player" trigger resolves though the
     // blow put that player out (CR 608.2b: "that player" isn't a target).
     // 2026-12-24: 3660 -> 3244 actions, 419 -> 345 plays, 74 -> 72 turns — the same payments.
-    (4, 0x903_0002, Some(1), 3244, 345, 72),
+    // 2026-12-26: the same change. Then 3058 -> 3052 actions, 322 -> 320 plays: the next
+    // run's `commander_texts.rs` rows and CR 603.4 rechecks; not bisected.
+    (4, 0x903_0002, Some(1), 3052, 320, 67),
 ];
 
 #[test]

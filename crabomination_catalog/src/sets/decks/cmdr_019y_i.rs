@@ -180,7 +180,7 @@ pub fn hold_for_ransom() -> CardDefinition {
                                 who: Selector::Player(PlayerRef::ControllerOf(Arc::new(chosen_one()))),
                                 amount: Value::ONE,
                             },
-                            Effect::SacrificePermanent { what: chosen_one() },
+                            Effect::SacrificeSelected { what: chosen_one() },
                         ]),
                     ),
                     ..Default::default()

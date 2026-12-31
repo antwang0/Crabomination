@@ -1,6 +1,6 @@
 //! Commander: the cards the **Exquisite Invention** precon (C18, Saheeli, the
 //! Gifted) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_saheeli.rs`.
+//! `tests/recent_a/cmdr_saheeli.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
@@ -276,6 +276,7 @@ pub fn prototype_portal() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            condition: Some(Predicate::SelectorExists(Selector::CardExiledWithSource)),
             mana_cost_increase: Some(Value::ManaValueOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
             effect: token_copy(Selector::CardExiledWithSource, vec![]),
             ..Default::default()

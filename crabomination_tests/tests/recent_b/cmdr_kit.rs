@@ -66,6 +66,7 @@ pub fn cast_x(g: &mut GameState, card: CardId, targets: &[Target], x: Option<u32
             mode,
             x_value: x,
         })
+        .inspect_err(|e| eprintln!("{e:?}"))
         .is_ok();
     drain_stack(g);
     ok

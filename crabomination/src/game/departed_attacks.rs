@@ -4,7 +4,9 @@
 
 use super::GameState;
 use super::types::{AttackTarget, TurnStep};
+use super::effects::{EffectContext, EntityRef};
 use crate::card::{CardId, CardInstance};
+use crate::effect::Selector;
 use smallvec::SmallVec;
 
 impl GameState {
@@ -28,11 +30,78 @@ impl GameState {
             self.blockers_of(id).into_iter().collect()
         };
         if out.is_empty() && !self.is_blocking(id) && !self.attacking.iter().any(|a| a.attacker == id) {
-            out.extend(self.blocks_declared_this_turn.iter().filter_map(|&(b, a)| {
+            out.extend(self.combat_blocks().iter().filter_map(|&(b, a)| {
                 if as_blocker { (b == id).then_some(a) } else { (a == id).then_some(b) }
             }));
         }
         out
+    }
+
+    /// The card with that id, or the token of that id that left this turn, as it was.
+    pub(crate) fn this_turns_card(&self, id: CardId) -> Option<&CardInstance> {
+        self.find_card_anywhere(id).or_else(|| self.turn.gone_tokens.iter().rev().find(|c| c.id == id))
+    }
+
+    /// CR 603.7 / 510.2 — `DelayedKind::WhenCardDealtDamageThisTurn`, lethal damage included: one
+    /// trigger for a combat step's damage, one for each other damage event.
+    pub(crate) fn fire_dealt_damage_watches(&mut self, events: &[super::GameEvent]) {
+        use super::types::DelayedKind as K;
+        if !self.delayed_triggers.iter().any(|dt| matches!(dt.kind, K::WhenCardDealtDamageThisTurn(_) | K::WhenCardDealtDamageByAttackerThisTurn(_))) {
+            return;
+        }
+        for dt in self.delayed_triggers.clone() {
+            let (id, by_attacker) = match dt.kind {
+                K::WhenCardDealtDamageThisTurn(id) => (id, false),
+                K::WhenCardDealtDamageByAttackerThisTurn(id) => (id, true),
+                _ => continue,
+            };
+            let (mut at_once, mut hits) = (0, Vec::new());
+            for e in events {
+                match e {
+                    super::GameEvent::DamageDealt { to_card: Some(c), amount, combat, from_card, .. }
+                        if *c == id && *amount > 0 && (!by_attacker || from_card.is_some_and(|a| self.is_or_was_attacking(a))) =>
+                    {
+                        if *combat { at_once += amount } else { hits.push(*amount) }
+                    }
+                    _ => {}
+                }
+            }
+            hits.extend((at_once > 0).then_some(at_once));
+            for amount in hits {
+                self.push_stack(
+                    super::TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
+                        .event_amount(amount)
+                        .trigger_source(Some(EntityRef::Permanent(id)))
+                        .build(),
+                );
+            }
+        }
+    }
+
+    /// `id` was just exiled off the battlefield: the event, and its "from the battlefield"
+    /// twin (Ketramose, Soulherder).
+    pub(crate) fn push_exiled_off_field(&self, id: CardId, events: &mut Vec<super::GameEvent>) {
+        events.push(super::GameEvent::PermanentExiled { card_id: id });
+        let was = self.departed_snapshot(id).map(|c| c.controller).or_else(|| self.find_card_anywhere(id).map(|c| c.owner));
+        if let Some(player) = was {
+            events.push(super::GameEvent::CardExiledFrom { card_id: id, player, from: crate::effect::exile_from::BATTLEFIELD });
+        }
+    }
+
+    /// `sel`, where a `BlockedAttacker` that has left still counts: its size is its last-known one (CR 608.2h).
+    pub(crate) fn resolve_with_blocked_lki(&self, sel: &Selector, ctx: &EffectContext) -> Vec<EntityRef> {
+        let found = self.resolve_selector(sel, ctx);
+        let named = match sel {
+            Selector::Take { inner, .. } => &**inner,
+            s => s,
+        };
+        match ctx.source {
+            Some(src) if found.is_empty() && matches!(named, Selector::BlockedAttacker) => {
+                // Its blocker is one still, of nothing: what was declared says whom.
+                self.combat_blocks().iter().filter(|b| b.0 == src).take(1).map(|b| EntityRef::Permanent(b.1)).collect()
+            }
+            _ => found,
+        }
     }
 
     /// `attacker` left combat: nothing blocks it any more. CR 509.1g — what did
@@ -84,6 +153,16 @@ impl GameState {
             .or_else(|| self.find_card_anywhere(id))
     }
 
+    /// Whose question it is, for the prompt: a permanent, a spell mid-resolution, or what either last was.
+    pub(crate) fn asker_name(&self, source: Option<CardId>, known: Option<&'static str>) -> String {
+        known.or_else(|| self.source_choices(source?).map(|c| c.definition.name)).unwrap_or_default().to_string()
+    }
+
+    /// "If a red card is discarded this way": some card was, by this resolution (Chandra Ablaze, empty-handed).
+    pub(crate) fn discarded_this_resolution(&self) -> bool {
+        self.scratch.cards_discarded_per_player_this_resolution.iter().any(|(_, n)| *n > 0)
+    }
+
     /// The color the resolving effect's source had chosen for it.
     pub(crate) fn chosen_color_of(&self, ctx: &crate::game::effects::EffectContext) -> Option<crate::mana::Color> {
         self.source_choices(ctx.source?)?.chosen_color
@@ -98,6 +177,10 @@ impl GameState {
         }
         if self.leaves_bf_lki.contains_key(&id) {
             return self.leaves_bf_lki.get_mut(&id);
+        }
+        // A scheme's choice is written on it, in the command zone.
+        if self.command_card(id).is_some_and(|c| c.definition.is_scheme()) {
+            return self.command_card_mut(id);
         }
         if self.scratch.spell_choices.as_ref().is_none_or(|c| c.id != id) {
             let caster = self.scratch.resolving_source.as_ref().filter(|(rid, ..)| *rid == id)?.1;
@@ -128,7 +211,7 @@ impl GameState {
         })
     }
 
-    fn departed_snapshot(&self, id: CardId) -> Option<&CardInstance> {
+    pub(crate) fn departed_snapshot(&self, id: CardId) -> Option<&CardInstance> {
         self.leaves_bf_lki.get(&id).or_else(|| self.died_card_snapshots.get(&id))
     }
 }

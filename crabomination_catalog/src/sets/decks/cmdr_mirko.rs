@@ -1,6 +1,6 @@
 //! Commander: the cards the **Revenant Recon** precon (MKC, Mirko, Obsessive
 //! Theorist) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_mirko.rs`.
+//! `tests/recent_a/cmdr_mirko.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CaseData, CounterType, CreatureType,
@@ -418,20 +418,12 @@ pub fn foreboding_steamboat() -> CardDefinition {
             }),
             on_attack(Effect::If {
                 cond: Predicate::SelectorExists(exiled()),
-                // An opponent's card first: it is theirs that stays gone.
                 then: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::take(
-                            Selector::Both(
-                                std::sync::Arc::new(Selector::MatchingAmong {
-                                    inner: std::sync::Arc::new(exiled()),
-                                    filter: R::Not(std::sync::Arc::new(R::OwnedByYou)),
-                                }),
-                                std::sync::Arc::new(exiled()),
-                            ),
-                            Value::ONE,
-                        ),
-                        to: ZoneDest::Graveyard,
+                    Effect::ChooseOneAmong {
+                        what: exiled(),
+                        chooser: PlayerRef::You,
+                        chosen: Box::new(Effect::Move { what: Selector::SeparatedPile { chosen: true }, to: ZoneDest::Graveyard }),
+                        other: Box::new(Effect::Noop),
                     },
                     investigate(1),
                 ])),
@@ -520,7 +512,7 @@ pub fn charnel_serenade() -> CardDefinition {
 /// mana value less than or equal to that spell's mana value without paying
 /// its mana cost.
 pub fn counterpoint() -> CardDefinition {
-    let kinds = R::Creature
+    let kinds = || R::Creature
         .or(R::HasCardType(CardType::Instant))
         .or(R::HasCardType(CardType::Sorcery))
         .or(R::Planeswalker);
@@ -535,10 +527,10 @@ pub fn counterpoint() -> CardDefinition {
                 counter_target_spell(),
                 // "You may cast a … spell" — the caster picks which.
                 crate::effect::shortcut::choose_one_then(
-                    your_graveyard(kinds.and(R::ManaValueAtMostXFromCost)),
+                    your_graveyard(kinds().and(R::ManaValueAtMostXFromCost).as_a_spell()),
                     PlayerRef::You,
                     Effect::CastWithoutPayingImmediate {
-                        what: crate::effect::shortcut::chosen_one(),
+                        what: crate::effect::shortcut::castable_as(crate::effect::shortcut::chosen_one(), kinds().and(R::ManaValueAtMostXFromCost)),
                         source_zone: crate::card::Zone::Graveyard,
                         exile_after: false,
                         copy: false,

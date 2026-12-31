@@ -380,6 +380,7 @@ fn basri_ket_rallies_soldiers_to_the_attack() {
         Attack { attacker: b, target: AttackTarget::Player(1) },
     ]))
     .expect("attack");
+    assert_eq!(g.stack.len(), 1, "one trigger for the declaration");
     drain_stack(&mut g);
     let soldiers: Vec<_> = g.battlefield.iter().filter(|c| c.is_token && c.definition.name == "Soldier").collect();
     assert_eq!(soldiers.len(), 2);
@@ -1272,7 +1273,7 @@ fn relentless_dead_keeps_coming_back() {
     let mut g = pod(2);
     let rd = ready(&mut g, 0, catalog::relentless_dead());
     let ghoul = g.add_card_to_graveyard(0, catalog::archghoul_of_thraben());
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Amount(3), DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
     // The {X} trigger was put on the stack last, so it resolves (and asks)
     // first.
     let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());

@@ -1,6 +1,6 @@
 //! Commander: the cards the **First Flight** precon (SCD, Isperia, Supreme
 //! Judge) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_isperia.rs`.
+//! `tests/recent_a/cmdr_isperia.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword, LandType,

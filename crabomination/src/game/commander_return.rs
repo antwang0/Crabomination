@@ -17,6 +17,20 @@ use crate::card::{CardId, Zone};
 use crate::decision::{Decision, DecisionAnswer, DeciderKind};
 
 impl GameState {
+    /// "Commander enchantment": `aura` stays attached to its commander while that card sits in a face-up zone, on the
+    /// battlefield or not (Taught by Vito).
+    pub(crate) fn follows_its_commander(&self, aura: &crate::card::CardInstance, host: CardId) -> bool {
+        use crate::effect::StaticEffect;
+        self.live_statics(aura).iter().any(|sa| matches!(sa.effect, StaticEffect::CommanderEnchantment))
+            && self.players.iter().any(|p| p.commanders.contains(&host))
+            && match self.find_card_zone(host) {
+                Some(Zone::Library | Zone::Hand) | None => {
+                    self.stack.iter().any(|i| matches!(i, super::types::StackItem::Spell { card, .. } if card.id == host))
+                }
+                Some(_) => true,
+            }
+    }
+
     /// The SBA sweep's CR 903.9a pass. A prompting owner's commanders are left
     /// for [`pose_commander_return`](Self::pose_commander_return).
     pub(super) fn commander_zone_return_sba(&mut self) {
@@ -158,6 +172,18 @@ impl GameState {
         self.players[owner].library.push(card);
         let mut rng = self.rng.draw();
         self.players[owner].library.shuffle(&mut rng);
+        self.offer_command_zone_from_library(owner, id);
+    }
+
+    /// "Put it on the bottom of its owner's library instead" of a graveyard (Wheel of
+    /// Sun and Moon, Quintorius), CR 903.9b's offer included.
+    pub(crate) fn bottom_of_library_instead(&mut self, card: crate::card::CardInstance) {
+        let (owner, id) = (card.owner, card.id);
+        self.players[owner].library.push(card);
+        self.offer_command_zone_from_library(owner, id);
+    }
+
+    fn offer_command_zone_from_library(&mut self, owner: usize, id: CardId) {
         if self.players[owner].commanders.contains(&id)
             && self.resolve_zone_change(id, Zone::Graveyard, Zone::Library) == Zone::Command
         {
@@ -184,8 +210,8 @@ impl GameState {
         card.exiled_with = None;
         card.controller = owner;
         card.reveal();
-        // CR 712.6a — front face up off the battlefield and the stack.
-        card.revert_transform();
+        // CR 712.6a — front face up off the battlefield and the stack, and nothing written on it.
+        card.leave_the_stack();
         card.forget_spell_choices();
         self.players[owner].command.push(card);
         self.offboard_keyword_grants = true;
@@ -218,8 +244,8 @@ impl GameState {
         card.exiled_with = None;
         card.controller = owner;
         card.reveal();
-        // CR 712.6a — front face up off the battlefield and the stack.
-        card.revert_transform();
+        // CR 712.6a — front face up off the battlefield and the stack, and nothing written on it.
+        card.leave_the_stack();
         card.forget_spell_choices();
         self.players[owner].command.push(card);
         self.offboard_keyword_grants = true;
@@ -230,7 +256,10 @@ impl GameState {
     /// Put `card` into `seat`'s hand from `from` (not a draw). CR 903.9b — a
     /// commander bound for its owner's hand may go to the command zone
     /// instead; every effect-driven "put into your hand" funnels here.
-    pub(crate) fn put_in_hand(&mut self, seat: usize, card: crate::card::CardInstance, from: Zone) {
+    pub(crate) fn put_in_hand(&mut self, seat: usize, mut card: crate::card::CardInstance, from: Zone) {
+        if from == Zone::Stack {
+            card.leave_the_stack();
+        }
         let card = if card.owner == seat && self.players[seat].commanders.contains(&card.id) {
             match self.commander_zone_redirect(card, from, Zone::Hand) {
                 Some(card) => card,

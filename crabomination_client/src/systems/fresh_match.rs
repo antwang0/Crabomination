@@ -90,6 +90,7 @@ pub fn forget_match(world: &mut World) {
     ] {
         reset(world);
     }
+    systems::lobby_ui::log_table_talk(world);
 
     if let Some(mut ff) = world.get_resource_mut::<game_ui::FastForward>() {
         ff.manual_priority = hold_priority;

@@ -24,7 +24,7 @@ pub fn ashioks_erasure() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         static_abilities: vec![StaticAbility {
             description: "Your opponents can't cast spells with the same name as the exiled card.",
-            effect: StaticEffect::OpponentsCantCastNamed,
+            effect: StaticEffect::OpponentsCantCastNamesExiledWithSource,
         }],
         triggered_abilities: vec![etb(Effect::CounterSpellExileNameLock {
             what: target_filtered(SelectionRequirement::IsSpellOnStack),
@@ -82,11 +82,11 @@ pub fn atris_oracle_of_half_truths() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![etb(Effect::FactOrFiction {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::FactOrFiction {
             count: Value::Const(3),
             to_bottom: false,
-            you_split: false,
-        })],
+            you_split: false, face_down: true,
+        }))],
         ..Default::default()
     }
 }
@@ -315,6 +315,7 @@ pub fn polukranos_unchained() -> CardDefinition {
                 single: false,
                 even_without: false,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -4019,7 +4020,7 @@ pub fn wings_of_hubris() -> CardDefinition {
                 Effect::DelayUntilWithCapture {
                     kind: crate::effect::DelayedTriggerKind::NextEndStep,
                     capture: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    body: Box::new(Effect::SacrificeSelected { what: Selector::Target(0) }),
+                    body: Box::new(Effect::SacrificePermanent { what: Selector::Target(0) }),
                 },
             ]),
             ..Default::default()
@@ -5966,10 +5967,6 @@ pub fn lagonna_band_storyteller() -> CardDefinition {
             description: "Put an enchantment from your graveyard on top, gain its mana value?"
                 .into(),
             body: Box::new(Effect::Seq(vec![
-                Effect::GainLife {
-                    who: Selector::You,
-                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-                },
                 Effect::Move {
                     what: target_filtered(
                         SelectionRequirement::Enchantment
@@ -5979,6 +5976,10 @@ pub fn lagonna_band_storyteller() -> CardDefinition {
                         who: PlayerRef::You,
                         pos: crate::effect::LibraryPosition::Top,
                     },
+                },
+                Effect::GainLife {
+                    who: Selector::You,
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])),
         })],
@@ -6000,13 +6001,6 @@ pub fn purphoross_intervention() -> CardDefinition {
             ..Default::default()
         },
         dynamic_pt: Some((Value::XFromCost, Value::ONE)),
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::StepBegins(crate::game::TurnStep::End),
-                EventScope::AnyPlayer,
-            ),
-            effect: Effect::SacrificeSource,
-        }],
         ..Default::default()
     };
     CardDefinition {
@@ -6014,11 +6008,15 @@ pub fn purphoross_intervention() -> CardDefinition {
         cost: cost(&[x(), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
-            Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: std::sync::Arc::new(elemental),
-            },
+            Effect::Seq(vec![
+                Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: std::sync::Arc::new(elemental),
+                },
+                // The spell's delayed trigger, no ability of the token.
+                Effect::SacrificeAtNextEndStep { what: Selector::LastCreatedTokens },
+            ]),
             Effect::DealDamage {
                 to: target_filtered(
                     SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
@@ -6230,7 +6228,7 @@ pub fn elspeth_suns_nemesis() -> CardDefinition {
 /// 1/1 white Human Soldier token.
 fn soldier_token() -> TokenDefinition {
     TokenDefinition {
-        name: "Soldier".into(),
+        name: "Human Soldier".into(),
         power: 1,
         toughness: 1,
         card_types: vec![CardType::Creature],
@@ -6830,12 +6828,14 @@ pub fn one_with_the_stars() -> CardDefinition {
 /// counters on it, destroy Heliod's Punishment."
 pub fn heliods_punishment() -> CardDefinition {
     use crate::card::EquipBonus;
-    // The granting Aura, named from the creature the ability is on.
-    let aura = || {
-        Selector::EachPermanent(
+    // The granting Aura, named from the creature the ability is on. Of two, the
+    // first until it is gone: each activation is one Aura's.
+    let aura = || Selector::Take {
+        inner: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::AttachedToThisSource
                 .and(SelectionRequirement::HasName("Heliod's Punishment".into())),
-        )
+        )),
+        count: std::sync::Arc::new(Value::ONE),
     };
     let tasks = Value::CountersOn { what: std::sync::Arc::new(aura()), kind: CounterType::Task };
     CardDefinition {
@@ -6995,13 +6995,14 @@ pub fn siona_captain_of_the_pyleas() -> CardDefinition {
     }
 }
 
-/// Flummoxed Cyclops — {3}{R} 4/4 Cyclops with Reach. While two or more
-/// creatures your opponents control are attacking, this creature can't block.
-/// (Modeled as a static active during the attack rather than a combat-scoped
-/// grant — functionally equivalent within the combat.)
+/// Flummoxed Cyclops — {3}{R} 4/4 reach. Two or more of your opponents'
+/// creatures attack: it can't block this combat.
 pub fn flummoxed_cyclops() -> CardDefinition {
-    use crate::card::StaticAbility;
-    use crate::effect::StaticEffect;
+    let theirs = Selector::EachPermanent(
+        SelectionRequirement::Creature
+            .and(SelectionRequirement::ControlledByOpponent)
+            .and(SelectionRequirement::IsAttacking),
+    );
     CardDefinition {
         name: "Flummoxed Cyclops",
         cost: cost(&[generic(3), r()]),
@@ -7013,20 +7014,13 @@ pub fn flummoxed_cyclops() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Reach],
-        static_abilities: vec![StaticAbility {
-            description: "Can't block while two or more creatures your opponents control are attacking.",
-            effect: StaticEffect::PumpSelfIf {
-                condition: Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(
-                        SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByOpponent)
-                            .and(SelectionRequirement::IsAttacking),
-                    ),
-                    n: Value::Const(2),
-                },
-                power: 0,
-                toughness: 0,
-                keywords: vec![Keyword::CantBlock],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::YouAttack, EventScope::OpponentControl)
+                .with_filter(Predicate::SelectorCountAtLeast { sel: theirs, n: Value::Const(2) }),
+            effect: Effect::GrantKeyword {
+                what: Selector::This,
+                keyword: Keyword::CantBlock,
+                duration: Duration::EndOfCombat,
             },
         }],
         ..Default::default()

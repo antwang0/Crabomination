@@ -319,19 +319,15 @@ pub fn thought_gorger() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![
-            etb(Effect::Seq(vec![
+            // Gone, or under a Solemnity, it takes no counters, and "if you do" fails.
+            etb(crate::effect::shortcut::if_counters(
                 Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::HandSizeOf(PlayerRef::You),
                 },
-                // Gone, it takes no counters, and "if you do" fails.
-                Effect::If {
-                    cond: crate::effect::Predicate::SourceOnBattlefield,
-                    then: Box::new(discard_your_hand()),
-                    else_: Box::new(Effect::Noop),
-                },
-            ])),
+                discard_your_hand(),
+            )),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::Draw {
@@ -478,21 +474,21 @@ pub fn parhelion_patrol() -> CardDefinition {
 /// Crypt Lurker — {3}{B} 3/4. ETB: you may sacrifice a creature or discard a creature card to draw.
 pub fn crypt_lurker() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
-            Effect::MaySacrifice {
+        triggered_abilities: vec![etb(crate::effect::shortcut::your_choice_of([
+            ("Sacrifice a creature", Effect::MaySacrifice {
                 description: "Sacrifice a creature to draw a card?".into(),
                 filter: R::Creature,
                 count: Value::ONE,
                 then: Box::new(draw(1)),
                 else_: None,
-            },
-            Effect::MayDiscardMatching {
+            }),
+            ("Discard a creature card", Effect::MayDiscardMatching {
                 description: "Discard a creature card to draw a card?".into(),
                 count: Value::ONE,
                 filter: R::Creature,
                 then: Box::new(draw(1)),
                 else_: None,
-            },
+            }),
         ]))],
         ..creature("Crypt Lurker", cost(&[generic(3), b()]), vec![CreatureType::Horror], 3, 4)
     }
@@ -1099,13 +1095,12 @@ pub fn vraskas_stoneglare() -> CardDefinition {
         "Vraska's Stoneglare",
         cost(&[generic(4), b(), g()]),
         CardType::Sorcery,
-        // Life first: it reads the toughness of a creature that is still there; the order is unobservable (CR 608.2).
         Effect::Seq(vec![
+            Effect::Destroy { what: Selector::Target(0) },
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::ToughnessOf(Arc::new(target_filtered(R::Creature))),
             },
-            Effect::Destroy { what: Selector::Target(0) },
             may("Search for Vraska, Regal Gorgon?", library_or_graveyard("Vraska, Regal Gorgon")),
         ]),
     )
@@ -1255,8 +1250,8 @@ pub fn lilianas_defeat() -> CardDefinition {
         "Liliana's Defeat",
         cost(&[b()]),
         CardType::Sorcery,
-        // The life first: "that permanent" and "her controller" are read while she is still there.
         Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(creature_or_walker().and(R::HasColor(Color::Black))) },
             when(
                 Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -1264,7 +1259,6 @@ pub fn lilianas_defeat() -> CardDefinition {
                 },
                 Effect::LoseLife { who: Selector::Player(target_controller()), amount: Value::Const(3) },
             ),
-            Effect::Destroy { what: target_filtered(creature_or_walker().and(R::HasColor(Color::Black))) },
         ]),
     )
 }

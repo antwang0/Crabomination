@@ -42,25 +42,31 @@ pub(super) fn lethal_swing_first(state: &GameState, seat: usize) -> bool {
         if state.player_cant_lose_game(d) || !state.players.get(d).is_some_and(|p| p.is_alive()) {
             return false;
         }
-        let mut hits: smallvec::SmallVec<[i64; 16]> = attacks
+        let now_has = |c: &CardInstance, k: &Keyword| state.computed_permanent(c.id).is_some_and(|cp| cp.keywords().contains(k));
+        let (sure, mut hits): (Vec<(bool, i64)>, Vec<(bool, i64)>) = attacks
             .iter()
             .filter(|a| a.target == AttackTarget::Player(d))
             .filter_map(|a| state.battlefield.find_by_id(a.attacker))
             .filter(|c| !c.has_keyword(&Keyword::Infect) && !state.combat_damage_prevented_for_dealer(c.id))
-            .map(|c| i64::from(strike(state, c)))
-            .collect();
+            .map(|c| (now_has(c, &Keyword::Unblockable), i64::from(strike(state, c))))
+            .partition(|&(unblockable, _)| unblockable);
         hits.sort_unstable_by(|a, b| b.cmp(a));
         let chumps = state
             .battlefield
             .iter()
-            .filter(|c| state.same_team(c.controller, d) && !c.tapped && state.computed_is_creature(c))
+            .filter(|c| {
+                state.same_team(c.controller, d)
+                    && !now_has(c, &Keyword::CantBlock)
+                    && state.blocker_self_block(c, state.computed_permanent_on(c).as_deref()).is_none()
+            })
             .count();
-        let through: i64 = hits.iter().skip(chumps).sum();
+        let through: i64 = sure.iter().chain(hits.iter().skip(chumps)).map(|&(_, hit)| hit).sum();
         through > 0 && through >= i64::from(state.effective_life(d))
     })
 }
 
-/// Pods: a team pump ("creatures you control get +X/+X until end of turn") on
+/// Pods: a team pump ("creatures you control get +X/+X until end of turn"), or what takes the blockers away (Magmatic Chasm,
+/// Bond of Discipline) or makes the damage twice what it was (Cleaver Riot), on
 /// a permanent or a hand card that turns the precombat swing lethal through
 /// every chump ([`lethal_swing_first`] on the settled state). A seat on 299
 /// Foods held Night of the Sweets' Revenge for 67 turns against one opponent
@@ -75,19 +81,28 @@ pub(super) fn pick_pump_swing(state: &GameState, seat: usize, w: &super::bot::Ev
         return None;
     }
     let team_pump = |e: &Effect| {
-        e.any_nested(&|e| {
-            matches!(e, Effect::PumpPT { what: Selector::EachPermanent(_), duration: Duration::EndOfTurn, .. })
+        e.any_nested(&|e| match e {
+            Effect::PumpPT { what: Selector::EachPermanent(_), duration: Duration::EndOfTurn, .. } | Effect::Tap { .. } => true,
+            Effect::GrantKeyword { keyword, .. } => {
+                matches!(keyword, Keyword::CantBlock | Keyword::Unblockable | Keyword::DoubleStrike)
+            }
+            Effect::MatchingCantBlockThisTurn { .. } => true,
+            _ => false,
         })
+    };
+    let aims = |e: &Effect, id| {
+        if e.requires_target() { state.auto_targets_for_effect_all_slots_sourced(e, seat, None, Some(id)) } else { (None, vec![]) }
     };
     let mut candidates: smallvec::SmallVec<[GameAction; 2]> = smallvec::SmallVec::new();
     for c in state.battlefield.iter().filter(|c| c.controller == seat) {
         for (i, a) in c.definition.activated_abilities.iter().enumerate() {
             if team_pump(&a.effect) {
+                let (target, additional_targets) = aims(&a.effect, c.id);
                 candidates.push(GameAction::ActivateAbility {
                     card_id: c.id,
                     ability_index: i,
-                    target: None,
-                    additional_targets: vec![],
+                    target,
+                    additional_targets,
                     x_value: None,
                     mode: None,
                 });
@@ -95,10 +110,11 @@ pub(super) fn pick_pump_swing(state: &GameState, seat: usize, w: &super::bot::Ev
         }
     }
     for c in state.players[seat].hand.iter().filter(|c| team_pump(&c.definition.effect)) {
+        let (target, additional_targets) = aims(&c.definition.effect, c.id);
         candidates.push(GameAction::CastSpell {
             card_id: c.id,
-            target: None,
-            additional_targets: vec![],
+            target,
+            additional_targets,
             mode: None,
             x_value: None,
         });
@@ -115,7 +131,7 @@ pub(super) fn pick_pump_swing(state: &GameState, seat: usize, w: &super::bot::Ev
 /// `c`'s combat damage, at most: computed power, twice with double strike.
 fn strike(state: &GameState, c: &CardInstance) -> i32 {
     let power = state.computed_permanent(c.id).map_or(0, |cp| cp.power).max(0);
-    if c.has_keyword(&Keyword::DoubleStrike) { power.saturating_mul(2) } else { power }
+    if state.computed_permanent(c.id).is_some_and(|cp| cp.keywords().contains(&Keyword::DoubleStrike)) { power.saturating_mul(2) } else { power }
 }
 
 #[cfg(test)]

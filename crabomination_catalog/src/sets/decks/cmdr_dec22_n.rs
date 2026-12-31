@@ -10,7 +10,7 @@ use crate::card::{
     SelectionRequirement as R, Selector, SoulbondBonus, StaticAbility, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Zone,
 };
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     blocks, boast, control_enchanted, etb, exploit, magecraft_self_untap, on_attack, target_filtered,
 };
 use crate::effect::{
@@ -368,15 +368,15 @@ pub fn eaten_by_spiders() -> CardDefinition {
         "Eaten by Spiders",
         cost(&[generic(2), g()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            Effect::Destroy {
-                what: Selector::MatchingAmong {
+        Effect::Destroy {
+            what: both(
+                Selector::MatchingAmong {
                     inner: Arc::new(Selector::AttachedToMe(Arc::new(flier()))),
                     filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
                 },
-            },
-            Effect::Destroy { what: flier() },
-        ]),
+                flier(),
+            ),
+        },
     )
 }
 
@@ -2053,9 +2053,9 @@ pub fn steel_exemplar() -> CardDefinition {
         enters_with_counters: enters_with(
             CounterType::PlusOnePlusOne,
             Value::IfPred {
-                pred: Box::new(Predicate::ValueAtLeast(Value::ConvergedValue, Value::Const(2))),
-                then: Arc::new(Value::ZERO),
-                else_: Arc::new(Value::Const(2)),
+                pred: Box::new(Predicate::SourceCastInOneColorAtMost),
+                then: Arc::new(Value::Const(2)),
+                else_: Arc::new(Value::ZERO),
             },
         ),
         ..creature("Steel Exemplar", cost(&[generic(5)]), vec![CreatureType::Wizard], 4, 4)

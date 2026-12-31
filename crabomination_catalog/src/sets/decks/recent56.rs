@@ -239,6 +239,7 @@ pub fn dauntless_bodyguard() -> CardDefinition {
         power: 2,
         toughness: 1,
         as_enters_effect: Some(Effect::ChoosePermanentForSource {
+            optional: false,
             filter: R::Creature.and(R::ControlledByYou),
         }),
         activated_abilities: vec![ActivatedAbility {

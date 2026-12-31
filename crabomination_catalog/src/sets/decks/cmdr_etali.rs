@@ -1,6 +1,6 @@
 //! Commander: the Etali, Primal Conqueror batch — Etali plus the cards
 //! EDHREC lists as commonly played with it that the catalog lacked.
-//! Tests in `tests/recent_b/cmdr_etali.rs`.
+//! Tests in `tests/recent_a/cmdr_etali.rs`.
 //!
 //! New primitives: `Value::InstantsOrSorceriesCastThisTurn` (Rionya),
 //! `Value::TotalManaValueOfOtherSpellsCastThisTurn` (Call Forth the Tempest),

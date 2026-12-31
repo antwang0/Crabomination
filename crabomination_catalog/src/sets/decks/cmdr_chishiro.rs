@@ -1,6 +1,6 @@
 //! Commander: the cards the **Upgrades Unleashed** precon (NEC, Chishiro, the
 //! Shattered Blade) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_chishiro.rs`.
+//! `tests/recent_a/cmdr_chishiro.rs`.
 //!
 //! "Modified" is CR 700.9 (`R::IsModified`): counters, Equipment, or an Aura
 //! its controller controls.
@@ -11,7 +11,7 @@ use crate::card::{
     Supertype, TokenDefinition, TriggeredAbility, Value,
 };
 use crate::effect::shortcut::{on_attack, target_filtered};
-use crate::effect::{Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Predicate, ZoneDest};
+use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Predicate, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, cost, g, generic, r, x};
 use std::sync::Arc;
@@ -123,34 +123,12 @@ pub fn ascendant_acolyte() -> CardDefinition {
 /// Collision of Realms — each player shuffles the creatures they own into
 /// their library; each who shuffled in a nontoken one reveals to a creature
 /// card and puts it onto the battlefield, the rest on the bottom at random.
-///
-/// Per player in APNAP order: a player's shuffle touches only creatures they
-/// own, so running each player's shuffle-then-reveal in turn is the
-/// simultaneous result (the new creatures enter together before any
-/// trigger is put on the stack).
 pub fn collision_of_realms() -> CardDefinition {
-    let owned = |filter: R| Selector::EachPermanent(R::Creature.and(R::OwnedByYou).and(filter));
     spell(
         "Collision of Realms",
         cost(&[generic(6), r()]),
         CardType::Sorcery,
-        Effect::EachPlayerDoes {
-            who: PlayerRef::EachPlayer,
-            body: Box::new(Effect::If {
-                cond: Predicate::SelectorCountAtLeast { sel: owned(R::NotToken), n: Value::ONE },
-                then: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: owned(R::Any),
-                        to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Shuffled },
-                    },
-                    Effect::RevealUntilOneToBattlefieldRestBottom { filter: R::Creature, damage_controller: false, may: false },
-                ])),
-                else_: Box::new(Effect::Move {
-                    what: owned(R::Any),
-                    to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Shuffled },
-                }),
-            }),
-        },
+        Effect::CollisionOfRealms,
     )
 }
 

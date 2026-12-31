@@ -3018,14 +3018,14 @@ pub fn structural_distortion() -> CardDefinition {
         cost(&[generic(3), r()]),
         CardType::Sorcery,
         Effect::Seq(vec![
+            Effect::Exile {
+                what: Selector::Target(0),
+            },
             Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ControllerOf(Arc::new(target_filtered(
                     R::Artifact.or(R::Land),
                 )))),
                 amount: Value::Const(2),
-            },
-            Effect::Exile {
-                what: Selector::Target(0),
             },
         ]),
     )

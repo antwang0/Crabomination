@@ -1,7 +1,7 @@
 //! Ravnica batch 3: guild spells and creatures exercising established
 //! primitives — Transmute (`shortcut::transmute`), Haunt
 //! (`shortcut::haunt`), Graft, Dredge, and the counter/bounce/library
-//! effects. Tests in `recent_b/recent_293`.
+//! effects. Tests in `recent_a/recent_293`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

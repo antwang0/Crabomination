@@ -12,6 +12,7 @@
 //! stepping through nothing: what happens in them goes with the next step.
 //! What a player took back is not in it at all.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -201,6 +202,7 @@ impl Packed {
 }
 
 /// Bumped when a saved step's shape changes incompatibly.
+#[cfg(not(target_arch = "wasm32"))]
 const VERSION: u32 = 1;
 
 const PREFIX: &str = "seen-";

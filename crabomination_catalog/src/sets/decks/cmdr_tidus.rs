@@ -1,6 +1,6 @@
 //! Commander: the cards the **Counter Blitz** precon (FIC, Tidus, Yuna's
 //! Guardian) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_tidus.rs`.
+//! `tests/recent_a/cmdr_tidus.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,
@@ -152,7 +152,7 @@ pub fn auron_venerated_guardian() -> CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::if_counters(
                 plus(Selector::This, Value::ONE),
                 // CR 603.7 — "when you do" targets as the reflexive trigger is
                 // put on the stack, after the counter.
@@ -164,7 +164,7 @@ pub fn auron_venerated_guardian() -> CardDefinition {
                         return_to: ExileReturnZone::Battlefield,
                     }),
                 },
-            ]),
+            ),
         }],
         ..creature(
             "Auron, Venerated Guardian",
@@ -196,6 +196,7 @@ pub fn gatta_and_luzzu() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![etb(Effect::PreventAllDamageThisTurnWithCounters {
             target: target_filtered(yours(R::Creature)),
+            prevented_only: false,
         })],
         ..creature(
             "Gatta and Luzzu",

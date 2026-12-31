@@ -574,6 +574,7 @@ pub fn black_cat_cunning_thief() -> CardDefinition {
             rest_to_graveyard: false,
             any_color: false,
             take: 2,
+            cast_only: false,
         }))],
         ..legend(
             "Black Cat, Cunning Thief",
@@ -1497,10 +1498,8 @@ pub fn relic_vial() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             // Look-back (ruling): your last Cleric dying still triggers it.
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(Predicate::Any(vec![
-                Predicate::SelectorExists(Selector::EachPermanent(yours(R::HasCreatureType(CreatureType::Cleric)))),
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::HasCreatureType(CreatureType::Cleric) },
-            ])),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
+                .with_filter(Predicate::ControlledAsItLeft { filter: R::HasCreatureType(CreatureType::Cleric) }),
             effect: Effect::Seq(vec![
                 Effect::LoseLife { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE },
                 gain(1),
@@ -1718,6 +1717,7 @@ pub fn street_urchin() -> CardDefinition {
                 ability: ActivatedAbility {
                     mana_cost: cost(&[generic(1)]),
                     sac_other_filter: Some((R::Creature.and(R::OtherThanSource).or(R::Artifact), 1)),
+                    sac_other_may_be_source: true,
                     effect: Effect::DealDamage { to: target_any(), amount: Value::ONE },
                     ..Default::default()
                 },
@@ -2123,7 +2123,7 @@ pub fn last_light_of_durins_day() -> CardDefinition {
                         ),
                     ]),
                     then: Box::new(Effect::Seq(vec![
-                        Effect::SacrificeSelected { what: Selector::This },
+                        Effect::SacrificePermanent { what: Selector::This },
                         Effect::SearchZones {
                             who: PlayerRef::You,
                             zones: vec![crate::card::Zone::Hand, crate::card::Zone::Library],
@@ -2224,7 +2224,7 @@ pub fn neerdiv_devious_diver() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                    .with_filter(trigger_is(R::WasCastFromGraveyard)),
+                    .with_filter(trigger_is(R::WasCastFromGraveyard.and(R::OwnedByYou))),
                 effect: payoff(),
             },
             TriggeredAbility {
@@ -2281,6 +2281,7 @@ pub fn owlbear_cub() -> CardDefinition {
                 filter: R::Creature,
                 return_at_end_of_combat: false,
                 plain: true,
+                that_player: true,
             },
         }],
         ..creature("Owlbear Cub", cost(&[generic(2), g()]), vec![CreatureType::Bird, CreatureType::Bear], 3, 3)
@@ -2580,17 +2581,21 @@ pub fn brigid_hero_of_kinsbaile() -> CardDefinition {
 /// your creatures with three or more +1/+1 counters have haste. {T}: {G}.
 pub fn runadi_behemoth_caller() -> CardDefinition {
     CardDefinition {
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+                what: Selector::TriggerSource,
+                filter: R::Creature.and(R::ManaValueAtLeast(5)),
+            }),
+            effect: Effect::SpellEntersWithCounters {
+                what: Selector::TriggerSource,
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::Diff(
+                    std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))),
+                    std::sync::Arc::new(Value::Const(4)),
+                ),
+            },
+        }],
         static_abilities: vec![
-            static_ab(
-                "Whenever you cast a creature spell with mana value 5 or greater, that creature enters with X additional +1/+1 counters on it, where X is its mana value minus 4.",
-                StaticEffect::ExtraEtbCountersForCreatureCasts {
-                    kind: CounterType::PlusOnePlusOne,
-                    value: Value::NonNeg(std::sync::Arc::new(Value::Diff(
-                        std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::This))),
-                        std::sync::Arc::new(Value::Const(4)),
-                    ))),
-                },
-            ),
             static_ab(
                 "Creatures you control with three or more +1/+1 counters on them have haste.",
                 StaticEffect::GrantKeyword {
@@ -4372,6 +4377,7 @@ pub fn sivriss_nightmare_speaker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((R::Creature.and(R::OtherThanSource).or(R::Artifact).and(R::ControlledByYou), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::ForEachOpponent {
                 body: Box::new(Effect::Seq(vec![
                     Effect::ClearLastMoved,
@@ -4782,6 +4788,7 @@ pub fn garruk_caller_of_beasts() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: 1,
                 effect: Effect::RevealTopTakeMatchingToHand {
+                    may: false,
                     who: PlayerRef::You,
                     count: Value::Const(5),
                     filter: R::Creature,

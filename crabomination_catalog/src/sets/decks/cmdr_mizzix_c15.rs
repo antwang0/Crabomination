@@ -1,6 +1,6 @@
 //! Commander: the cards the **Seize Control** precon (C15, Mizzix of the
 //! Izmagnus) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EntersAsCopy, Keyword,

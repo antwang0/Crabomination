@@ -237,9 +237,7 @@ pub(super) fn defender_counts(defenders: impl IntoIterator<Item = usize>) -> Vec
 }
 
 /// Defending seat of an attack target as the client can see it: the player
-/// itself, a planeswalker's controller. A battle's protector isn't in the
-/// view, so a planned battle attack resolves to `None` (declared attacks
-/// carry the engine's `defending_player`).
+/// itself, a planeswalker's controller, a battle's protector.
 pub(crate) fn plan_defender(cv: &ClientView, target: AttackTarget) -> Option<usize> {
     match target {
         AttackTarget::Player(s) => Some(s),

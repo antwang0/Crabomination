@@ -1,6 +1,6 @@
 //! Commander: the cards the **Family Matters** precon (BLC, Zinnia, Valley's
 //! Voice) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_zinnia.rs`.
+//! `tests/recent_a/cmdr_zinnia.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope,
@@ -71,7 +71,7 @@ pub fn zinnia_valleys_voice() -> CardDefinition {
             },
             StaticAbility {
                 description: "Creature spells you cast gain offspring {2} as you cast them.",
-                effect: StaticEffect::CreatureSpellsGainOffspring { cost: cost(&[generic(2)]) },
+                effect: StaticEffect::CreatureSpellsGainOffspring { cost: cost(&[generic(2)]), commanders: false },
             },
         ],
         ..creature("Zinnia, Valley's Voice", cost(&[u(), r(), w()]), vec![CreatureType::Bird, CreatureType::Bard], 1, 3)
@@ -93,6 +93,7 @@ pub fn arthur_marigold_knight() -> CardDefinition {
                 filter: R::Creature,
                 return_at_end_of_combat: true,
                 plain: false,
+                that_player: false,
             },
         }],
         ..creature(

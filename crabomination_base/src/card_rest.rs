@@ -83,6 +83,7 @@ macro_rules! rest {
 }
 
 rest! {
+    pile_left: Option<CardId>,
     damaged_by_this_turn: CopyVec<[CardId; 4]>,
     damage_by_source_this_turn: CopyVec<[(CardId, u32); 2]>,
     cast_converted: bool,
@@ -128,6 +129,8 @@ rest! {
     must_block: Option<CardId>,
     damage_prevention_off_eot: bool,
     sector: Option<Sector>,
+    sprocket: u8,
+    mashed: bool,
     spree_modes: Vec<u8>,
     cast_division: Vec<u32>,
     stored_die_results: Vec<u8>,

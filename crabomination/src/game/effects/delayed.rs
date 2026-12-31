@@ -40,7 +40,8 @@ pub(crate) fn delayed_kind_from_effect(
         DelayedTriggerKind::YourNextUpkeep => DelayedKind::YourNextUpkeep,
         DelayedTriggerKind::NextUpkeep => DelayedKind::NextUpkeep { after_turn: turn },
         DelayedTriggerKind::NextEndStep => DelayedKind::NextEndStep,
-        DelayedTriggerKind::OpponentPermanentDamagesYouThisTurn => DelayedKind::OpponentPermanentDamagesYouThisTurn,
+        DelayedTriggerKind::OpponentPermanentDamagesYouThisTurn => DelayedKind::OpponentPermanentDamagesYouThisTurn(Vec::new()),
+        DelayedTriggerKind::OfferedThisTurn => DelayedKind::OfferedThisTurn,
         DelayedTriggerKind::NextCleanupStep => DelayedKind::NextCleanupStep,
         // The one-shot attack watcher, kept past its firing (`delayed_fires_once`).
         DelayedTriggerKind::EachAttackThisTurn => DelayedKind::YourNextAttackThisTurn,
@@ -83,7 +84,9 @@ pub(crate) fn delayed_kind_from_effect(
 pub(crate) fn delayed_expiry(k: DelayedTriggerKind, turn: u32) -> Option<u32> {
     matches!(
         k,
-        DelayedTriggerKind::NextMainPhaseThisTurn
+        // "At [this turn's next] end of combat" (Gaze of the Gorgon).
+        DelayedTriggerKind::EndOfCombat
+            | DelayedTriggerKind::NextMainPhaseThisTurn
             | DelayedTriggerKind::NextCombatThisTurn
             | DelayedTriggerKind::WhenYouCastTargetThisTurn
     )
@@ -129,9 +132,31 @@ impl crate::game::GameState {
         };
         Effect::If {
             cond: Predicate::TargetIsCapturedObject { battlefield_timestamp },
-            then: Box::new(body),
+            then: Box::new(taken_from_battlefield(body)),
             else_: Box::new(Effect::Noop),
         }
+    }
+}
+
+/// CR 400.7 — "return / exile that creature" said of one on the battlefield leaves alone the card it is in a graveyard
+/// (Alora brought back a creature that had died); the entry stamp a card keeps there doesn't tell the two apart.
+fn taken_from_battlefield(body: crate::effect::Effect) -> crate::effect::Effect {
+    use crate::effect::{Effect, Predicate, Selector};
+    match body {
+        Effect::Seq(steps) => Effect::Seq(steps.into_iter().map(taken_from_battlefield).collect()),
+        Effect::WithX { x, body } => Effect::WithX { x, body: Box::new(taken_from_battlefield(*body)) },
+        Effect::BindScratch { scratch, body } => {
+            Effect::BindScratch { scratch, body: Box::new(taken_from_battlefield(*body)) }
+        }
+        Effect::Move { .. } | Effect::Exile { .. } if object_bound_body(&body) == Some(false) => Effect::If {
+            cond: Predicate::EntityMatches {
+                what: Selector::Target(0),
+                filter: crate::card::SelectionRequirement::OnBattlefield,
+            },
+            then: Box::new(body),
+            else_: Box::new(Effect::Noop),
+        },
+        other => other,
     }
 }
 
@@ -180,6 +205,10 @@ impl crate::game::GameState {
             let bind = |e: &Effect| Box::new(self.bind_delayed_objects(e, source, slot0));
             return Effect::If { cond: cond.clone(), then: bind(then), else_: bind(else_) };
         }
+        if let Effect::ExileAndReturnSelfWithSaddler { .. } = body {
+            let riders = self.battlefield_find(source).map(|c| c.saddled_by.clone()).unwrap_or_default();
+            return Effect::ExileAndReturnSelfWithSaddler { riders };
+        }
         match (object_bound_body(body), slot0) {
             (Some(true), _) if self.battlefield_find(source).is_some() => self.only_while_same_object(source, body.clone()),
             (Some(false), Some(Target::Permanent(id))) if self.battlefield_find(*id).is_some() => {
@@ -199,6 +228,7 @@ pub(crate) fn names_last_created_token(body: &crate::effect::Effect) -> bool {
         Effect::Move { what: Selector::LastCreatedToken, .. }
             | Effect::Exile { what: Selector::LastCreatedToken }
             | Effect::SacrificeSelected { what: Selector::LastCreatedToken }
+            | Effect::SacrificePermanent { what: Selector::LastCreatedToken }
     )
 }
 

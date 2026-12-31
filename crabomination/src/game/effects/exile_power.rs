@@ -43,7 +43,7 @@ impl GameState {
             // ceased to exist in exile (CR 111.7).
             let exiled = self.battlefield_find(*id).is_none();
             if exiled && *seat < n {
-                totals[*seat] += (*power).max(0);
+                totals[*seat] = totals[*seat].saturating_add((*power).max(0));
             }
         }
         for i in 0..n {

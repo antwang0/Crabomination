@@ -389,7 +389,7 @@ pub fn shield_of_the_righteous() -> CardDefinition {
             keywords: vec![Keyword::Vigilance],
             triggers_on_equipment: true,
             triggered_abilities: vec![blocks(Effect::SkipNextUntap {
-                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
+                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::TriggerSource)),
             })],
             ..Default::default()
         }),

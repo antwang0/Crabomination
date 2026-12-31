@@ -62,13 +62,7 @@ impl GameState {
         };
         // Mandatory: an empty answer takes the default.
         let one = picked.first().copied().unwrap_or(default);
-        self.separated_piles = (vec![one], Vec::new());
-        let bounce = Effect::Move {
-            what: Selector::SeparatedPile { chosen: true },
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        };
-        let run = self.run_effect(&bounce, ctx, events);
-        self.separated_piles = (Vec::new(), Vec::new());
-        run
+        let bounce = Effect::Move { what: Selector::ExactObjects(vec![one]), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) };
+        self.run_effect(&bounce, ctx, events)
     }
 }

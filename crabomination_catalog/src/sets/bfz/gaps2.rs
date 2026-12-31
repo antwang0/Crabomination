@@ -263,7 +263,7 @@ pub fn sire_of_stagnation() -> CardDefinition {
             effect: Effect::Seq(vec![
                 // "that player" — the land's controller, not every opponent.
                 Effect::ExileTopOfLibrary {
-                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                    who: Selector::Player(PlayerRef::TriggerEventPlayer),
                     amount: Value::Const(2),
                     link_to_source: false,
                     face_down: false,
@@ -311,12 +311,13 @@ pub fn hagra_sharpshooter() -> CardDefinition {
 /// card from your graveyard; your land creatures have flying.
 pub fn halimar_tidecaller() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Move {
-            what: Selector::TargetFiltered {
-                slot: 0,
-                filter: R::InYourGraveyard.and(R::HasAwaken),
-            },
-            to: ZoneDest::Hand(PlayerRef::You),
+        // "You may return target card": none chosen, none returned.
+        triggered_abilities: vec![etb(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::Move {
+                what: Selector::TargetFiltered { slot: 0, filter: R::InYourGraveyard.and(R::HasAwaken) },
+                to: ZoneDest::Hand(PlayerRef::You),
+            }),
         })],
         static_abilities: vec![StaticAbility {
             description: "Land creatures you control have flying.",
@@ -455,10 +456,10 @@ pub fn prism_array() -> CardDefinition {
         name: "Prism Array",
         cost: cost(&[generic(4), u()]),
         card_types: vec![CardType::Enchantment],
-        enters_with_counters: Some((CounterType::Charge, Value::ConvergedValue)),
+        enters_with_counters: Some((CounterType::Crystal, Value::ConvergedValue)),
         activated_abilities: vec![
             ActivatedAbility {
-                remove_counter_cost: Some((CounterType::Charge, 1)),
+                remove_counter_cost: Some((CounterType::Crystal, 1)),
                 effect: Effect::Tap { what: target_filtered(R::Creature) },
                 ..Default::default()
             },
@@ -479,7 +480,7 @@ pub fn noyan_dar_roil_shaper() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![on_your_is_cast(Effect::MayDo {
             description: "Put three +1/+1 counters on a land you control?".into(),
-            body: Box::new(crate::effect::shortcut::animate_land(0, 3)),
+            body: Box::new(crate::effect::shortcut::animate_land_if_countered(0, 3)),
         })],
         ..creature(
             "Noyan Dar, Roil Shaper",
@@ -799,7 +800,11 @@ pub fn kiora_master_of_the_depths() -> CardDefinition {
 pub fn zada_hedron_grinder() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![on_your_is_cast(Effect::CopyForEachOtherTargetableCreature)],
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::SpellCast, crate::card::EventScope::YourControl)
+                .with_filter(crate::effect::shortcut::cast_targets_only_this()),
+            effect: Effect::CopyForEachOtherTargetableCreature,
+        }],
         ..creature(
             "Zada, Hedron Grinder",
             cost(&[generic(3), r()]),

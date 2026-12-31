@@ -66,7 +66,7 @@ pub fn sanctuary_wall() -> CardDefinition {
                 },
                 Effect::MayDo {
                     description: "Put a stun counter on it and on this creature?".into(),
-                    body: Box::new(Effect::Seq(vec![
+                    body: Box::new(crate::effect::shortcut::if_counters(
                         Effect::AddCounter {
                             what: Selector::Target(0),
                             kind: CounterType::Stun,
@@ -77,7 +77,7 @@ pub fn sanctuary_wall() -> CardDefinition {
                             kind: CounterType::Stun,
                             amount: Value::Const(1),
                         },
-                    ])),
+                    )),
                 },
             ]),
             ..Default::default()

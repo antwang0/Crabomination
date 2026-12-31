@@ -1,6 +1,6 @@
 //! Duskmourn / Bloomburrow / Tarkir / Aetherdrift gap batch — Vehicles,
 //! Equipment, Auras, a Leyline and graveyard engines. Tests in
-//! `tests/recent_b/recent325.rs`.
+//! `tests/recent_a/recent325.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -8,7 +8,6 @@ use crate::card::{
     OpeningHandEffect, Predicate, SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes,
     Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::card::ExileReturnZone;
 use crate::effect::shortcut::{etb, target_filtered};
 use crate::effect::{
     Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Selector, ZoneDest,
@@ -204,37 +203,35 @@ pub fn dissection_tools() -> CardDefinition {
     }
 }
 
-/// Unidentified Hovership — exiles a small creature until the ship leaves.
+/// Unidentified Hovership — exiles a small creature; the ship leaving, its owner manifests dread.
 pub fn unidentified_hovership() -> CardDefinition {
     CardDefinition {
-        static_abilities: vec![crate::card::StaticAbility {
-            description: "The exiled card returns by this permanent's own leave trigger.",
-            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
-        }],
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flying, Keyword::Crew(1)],
         triggered_abilities: vec![
             etb(Effect::OptionalTargets {
                 min: 0,
-                body: Box::new(Effect::Seq(vec![
-                    Effect::RememberPlayerOnSource {
-                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                    },
-                    Effect::ExileUntilSourceLeaves {
-                        what: Selector::TargetFiltered {
-                            slot: 0,
-                            filter: R::Creature.and(R::ToughnessAtMost(5)),
-                        },
-                        return_to: ExileReturnZone::Battlefield,
-                    },
-                ])),
+                body: Box::new(Effect::ExileWithSource {
+                    what: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ToughnessAtMost(5)) },
+                }),
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
-                // "The exiled card's owner manifests dread" — one player,
-                // remembered as it was exiled (the card is back by now).
-                effect: Effect::ManifestDread { who: PlayerRef::ChosenPlayerOfSource },
+                // For good; a token leaves no exiled card, so nobody manifests.
+                // Two cards of one player are one manifest.
+                effect: Effect::EachPlayerDoes {
+                    who: PlayerRef::EachPlayer,
+                    body: Box::new(Effect::If {
+                        cond: Predicate::SelectorExists(Selector::CardsInZone {
+                            who: PlayerRef::You,
+                            zone: crate::card::Zone::Exile,
+                            filter: R::ExiledWithSource,
+                        }),
+                        then: Box::new(Effect::ManifestDread { who: PlayerRef::You }),
+                        else_: Box::new(Effect::Noop),
+                    }),
+                },
             },
         ],
         ..artifact("Unidentified Hovership", cost(&[generic(1), w(), w()]), ArtifactSubtype::Vehicle)
@@ -370,6 +367,7 @@ pub fn festival_of_embers() -> CardDefinition {
                     colors: None,
                     card_types: None,
                     void_counter: false,
+                tokens: true,
                 stamp_source: false,
                 },
             },

@@ -53,6 +53,7 @@ import json
 import pathlib
 import re
 import sys
+import rust_blocks
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "crabomination_catalog/src"
@@ -114,17 +115,7 @@ BATTLE_LANDS = [
 
 def _factory_body(src, start):
     """The factory's source, brace-matched from its opening `{`."""
-    i = src.index("{", start)
-    depth = 0
-    while i < len(src):
-        if src[i] == "{":
-            depth += 1
-        elif src[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[start : i + 1]
-        i += 1
-    return src[start:]
+    return rust_blocks.body(src, start)
 
 
 def card_bodies(cache):

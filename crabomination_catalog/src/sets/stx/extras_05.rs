@@ -1,10 +1,5 @@
 //! Strixhaven supplemental cards — additions to the base STX catalog
 //! that flesh out the set with more castable spells and creatures.
-//!
-//! Cards added here typically need only existing engine primitives
-//! (ETB triggers, simple targeted effects, search/learn). Cards that
-//! depend on Mentor/Mutate/Lesson-sideboard primitives ship as their
-//! body half only and are marked 🟡 in `docs/CARD_BACKLOG.md` (Strixhaven section).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType,
@@ -1803,7 +1798,7 @@ pub fn lorehold_conservator() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
-                what: target_filtered(SelectionRequirement::Any),
+                what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                 to: ZoneDest::Exile,
             },
         }],

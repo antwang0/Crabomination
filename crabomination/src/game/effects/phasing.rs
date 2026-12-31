@@ -26,7 +26,14 @@ impl GameState {
         {
             c.attached_to = None;
         }
+        let id = c.id;
         self.battlefield.push(c);
+        // CR 702.26f — a control effect that ended meanwhile no longer affects it.
+        if self.temporary_control.iter().any(|tc| tc.card == id && tc.lapsed) {
+            let all = std::mem::take(&mut self.temporary_control);
+            let ended: Vec<bool> = all.iter().map(|tc| tc.card == id && tc.lapsed).collect();
+            self.temporary_control = self.settle_temporary_control(all, &ended);
+        }
     }
 
     /// CR 702.26 — phase out `ids` and anything attached to them (702.26g),
@@ -71,7 +78,31 @@ impl GameState {
                 idx += 1;
             }
         }
+        for id in ids {
+            self.end_effects_tracking(id);
+        }
         phased
+    }
+
+    /// CR 702.26f — "for as long as" effects that track a permanent phasing out
+    /// (a Sower, a Tidebinder) end: they can no longer see it.
+    pub(crate) fn end_effects_tracking(&mut self, id: CardId) {
+        self.remove_effects_from_source(id);
+        // "Doesn't untap for as long as you control Dungeon Geists"; a hand shown while it remains.
+        for i in 0..self.battlefield.len() {
+            if self.battlefield[i].untap_locked_while_present == Some(id) {
+                self.battlefield[i].release_untap_lock();
+            }
+        }
+        if self.hands_shown_while.iter().any(|(s, _)| *s == id) {
+            self.hands_shown_while.retain(|(s, _)| *s != id);
+        }
+        let tracks = |tc: &crate::game::TempControl| tc.source == Some(id) && !tc.by_static;
+        if self.temporary_control.iter().any(tracks) {
+            let all = std::mem::take(&mut self.temporary_control);
+            let ended: Vec<bool> = all.iter().map(tracks).collect();
+            self.temporary_control = self.settle_temporary_control(all, &ended);
+        }
     }
 
     /// Phase in every permanent phased out "until" `source` does something.
@@ -108,9 +139,10 @@ impl GameState {
                 // not the Auras that came along.
                 if self.battlefield_find(id).is_some_and(|c| self.computed_is_creature(c))
                     && *tapped.get_or_insert_with(|| {
-                        // Gone with its owner, it is only remembered.
-                        self.find_card_anywhere(source)
-                            .or_else(|| self.died_card_snapshots.get(&source))
+                        // As it left: a Copy Enchantment is itself again by now.
+                        self.died_card_snapshots
+                            .get(&source)
+                            .or_else(|| self.find_card_anywhere(source))
                             .is_some_and(|s| s.definition.held_creatures_phase_in_tapped)
                     })
                     && let Some(c) = self.battlefield_find_mut(id)

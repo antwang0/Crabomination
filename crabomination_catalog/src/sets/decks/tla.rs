@@ -2245,6 +2245,12 @@ pub fn boomerang_basics() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         subtypes: lesson(),
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(
+                    SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
+                ),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -2255,12 +2261,6 @@ pub fn boomerang_basics() -> CardDefinition {
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Move {
-                what: target_filtered(
-                    SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
-                ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()
@@ -4830,22 +4830,23 @@ pub fn earth_rumble() -> CardDefinition {
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Sorcery],
         // CR 603.12 — "Earthbend 2. When you do, …": the fighters are the
-        // reflexive trigger's own targets, chosen after the earthbend. "Up to
-        // one" creature of yours is modelled as one (none fights nothing).
+        // reflexive trigger's own targets, chosen after the earthbend. Yours is
+        // "up to one", so it is the second slot.
         effect: Effect::Seq(vec![
             Effect::Earthbend { n: Value::Const(2) },
             Effect::ReflexiveTrigger {
-                body: Box::new(Effect::Fight {
-                    attacker: Selector::TargetFiltered {
-                        slot: 0,
-                        filter: SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByYou),
-                    },
-                    defender: Selector::TargetFiltered {
-                        slot: 1,
-                        filter: SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByOpponent),
-                    },
+                body: Box::new(Effect::OptionalTargets {
+                    min: 1,
+                    body: Box::new(Effect::Fight {
+                        attacker: Selector::TargetFiltered {
+                            slot: 1,
+                            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                        },
+                        defender: Selector::TargetFiltered {
+                            slot: 0,
+                            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                        },
+                    }),
                 }),
             },
         ]),

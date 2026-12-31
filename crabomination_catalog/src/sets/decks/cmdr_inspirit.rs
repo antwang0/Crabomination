@@ -1,6 +1,6 @@
 //! Commander: the cards the **Counter Intelligence** precon (EOC, Inspirit,
 //! Flagship Vessel) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_inspirit.rs`.
+//! `tests/recent_a/cmdr_inspirit.rs`.
 
 use std::sync::Arc;
 

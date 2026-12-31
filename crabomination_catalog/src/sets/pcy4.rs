@@ -8,6 +8,7 @@ use crate::card::{
     StaticAbility, StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
     WardCost,
 };
+use crate::effect::shortcut::both;
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Predicate, Selector, ZoneDest,
     shortcut::{pump_target, target_any, target_filtered},
@@ -156,13 +157,18 @@ pub fn wall_of_vipers() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             any_player: true,
-            effect: Effect::Seq(vec![
-                Effect::Destroy { what: target_filtered(R::Creature.and(R::InCombatWithSource)) },
-                Effect::Destroy { what: Selector::This },
-            ]),
+            effect: Effect::Destroy {
+                what: both(target_filtered(R::Creature.and(R::InCombatWithSource)), Selector::This),
+            },
             ..Default::default()
         }],
-        ..creature("Wall of Vipers", cost(&[generic(2), b()]), vec![CreatureType::Snake, CreatureType::Wall], 2, 4)
+        ..creature(
+            "Wall of Vipers",
+            cost(&[generic(2), b()]),
+            vec![CreatureType::Snake, CreatureType::Wall],
+            2,
+            4,
+        )
     }
 }
 
@@ -977,9 +983,9 @@ pub fn shield_dancer() -> CardDefinition {
 /// Task Mage Assembly — {2}{R}. A ping anyone can fire, gone once the board empties.
 pub fn task_mage_assembly() -> CardDefinition {
     CardDefinition {
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(R::Creature),
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             any_player: true,

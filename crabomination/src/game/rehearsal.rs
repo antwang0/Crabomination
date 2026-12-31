@@ -53,6 +53,12 @@ impl GameState {
         let mut before = self.clone();
         self.scratch.rehearsal = Some(Box::new(Rehearsal { answers: answers.clone(), ..Default::default() }));
         let out = self.perform_action_now(action.clone());
+        if self.scratch.or_pay.is_some() {
+            self.scratch.or_pay = None;
+        }
+        if self.scratch.granted_alt.is_some() {
+            self.scratch.granted_alt = None;
+        }
         let open = self.scratch.rehearsal.take().and_then(|r| r.open);
         let Some((player, decision)) = open else {
             if out.is_ok() {
@@ -225,6 +231,19 @@ impl GameState {
         Some(picked)
     }
 
+    /// `ids` in the order a person says, one at a time; as they came for any other seat.
+    pub(crate) fn person_orders(&mut self, seat: usize, source: Option<CardId>, prompt: &str, mut ids: Vec<CardId>) -> Vec<CardId> {
+        let mut ordered = Vec::with_capacity(ids.len());
+        while ids.len() > 1 {
+            let next = self.person_picks(seat, source, prompt, &ids, (1, 1), PickValue::Gain).and_then(|p| p.first().copied());
+            let Some(next) = next else { break };
+            ids.retain(|id| *id != next);
+            ordered.push(next);
+        }
+        ordered.extend(ids);
+        ordered
+    }
+
     /// A person's yes or no; `None` for any other seat.
     pub(crate) fn person_says(
         &mut self,
@@ -297,12 +316,11 @@ impl GameState {
         use crate::card::CounterType;
         let keep_stun = self.stun_locked_on(card);
         let Some(c) = self.battlefield_find(card) else { return };
-        let owner = c.controller;
         let mut kinds: Vec<(CounterType, u32)> = c.counters.iter().map(|(k, n)| (*k, *n)).collect();
         kinds.retain(|(k, n)| *n > 0 && !k.is_designation() && !(keep_stun && *k == CounterType::Stun));
         let mut left = budget;
         for (kind, has) in kinds {
-            let prompt = format!("Remove how many {kind:?} counters?");
+            let prompt = format!("Remove how many {} counters?", kind.label().to_lowercase());
             let n = self
                 .person_picks_amount(ctx.controller, ctx.source, prompt, has.min(left), AmountKind::Upside)
                 .unwrap_or(0);
@@ -310,9 +328,6 @@ impl GameState {
             if removed > 0 {
                 left -= removed;
                 self.counters_removed_this_effect += removed;
-                if kind == CounterType::Oil {
-                    self.players[owner].oil_activity_this_turn = true;
-                }
                 events.push(GameEvent::CounterRemoved { card_id: card, counter_type: kind, count: removed });
             }
         }

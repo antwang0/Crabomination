@@ -589,11 +589,12 @@ fn catastrophe_sweeps_the_chosen_half() {
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let spell = g.add_card_to_hand(0, catalog::catastrophe());
     mana(&mut g, 0);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Amount(1)]));
     g.perform_action(GameAction::CastSpell {
         card_id: spell,
         target: None,
         additional_targets: vec![],
-        mode: Some(1),
+        mode: None,
         x_value: None,
     })
     .expect("cast");

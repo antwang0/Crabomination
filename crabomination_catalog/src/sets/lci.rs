@@ -676,6 +676,7 @@ pub fn clay_fired_bricks() -> CardDefinition {
 pub fn souls_of_the_lost() -> CardDefinition {
     CardDefinition {
         name: "Souls of the Lost",
+        toughness: 1,
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -3081,6 +3082,10 @@ pub fn brackish_blunder() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(SelectionRequirement::Creature),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -3092,10 +3097,6 @@ pub fn brackish_blunder() -> CardDefinition {
                     definition: std::sync::Arc::new(map_token()),
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Move {
-                what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
         ]),
         ..Default::default()
@@ -6829,7 +6830,7 @@ pub fn gishath_suns_avatar() -> CardDefinition {
                 filter: SelectionRequirement::Creature.and(SelectionRequirement::HasCreatureType(
                     CreatureType::Dinosaur,
                 )),
-                all_tapped: false,
+                all_tapped: false, all: false,
             },
         }],
         ..Default::default()

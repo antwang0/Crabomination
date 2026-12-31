@@ -53,6 +53,7 @@ Run: `python3 scripts/audit_seat_walks.py [--gate]`
 import pathlib
 import re
 import sys
+import rust_blocks
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FILES = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "crabomination/src/game").rglob("*.rs"))
@@ -98,16 +99,7 @@ APNAP_EXEMPT = re.compile(r"\.position\(\|&s\| s ==|logged_gate\(&mut cursor, \|
 
 def body_of(src, start):
     """The brace-matched block that begins at the first `{` after `start`."""
-    i = src.index("{", start)
-    depth = 0
-    for k in range(i, len(src)):
-        if src[k] == "{":
-            depth += 1
-        elif src[k] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[i : k + 1]
-    return src[i:]
+    return rust_blocks.body(src, src.index("{", start))
 
 
 def enclosing_arm(src, at):

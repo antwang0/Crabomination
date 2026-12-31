@@ -183,7 +183,7 @@ fn confusion_in_the_ranks_the_entering_permanents_controller_picks() {
     let angel = g.add_card_to_battlefield(1, catalog::serra_angel());
     let mine = g.add_card_to_hand(0, catalog::savannah_lions());
     g.players[0].mana_pool.add(Color::White, 1);
-    g.decider = Box::new(ScriptedDecider::new([A::Cards(vec![their_bears])]));
+    g.decider = Box::new(ScriptedDecider::new([A::Target(Target::Permanent(their_bears))]));
     cast(&mut g, 0, mine, None).expect("Lions");
     drain_stack(&mut g);
     let ctl = |id: CardId| g.battlefield_find(id).map(|c| c.controller);

@@ -43,7 +43,7 @@
 # USAGE
 #
 #   scripts/fast.sh check --workspace --exclude crabomination_client --all-targets
-#   scripts/fast.sh nextest run --workspace --exclude crabomination_client
+#   CARGO=scripts/fast.sh scripts/suite.sh        # the suite
 #   scripts/fast.sh test -p crabomination_tests --test core_rules
 #
 #   CRAB_THREADS=16 scripts/fast.sh check ...     # default 8

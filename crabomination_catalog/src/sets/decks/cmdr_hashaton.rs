@@ -1,6 +1,6 @@
 //! Commander: the cards the **Eternal Might** precon (DRC, Hashaton,
 //! Scarab's Fist) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_hashaton.rs`.
+//! `tests/recent_a/cmdr_hashaton.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
@@ -475,7 +475,7 @@ pub fn wayward_servant() -> CardDefinition {
 pub fn wizened_mentor() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl)
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl).of_a_permanent()
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn) })
                 .once_per_turn(),
             effect: Effect::CreateToken {

@@ -7,7 +7,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, LandType, PlaneswalkerSubtype, SelectionRequirement as R,
     StaticAbility, StaticEffect, Subtypes, TokenDefinition, TriggeredAbility, WardCost, Zone,
 };
-use crate::effect::shortcut::{etb, target_filtered};
+use crate::effect::shortcut::{both, etb, target_filtered};
 use crate::effect::{Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Predicate, Selector, Value, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w, x};
@@ -3722,7 +3722,7 @@ pub fn spiteful_motives() -> CardDefinition {
 
 /// Midnight Scavengers — {4}{B} 3/3 Human Rogue. When it enters, you may
 /// return target creature card with mana value 3 or less from your graveyard
-/// to your hand. (Its meld with Graf Rats is not modelled: no seat runs both.)
+/// to your hand. It melds with Graf Rats, whose ability asks for it.
 pub fn midnight_scavengers() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {
@@ -4638,18 +4638,18 @@ pub fn sphinx_bone_wand() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
             }),
-            // Gone, it takes no counter, so it deals no damage (ruling).
+            // Gone, or under a Solemnity, it takes no counter, so it deals no damage (ruling).
             effect: Effect::If {
                 cond: Predicate::SourceOnBattlefield,
                 then: Box::new(Effect::MayDo {
                     description: "Put a charge counter on Sphinx-Bone Wand?".into(),
-                    body: Box::new(Effect::Seq(vec![
+                    body: Box::new(crate::effect::shortcut::if_counters(
                         Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
                         Effect::DealDamage {
                             to: crate::effect::shortcut::target_any(),
                             amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                         },
-                    ])),
+                    )),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -5204,9 +5204,15 @@ pub fn shreds_of_sanity() -> CardDefinition {
             Effect::OptionalTargets {
                 min: 0,
                 body: Box::new(Effect::Seq(vec![
-                    Effect::Move { what: gy_slot(0, CardType::Instant), to: ZoneDest::Hand(PlayerRef::You) },
-                    Effect::Move { what: gy_slot(1, CardType::Sorcery), to: ZoneDest::Hand(PlayerRef::You) },
-                    Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
+                    Effect::Move {
+                        what: both(gy_slot(0, CardType::Instant), gy_slot(1, CardType::Sorcery)),
+                        to: ZoneDest::Hand(PlayerRef::You),
+                    },
+                    Effect::Discard {
+                        who: Selector::You,
+                        amount: Value::ONE,
+                        random: false,
+                    },
                 ])),
             },
         )
@@ -5645,7 +5651,7 @@ pub fn barroom_brawl() -> CardDefinition {
                 },
             },
             Effect::MayCopyThisSpell {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(1))),
+                who: PlayerRef::OpponentToYourLeft,
                 cost: crate::effect::ChainCopyCost::Free,
             },
         ]),
@@ -5690,7 +5696,7 @@ pub fn nahiris_warcrafting() -> CardDefinition {
             Effect::LookTopExileOneMayPlay {
                 count: Value::ExcessDamageDealtThisResolution,
                 who: PlayerRef::You,
-                grant: crate::effect::LookExileGrant::PlayThisTurn,
+                grant: crate::effect::LookExileGrant::MayPlayThisTurn,
             },
         ]),
     )
@@ -5863,7 +5869,7 @@ pub fn shape_anew() -> CardDefinition {
         cost(&[generic(3), u()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::SacrificePermanent { what: target_filtered(R::Artifact) },
+            Effect::SacrificeSelected { what: target_filtered(R::Artifact) },
             Effect::RevealUntilFind {
                 who: controller(),
                 find: R::Artifact,
@@ -6588,6 +6594,7 @@ pub fn magma_pummeler() -> CardDefinition {
                 single: false,
                 even_without: false,
                 deal_removed: true,
+                or_sacrifice: false,
             },
         }],
         ..creature("Magma Pummeler", cost(&[x(), r(), r()]), vec![CreatureType::Elemental], 0, 0)
@@ -6675,7 +6682,7 @@ pub fn dredging_claw() -> CardDefinition {
             // "From your graveyard": a card you own, whoever now controls it.
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::OwnedByYou) },
-                Predicate::TriggerSourceEnteredFromGraveyard,
+                Predicate::TriggerSourceEnteredStraightFromGraveyard,
             ])),
             effect: Effect::MayDo {
                 description: "Attach Dredging Claw to it?".into(),
@@ -8802,10 +8809,13 @@ pub fn tezzeret_master_of_metal() -> CardDefinition {
             loyalty(-3, Effect::LoseLife { who: target_filtered(R::OpponentPlayer), amount: count_mine(R::Artifact) }),
             loyalty(
                 -8,
-                Effect::GainControl {
-                    what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Artifact.or(R::Creature) },
-                    to: None,
-                    duration: Duration::Permanent,
+                Effect::TargetPlayerThen {
+                    filter: R::OpponentPlayer,
+                    then: Box::new(Effect::GainControl {
+                        what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Artifact.or(R::Creature) },
+                        to: None,
+                        duration: Duration::Permanent,
+                    }),
                 },
             ),
         ],
@@ -9261,15 +9271,26 @@ pub fn paragon_of_modernity() -> CardDefinition {
 }
 
 /// Guardian Angel — {X}{W} Instant. Prevent the next X damage that would be
-/// dealt to any target this turn. (The "until end of turn, you may pay {1}
-/// any time … to prevent the next 1 damage to it" rider is 🟡 in
-/// INCOMPLETE_CARDS.md: no player-hosted activated ability.)
+/// dealt to any target this turn. Until end of turn, you may pay {1} any time
+/// you could cast an instant to prevent the next 1 more.
 pub fn guardian_angel() -> CardDefinition {
     spell(
         "Guardian Angel",
         cost(&[x(), w()]),
         CardType::Instant,
-        Effect::PreventNextDamage { target: target_filtered(R::any_target()), amount: Value::XFromCost },
+        Effect::Seq(vec![
+            Effect::PreventNextDamage { target: target_filtered(R::any_target()), amount: Value::XFromCost },
+            Effect::DelayUntil {
+                kind: crate::effect::DelayedTriggerKind::OfferedThisTurn,
+                body: Box::new(Effect::PayAnyTime {
+                    who: PlayerRef::You,
+                    cost: cost(&[generic(1)]),
+                    paid: Box::new(Effect::PreventNextDamage { target: Selector::Target(0), amount: Value::ONE }),
+                    unpaid: Box::new(Effect::Noop),
+                    again: true,
+                }),
+            },
+        ]),
     )
 }
 
@@ -9302,7 +9323,7 @@ pub fn nettlevine_blight() -> CardDefinition {
                 ..EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
             },
             effect: Effect::Seq(vec![
-                Effect::SacrificePermanent { what: host() },
+                Effect::SacrificeSelected { what: host() },
                 Effect::ChooseOneAmong {
                     what: Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Creature.or(R::Land) },
                     chooser: PlayerRef::ActivePlayer,
@@ -9832,7 +9853,7 @@ pub fn nephalia_seakite() -> CardDefinition {
 /// becomes a 3/3, a 2/2 with flying, or a 1/6 with defender.
 pub fn primal_plasma() -> CardDefinition {
     use crate::card::EntersChoiceMode;
-    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords, creature_types: vec![] };
+    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords, ..Default::default() };
     CardDefinition {
         enters_as_choice: Some(vec![
             mode(3, 3, vec![]),
@@ -9923,33 +9944,21 @@ pub fn utility_knife() -> CardDefinition {
 
 /// Thirsting Axe — {3} Equipment. +4/+0. At the beginning of your end step,
 /// if equipped creature didn't deal combat damage to a creature this turn,
-/// sacrifice it. Equip {2}. The Axe remembers the damage, not the creature:
-/// one that hit a creature unequipped and was equipped after still loses it.
+/// sacrifice it. Equip {2}.
 pub fn thirsting_axe() -> CardDefinition {
     let host = || Selector::attached_to(Selector::This);
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(Predicate::All(
-                vec![
-                    Predicate::SelectorExists(host()),
-                    Predicate::Not(Box::new(Predicate::SourceMarkedThisTurn)),
-                ],
-            )),
-            effect: Effect::SacrificePermanent { what: host() },
+            event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(
+                Predicate::EntityMatches { what: host(), filter: R::Creature.and(R::CombatDamagedACreatureThisTurn.negate()) },
+            ),
+            effect: Effect::SacrificePermanent { what: Selector::HostAsTriggered },
         }],
         ..equipment(
             "Thirsting Axe",
             cost(&[generic(3)]),
             cost(&[generic(2)]),
-            EquipBonus {
-                power: 4,
-                triggered_abilities: vec![TriggeredAbility {
-                    event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource),
-                    effect: Effect::MarkSourceThisTurn,
-                }],
-                triggers_on_equipment: true,
-                ..Default::default()
-            },
+            EquipBonus { power: 4, ..Default::default() },
         )
     }
 }

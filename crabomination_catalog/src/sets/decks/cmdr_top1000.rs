@@ -184,16 +184,14 @@ pub fn imps_mischief() -> CardDefinition {
 pub fn boromir_warden_of_the_tower() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Vigilance],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl),
-            // CR 603.4 intervening "if": the cast spell's `mana_spent` rides
-            // on the trigger.
             effect: Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::CastSpellManaSpentAtLeast(1))),
                 then: Box::new(Effect::CounterSpell { what: Selector::TriggerSource }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             effect: Effect::Seq(vec![
@@ -305,7 +303,7 @@ pub fn beseech_the_mirror() -> CardDefinition {
             Effect::If {
                 cond: Predicate::SpellWasBargained,
                 then: Box::new(Effect::CastWithoutPayingImmediate {
-                    what: Selector::ExiledThisResolution { filter: R::Nonland.and(R::ManaValueAtMost(4)) },
+                    what: Selector::ExiledThisResolution { filter: R::ManaValueAtMost(4).as_a_spell() },
                     source_zone: crate::card::Zone::Exile,
                     exile_after: false,
                     copy: false,

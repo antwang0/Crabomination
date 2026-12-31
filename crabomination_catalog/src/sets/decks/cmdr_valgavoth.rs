@@ -1,6 +1,6 @@
 //! Commander: the cards the **Endless Punishment** precon (DSC, Valgavoth,
 //! Harrower of Souls) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_valgavoth.rs`.
+//! `tests/recent_a/cmdr_valgavoth.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
@@ -40,7 +40,7 @@ fn sacrifice_or_take(what: Selector, damage: Value, it_deals: bool) -> Effect {
     Effect::PlayersMayAccept {
         who: controller(),
         description: "Sacrifice it rather than take the damage?".into(),
-        on_accept: Box::new(Effect::SacrificePermanent { what: what.clone() }),
+        on_accept: Box::new(Effect::SacrificeSelected { what: what.clone() }),
         if_any: Box::new(Effect::Noop),
         otherwise: Box::new(burn),
     }
@@ -204,7 +204,7 @@ pub fn nightshade_harvester() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![opponents_land(Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::ONE,
             },
             Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },

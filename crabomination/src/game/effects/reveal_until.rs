@@ -10,20 +10,23 @@ use crate::game::types::{GameError, GameEvent};
 impl GameState {
     /// A revealed card that went from `p`'s library into a graveyard joins
     /// the "put into a graveyard from a library" family (Polluted Cistern).
-    pub(super) fn note_revealed_into_graveyard(&self, p: usize, cid: CardId, events: &mut Vec<GameEvent>) {
+    pub(super) fn note_revealed_into_graveyard(&mut self, p: usize, cid: CardId, events: &mut Vec<GameEvent>) {
         if self.players.iter().any(|pl| pl.graveyard.iter().any(|c| c.id == cid)) {
+            self.players[p].binned_from_library_this_turn.insert(cid);
             events.push(GameEvent::CardRevealedIntoGraveyard { player: p, card_id: cid });
         }
     }
 
     /// `Effect::RevealUntilNFound` — Old Stickfingers: the `find` cards to
     /// `to`, the rest to the bottom in a random order.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn reveal_until_n_found(
         &mut self,
         who: &PlayerRef,
         find: &SelectionRequirement,
         count: &Value,
         to: &ZoneDest,
+        any_order: bool,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -38,13 +41,19 @@ impl GameState {
         let (hits, mut rest) = self.reveal_until_n(p, need, |g, c| g.evaluate_requirement_on_card(find, c, me));
         for card in hits {
             let cid = card.id;
-            self.place_card_in_dest(card, p, &dest, events);
+            self.place_from_library(card, p, &dest, events);
             self.scratch.last_moved_cards.push(cid);
             self.note_revealed_into_graveyard(p, cid, events);
         }
-        rest.shuffle(&mut self.rng.draw());
+        let bottomed = Value::Const(rest.len() as i32);
+        if !any_order {
+            rest.shuffle(&mut self.rng.draw());
+        }
         self.players[p].library.extend(rest);
         self.check_state_based_actions_mid_resolution(events);
+        if any_order {
+            return self.order_library_bottom(&PlayerRef::Seat(p), &bottomed, ctx, events);
+        }
         Ok(())
     }
 
@@ -100,7 +109,7 @@ impl GameState {
             ballot.push("No card".to_string());
             let ids: Vec<CardId> = cands.iter().map(|r| r.0).collect();
             let Some(idx) =
-                self.ask_seat_option(&mut cursor, p, format!("Exile a {color:?} card?"), source, ballot, effect)
+                self.ask_seat_option(&mut cursor, p, format!("Exile a {} card?", format!("{color:?}").to_lowercase()), source, ballot, effect)
             else {
                 return Ok(());
             };
@@ -224,7 +233,7 @@ impl GameState {
         let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false };
         let placed: Vec<_> = hits.iter().map(|c| c.id).collect();
         for card in hits {
-            self.place_card_in_dest(card, p, &dest, events);
+            self.place_from_library(card, p, &dest, events);
         }
         // `Selector::LastMoved` names the cards put onto the battlefield (Dack
         // Fayden goads and hands them out). Guarded like the sibling below:
@@ -285,7 +294,7 @@ impl GameState {
         let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false };
         let placed: Vec<_> = hits.iter().map(|c| c.id).collect();
         for card in hits {
-            self.place_card_in_dest(card, p, &dest, events);
+            self.place_from_library(card, p, &dest, events);
         }
         // `Selector::LastMoved` is the card put onto the battlefield (Shifting
         // Shadow attaches itself to it). Stored only on a hit: the scratch is
@@ -313,8 +322,7 @@ impl GameState {
             .resolve_selector(with, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
-            .and_then(|id| self.leaves_bf_lki.get(&id).or_else(|| self.find_card_anywhere(id)))
-            .map(|c| c.definition.card_types.clone())
+            .map(|id| self.card_types_as_it_was(id))
             .unwrap_or_default();
         let Some(filter) = types
             .into_iter()

@@ -1861,7 +1861,7 @@ fn allied_reinforcements_makes_two_knights() {
     }).expect("cast");
     drain_stack(&mut g);
     let knights = g.battlefield.iter()
-        .filter(|c| c.controller == 0 && c.definition.name == "Knight").count();
+        .filter(|c| c.controller == 0 && c.definition.name == "Knight Ally").count();
     assert_eq!(knights, 2);
 }
 

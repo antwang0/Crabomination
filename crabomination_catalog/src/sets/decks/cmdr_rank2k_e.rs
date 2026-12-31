@@ -155,17 +155,7 @@ pub fn mirror_mockery() -> CardDefinition {
                     body: Box::new(Effect::Seq(vec![
                         // "That creature": the attacker, wherever the Aura is by now.
                         copy_of(Selector::TriggerSource),
-                        Effect::StampTokenCopyExceptions {
-                            artifact_subtypes: vec![],
-                            activated: vec![],
-                            triggered: vec![TriggeredAbility {
-                                event: EventSpec::new(
-                                    EventKind::StepBegins(crate::game::types::TurnStep::EndCombat),
-                                    EventScope::AnyPlayer,
-                                ),
-                                effect: Effect::Exile { what: Selector::This },
-                            }],
-                        },
+                        Effect::ExileAtEndOfCombat { what: Selector::LastCreatedTokens },
                     ])),
                 },
             }],
@@ -193,7 +183,7 @@ pub fn namor_the_sub_mariner() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Namor's power is equal to the number of Merfolk you control.",
             effect: StaticEffect::SelfBasePtFromValue {
-                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(merfolk().and(R::ControlledByYou)))),
+                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::HasCreatureType(CreatureType::Merfolk).and(R::ControlledByYou)))),
                 toughness: Value::Const(4),
             },
         }],

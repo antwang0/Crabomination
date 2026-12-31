@@ -1,6 +1,6 @@
 //! Commander: the cards the **Nature of the Beast** precon (C13, Marath,
 //! Will of the Wild) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_marath.rs`.
+//! `tests/recent_a/cmdr_marath.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
@@ -446,11 +446,11 @@ pub fn witch_hunt() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
-                effect: Effect::GainControl {
+                effect: Effect::ApplyToTargets { max_targets: 1, min_targets: 1, filter: R::OpponentPlayer.and(R::TargetChosenAtRandom), effect: Box::new(Effect::GainControl {
                     what: Selector::This,
-                    to: Some(PlayerRef::RandomOpponent),
+                    to: Some(PlayerRef::Target(0)),
                     duration: Duration::Permanent,
-                },
+                }) },
             },
         ],
         ..Default::default()

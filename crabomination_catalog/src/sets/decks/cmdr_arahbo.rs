@@ -1,6 +1,6 @@
 //! Commander: the cards the **Feline Ferocity** precon (C17, Arahbo, Roar of
 //! the World) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, Keyword, LandType,
@@ -368,6 +368,8 @@ pub fn stalking_leonin() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             activate_once: true,
+            // "Reveal the player you chose": whoever took it chose nobody.
+            condition: Some(Predicate::YouChoseForSource),
             // Attacking creatures are the active player's (CR 506.2).
             effect: Effect::If {
                 cond: Predicate::IsTurnOf(PlayerRef::ChosenPlayerOfSource),

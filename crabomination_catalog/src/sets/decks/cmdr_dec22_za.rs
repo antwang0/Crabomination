@@ -254,7 +254,7 @@ pub fn deep_wood() -> CardDefinition {
     ambush(
         "Deep Wood",
         cost(&[generic(1), g()]),
-        Effect::PreventAllDamageBetweenThisTurn { from: each(R::Creature.and(R::IsAttacking)), to: Selector::You },
+        Effect::PreventAllDamageByCreaturesThisTurn { to: vec![Selector::You], gain_life: false, attacking: true },
     )
 }
 

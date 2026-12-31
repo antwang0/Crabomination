@@ -903,8 +903,8 @@ pub fn lost_order_of_jarkeld() -> CardDefinition {
             "Lost Order of Jarkeld",
             cost(&[generic(2), w(), w()]),
             vec![CreatureType::Human, CreatureType::Knight],
-            0,
-            0,
+            1,
+            1,
         )
     }
 }
@@ -2152,7 +2152,7 @@ pub fn goblin_ski_patrol() -> CardDefinition {
 /// -0/-1 counter on this creature and create a 0/1 white Deserter creature token.
 pub fn kjeldoran_home_guard() -> CardDefinition {
     let desert = || {
-        end_of_combat(when(Predicate::SourceOnBattlefield, seq(vec![
+        seq(vec![
             put(Selector::This, CounterType::MinusZeroMinusOne, 1),
             mint(
                 n(1),
@@ -2164,10 +2164,10 @@ pub fn kjeldoran_home_guard() -> CardDefinition {
                     vec![CreatureType::Deserter],
                 ),
             ),
-        ])))
+        ])
     };
     CardDefinition {
-        triggered_abilities: vec![on_attack(desert()), on_self(EventKind::Blocks, desert())],
+        triggered_abilities: vec![super::cmdr_kit::fought_this_combat(desert())],
         ..creature(
             "Kjeldoran Home Guard",
             cost(&[generic(3), w()]),
@@ -3868,8 +3868,8 @@ pub fn ceaseless_searblades() -> CardDefinition {
                 EventScope::YourControl,
                 pump(Selector::This, 1, 0),
             ),
-            // Of an Elemental permanent, not of a card elsewhere (ruling).
-            subject(kind(CreatureType::Elemental).and(R::OnBattlefield)),
+            // Of an Elemental permanent, not of a card elsewhere (ruling); one sacrificed as the cost counts.
+            subject(kind(CreatureType::Elemental).and(R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn))),
         )],
         ..creature(
             "Ceaseless Searblades",
@@ -5754,6 +5754,9 @@ pub fn steamflogger_boss() -> CardDefinition {
                 toughness: 0,
                 keywords: vec![Keyword::Haste],
             },
+        ), stat(
+            "If a Rigger you control would assemble a Contraption, it assembles two Contraptions instead.",
+            StaticEffect::RiggersAssembleTwo,
         )],
         ..creature(
             "Steamflogger Boss",

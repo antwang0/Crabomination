@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DUMP = os.path.join(ROOT, "target", "debug", "dump_cards")
@@ -38,11 +39,11 @@ FLAGS = re.compile(r"dump_cards((?: +--?[\w-]+(?: +\"[^\"]*\"| +'[^']*'| +[^>\s-
 REPORT_ONLY = {
     # Exploratory: rows need a read, and most of them are fine.
     "audit_activated_costs.py", "audit_activation_condition.py", "audit_answer_log.py", "audit_card_names.py",
-    "audit_catalog_stats.py", "audit_counter_kinds.py", "audit_decision_plumbing.py", "audit_doc_drift.py",
-    "audit_dropped_may.py", "audit_effect_oracle.py", "audit_free_grants.py", "audit_gate_peel.py",
+    "audit_catalog_stats.py", "audit_decision_plumbing.py", "audit_doc_drift.py",
+    "audit_dropped_may.py", "audit_effect_oracle.py", "audit_free_grants.py",
     "audit_graveyard_take.py", "audit_intervening_if.py", "audit_invented_trigger_dump.py", "audit_keyword_costs.py",
     "audit_missing_static.py", "audit_mv_thresholds.py", "audit_oracle_verbs.py", "audit_panics.py",
-    "audit_pt_thresholds.py", "audit_pt_values.py", "audit_pump_amounts.py", "audit_same_encoding.py",
+    "audit_pt_thresholds.py", "audit_pt_values.py", "audit_pump_amounts.py", "audit_same_encoding.py", "audit_same_text.py",
     "audit_self_restrictions.py", "audit_static_deficit.py", "audit_target_controller.py", "audit_up_to_one.py",
     "audit_when_you_do.py",
     # Its rows are comments and tests in files under constant edit.
@@ -103,7 +104,8 @@ def main():
     def run(item):
         name, path, flags = item
         args = [sys.executable, path] + ([dumps[flags]] if flags is not None else []) + ["--gate"]
-        return name, subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
+        began = time.perf_counter()
+        return name, subprocess.run(args, capture_output=True, text=True, cwd=ROOT), time.perf_counter() - began
 
     failed = short
     unlisted, stale = unaccounted()
@@ -112,9 +114,9 @@ def main():
     for what in failed:
         print(f"FAIL {what}")
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for name, r in pool.map(run, scripts):
+        for name, r, took in pool.map(run, scripts):
             tail = (r.stdout + r.stderr).strip().splitlines()[-1:] or [""]
-            print(f"{'FAIL' if r.returncode else 'ok  '} {name:40} {tail[0][:90]}")
+            print(f"{'FAIL' if r.returncode else 'ok  '} {name:40} {took:5.1f}s {tail[0][:90]}")
             if r.returncode:
                 failed.append(name)
                 if verbose:

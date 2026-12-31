@@ -1,6 +1,6 @@
 //! Mirrodin Besieged (MBS) — the Phyrexian half of the block: Infect,
 //! Metalcraft, Battle cry, Living weapon and proliferate. Tests in
-//! `recent_b/mbs`.
+//! `recent_a/mbs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -2037,13 +2037,10 @@ pub fn galvanoth() -> CardDefinition {
                 EventScope::YourControl,
             ),
             effect: Effect::CastWithoutPayingImmediate {
-                what: Selector::MatchingAmong {
-                    inner: std::sync::Arc::new(Selector::TopOfLibrary {
-                        who: PlayerRef::You,
-                        count: Value::ONE,
-                    }),
-                    filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
-                },
+                what: crate::effect::shortcut::castable_as(
+                    Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+                    R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
+                ),
                 source_zone: crate::card::Zone::Library,
                 exile_after: false,
                 copy: false,

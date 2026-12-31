@@ -1,6 +1,6 @@
 //! Commander: the cards the **Quick Draw** precon (OTC, Stella Lee, Wild
 //! Card) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_otc.rs`.
+//! `tests/recent_a/cmdr_otc.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, DynamicPt,
@@ -379,7 +379,8 @@ pub fn leyline_dowser() -> CardDefinition {
                     filter: instant_or_sorcery(),
                     take: Value::ONE,
                     otherwise: None,
-                },
+mandatory: false,
+},
                 ..Default::default()
             },
             ActivatedAbility {

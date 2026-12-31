@@ -1,6 +1,6 @@
 //! Commander: the cards the **Land's Wrath** precon (ZNC, Obuun, Mul Daya
 //! Ancestor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_obuun.rs`.
+//! `tests/recent_a/cmdr_obuun.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

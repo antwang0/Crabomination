@@ -2344,11 +2344,15 @@ pub fn entropic_battlecruiser() -> CardDefinition {
         },
         triggered_abilities: vec![on_attack(Effect::EachPlayerDoes {
             who: PlayerRef::EachOpponent,
-            body: Box::new(Effect::If {
-                cond: Predicate::ValueAtLeast(Value::HandSizeOf(PlayerRef::You), Value::ONE),
-                then: Box::new(Effect::Discard { who: Selector::You, amount: Value::ONE, random: false }),
-                else_: Box::new(Effect::LoseLife { who: Selector::You, amount: Value::Const(3) }),
-            }),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
+                // An empty hand, or a Tamiyo that won't have it.
+                Effect::If {
+                    cond: Predicate::DiscardedThisEffect { who: PlayerRef::You },
+                    then: Box::new(Effect::Noop),
+                    else_: Box::new(Effect::LoseLife { who: Selector::You, amount: Value::Const(3) }),
+                },
+            ])),
         })],
         activated_abilities: vec![station()],
         station: vec![
@@ -4515,8 +4519,11 @@ pub fn desculpting_blast() -> CardDefinition {
         name: "Desculpting Blast",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        // Check "was attacking" before the bounce removes it from combat.
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(SelectionRequirement::Nonland),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -4528,10 +4535,6 @@ pub fn desculpting_blast() -> CardDefinition {
                     definition: std::sync::Arc::new(drone),
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Move {
-                what: target_filtered(SelectionRequirement::Nonland),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()
@@ -4678,7 +4681,11 @@ pub fn fallers_faithful() -> CardDefinition {
         toughness: 1,
         // "Up to one": optional, so it never hits its controller's own (CR 601.2c).
         triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
-            // Check the damage state before the creature is destroyed.
+            Effect::Destroy {
+                what: target_filtered(
+                    SelectionRequirement::Creature.and(SelectionRequirement::OtherThanSource),
+                ),
+            },
             Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -4689,11 +4696,6 @@ pub fn fallers_faithful() -> CardDefinition {
                     amount: Value::Const(2),
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Destroy {
-                what: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::OtherThanSource),
-                ),
             },
         ])) })],
         ..Default::default()
@@ -6189,10 +6191,13 @@ pub fn xu_ifit_osteoharmonist() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             effect: Effect::Seq(vec![
+                // Stripped before it enters: no "enters" trigger, no "enters with" (the ruling).
+                Effect::LoseAllAbilities {
+                    what: target_filtered(SelectionRequirement::Creature.and(SelectionRequirement::InYourGraveyard)),
+                    duration: Duration::Permanent,
+                },
                 Effect::Move {
-                    what: target_filtered(
-                        SelectionRequirement::Creature.and(SelectionRequirement::InYourGraveyard),
-                    ),
+                    what: Selector::Target(0),
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: false,
@@ -6203,7 +6208,6 @@ pub fn xu_ifit_osteoharmonist() -> CardDefinition {
                     creature_types: vec![CreatureType::Skeleton],
                     duration: Duration::Permanent,
                 },
-                Effect::LoseAllAbilities { what: Selector::LastMoved, duration: Duration::Permanent },
             ]),
             ..Default::default()
         }],
@@ -6306,7 +6310,7 @@ pub fn systems_override() -> CardDefinition {
                     what: Selector::Target(0),
                     filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Spacecraft),
                 },
-                then: Box::new(Effect::Seq(vec![
+                then: Box::new(crate::effect::shortcut::if_counters(
                     Effect::AddCounter { what: Selector::Target(0), kind: CounterType::Charge, amount: Value::Const(10) },
                     Effect::DelayUntilWithCapture {
                         kind: crate::effect::DelayedTriggerKind::NextEndStep,
@@ -6317,7 +6321,7 @@ pub fn systems_override() -> CardDefinition {
                             amount: Value::Const(10),
                         }),
                     },
-                ])),
+                )),
                 else_: Box::new(Effect::Noop),
             },
         ]),
@@ -7497,7 +7501,7 @@ pub fn blade_of_the_swarm() -> CardDefinition {
             },
             Effect::Move {
                 what: target_filtered(
-                    SelectionRequirement::Warped.and(SelectionRequirement::InExile),
+                    SelectionRequirement::HasWarp.and(SelectionRequirement::InExile),
                 ),
                 to: ZoneDest::Library {
                     who: PlayerRef::OwnerOfMoved,

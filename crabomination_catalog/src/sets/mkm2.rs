@@ -213,11 +213,11 @@ pub fn case_of_the_gorgons_kiss() -> CardDefinition {
                     power: 4,
                     toughness: 4,
                 }),
-                always(StaticEffect::SelfHasKeywordIf {
+                always(StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Deathtouch,
                     condition: Predicate::True,
                 }),
-                always(StaticEffect::SelfHasKeywordIf {
+                always(StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Lifelink,
                     condition: Predicate::True,
                 }),
@@ -278,6 +278,7 @@ pub fn break_out() -> CardDefinition {
             optional: true,
             rest_bottom_random: true,
             picked_matching_to_battlefield: Some(R::ManaValueAtMost(2)),
+            may_keep_in_hand: true,
             battlefield_haste: true,
             ..Default::default()
         })),
@@ -371,18 +372,18 @@ pub fn flotsam_jetsam() -> CardDefinition {
                         who: Selector::Player(PlayerRef::EachOpponent),
                         amount: Value::Const(3),
                     },
-                    Effect::CastAnyOrderWithoutPaying {
+                    Effect::ForEachOpponent { body: Box::new(Effect::CastAnyOrderWithoutPaying {
                         what: Selector::CardsInZone {
-                            who: PlayerRef::EachOpponent,
+                            who: PlayerRef::Triggerer,
                             zone: crate::card::Zone::Graveyard,
                             filter: R::Nonland,
                         },
                         source_zone: crate::card::Zone::Graveyard,
                         filter: None,
-                        cap: Some(Value::OpponentCount),
+                        cap: Some(Value::ONE),
                         total_mana_value: None,
                         exile_after: true,
-                    },
+                    }) },
                 ]),
             },
             fuse: false,
@@ -614,10 +615,7 @@ pub fn blood_spatter_analysis() -> CardDefinition {
                         amount: Value::ONE,
                     },
                     Effect::If {
-                        cond: Predicate::SourceHasCountersAtLeast {
-                            counter: CounterType::Bloodstain,
-                            n: 5,
-                        },
+                        cond: crate::effect::shortcut::this_can_lose(CounterType::Bloodstain, 5),
                         then: Box::new(Effect::Seq(vec![
                             Effect::SacrificeSource,
                             Effect::ReflexiveTrigger {
@@ -794,9 +792,7 @@ pub fn aurelias_vindicator() -> CardDefinition {
                     body: Box::new(Effect::ApplyToTargets {
                         min_targets: 0,
                         max_targets: 20,
-                        filter: R::Creature
-                            .and(R::OtherThanSource)
-                            .or(R::Creature.and(R::InGraveyard)),
+                        filter: R::Creature.and(R::OtherThanSource).and(R::OnBattlefield.or(R::InGraveyard)),
                         effect: Box::new(Effect::ExileWithSource { what: target_n(0) }),
                     }),
                 },
@@ -1145,16 +1141,13 @@ pub fn kyloxs_voltstrider() -> CardDefinition {
             ..Default::default()
         }],
         triggered_abilities: vec![on_attack(crate::effect::shortcut::choose_one_then(
-            Selector::MatchingAmong {
-                inner: std::sync::Arc::new(Selector::CardExiledWithSource),
-                filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
-            },
+            crate::effect::shortcut::castable_as(Selector::CardExiledWithSource, R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
             PlayerRef::You,
             Effect::Seq(vec![
                 Effect::BottomInsteadAfterGrantedCast { what: crate::effect::shortcut::chosen_one() },
                 // Its own cost is paid: the printed line has no "without paying".
                 Effect::CastWithoutPayingImmediate {
-                    what: crate::effect::shortcut::chosen_one(),
+                    what: crate::effect::shortcut::castable_as(crate::effect::shortcut::chosen_one(), R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
                     source_zone: crate::card::Zone::Exile,
                     exile_after: false,
                     copy: false,

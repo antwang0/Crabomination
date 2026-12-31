@@ -23,7 +23,7 @@ use crate::game::{GameAction, GameEvent, Target, TurnStep};
 use crate::look::Look;
 use crate::mana::{Color, ManaCost, ManaPool};
 use crate::series::Standing;
-use crate::variant::Variant;
+use crate::variant::{Difficulty, Variant};
 
 /// Sentinel `your_seat` for a read-only spectator. Real seats are
 /// `0..players.len()`, so it never collides; the client keys "am I
@@ -83,7 +83,9 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 ///
 /// 11: the players' portraits, playmats and card backs
 /// ([`ClientMsg::SetLook`]). An older client shows the usual ones.
-pub const PROTOCOL: u32 = 11;
+///
+/// 12: the challenge decks ([`Variant::challenge`], [`TableSettings::difficulty`]). An older client isn't told of such a table.
+pub const PROTOCOL: u32 = 12;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -439,6 +441,9 @@ pub struct TableSettings {
     /// from 1. `0`: an archenemy who is drawn as the game starts.
     #[serde(default)]
     pub lead: u8,
+    /// Of a challenge deck ([`Variant::challenge`]).
+    #[serde(default)]
+    pub difficulty: Difficulty,
 }
 
 /// A cube of the players' own at a table ([`ClientMsg::SetCube`]).
@@ -520,6 +525,13 @@ pub struct LobbyInfo {
     /// Cube: the one of the host's own that it plays with, if any.
     #[serde(default)]
     pub cube: Option<CubeInfo>,
+}
+
+impl LobbyInfo {
+    /// The oldest protocol that can read it.
+    pub fn since(&self) -> u32 {
+        self.format.since().max(self.settings.variant.since())
+    }
 }
 
 /// How likely each deck at a table is to win ([`crate::deck_odds`]), as far as
@@ -897,9 +909,10 @@ impl ServerMsg {
     /// is: a list without the games such a peer can't read.
     pub fn cut_for(&self, protocol: u32) -> Option<ServerMsg> {
         let known = |format: LobbyFormat| format.since() <= protocol;
+        let open = |l: &&LobbyInfo| l.since() <= protocol;
         match self {
-            ServerMsg::LobbyList { lobbies } if !lobbies.iter().all(|l| known(l.format)) => {
-                Some(ServerMsg::LobbyList { lobbies: lobbies.iter().filter(|l| known(l.format)).cloned().collect() })
+            ServerMsg::LobbyList { lobbies } if !lobbies.iter().all(|l| open(&l)) => {
+                Some(ServerMsg::LobbyList { lobbies: lobbies.iter().filter(open).cloned().collect() })
             }
             ServerMsg::SpectatableList { matches } if !matches.iter().all(|m| known(m.format)) => {
                 Some(ServerMsg::SpectatableList { matches: matches.iter().filter(|m| known(m.format)).cloned().collect() })
@@ -940,6 +953,9 @@ pub struct FaceUp {
     /// What the events call it by.
     pub id: CardId,
     pub name: String,
+    /// What it counts (Naar Isle's flames, Mount Keralia's pressure).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counters: Vec<(CounterType, u32)>,
 }
 
 /// CR 904 — the archenemy, for everyone at the table.
@@ -979,13 +995,15 @@ pub struct ClientView {
     /// out illegal defenders instead of round-tripping a rejected declaration.
     #[serde(default)]
     pub attackable_players: Vec<usize>,
+    /// CR 506.3 — the planeswalkers and battles the viewer may attack right
+    /// now, and the creatures of a challenge deck.
+    #[serde(default)]
+    pub attackable_permanents: Vec<crate::game::AttackTarget>,
     pub players: Vec<PlayerView>,
     pub battlefield: Vec<PermanentView>,
     pub stack: Vec<StackItemView>,
     pub pending_decision: Option<PendingDecisionView>,
-    /// Cards currently in the shared exile zone. Always face-up — the
-    /// engine has no face-down exile yet. Defaults to `Vec::new()` for
-    /// snapshot compatibility with older serialized views.
+    /// Cards in the shared exile zone.
     #[serde(default)]
     pub exile: Vec<ExileCardView>,
     /// `None` while the game is ongoing; `Some(None)` = draw; `Some(Some(i))` = seat `i` won.
@@ -1309,6 +1327,15 @@ pub struct ClientView {
     /// face up". Empty off-priority.
     #[serde(default)]
     pub turn_up_able: Vec<CardId>,
+    /// Equipment and Fortifications the viewer could move to something now.
+    #[serde(default)]
+    pub equip_ready: Vec<CardId>,
+    /// Vehicles and Mounts the viewer could crew or saddle now.
+    #[serde(default)]
+    pub crew_ready: Vec<CardId>,
+    /// What each of the viewer's live abilities and Equipment may be aimed at.
+    #[serde(default)]
+    pub aims: Vec<Aim>,
     /// CR 702.77 — CardIds in the viewer's hand with a Reinforce ability that
     /// can be activated right now (cost payable, a creature target exists).
     /// Empty off-priority.
@@ -1334,6 +1361,9 @@ pub struct ClientView {
     /// rejection. Empty outside the Declare Blockers step.
     #[serde(default)]
     pub legal_block_targets: Vec<(CardId, Vec<CardId>)>,
+    /// How many attackers each of the viewer's blockers may block, where that is more than one.
+    #[serde(default)]
+    pub block_limits: Vec<(CardId, u32)>,
     /// CR 702.69 — permanents put into a graveyard from the battlefield this
     /// turn (any controller). Drives the client's Gravestorm-count badge, the
     /// graveyard-storm analog of the per-player `spells_cast_this_turn` Storm
@@ -1359,9 +1389,151 @@ pub struct ClientView {
     /// castable glow. Empty off-priority.
     #[serde(default)]
     pub castable_graveyard: Vec<CardId>,
+    /// What a permission lets the viewer play right now from their graveyard or off the top
+    /// of their library (Crucible of Worlds, Muldrotha, Oracle of Mul Daya).
+    #[serde(default)]
+    pub zone_plays: Vec<ZonePlay>,
+    /// The other ways to play a card now that are actions of their own: ninjutsu, mutate, delve,
+    /// casualty, entwine, a foretold or plotted card, an adventurer in exile, aftermath, a companion.
+    #[serde(default)]
+    pub play_ways: Vec<PlayWay>,
+    /// The viewer's hand cards castable now for an alternative cost (Force of Will, Snuff Out).
+    #[serde(default)]
+    pub alt_castable_hand: Vec<CardId>,
+}
+
+/// One of [`ClientView::play_ways`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlayWay {
+    pub card: CardId,
+    pub name: String,
+    pub zone: WayZone,
+    /// What the click says: "Ninjutsu {1}{U}: return Ornithopter".
+    pub label: String,
+    /// The player aims it: `action` goes out with their target ([`PlayWay::aimed`]).
+    pub needs_target: bool,
+    pub action: GameAction,
+}
+
+/// Where the card of a [`PlayWay`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WayZone {
+    Hand,
+    Command,
+    Graveyard,
+    /// Another player's graveyard.
+    TheirGraveyard,
+    /// Another player's hand.
+    TheirHand,
+    /// The top of another player's library.
+    TheirLibrary,
+    Exile,
+    Battlefield,
+    /// The sideboard.
+    Outside,
+}
+
+impl PlayWay {
+    /// Cycling is there in every window: no reason to stop for one.
+    pub fn is_cycling(&self) -> bool {
+        matches!(self.action, GameAction::Cycle { .. } | GameAction::Landcycle { .. })
+    }
+
+    /// The action, at `target`.
+    pub fn aimed(&self, at: Option<Target>) -> GameAction {
+        let mut action = self.action.clone();
+        if let Some(slot) = action.target_slot() {
+            *slot = at;
+        }
+        action
+    }
+}
+
+/// One of [`ClientView::aims`]: the legal first targets of `of`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Aim {
+    pub of: Aimed,
+    pub permanents: Vec<CardId>,
+    pub players: Vec<usize>,
+    /// What it does to its target; empty when there are no words for it.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Aimed {
+    Ability { source: CardId, index: usize, mode: Option<usize> },
+    Loyalty { source: CardId, index: usize },
+    /// Equip, fortify or reconfigure.
+    Equip(CardId),
+}
+
+/// One of [`ClientView::zone_plays`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZonePlay {
+    pub card: CardId,
+    pub name: String,
+    /// The top card of the library; else a card in the graveyard.
+    pub from_library: bool,
+    pub how: ZonePlayHow,
+    pub needs_target: bool,
+}
+
+/// The action a [`ZonePlay`] is taken with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ZonePlayHow {
+    /// `CastSpell`.
+    Cast,
+    /// `PlayLandFromGraveyard`, or `PlayLand` off a library.
+    Land,
+    /// `PlayLandBack`: a modal card as the land on its back.
+    LandBack,
+}
+
+/// Hands `$do` every list of [`ClientView`] that offers the viewer something to play. A new list goes
+/// here: [`ClientView::to_look_back_at`] empties them, and [`ClientView::has_a_play`] is why the
+/// client doesn't pass priority over them.
+macro_rules! play_lists {
+    ($do:ident) => {
+        $do!(
+            castable_hand, back_castable_hand, prepare_castable, spliceable_hand, kickable_hand,
+            kicker_option_sets, buyback_hand, bestowable_hand, miracle_hand, free_castable_hand, may_play_castable,
+            may_play_lands, bargainable_hand, squadable_hand, spreeable_hand, replicatable_hand, conspirable_hand,
+            multikickable_hand, convokable_hand, dashable_hand, blitzable_hand, warpable_hand, suspendable_hand,
+            plottable_hand, castable_plotted, adventurable_hand, adventure_exile, omenable_hand,
+            prototypable_hand, splittable_right_hand, room_castable_hand, room_unlockable, activatable_permanents,
+            activatable_abilities, activatable_loyalty, activatable_graveyard, hand_activatable, turn_up_able, equip_ready,
+            reinforceable_hand, discard_activatable_hand, castable_command, castable_graveyard, zone_plays,
+            alt_castable_hand,
+        )
+    };
 }
 
 impl ClientView {
+    /// Is there anything to play in this window? What is there in every one of them and can wait for
+    /// the main phase doesn't count: cycling, foretelling, a Spirit Guide's mana.
+    pub fn has_a_play(&self) -> bool {
+        macro_rules! any {
+            ($($field:ident),* $(,)?) => { false $(|| !self.$field.is_empty())* };
+        }
+        // A crew waits for the last moment it helps an attack, or a block.
+        play_lists!(any)
+            || self.play_ways.iter().any(|w| !w.is_cycling())
+            || self.step == TurnStep::BeginCombat && !self.crew_ready.is_empty()
+    }
+
+    /// Is `id` in one of the lists the client offers plays from? `castable_hand` only counts for a
+    /// `plain` cast: a card listed there may have another way to be played that no list has.
+    pub fn offers(&self, id: CardId, plain: bool) -> bool {
+        let is = format!("{id:?}");
+        macro_rules! any {
+            ($($field:ident),* $(,)?) => {
+                false $(|| ((plain || stringify!($field) != "castable_hand") && format!("{:?}", self.$field).contains(&is)))*
+            };
+        }
+        play_lists!(any)
+            || any!(crew_ready, morphable_hand, foretellable_hand, pitchable_hand, play_ways, legal_attackers, legal_blockers)
+    }
+
     /// The same position with nothing in it for the viewer to do: no prompt,
     /// and nothing to cast, activate, attack or block with.
     pub fn to_look_back_at(mut self) -> Self {
@@ -1369,17 +1541,11 @@ impl ClientView {
             ($($field:ident),* $(,)?) => { $(self.$field = Default::default();)* };
         }
         clear!(
-            pending_decision, attackable_players, castable_hand, hand_refusals, auto_tap_preview, back_castable_hand,
-            prepare_castable, spliceable_hand, pitchable_hand, kickable_hand, kicker_option_sets, buyback_hand,
-            bestowable_hand, miracle_hand, free_castable_hand, may_play_castable, may_play_lands, bargainable_hand,
-            squadable_hand, spreeable_hand, replicatable_hand, conspirable_hand, multikickable_hand,
-            convokable_hand, dashable_hand, blitzable_hand, warpable_hand, suspendable_hand, foretellable_hand,
-            plottable_hand, castable_plotted, adventurable_hand, adventure_exile, omenable_hand,
-            prototypable_hand, splittable_right_hand, room_castable_hand, room_unlockable, activatable_permanents,
-            activatable_abilities, activatable_loyalty, activatable_graveyard, hand_activatable, morphable_hand,
-            turn_up_able, reinforceable_hand, discard_activatable_hand, legal_attackers, legal_blockers,
-            legal_block_targets, castable_command, castable_graveyard,
+            pending_decision, attackable_players, attackable_permanents, hand_refusals, auto_tap_preview, morphable_hand, foretellable_hand,
+            pitchable_hand, legal_attackers, crew_ready, aims,
+            legal_blockers, legal_block_targets, block_limits, play_ways,
         );
+        play_lists!(clear);
         self.read_only = true;
         self
     }
@@ -1455,6 +1621,11 @@ impl ClientView {
                 // An attacker whose defender isn't on the wire (an older
                 // server) could be coming at anyone.
                 || attacks.any(|a| a.defending_player.is_none_or(|d| self.same_team(seat, d))))
+    }
+
+    /// How many attackers `blocker` may block (CR 509.1b).
+    pub fn most_blocks(&self, blocker: CardId) -> usize {
+        self.block_limits.iter().find(|(b, _)| *b == blocker).map_or(1, |(_, n)| *n as usize)
     }
 
     /// May `blocker` legally be assigned to `attacker` right now? Reads the
@@ -1780,6 +1951,15 @@ pub struct PlayerView {
     /// information; empty in every game without Attractions.
     #[serde(default)]
     pub attraction_junkyard: Vec<String>,
+    /// Cards left in this seat's face-down Contraption deck (Unstable).
+    #[serde(default)]
+    pub contraption_deck_size: usize,
+    /// The names in this seat's face-up scrapyard.
+    #[serde(default)]
+    pub scrapyard: Vec<String>,
+    /// The sprocket (1-3) this seat's CRANK! counter is on; 0 without Contraptions.
+    #[serde(default)]
+    pub crank_sprocket: u8,
     /// CR 905.2b — this seat's draft notes, one readable line per noting card
     /// ("Lurking Automaton: 4", "Paliano, the High City: B, R, G"). Public to
     /// every viewer: 905.2b says any player may look at noted information at
@@ -2053,11 +2233,29 @@ fn default_true() -> bool {
     true
 }
 
+/// What the other ways to cast a card take now, as [`KnownCard::price`] says it of the plain one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WayPrices {
+    pub bestow: Option<ManaCost>,
+    pub prototype: Option<ManaCost>,
+    pub adventure: Option<ManaCost>,
+    /// Exiling it foretold, not casting it afterwards.
+    pub foretell: Option<ManaCost>,
+    pub plot: Option<ManaCost>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KnownCard {
     pub id: CardId,
     pub name: String,
     pub cost: ManaCost,
+    /// What casting it from where it is, for its mana cost, takes now where that isn't `cost`: taxes, discounts and a commander's tax in
+    /// it, those that go by its targets left out.
+    #[serde(default)]
+    pub price: Option<ManaCost>,
+    #[serde(default)]
+    pub way_prices: WayPrices,
     pub card_types: Vec<CardType>,
     pub needs_target: bool,
     /// True when the slot-0 target pick may be declined ("up to N targets"
@@ -2166,13 +2364,6 @@ pub struct KnownCard {
     /// True when the right half's effect carries a targeted slot.
     #[serde(default)]
     pub split_right_needs_target: bool,
-    /// CR 702.102 — the split card may be cast fused (both halves).
-    #[serde(default)]
-    pub split_fusable: bool,
-    /// True when either fused half carries a targeted slot (the client's
-    /// single-target cursor can't collect two; it greys the Fused button).
-    #[serde(default)]
-    pub split_fused_needs_target: bool,
     /// CR 702.165 — true if this card has Gift. Drives the client's right-click
     /// "Cast (promise gift)" affordance, which submits `GameAction::CastGift`.
     #[serde(default)]
@@ -2256,6 +2447,9 @@ pub struct AbilityView {
     pub cost_label: String,
     pub effect_label: String,
     pub needs_target: bool,
+    /// "Up to one target": it may be activated aimed at nothing.
+    #[serde(default)]
+    pub target_optional: bool,
     pub is_mana: bool,
     /// True if this ability is flagged "Activate only once each turn" and has
     /// already been used on the current turn — the client can grey out the
@@ -2316,6 +2510,9 @@ pub struct LoyaltyAbilityView {
     /// Pre-rendered effect label ("Draw cards", "Destroy permanent", …).
     pub effect_label: String,
     pub needs_target: bool,
+    /// "Up to one target": it may be activated aimed at nothing.
+    #[serde(default)]
+    pub target_optional: bool,
 }
 
 /// A library as visible to a specific seat. `size` is always the full count;
@@ -2522,6 +2719,9 @@ pub struct PermanentView {
     /// permanent is out ("alpha" / "beta" / "gamma"); `None` otherwise.
     #[serde(default)]
     pub sector: Option<String>,
+    /// The sprocket (1-3) this Contraption is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sprocket: Option<u8>,
     /// Whether this permanent is currently declared as an attacker.
     pub attacking: bool,
     /// CR 509.1b — the attackers this permanent is blocking, in declaration
@@ -2812,6 +3012,9 @@ pub struct PermanentView {
     /// 702.6) on the permanent without decoding its keyword list.
     #[serde(default)]
     pub equippable: bool,
+    /// "Equip {2}", for its row in the ability menu. Empty when it has none.
+    #[serde(default)]
+    pub equip_label: String,
     /// Cheaper alternate equip cost usable when the target is a creature
     /// token ("Equip creature token {1}" — Team Pennant). `None` for
     /// ordinary Equipment. Lets the client show the split cost and offer
@@ -3209,6 +3412,14 @@ pub enum DecisionWire {
         /// renders one button per ID alongside the standard Keep/Mulligan
         /// pair; clicking sends `DecisionAnswer::SerumPowder(id)`.
         serum_powders: Vec<CardId>,
+        /// Cards a keep puts on the bottom, now and after one more mulligan
+        /// (CR 103.5; the first is free in a multiplayer game, 103.5c).
+        #[serde(default)]
+        owed: [usize; 2],
+        /// Whether the starting player skips the first draw (CR 103.8a, not
+        /// in a multiplayer game).
+        #[serde(default)]
+        first_draw_skipped: bool,
     },
     /// "As [card] enters, choose a creature type." Cavern of Souls.
     ChooseCreatureType {
@@ -3417,6 +3628,8 @@ impl From<&Decision> for DecisionWire {
                     hand: hand.iter().map(|(id, n)| (*id, (*n).to_string())).collect(),
                     mulligans_taken: *mulligans_taken,
                     serum_powders: serum_powders.clone(),
+                    owed: [0; 2],
+                    first_draw_skipped: false,
                 }
             }
             Decision::ChooseCreatureType { source, suggestions, excluded } => {
@@ -3562,7 +3775,14 @@ pub enum GameEventWire {
     ColorlessManaAdded { player: usize, #[serde(default)] source: Option<CardId> },
     PermanentEntered { card_id: CardId },
     PermanentExiled { card_id: CardId },
-    DamageDealt { amount: u32, to_player: Option<usize>, to_card: Option<CardId> },
+    DamageDealt {
+        amount: u32,
+        to_player: Option<usize>,
+        to_card: Option<CardId>,
+        /// What dealt it, where one thing did.
+        #[serde(default)]
+        from: Option<CardId>,
+    },
     /// Wire mirror of `GameEvent::DamagePrevented` (CR 615.13).
     DamagePrevented { amount: u32, to_player: Option<usize>, to_card: Option<CardId> },
     LifeLost { player: usize, amount: u32 },
@@ -3695,6 +3915,7 @@ pub enum GameEventWire {
     AttackerDeclared(CardId),
     BlockerDeclared { blocker: CardId, attacker: CardId },
     AttackerWentUnblocked { attacker: CardId },
+    BecameBlocked { attacker: CardId },
     CombatResolved,
     FirstStrikeDamageResolved,
     TopCardRevealed { player: usize, card_name: String, is_land: bool },
@@ -3904,7 +4125,8 @@ impl From<&GameEvent> for GameEventWire {
             | GameEvent::CardExiledFrom { card_id, .. } => {
                 GameEventWire::PermanentExiled { card_id: *card_id }
             }
-            GameEvent::DamageDealt { amount, to_player, to_card, .. } => GameEventWire::DamageDealt {
+            GameEvent::DamageDealt { amount, to_player, to_card, from_card, .. } => GameEventWire::DamageDealt {
+                from: *from_card,
                 amount: *amount,
                 to_player: *to_player,
                 to_card: *to_card,
@@ -4047,7 +4269,7 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::CreatureLeftWithoutDying { card_id, controller } => {
                 GameEventWire::CreatureLeftWithoutDying { card_id: *card_id, controller: *controller }
             }
-            GameEvent::PermanentLeftBattlefield { card_id, controller } => {
+            GameEvent::PermanentLeftBattlefield { card_id, controller, .. } => {
                 GameEventWire::PermanentLeftBattlefield { card_id: *card_id, controller: *controller }
             }
             GameEvent::PermanentSacrificed { card_id, who } => {
@@ -4141,7 +4363,7 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::PermanentReturnedToHand { card_id, player } => {
                 GameEventWire::PermanentReturnedToHand { card_id: *card_id, player: *player }
             }
-            GameEvent::CardMilled { player, card_id } => GameEventWire::CardMilled {
+            GameEvent::CardMilled { player, card_id } | GameEvent::CardMilledAway { player, card_id } => GameEventWire::CardMilled {
                 player: *player,
                 card_id: *card_id,
             },
@@ -4166,6 +4388,7 @@ impl From<&GameEvent> for GameEventWire {
                 blocker: *blocker,
                 attacker: *attacker,
             },
+            GameEvent::BecameBlocked { attacker } => GameEventWire::BecameBlocked { attacker: *attacker },
             GameEvent::AttackerWentUnblocked { attacker } => {
                 GameEventWire::AttackerWentUnblocked { attacker: *attacker }
             }
@@ -4376,21 +4599,20 @@ impl GameEventWire {
                 name(*source),
                 if *exhaust { "exhaust ability" } else if *adapt { "adapt ability" } else { "ability" }
             ),
-            E::ManaAdded { player, color, .. } => format!("{} adds {} mana", pn(*player), color.word()),
-            E::ColorlessManaAdded { player, .. } => format!("{} adds colorless mana", pn(*player)),
+            E::ManaAdded { player, color, .. } => format!("{} added {} mana", pn(*player), color.word()),
+            E::ColorlessManaAdded { player, .. } => format!("{} added colorless mana", pn(*player)),
             E::PermanentEntered { card_id } => {
                 format!("{} entered the battlefield", name(*card_id))
             }
             E::PermanentExiled { card_id } => format!("{} was exiled", name(*card_id)),
-            E::DamageDealt {
-                amount,
-                to_player,
-                to_card,
-            } => match (to_player, to_card) {
-                (Some(p), _) => format!("{amount} damage → {}", pn(*p)),
-                (_, Some(cid)) => format!("{amount} damage → {}", name(*cid)),
-                _ => format!("{amount} damage"),
-            },
+            E::DamageDealt { amount, to_player, to_card, from } => {
+                let by = from.map(|c| format!("{}: ", name(c))).unwrap_or_default();
+                match (to_player, to_card) {
+                    (Some(p), _) => format!("{by}{amount} damage → {}", pn(*p)),
+                    (_, Some(cid)) => format!("{by}{amount} damage → {}", name(*cid)),
+                    _ => format!("{by}{amount} damage"),
+                }
+            }
             E::DamagePrevented {
                 amount,
                 to_player,
@@ -4400,16 +4622,18 @@ impl GameEventWire {
                 (_, Some(cid)) => format!("prevented {amount} damage → {}", name(*cid)),
                 _ => format!("prevented {amount} damage"),
             },
-            E::LifeLost { player, amount } => format!("{} loses {amount} life", pn(*player)),
-            E::LifeGained { player, amount } => format!("{} gains {amount} life", pn(*player)),
+            E::LifeLost { player, amount } => format!("{} lost {amount} life", pn(*player)),
+            E::LifeGained { player, amount } => format!("{} gained {amount} life", pn(*player)),
             E::CardsExiledFromHandOrBy { player, count } => {
                 format!("{} exiled from {}'s hand or by them", cards(*count), pn(*player))
             }
-            E::EchoPaid { controller, .. } => format!("{} paid echo", pn(*controller)),
-            E::CumulativeUpkeepPaid { controller, .. } => format!("{} paid cumulative upkeep", pn(*controller)),
-            E::StickerPlaced { player, .. } => format!("{} placed a sticker", pn(*player)),
+            E::EchoPaid { controller, card_id } => format!("{} paid {}'s echo", pn(*controller), name(*card_id)),
+            E::CumulativeUpkeepPaid { controller, card_id } => {
+                format!("{} paid {}'s cumulative upkeep", pn(*controller), name(*card_id))
+            },
+            E::StickerPlaced { player, card_id } => format!("{} placed a sticker on {}", pn(*player), name(*card_id)),
             E::CardsPutIntoLibrary { count, .. } => format!("{} put into a library", cards(*count)),
-            E::TappedForTeamwork { controller, .. } => format!("{} tapped a creature for teamwork", pn(*controller)),
+            E::TappedForTeamwork { controller, card_id } => format!("{} tapped {} for teamwork", pn(*controller), name(*card_id)),
             E::SpellCausedLifeGain { player, amount, .. } => {
                 format!("a spell gained {} {amount} life", pn(*player))
             }
@@ -4419,7 +4643,7 @@ impl GameEventWire {
             E::Specialized { card_id, .. } => format!("{} specialized", name(*card_id)),
             E::BecameRenowned { card_id, .. } => format!("{} became renowned", name(*card_id)),
             E::DieResult { player, result } => format!("{} rolled a {result}", pn(*player)),
-            E::PaidLife { player, amount } => format!("{} pays {amount} life", pn(*player)),
+            E::PaidLife { player, amount } => format!("{} paid {amount} life", pn(*player)),
             // Internal "you scried/surveiled" trigger event — the concrete
             // ScryPerformed/SurveilPerformed line already covers the log, so
             // this one renders blank (and the client skips blank rows).
@@ -4431,20 +4655,20 @@ impl GameEventWire {
             | E::CardRevealedIntoGraveyard { .. }
             | E::CardPutIntoGraveyardFromHand { .. } => String::new(),
             E::NthCardDrawnThisTurn { .. } => String::new(),
-            E::Proliferated { player } => format!("{} proliferates", pn(*player)),
+            E::Proliferated { player } => format!("{} proliferated", pn(*player)),
             // The chapter's own resolution row already narrates it.
             E::SagaFinalChapterResolved { .. } => String::new(),
-            E::Foraged { player } => format!("{} forages", pn(*player)),
+            E::Foraged { player } => format!("{} foraged", pn(*player)),
             E::Bent { player, kind } => format!("{} {}", pn(*player), match kind {
-                crate::effect::BendKind::Air => "airbends",
-                crate::effect::BendKind::Earth => "earthbends",
-                crate::effect::BendKind::Fire => "firebends",
-                crate::effect::BendKind::Water => "waterbends",
+                crate::effect::BendKind::Air => "airbent",
+                crate::effect::BendKind::Earth => "earthbent",
+                crate::effect::BendKind::Fire => "firebent",
+                crate::effect::BendKind::Water => "waterbent",
             }),
-            E::Investigated { player } => format!("{} investigates", pn(*player)),
-            E::EvidenceCollected { player } => format!("{} collects evidence", pn(*player)),
-            E::GiftGiven { player } => format!("{} gives a gift", pn(*player)),
-            E::EnergyGained { player, amount } => format!("{} gets {amount} energy", pn(*player)),
+            E::Investigated { player } => format!("{} investigated", pn(*player)),
+            E::EvidenceCollected { player } => format!("{} collected evidence", pn(*player)),
+            E::GiftGiven { player } => format!("{} gave a gift", pn(*player)),
+            E::EnergyGained { player, amount } => format!("{} got {amount} energy", pn(*player)),
             // Per-card `CardDiscarded` rows already narrate the discards.
             E::DiscardedBatch { .. } => String::new(),
             E::CommittedCrime { player } => format!("{} committed a crime", pn(*player)),
@@ -4456,7 +4680,7 @@ impl GameEventWire {
             E::CoinFlipWon { player } => format!("{} won a coin flip", pn(*player)),
             E::ClashWon { player } => format!("{} won a clash", pn(*player)),
             E::DungeonRoomEntered { player, dungeon, room } => {
-                format!("{} ventures into {room} ({dungeon})", pn(*player))
+                format!("{} ventured into {room} ({dungeon})", pn(*player))
             }
             E::DungeonCompleted { player } => format!("{} completed a dungeon", pn(*player)),
             E::CoinFlipLost { player } => format!("{} lost a coin flip", pn(*player)),
@@ -4568,11 +4792,12 @@ impl GameEventWire {
                 player,
                 looked_at,
                 bottomed,
-            } => format!("{} scries {looked_at} ({bottomed} to the bottom)", pn(*player)),
+            } => format!("{} scried {looked_at} ({bottomed} to the bottom)", pn(*player)),
             E::AttackerDeclared(cid) => format!("{} attacks", name(*cid)),
             E::BlockerDeclared { blocker, attacker } => {
                 format!("{} blocks {}", name(*blocker), name(*attacker))
             }
+            E::BecameBlocked { attacker } => format!("{} becomes blocked", name(*attacker)),
             E::AttackerWentUnblocked { attacker } => {
                 format!("{} attacks and is unblocked", name(*attacker))
             }
@@ -4597,11 +4822,11 @@ impl GameEventWire {
             E::PlayerCountersAdded { player, kind, amount } => {
                 format!("{} +{amount} {}", pn(*player), format!("{kind:?}").to_lowercase())
             }
-            E::MonarchChanged { player } => format!("{} becomes the monarch", pn(*player)),
-            E::InitiativeTaken { player } => format!("{} takes the initiative", pn(*player)),
-            E::CityBlessingGained { player } => format!("{} gets the city's blessing", pn(*player)),
+            E::MonarchChanged { player } => format!("{} became the monarch", pn(*player)),
+            E::InitiativeTaken { player } => format!("{} took the initiative", pn(*player)),
+            E::CityBlessingGained { player } => format!("{} got the city's blessing", pn(*player)),
             E::RingTempted { player, level, .. } => {
-                format!("the Ring tempts {} (×{level})", pn(*player))
+                format!("the Ring tempted {} (×{level})", pn(*player))
             }
             E::DayNightChanged { is_day } => {
                 format!("it becomes {}", if *is_day { "day" } else { "night" })
@@ -4624,7 +4849,7 @@ impl GameEventWire {
                 player,
                 looked_at,
                 graveyarded,
-            } => format!("{} surveils {looked_at} ({graveyarded} to the graveyard)", pn(*player)),
+            } => format!("{} surveilled {looked_at} ({graveyarded} to the graveyard)", pn(*player)),
             E::CardLeftGraveyard { player, card_id } => {
                 format!("{} left {}'s graveyard", name(*card_id), pn(*player))
             }

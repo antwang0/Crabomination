@@ -1,6 +1,6 @@
 //! Commander: the cards the **Living Energy** precon (DRC, Saheeli, Radiant
 //! Creator) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_saheeli_radiant.rs`.
+//! `tests/recent_a/cmdr_saheeli_radiant.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

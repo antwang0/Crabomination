@@ -12951,3 +12951,87 @@ speed of the crowded box. The client's 2 s deadline isn't reached here. Not time
 **x82, SETTLED (12-25): bots go first.** x75 and both FRA cells of x76 by pairs: 47.8 +- 2.2, 52.1 +- 4.5 and 55.6 +- 4.1, together **49.8 +- 1.8** over
 2,117 pairs, so not below 50. SOS (48.6 +- 4.7) and Cube (47.0 +- 4.2) say the same. x75's 47.8 alone would have met the rule by 0.03 of a
 point, and the next 677 pairs took it back.
+
+## x83: a wider double-check for the search (2026-12-26, on the user's machine; `.ladder/x83`, both rules written before their numbers)
+
+New switches, all off by default: `-vt<K>` the check plays out the search's K best moves beside the rule bot's, also where the two agree
+(`MctsConfig::verify_top`); `-vh<N>` its playouts run N turns; `-vm` its bots play on material weights, the leaf stays the net's; `-vg<N>` a
+margin for the challenger; `-rhm` the same material bot plays the search's own playouts.
+
+**Priced on one table** (`corpus_regret --table`, read by `scripts/check_table.py`): 8,015 searched decisions of the 600 recorded FRA games, every
+version of the check on the same spots, the judge 64 full games of the scored bot. Points a game a seat over `-vf16-vp`:
+
+| version | gain |
+|---|---|
+| 32 worlds, 4 moves, 6 turns, material, margin 0.02 | +16.0 +- 3.4 (picked on the even games at +16.9; **+15.1 +- 4.2** on the odd) |
+| the same over 3 turns | +14.3 +- 3.3 |
+| `-rhm`, no check | +9.1 +- 3.3 |
+| 64 worlds, 4 moves, net-leaf players as in x76 | +6.1 +- 3.0 |
+
+**Played** (`-vf32-vt4-vh6-vm-vg2` against the client's pilot, FRA sealed, 120 x 12 paired a cell, all 2,880 games): seed 8311 51.6 +- 2.1, seed 8329
+53.3 +- 2.0, **pooled 52.5 +- 1.5**, 263 sweeps to 192. The rule (wholly above 50, no cell under 49.0) is met: **ADOPTED (12-26, the user's call)** for
+FRA sealed, in the client's Hard and Hint and the lobby's duel bots (`MctsConfig::with_wide_check`). SOS and Cube are not measured and keep
+`-vf16-vp`. The client's FRA pilot is now `P-fp-ea-xs-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2+evid`: later FRA matches play against that. The lobby's
+FRA bot has the check without `-wl`, as before; that pair was not matched on its own.
+
+**The price was about six times too high.** x76's check, whose players carry the net, was priced at +8.3 and won by 8.0; this one's players are
+the judge itself, so they share its mistakes. Do not compare a material check's price with a net check's, and read `-rhm`'s +9.1 the same way.
+
+Blunder set, 6 runs a pilot, FRA nets: 126.0 of 135 today, **128.7** with it (126.3 with no check); `fra_trick_after_the_block` goes from failing 3
+of 6 to 6 of 6. The wait (24 games, `-mt12`): mean 0.095 -> 0.107 s, p50 0.059 -> 0.088, p99 0.64 -> 0.46, max 0.82 -> 0.57; CPU a searched
+move 1.16x. The table had said 1.75x, on the plain binary and a full machine.
+
+## x84 to x86: the check by two kinds of player, and x83's check in SOS and Cube (2026-12-27, on the user's machine; rules in `.ladder/x84` and `.ladder/x86`, written before the games)
+
+**Why.** x83's table grades every check with the scored bot, which also plays x83's check. Graded by the bot a check does *not* use, on the same
+8,015 decisions (points a game a seat over `-vf16-vp`):
+
+| version | judged by the scored bot | judged by the net's bot |
+|---|---|---|
+| no check (played -8.0) | -5.4 | -13.6 |
+| x83's check (played +2.5) | +16.0 | **-0.7** |
+| `-rhm`, no check | +9.1 | -1.0 |
+| 32 worlds, net-leaf players | +4.9 | +19.9 |
+
+Each kind of player favours its own check, and the other judge was the nearer one both times there was a match to compare. So average the two:
+`-vn<N>` (`MctsConfig::verify_net`) adds a second look in N other worlds by the net's players, over the search's own three turns, and a move
+reads the mean of both. Priced over x83's check: -0.4 +- 2.1 by the scored bot, +14.9 +- 2.0 by the net's; both play a part in it, so neither was a
+forecast. More worlds in either look added nothing on the table (16 + 16: -1.6 and +13.7; 32 + 32: -0.1 and +15.1).
+
+**x86, played** (`...-vf32-vt4-vh6-vm-vg2-vn16` against the client's FRA pilot, FRA sealed, 1,440 paired games a cell): seed 9011 55.6 +- 2.0, seed 9029
+53.8 +- 2.0, **pooled 54.7 +- 1.4**, 296 sweeps to 161. The rule (wholly above 50, no cell under 49.0) is met: **ADOPTED (12-27, the user's call)** for FRA
+sealed in the client's Hard and Hint and the lobby's duel bots (`MctsConfig::with_two_bot_check`). The client's FRA pilot is now
+`P-fp-ea-xs-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16+evid`. The lobby's has no `-wl`, as before, and its 2 s limit cuts some checks short on four
+threads, so its own gain was not measured.
+
+Blunder set, 6 runs a pilot: 127.0 of 135 against 128.2. `fra_play_the_untapped_land` goes from never failing to always: the scored bot reads
+the three-drop now 3.5 points better, the net's bot the tapped dual 4 points better, and the mean leaves the search's first pick standing.
+
+**The wait** (six games a run, the gate's binary; the app's 2 s limit is `+dl2000`), x83's check -> with `-vn16`: 12 threads mean 0.143 -> 0.273 s, max 0.52 -> 1.07;
+the lobby's 4 threads 0.344 -> 0.633 s, max 1.17 -> 1.57. CPU a searched move 1.9x, where the table said 1.5x. Time a check *with* the limit: under one
+it runs in batches of whole worlds, a playout a thread, and every batch waits for its slowest, so the same moves took 32 % longer than without
+the limit (x83's wait above was read without). A batch is four playouts a thread now: 6 % (plain build: 0.325 s against 0.306 with no limit, the same
+six games; 0.391 before, on the tree of 12-26).
+
+**x84** (`-rhm` on x83's check) was withdrawn before its first game, for x86: the net's bot reads it at -1.0.
+
+**x85, x83's check in SOS sealed and Cube** against their `-vf16-vp`: SOS 51.0 +- 1.7 and 51.0 +- 1.8, pooled 51.0 +- 1.2; Cube 51.2 and 51.2, pooled
+51.2 +- 1.2. Both reach down to 50, so **not proposed**; they keep `-vf16-vp`. The two-bot check did better there: x87.
+
+## x87: the check by two kinds of player in SOS sealed and Cube (2026-12-28, on the user's machine; `.ladder/x87`, rule written before the games)
+
+`...-pf-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16+evid` (x86's check) against those formats' pilot, `...-pf-anm5-ar-vf16-vp+evid`, paired, at most 1,440 games a cell:
+
+| format | first cell | second cell | pooled |
+|---|---|---|---|
+| SOS sealed (9103, 9121) | 57.0 +- 2.1 (1,060 games) | 55.4 +- 2.0 (1,160) | **56.2 +- 1.4** |
+| Cube (9131, 9151) | 53.1 +- 1.7 | 52.9 +- 1.7 | **53.0 +- 1.2** |
+
+Both SOS cells stopped early at |z| >= 3, so that number leans high. The rule (each format wholly above 50, no cell under 49.0) is met in both:
+**ADOPTED (12-28, the user's call)** for SOS sealed and Cube in the client's Hard and the lobby's duel bots, so every Sealed and Cube duel has
+`MctsConfig::with_two_bot_check`. Modern and the college decks are not measured and keep `-vf16-vp`. Later SOS and Cube matches play against
+`P-fp-ea-xs-pf-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16+evid`. x83's half alone had read 51.0 and 51.2 there (x85): the net players' look is what pays.
+
+Blunder set with the champion net, 6 runs a pilot: 121.5 of 135 against 120.8. The wait under the 2 s limit (plain build of 12-27, 4 SOS and 16 Cube games):
+12 threads mean 0.062 -> 0.146 s in SOS and 0.097 -> 0.211 in Cube, max 0.25 -> 0.57 and 0.56 -> 1.04; the lobby's 4 threads 0.150 -> 0.349 and
+0.217 -> 0.492, max 1.39 and 2.01.

@@ -104,14 +104,14 @@ pub fn burn_at_the_stake() -> CardDefinition {
 /// Eerie Interference — {2}{W} instant. No damage from creatures to you or your creatures this turn.
 pub fn eerie_interference() -> CardDefinition {
     let to = vec![Selector::You, each(mine())];
-    let effect = Effect::PreventAllDamageByCreaturesThisTurn { to, gain_life: false };
+    let effect = Effect::PreventAllDamageByCreaturesThisTurn { to, gain_life: false, attacking: false };
     card("Eerie Interference", cost(&[generic(2), w()]), CardType::Instant, effect)
 }
 
 /// Chameleon Blur — {3}{G} instant. No damage from creatures to players this turn.
 pub fn chameleon_blur() -> CardDefinition {
     let to = vec![Selector::Player(PlayerRef::EachPlayer)];
-    let effect = Effect::PreventAllDamageByCreaturesThisTurn { to, gain_life: false };
+    let effect = Effect::PreventAllDamageByCreaturesThisTurn { to, gain_life: false, attacking: false };
     card("Chameleon Blur", cost(&[generic(3), g()]), CardType::Instant, effect)
 }
 
@@ -355,6 +355,14 @@ pub fn corruption_of_towashi() -> CardDefinition {
             etb(Effect::Incubate { who: PlayerRef::You, amount: Value::Const(4) }),
             may_once_each_turn(
                 EventSpec::new(EventKind::Transformed, EventScope::YourControl),
+                "Draw a card?",
+                Effect::Draw { who: Selector::You, amount: Value::ONE },
+            ),
+            may_once_each_turn(
+                EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::IsTransformed,
+                }),
                 "Draw a card?",
                 Effect::Draw { who: Selector::You, amount: Value::ONE },
             ),

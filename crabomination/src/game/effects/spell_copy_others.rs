@@ -45,11 +45,12 @@ impl GameState {
         // "Targets only [this creature]" — one target slot, and it is
         // the source permanent.
         let me = ctx.source;
-        let targets_only_me = additional_targets.is_empty()
+        let targets_only_me = additional_targets.iter().all(|a| Some(a) == target.as_ref())
             && matches!((target, me), (Some(Target::Permanent(t)), Some(m)) if *t == m);
         if !targets_only_me {
             return Ok(());
         }
+        let more = additional_targets.len();
         let (def, caster) = (card.definition.arc(), *caster);
         // CR 707.10 — decisions copied; no mana spent (converge 0).
         let (mode, x_value, choices) = (*mode, *x_value, crate::game::spell_copy::CastChoices::of(card));
@@ -100,8 +101,8 @@ impl GameState {
             self.push_stack(StackItem::Spell {
                 card: Box::new(copy_inst),
                 caster,
+                additional_targets: vec![t.clone(); more],
                 target: Some(t),
-                additional_targets: Vec::new(),
                 mode,
                 x_value,
                 converged_value: 0,

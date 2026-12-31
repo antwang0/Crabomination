@@ -1,5 +1,5 @@
 //! Ravnica batch 8: Golgari value (death payoffs, dredge, sacrifice) + a guild
-//! spell. Tests in `recent_b/recent_298`.
+//! spell. Tests in `recent_a/recent_298`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

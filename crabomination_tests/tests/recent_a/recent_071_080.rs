@@ -190,9 +190,9 @@ mod recent73 {
         let mut g = two_player_game();
         // The printed `enters_with_counters` spec applies on the real ETB path; the
         // test helper bypasses it, so seed the three arrowheads directly.
-        assert_eq!(catalog::serrated_arrows().enters_with_counters.unwrap().0, CounterType::Charge);
+        assert_eq!(catalog::serrated_arrows().enters_with_counters.unwrap().0, CounterType::Arrowhead);
         let arrows = g.add_card_to_battlefield(0, catalog::serrated_arrows());
-        g.battlefield_find_mut(arrows).unwrap().add_counters(CounterType::Charge, 3);
+        g.battlefield_find_mut(arrows).unwrap().add_counters(CounterType::Arrowhead, 3);
         let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
         g.priority.player_with_priority = 0;
         g.step = TurnStep::PreCombatMain;
@@ -201,7 +201,7 @@ mod recent73 {
             additional_targets: Vec::new(), x_value: None, mode: None,
         }).expect("shoot");
         drain_stack(&mut g);
-        assert_eq!(g.battlefield_find(arrows).unwrap().counter_count(CounterType::Charge), 2, "spent one");
+        assert_eq!(g.battlefield_find(arrows).unwrap().counter_count(CounterType::Arrowhead), 2, "spent one");
         assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::MinusOneMinusOne), 1,
             "-1/-1 counter placed");
     }

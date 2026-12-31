@@ -49,7 +49,7 @@ pub fn leonin_surveyor() -> CardDefinition {
         keywords: vec![Keyword::StartYourEngines],
         static_abilities: vec![StaticAbility {
             description: "During your turn, this creature has first strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::FirstStrike,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -192,13 +192,9 @@ pub fn momentum_breaker() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerDoes {
             who: PlayerRef::EachOpponent,
             body: Box::new(Effect::If {
-                cond: Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(
-                        R::Creature
-                            .or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle))
-                            .and(R::ControlledByYou),
-                    ),
-                    n: Value::ONE,
+                cond: Predicate::CanSacrifice {
+                    who: PlayerRef::You,
+                    filter: R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),
                 },
                 then: Box::new(Effect::Sacrifice {
                     who: Selector::You,
@@ -299,7 +295,7 @@ pub fn adrenaline_jockey() -> CardDefinition {
         power: 3,
         toughness: 3,
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
                 effect: Effect::If {
                     cond: Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::Triggerer))),
@@ -309,7 +305,7 @@ pub fn adrenaline_jockey() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::Exhaust), EventScope::YourControl),
                 effect: Effect::AddCounter {

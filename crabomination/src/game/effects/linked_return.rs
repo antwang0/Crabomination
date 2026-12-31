@@ -78,7 +78,7 @@ impl GameState {
     /// exile or a graveyard, finds it only while it is still in that zone
     /// (Flickerwisp, Lifeline). The caller checks the body's shape.
     pub(super) fn zone_bound_move(&self, cid: crate::card::CardId, body: Effect) -> Effect {
-        if self.exile.iter().any(|c| c.id == cid) {
+        if self.exiled_card_or_pile(cid) {
             exiled_card_only(body)
         } else if self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == cid)) {
             graveyard_card_only(body)

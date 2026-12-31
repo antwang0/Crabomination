@@ -65,7 +65,7 @@ impl GameState {
     /// each with its score. Players in turn order from `p`, then the lured
     /// planeswalkers. Empty when `id` has no defender-naming requirement.
     pub(crate) fn attack_target_options(&self, p: usize, id: CardId) -> SmallVec<[(AttackTarget, u32); 8]> {
-        let goaders = self.battlefield_find(id).map(|c| self.goaders(c)).unwrap_or_default();
+        let goaders = self.battlefield_find(id).map(|c| self.attacks_elsewhere(c)).unwrap_or_default();
         self.attack_target_options_with(p, id, &goaders)
     }
 
@@ -127,7 +127,7 @@ impl GameState {
     /// CR 508.1d — an attack on `target` obeys as many of `id`'s
     /// defender-naming requirements as any other defender it could attack.
     pub(crate) fn attack_target_obeys_most(&self, p: usize, id: CardId, target: AttackTarget) -> bool {
-        let goaders = self.battlefield_find(id).map(|c| self.goaders(c)).unwrap_or_default();
+        let goaders = self.battlefield_find(id).map(|c| self.attacks_elsewhere(c)).unwrap_or_default();
         let options = self.attack_target_options_with(p, id, &goaders);
         let Some(best) = options.iter().map(|&(_, s)| s).max() else { return true };
         self.attack_target_score(p, id, &goaders, target) >= best

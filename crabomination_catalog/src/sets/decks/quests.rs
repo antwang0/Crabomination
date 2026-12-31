@@ -8,12 +8,17 @@ use crate::card::{
 use crate::effect::{Effect, PlayerRef, Predicate};
 use crate::mana::{b, cost, r, u};
 
-fn quest_counter_on_self() -> Effect {
+fn quest_counter() -> Effect {
     Effect::AddCounter {
         what: Selector::This,
         kind: CounterType::Quest,
         amount: Value::ONE,
     }
+}
+
+/// "… you may put a quest counter on this enchantment."
+fn quest_counter_on_self() -> Effect {
+    Effect::MayDo { description: "Put a quest counter on it?".into(), body: Box::new(quest_counter()) }
 }
 
 /// Quest for Pure Flame — {R}. Your sources damaging an opponent accrue quest
@@ -61,11 +66,26 @@ pub fn quest_for_ulas_temple() -> CardDefinition {
                     EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                     EventScope::YourControl,
                 ),
-                effect: Effect::RevealTopThenIf { else_: None,
-                    who: PlayerRef::You,
-                    filter: SelectionRequirement::Creature,
-                    then: Box::new(quest_counter_on_self()),
-                },
+                // A look, and nobody else sees it unless it's a creature card you choose to reveal.
+                effect: Effect::Seq(vec![
+                    Effect::LookAtTop { who: PlayerRef::You, amount: Value::ONE },
+                    Effect::If {
+                        cond: Predicate::EntityMatches {
+                            what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+                            filter: SelectionRequirement::Creature,
+                        },
+                        then: Box::new(Effect::MayDo {
+                            description: "Reveal the creature card for a quest counter?".into(),
+                            body: Box::new(Effect::RevealTopThenIf {
+                                else_: None,
+                                who: PlayerRef::You,
+                                filter: SelectionRequirement::Creature,
+                                then: Box::new(quest_counter()),
+                            }),
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ]),
             },
             TriggeredAbility {
                 event: EventSpec::new(

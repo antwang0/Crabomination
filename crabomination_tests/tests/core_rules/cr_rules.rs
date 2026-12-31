@@ -1326,6 +1326,7 @@ fn cr_608_2b_trigger_with_illegal_target_fizzles() {
         target_bound: false,
         division: vec![],
         opponent_picks: 0,
+        host: None,
         mana_spent: 0,
         event_amount: 0,
         trigger_player: None,
@@ -1856,10 +1857,9 @@ fn cr_613_7_permanent_trigger_grant_after_a_strip_survives_it() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let ctx = EffectContext::for_ability(bear, 0, None);
     g.resolve_effect(&Effect::LoseAllAbilities { what: Selector::This, duration: Duration::Permanent }, &ctx).unwrap();
-    // The Phoenix's tribute body: haste, and the return-to-hand death trigger.
+    // The Phoenix's unpaid half: haste, and the return-to-hand death trigger.
     let grant = catalog::flame_wreathed_phoenix().triggered_abilities[0].effect.clone();
-    let Effect::Tribute { otherwise, .. } = grant else { panic!("tribute body") };
-    g.resolve_effect(&otherwise, &ctx).unwrap();
+    g.resolve_effect(&grant, &ctx).unwrap();
     let evs = g.resolve_effect(&Effect::Destroy { what: Selector::This }, &ctx).unwrap();
     g.dispatch_triggers_for_events(&evs);
     drain_stack(&mut g);
@@ -6590,21 +6590,32 @@ fn cr_702_179_speed_increments_once_per_turn_capped_at_four() {
     let mut g = two_player_game();
     g.active_player_idx = 0;
     g.players[0].speed = 1; // engine already running
-    // First opponent life loss this turn → 1 → 2.
-    g.adjust_life(1, -3);
+    let lose = |g: &mut GameState, who: usize| {
+        let lost = crabomination::effect::Effect::LoseLife {
+            who: crabomination::effect::Selector::Player(crabomination::effect::PlayerRef::Seat(who)),
+            amount: crabomination::effect::Value::Const(3),
+        };
+        let ev = g.resolve_effect(&lost, &crabomination::game::effects::EffectContext::for_ability(CardId(0), 0, None)).unwrap();
+        g.dispatch_triggers_for_events(&ev);
+        let waiting = g.stack.len();
+        drain_stack(g);
+        waiting
+    };
+    // First opponent life loss this turn → 1 → 2, by a trigger.
+    assert_eq!(lose(&mut g, 1), 1);
     assert_eq!(g.players[0].speed, 2, "first opp life-loss bumps speed");
     // A second loss the same turn does nothing (once per turn).
-    g.adjust_life(1, -3);
+    assert_eq!(lose(&mut g, 1), 0);
     assert_eq!(g.players[0].speed, 2, "only once per turn");
     // From speed 4 it never rises further, even on a fresh turn.
     g.players[0].speed = 4;
     g.players[0].speed_increased_this_turn = false;
-    g.adjust_life(1, -3);
+    assert_eq!(lose(&mut g, 1), 0);
     assert_eq!(g.players[0].speed, 4, "capped at maximum speed 4");
     // The active player's *own* life loss never bumps their speed.
     g.players[0].speed = 1;
     g.players[0].speed_increased_this_turn = false;
-    g.adjust_life(0, -3);
+    assert_eq!(lose(&mut g, 0), 0);
     assert_eq!(g.players[0].speed, 1, "your own life loss doesn't advance your engine");
 }
 
@@ -7556,7 +7567,7 @@ fn cr_614_16_winding_constrictor_boosts_a_noncreature_artifact() {
         card_id: arrows, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Serrated Arrows");
     drain_stack(&mut g);
-    assert_eq!(charge(&g, arrows), 4, "enters with three plus one");
+    assert_eq!(g.battlefield_find(arrows).unwrap().counter_count(CounterType::Arrowhead), 4, "enters with three plus one");
 }
 
 // ── CR 115 — an activated ability can target a spell on the stack ──────────────

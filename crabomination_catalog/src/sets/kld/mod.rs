@@ -675,8 +675,7 @@ pub fn voltaic_brawler() -> CardDefinition {
 }
 
 /// Aetherborn Marauder — {3}{B} 2/2 flying lifelink. ETB: move any number of
-/// +1/+1 counters from other permanents you control onto it — every such
-/// counter, the bot's best pick (no partial-move prompt).
+/// +1/+1 counters from other permanents you control onto it.
 pub fn aetherborn_marauder() -> CardDefinition {
     CardDefinition {
         name: "Aetherborn Marauder",
@@ -691,12 +690,12 @@ pub fn aetherborn_marauder() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Lifelink],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::MoveAllCountersOfKind {
+            effect: Effect::MoveAnyNumberOfCounters {
                 from: Selector::EachPermanent(
                     SelectionRequirement::ControlledByYou.and(SelectionRequirement::OtherThanSource),
                 ),
                 to: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
+                kind: Some(CounterType::PlusOnePlusOne),
             },
         }],
         ..Default::default()

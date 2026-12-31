@@ -1,10 +1,5 @@
 //! Strixhaven supplemental cards — additions to the base STX catalog
 //! that flesh out the set with more castable spells and creatures.
-//!
-//! Cards added here typically need only existing engine primitives
-//! (ETB triggers, simple targeted effects, search/learn). Cards that
-//! depend on Mentor/Mutate/Lesson-sideboard primitives ship as their
-//! body half only and are marked 🟡 in `docs/CARD_BACKLOG.md` (Strixhaven section).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType,
@@ -1352,13 +1347,13 @@ pub fn silverquill_verdict_b122() -> CardDefinition {
         cost: cost(&[generic(3), w(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
-            },
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
                 to: ZoneDest::Graveyard,
+            },
+            Effect::GainLife {
+                who: Selector::You,
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

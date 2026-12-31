@@ -1,5 +1,5 @@
 //! Ravnica batch 10: a tap-down Soldier and the classic MV-9 transmute
-//! Leviathan. Tests in `recent_b/recent_300`.
+//! Leviathan. Tests in `recent_a/recent_300`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

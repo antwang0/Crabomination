@@ -451,7 +451,7 @@ mod tests {
         let mut g = multi_player_game(3);
         let me = 0;
         let fd = g.add_card_to_battlefield(me, catalog::flourishing_defenses());
-        let ask = "Create an Elf Warrior for each -1/-1 counter?";
+        let ask = "Create an Elf Warrior?";
         assert!(optional_trigger_beneficial(&g, fd, ask), "an ordinary board takes the Elves");
         for _ in 0..60 {
             g.add_card_to_battlefield(me, catalog::grizzly_bears());
@@ -491,6 +491,7 @@ mod tests {
                     trigger_player: None,
                     additional_targets: vec![],
                     gone: 0,
+                    mana_spent_by_color: vec![],
                 },
             }));
             decide_optional_trigger(g, 0, calix, &OptionalKind::MayBody, ask, &EvalWeights::default(), true)

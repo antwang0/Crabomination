@@ -68,7 +68,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FILES = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "crabomination/src/game").rglob("*.rs"))
 
 LOOP_HEAD = re.compile(r"^\s*(?:\}\s*)?(?:for\s|while\s|loop\s*\{)")
-RUN = re.compile(r"\b\w+\.(run_effect|resolve_effect\w*)\(")
+RUN = re.compile(r"\b\w+\.(run_effect|run_as_player|resolve_effect\w*)\(")
 ARM = re.compile(r"^\s*(?:\|\s*)?Effect::([A-Za-z0-9_]+)")
 FN = re.compile(r"\s*(?:pub(?:\((?:crate|super)\))? )?fn ([a-z0-9_]+)")
 LITERAL = re.compile(r"^&Effect::([A-Za-z0-9_]+)")
@@ -104,6 +104,12 @@ NEVER_ASKS = {
 # when there is none. `argument` is the run call's first argument,
 # whitespace-collapsed.
 ALLOW = {
+    ("CopyCardsAndCastFreeTotalMv", "&Effect::seq(then"):
+        "the arm returns it, and the cards after this one are its last member",
+    ("CopyChapterOf", "&Effect::ReflexiveTrigger { body: Box::new(body) }"):
+        "pushes a trigger; the chapter asks when that resolves",
+    ("apply_opening_hand_effects", "&body"):
+        "before the game: `resolve_effect_driven` answers its asks where they stand",
     ("OwnerShufflesInExilesTopPlaysOrCasts", "&free"):
         "the arm returns it: the last act of the one iteration that gets here",
     ("gain_random_missing_color", "&paint"):
@@ -201,11 +207,7 @@ ALLOW = {
     ("apply_opening_hand_effects", "&extra"):
         "`resolve_effect_driven` — off the stack there is nothing to park a "
         "continuation on, so the ask is answered in place",
-    # ── OPEN, each waiting on a primitive (ENGINE_BACKLOG has all four) ───
-    ("AnteTopOfLibrary", "inner"):
-        "OPEN: the second pass antes AND runs the branch, so a tail would "
-        "have to hoist every ante ahead of every branch. CR 407 ante is in "
-        "no pool",
+    # ── OPEN, each waiting on a primitive ───
     ("FlipCoinsChooseCount", "per_win"):
         "OPEN by the CATALOG: both cards' `per_win` / `per_loss` are "
         "choiceless (Yusri draws / deals damage, Fiery Mantle's are `Noop`). "

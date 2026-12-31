@@ -1,5 +1,5 @@
 //! Fifth Dawn (5DN) gap batch 1 — the Beacons, the sunburst/charge artifacts
-//! and the cast-matters commons. Tests in `recent_b/fdn5`.
+//! and the cast-matters commons. Tests in `recent_a/fdn5`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

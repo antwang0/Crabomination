@@ -7,6 +7,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
+use rand::seq::SliceRandom;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
@@ -155,6 +156,12 @@ impl Series {
                 state.add_card_to_library(seat, card.clone());
             }
             state.players[seat].library.shuffle(&mut rng);
+            if !state.players[seat].attraction_deck.is_empty() {
+                state.players[seat].attraction_deck.shuffle(&mut rng);
+            }
+            if !state.players[seat].contraption_deck.is_empty() {
+                state.players[seat].contraption_deck.shuffle(&mut rng);
+            }
             seat_sideboard(&mut state, seat, &deck.side, self.constructed);
         }
         state.set_starting_player(first);
@@ -204,6 +211,21 @@ impl SavedSeries {
     }
 }
 
+/// CR 718.2 / 103.3a — a player's own Attraction deck (in place of the one a pod deals to a deck that opens them) and
+/// Contraption deck, shuffled.
+pub fn seat_supplementary(state: &mut GameState, seat: usize, attractions: &[CardFactory], contraptions: &[CardFactory]) {
+    let mut rng = rand::rng();
+    if !attractions.is_empty() {
+        state.players[seat].attraction_deck.clear();
+        state.seat_attraction_deck(seat, attractions.iter().map(|f| f()).collect());
+        state.players[seat].attraction_deck.shuffle(&mut rng);
+    }
+    if !contraptions.is_empty() {
+        state.seat_contraption_deck(seat, contraptions.iter().map(|f| f()).collect());
+        state.players[seat].contraption_deck.shuffle(&mut rng);
+    }
+}
+
 /// Put a player's own sideboard outside the game, for their companion and what
 /// they wish for. A constructed deck's is all it has; a limited one's comes on
 /// top of the Lessons every deck gets.
@@ -216,6 +238,18 @@ pub fn seat_sideboard(state: &mut GameState, seat: usize, side: &[Arc<CardDefini
     }
     for card in side {
         state.add_card_to_sideboard(seat, (**card).clone());
+    }
+    // CR 702.139a — which of them this deck may have for a companion.
+    if side.iter().any(|c| c.companion.is_some()) {
+        let p = &state.players[seat];
+        let deck: Vec<CardDefinition> =
+            p.library.iter().chain(p.hand.iter()).chain(p.command.iter()).map(|c| CardDefinition::clone(&c.definition)).collect();
+        let least = if !p.commanders.is_empty() { 100 } else if constructed { 60 } else { 40 };
+        let fits = |c: &&crate::card::CardInstance| {
+            c.definition.companion.is_some() && crate::format::companion_restriction_met(&c.definition, &deck, least).is_ok()
+        };
+        let ids = p.sideboard.iter().filter(fits).map(|c| c.id).collect();
+        state.players[seat].companions = Some(ids);
     }
 }
 

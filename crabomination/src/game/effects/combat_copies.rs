@@ -2,7 +2,8 @@
 //! (Gyrus, Waker of Corpses).
 
 use super::EffectContext;
-use crate::effect::{AttackingTokenCleanup, Selector};
+use crate::card::CardId;
+use crate::effect::{AttackingTokenCleanup, Effect, Selector};
 use crate::game::GameState;
 use crate::game::types::{AttackTarget, GameError, GameEvent};
 
@@ -35,8 +36,15 @@ impl GameState {
             let Some(def) = self.battlefield_find(attacker).map(|c| c.copiable_definition()) else { continue };
             let n = if def.is_creature() { n_creature } else { n_other };
             // Every copy blocks.
-            for token in self.mint_tokens_exact(def, me, n, false, events) {
-                self.add_block(token, attacker);
+            let minted = self.mint_tokens_exact(def, me, n, false, events);
+            self.copy_faces_of(attacker, &minted);
+            for token in minted {
+                // A copy that isn't a creature (an animated land's) stays out of combat.
+                if self.battlefield_find(token).is_some_and(|c| self.computed_is_creature(c)) {
+                    self.add_block(token, attacker);
+                } else {
+                    continue;
+                }
                 if !self.blocked_attackers.contains(&attacker) {
                     self.blocked_attackers.push(attacker);
                 }
@@ -44,6 +52,16 @@ impl GameState {
             }
         }
         Ok(())
+    }
+
+    /// The words for a player, planeswalker or battle a prompt offers to attack.
+    pub(super) fn attack_target_name(&self, t: AttackTarget) -> String {
+        match t {
+            AttackTarget::Player(p) => self.players[p].name.clone(),
+            AttackTarget::Planeswalker(id) | AttackTarget::Battle(id) => {
+                self.battlefield_find(id).map_or_else(String::new, |c| c.definition.name.to_string())
+            }
+        }
     }
 
     /// Gyrus's copy: a token copy of the card `source` names, put into the
@@ -62,35 +80,33 @@ impl GameState {
             return Ok(());
         }
         let me = ctx.controller;
-        let Some(def) = self
+        let Some((src, def)) = self
             .resolve_selector(source, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
             .and_then(|id| self.source_choices(id))
-            .map(|c| c.copiable_definition())
+            .map(|c| (c.id, c.copiable_definition()))
         else {
             return Ok(());
         };
-        let target = ctx
-            .source
-            .and_then(|src| self.attack_or_last_known(src))
-            .or_else(|| self.default_hostile_opponent(me).map(AttackTarget::Player));
-        let Some(target) = target else { return Ok(()) };
         // CR 111.1 — the multipliers apply; every copy attacks.
         let minted = self.mint_tokens_scaled(def, me, 1, true, events);
+        self.copy_faces_of(src, &minted);
         self.record_token_twins(&minted);
-        for token in minted {
-            self.last_created_token = Some(token);
-            if self.put_into_combat_attacking(token, target) {
-                let cleanup = if sacrifice {
-                    AttackingTokenCleanup::SacrificeAtEndOfCombat
-                } else {
-                    AttackingTokenCleanup::ExileAtEndOfCombat
-                };
-                self.attacking_token_cleanup.push((token, cleanup));
-            }
-        }
-        Ok(())
+        let cleanup = if sacrifice {
+            AttackingTokenCleanup::SacrificeByAtEndOfCombat(me as u8)
+        } else {
+            AttackingTokenCleanup::ExileAtEndOfCombat
+        };
+        self.last_created_token = minted.last().copied();
+        // One that is no creature attacks nothing and still goes at end of combat (Phantom Steed's ruling).
+        let (attackers, bystanders): (Vec<CardId>, Vec<CardId>) =
+            minted.into_iter().partition(|&t| self.battlefield_find(t).is_some_and(|c| self.computed_is_creature(c)));
+        self.attacking_token_cleanup.extend(bystanders.into_iter().map(|t| (t, cleanup)));
+        // The step itself, for a pick to park: a parked `Noop` is dropped, and the token attacked nothing.
+        let what = Selector::ExactObjects(attackers);
+        let step = Effect::JoinCombatAttackingChosen { what: what.clone(), cleanup };
+        self.join_combat_attacking_chosen(&what, cleanup, true, ctx, &step)
     }
 
     /// `Effect::TokenCopyTappedAttacking` — the token stays after combat and
@@ -105,12 +121,12 @@ impl GameState {
             return Ok(());
         }
         let me = ctx.controller;
-        let Some(def) = self
+        let Some((src, def)) = self
             .resolve_selector(source, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
             .and_then(|id| self.source_choices(id))
-            .map(|c| c.copiable_definition())
+            .map(|c| (c.id, c.copiable_definition()))
         else {
             return Ok(());
         };
@@ -121,6 +137,7 @@ impl GameState {
         let Some(target) = target else { return Ok(()) };
         // CR 111.1 — the multipliers apply; every copy attacks.
         let minted = self.mint_tokens_scaled(def, me, 1, true, events);
+        self.copy_faces_of(src, &minted);
         self.record_token_twins(&minted);
         for token in minted {
             self.put_into_combat_attacking(token, target);

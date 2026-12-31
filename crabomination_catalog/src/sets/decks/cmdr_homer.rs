@@ -1,6 +1,6 @@
 //! Commander batch — Homer, the Hermit (Sultai crab-mill landfall) and the
 //! cards EDHREC lists alongside it that the catalog lacked. Tests in
-//! `recent_b/cmdr_homer`.
+//! `recent_a/cmdr_homer`.
 //!
 //! New primitives this batch rides:
 //!   - `CreatureType::Lobster` (Rikala, Homarid King).

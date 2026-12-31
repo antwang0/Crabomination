@@ -82,12 +82,12 @@ pub fn necropolis_of_azar() -> CardDefinition {
         spawn.keywords = vec![Keyword::Landwalk(LandType::Swamp)];
         mint(n(1), spawn)
     };
-    let mut died = on(EventKind::CreatureDied, EventScope::AnyPlayer, put(Selector::This, CounterType::Death, 1));
+    let mut died = on(EventKind::CreatureDied, EventScope::AnyPlayer, put(Selector::This, CounterType::Husk, 1));
     died.event = died.event.with_filter(subject(color(Color::Black).negate()));
     CardDefinition {
         triggered_abilities: vec![died],
         activated_abilities: vec![ActivatedAbility {
-            remove_counter_cost: Some((CounterType::Death, 1)),
+            remove_counter_cost: Some((CounterType::Husk, 1)),
             ..act(cost(&[generic(5)]), at_random((1..=3).flat_map(|p| (1..=3).map(move |t| (p, t))), spawn))
         }],
         ..card("Necropolis of Azar", cost(&[generic(2), b(), b()]), CardType::Enchantment, Effect::Noop)
@@ -184,15 +184,14 @@ pub fn whimsy() -> CardDefinition {
     )
 }
 
-/// Call from the Grave — {2}{B} Sorcery. A random creature card of the graveyards, under your control; it costs you
+/// Call from the Grave — {2}{B} Sorcery. A random creature card of a random graveyard, under your control; it costs you
 /// its mana value in damage.
 pub fn call_from_the_grave() -> CardDefinition {
-    let summons = Selector::CardsInZone { who: PlayerRef::EachPlayer, zone: Zone::Graveyard, filter: R::Creature };
     sorcery(
         "Call from the Grave",
         cost(&[generic(2), b()]),
         Effect::ForEach {
-            selector: Selector::RandomOf(Arc::new(summons)),
+            selector: Selector::RandomOfARandomGraveyard(R::Creature),
             body: Box::new(seq(vec![
                 Effect::Move { what: Selector::TriggerSource, to: onto_yours(false) },
                 dmg(Selector::You, Value::ManaValueOf(Arc::new(Selector::TriggerSource))),
@@ -281,7 +280,7 @@ pub fn flanking_licid() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![tap_act(
             cost(&[r()]),
-            Effect::LicidAttach { host: tgt(R::Creature), end_cost: cost(&[r()]) },
+            Effect::LicidAttach { host: tgt(R::Creature), end_cost: cost(&[r()]), gift: true },
         )],
         equipped_bonus: Some(EquipBonus { keywords: vec![Keyword::Flanking], ..Default::default() }),
         ..creature("Flanking Licid", cost(&[generic(1), r()]), vec![C::Licid], 1, 1)

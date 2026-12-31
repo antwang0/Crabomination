@@ -798,19 +798,7 @@ pub fn krosan_reclamation() -> CardDefinition {
         ..instant(
             "Krosan Reclamation",
             cost(&[generic(1), g()]),
-            Effect::ApplyToTargets {
-                max_targets: 2,
-                min_targets: 0,
-                // "from their graveyard": both targets share one graveyard.
-                filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
-                effect: Box::new(Effect::Move {
-                    what: Selector::Target(0),
-                    to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOfMoved,
-                        pos: LibraryPosition::Shuffled,
-                    },
-                }),
-            },
+            crate::sets::shuffle_back(2),
         )
     }
 }
@@ -1015,6 +1003,7 @@ fn phantom(
                 single: true,
                 even_without: true,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         ..creature(name, c, types, 0, 0)
@@ -2007,17 +1996,23 @@ pub fn wormfang_drake() -> CardDefinition {
             effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
         }],
         keywords: vec![Keyword::Flying],
-        // You pick the creature (a declined exile — sacrificing the Drake
-        // instead — isn't offered).
+        // "Sacrifice it unless you exile a creature you control": yours to refuse.
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            crate::effect::shortcut::choose_one_then(
-                Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) },
-                PlayerRef::You,
-                Effect::ExileUntilSourceLeaves {
-                    what: crate::effect::shortcut::chosen_one(),
-                    return_to: crate::card::ExileReturnZone::Battlefield,
-                },
-            ),
+            Effect::If {
+                cond: Predicate::SelectorExists(Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) }),
+                then: Box::new(crate::effect::shortcut::your_choice_of([
+                    ("Exile another creature you control", crate::effect::shortcut::choose_one_then(
+                        Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) },
+                        PlayerRef::You,
+                        Effect::ExileUntilSourceLeaves {
+                            what: crate::effect::shortcut::chosen_one(),
+                            return_to: crate::card::ExileReturnZone::Battlefield,
+                        },
+                    )),
+                    ("Sacrifice it", Effect::Noop),
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
             Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::SelectorExists(
                     Selector::CardExiledWithSource,
@@ -2181,14 +2176,14 @@ pub fn selfless_exorcist() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::Seq(vec![
+                Effect::Move {
+                    what: target_filtered(R::InGraveyard.and(R::Creature)),
+                    to: ZoneDest::Exile,
+                },
                 Effect::DealDamageFrom {
                     source: Selector::Target(0),
                     to: Selector::This,
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
-                },
-                Effect::Move {
-                    what: target_filtered(R::InGraveyard.and(R::Creature)),
-                    to: ZoneDest::Exile,
                 },
             ]),
             ..Default::default()

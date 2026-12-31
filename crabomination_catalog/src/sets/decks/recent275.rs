@@ -1,6 +1,6 @@
 //! BLB/MOM gap batch — an X-dig Sorcery, a counter-Treasure Dwarf, a
 //! Phyrexian sacrifice engine, and a Rabbit go-wide pump. All on existing
-//! primitives. Tests in `tests/recent_b/recent275.rs`.
+//! primitives. Tests in `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

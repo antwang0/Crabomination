@@ -9,6 +9,7 @@ row by the hundred-seventy-fifth: each is a dedicated per-opponent static,
 value or effect, or a token whose name collides with another card's oracle).
 """
 import json, re, pathlib, sys
+import rust_blocks
 
 import printed_name
 
@@ -29,17 +30,7 @@ def _factory_body(src, start):
     hidden that way. Brace matching also drops the trailing doc comment that
     belongs to the next card, which had read as a shipped ability.
     """
-    i = src.index("{", start)
-    depth = 0
-    while i < len(src):
-        if src[i] == "{":
-            depth += 1
-        elif src[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[start : i + 1]
-        i += 1
-    return src[start:]
+    return rust_blocks.body(src, start)
 
 file_src = {}
 bodies = {}
@@ -90,6 +81,7 @@ FANOUT = re.compile(
 # `OpponentsMaxHandSizeReduced`, the YouAttack curses' one attacking player, …).
 _DEDICATED = 'dedicated variant'
 REVIEWED = {
+    'Illuminating Detective': 'the revealed commanders are open information already; its count is over the opponents',
     'Advice from the Fae': '`PlayerControlsMostOf` is strict',
     'Aku Djinn': _DEDICATED,
     'Akuta, Born of Ash': _DEDICATED,
@@ -155,6 +147,16 @@ REVIEWED = {
     'Wizard': "token-name collision (Kasmina's Wizard is not the cached 'Wizard' oracle)",
     "You've Been Caught Stealing": 'Value::OpponentsDealtDamageThisTurn',
 }
+FN = re.compile(r'^(?:pub )?fn (\w+)?', re.M)
+_FNS = {}
+def fns(key, src):
+    """name -> the first `fn` of that name in `src`, up to the next one."""
+    if key not in _FNS:
+        ms = list(FN.finditer(src))
+        out = _FNS[key] = {}
+        for m, nxt in zip(ms, [n.start() for n in ms[1:]] + [len(src)]):
+            out.setdefault(m[1], src[m.start():nxt])
+    return _FNS[key]
 rows = []
 for nm, (ident, path, body) in bodies.items():
     e = sc.get(nm)
@@ -170,14 +172,11 @@ for nm, (ident, path, body) in bodies.items():
     # …and the `effect::shortcut` helpers, which live in another crate and are
     # where most of these clauses actually say `EachOpponent` (`drain`,
     # `etb_drain`, `dies_drain`, `magecraft`, `extort`, …).
-    srcs = [file_src[path], SHORTCUT]
+    srcs = [fns(path, file_src[path]), fns('shortcut', SHORTCUT)]
     reach = body
     for callee in set(re.findall(r'\b([a-z_][a-z0-9_]*)\(', body)):
         for src in srcs:
-            m = re.search(r'^(?:pub )?fn ' + callee + r'\b', src, re.M)
-            if m:
-                nxt = re.search(r'^(?:pub )?fn ', src[m.end():], re.M)
-                reach += src[m.start(): m.end() + (nxt.start() if nxt else len(src))]
+            reach += src.get(callee, '')
     if FANOUT.search(reach):
         continue
     rows.append((nm, ident, path.split('/')[-1], clauses[0].strip()))

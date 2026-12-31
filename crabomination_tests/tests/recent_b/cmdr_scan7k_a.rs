@@ -2381,7 +2381,7 @@ fn niambi_bounces_for_life_and_linvala_protects() {
     assert_eq!(g.players[0].life, life + 4);
     let linvala = ready(&mut g, 0, catalog::linvala_shield_of_sea_gate());
     let bear = ready(&mut g, 0, catalog::grizzly_bears());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(1)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
     activate(&mut g, linvala, 0, None);
     assert!(g.permanent_has_keyword(bear, &Keyword::Indestructible));
 }

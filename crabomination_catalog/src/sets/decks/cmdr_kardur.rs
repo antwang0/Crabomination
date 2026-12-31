@@ -1,6 +1,6 @@
 //! Commander: the cards the **Chaos Incarnate** Secret Lair Commander deck
 //! (SCD, Kardur, Doomscourge) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kardur.rs`.
+//! `tests/recent_a/cmdr_kardur.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,
@@ -34,10 +34,6 @@ fn step(s: TurnStep, scope: EventScope) -> EventSpec {
 
 fn instant_or_sorcery() -> R {
     R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))
-}
-
-fn opposing_creatures() -> R {
-    R::Creature.and(R::ControlledByOpponent)
 }
 
 /// Archfiend of Depravity — flying; at each opponent's end step they keep up
@@ -86,7 +82,7 @@ pub fn dredge_the_mire() -> CardDefinition {
 pub fn explosion_of_riches() -> CardDefinition {
     // "Whenever a card is drawn this way" triggers once the spell is done (ruling).
     let boom = || Effect::ReflexiveTrigger {
-        body: Box::new(Effect::DealDamage { to: Selector::Player(PlayerRef::RandomOpponent), amount: Value::Const(5) }),
+        body: Box::new(Effect::DealDamage { to: Selector::TargetFiltered { slot: 0, filter: R::OpponentPlayer.and(R::TargetChosenAtRandom) }, amount: Value::Const(5) }),
     };
     spell(
         "Explosion of Riches",
@@ -94,7 +90,11 @@ pub fn explosion_of_riches() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::Draw { who: Selector::You, amount: Value::ONE },
-            boom(),
+            Effect::If {
+                cond: Predicate::ValueAtLeast(Value::CardsDrawnThisEffect, Value::ONE),
+                then: Box::new(boom()),
+                else_: Box::new(Effect::Noop),
+            },
             Effect::EachOtherPlayerMayDraw { per_draw: Box::new(boom()) },
         ]),
     )
@@ -134,20 +134,14 @@ pub fn kaervek_the_merciless() -> CardDefinition {
     }
 }
 
-/// Kardur, Doomscourge — ETB goads every opposing creature until your next
-/// turn, those entering later too; an attacking creature dying drains each
+/// Kardur, Doomscourge — until your next turn, your opponents' creatures attack each combat, someone else if able
+/// (none of them goaded); an attacking creature dying drains each
 /// opponent 1.
 pub fn kardur_doomscourge() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![
-            etb(Effect::Seq(vec![
-                Effect::Goad { what: Selector::EachPermanent(opposing_creatures()) },
-                Effect::WheneverCreatureEntersUntilYourNextTurn {
-                    filter: opposing_creatures(),
-                    body: Box::new(Effect::Goad { what: Selector::TriggerSource }),
-                },
-            ])),
+            etb(Effect::AttackElsewhereUntilYourNextTurn { opponents_only: true }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
                     .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsAttacking }),

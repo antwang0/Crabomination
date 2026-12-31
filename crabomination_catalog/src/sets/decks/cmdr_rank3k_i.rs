@@ -402,22 +402,10 @@ pub fn urborg_scavengers() -> CardDefinition {
         Keyword::Vigilance,
     ];
     CardDefinition {
-        static_abilities: shared
-            .into_iter()
-            .map(|keyword| StaticAbility {
-                description: "This creature has each listed keyword a card exiled with it has.",
-                effect: StaticEffect::WhileCondition {
-                    condition: Predicate::ValueAtLeast(
-                        Value::CardsExiledWithSourceMatching(R::HasKeyword(keyword.clone())),
-                        Value::ONE,
-                    ),
-                    inner: Box::new(StaticEffect::GrantKeyword {
-                        applies_to: Selector::This,
-                        keyword,
-                    }),
-                },
-            })
-            .collect(),
+        static_abilities: vec![StaticAbility {
+            description: "This creature has each listed keyword a card exiled with it has.",
+            effect: StaticEffect::GainKeywordsOfCards { from: crate::effect::KeywordDonors::ExiledWithSource, keywords: shared.to_vec() },
+        }],
         triggered_abilities: vec![etb(scavenge()), on_attack(scavenge())],
         ..creature(
             "Urborg Scavengers",

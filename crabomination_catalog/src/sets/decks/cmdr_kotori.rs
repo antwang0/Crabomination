@@ -1,5 +1,5 @@
 //! Commander: the cards the **Buckle Up** precon (NEC, Kotori, Pilot Prodigy)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_kotori.rs`.
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_kotori.rs`.
 
 use std::sync::Arc;
 

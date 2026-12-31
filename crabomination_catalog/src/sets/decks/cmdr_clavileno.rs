@@ -220,14 +220,15 @@ pub fn timothar_baron_of_bats() -> CardDefinition {
         colors: vec![Color::Black],
         subtypes: Subtypes { creature_types: vec![CreatureType::Bat], ..Default::default() },
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::Seq(vec![
-                Effect::Move { what: Selector::CardExiledWithSource, to: to_battlefield(true) },
-                Effect::SacrificeSource,
-            ]),
-        }],
         ..Default::default()
+    };
+    // The Bat gains it: a copy of the Bat doesn't have it.
+    let come_back = TriggeredAbility {
+        event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
+        effect: Effect::Seq(vec![
+            Effect::Move { what: Selector::CardExiledWithSource, to: to_battlefield(true) },
+            Effect::SacrificeSource,
+        ]),
     };
     legend(CardDefinition {
         keywords: vec![Keyword::Ward(WardCost::Discard(1))],
@@ -246,6 +247,11 @@ pub fn timothar_baron_of_bats() -> CardDefinition {
                     mana_cost: cost(&[generic(1)]),
                     body: Box::new(Effect::Seq(vec![
                         Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(bat) },
+                        Effect::GrantTriggeredAbility {
+                            what: Selector::LastCreatedTokens,
+                            trigger: Box::new(come_back),
+                            duration: Duration::Permanent,
+                        },
                         Effect::ExileLinkedTo { what: Selector::TriggerSource, link: Selector::LastCreatedToken },
                     ])),
                     else_: None,

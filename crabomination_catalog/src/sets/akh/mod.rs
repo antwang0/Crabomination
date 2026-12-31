@@ -2,9 +2,8 @@
 //!
 //! Showcases Embalm (CR 702.128) and Eternalize (CR 702.129) via
 //! `shortcut::embalm` / `shortcut::eternalize`: exile the card from your
-//! graveyard for the listed cost to mint a token copy (a Zombie; 4/4 for
-//! Eternalize). The token-color override (white/black) is approximated — the
-//! copy keeps the original's color.
+//! graveyard for the listed cost to mint a token copy (a white Zombie; black
+//! and 4/4 for Eternalize).
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Effect, EventKind, EventScope, EventSpec,

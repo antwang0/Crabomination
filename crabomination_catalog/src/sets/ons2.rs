@@ -2727,7 +2727,7 @@ pub fn goblin_pyromancer() -> CardDefinition {
                 ),
                 effect: Effect::Destroy {
                     what: Selector::EachPermanent(
-                        R::Creature.and(R::HasCreatureType(CreatureType::Goblin)),
+                        R::HasCreatureType(CreatureType::Goblin),
                     ),
                 },
             },

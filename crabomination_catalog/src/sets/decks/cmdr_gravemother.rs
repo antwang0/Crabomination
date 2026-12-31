@@ -1,5 +1,5 @@
 //! Commander: the cards the **Sliver Swarm** precon (CMM, Sliver Gravemother)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_fdc.rs`
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_fdc.rs`
 //! (the precon-batch module).
 
 use crate::card::{
@@ -240,6 +240,7 @@ pub fn for_the_ancestors() -> CardDefinition {
         effect: Effect::ChooseCreatureTypeThen {
             who: PlayerRef::You,
             then: Box::new(Effect::RevealTopTakeMatchingToHand {
+                may: true,
                 who: PlayerRef::You,
                 count: Value::Const(6),
                 filter: R::IsSourceChosenCreatureType,

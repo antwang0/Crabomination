@@ -1,6 +1,6 @@
 //! DMU/SNC/NEO gap batch — kicker payoffs, an attack-untapper, an alliance
 //! grower, two library-dig spells, and an exile-for-Treasure. All on existing
-//! primitives. Tests in `tests/recent_b/recent278.rs`.
+//! primitives. Tests in `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, Subtypes,

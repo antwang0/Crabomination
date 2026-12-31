@@ -1763,7 +1763,7 @@ fn consuming_ferocity_burns_its_host_out() {
 /// Dream Cache draws three and puts two back.
 #[test]
 fn dream_cache_draws_three_returns_two() {
-    for (mode, top) in [(0usize, true), (1, false)] {
+    for mode in [0u32, 1] {
         let mut g = two_player_game();
         for _ in 0..5 {
             g.add_card_to_library(0, catalog::grizzly_bears());
@@ -1776,14 +1776,14 @@ fn dream_cache_draws_three_returns_two() {
             card_id: spell,
             target: None,
             additional_targets: vec![],
-            mode: Some(mode),
+            mode: None,
             x_value: None,
         })
         .expect("cast");
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Amount(mode)]));
         drain_stack(&mut g);
         assert_eq!(g.players[0].hand.len(), 1, "drew 3, put 2 back (mode {mode})");
         assert_eq!(g.players[0].library.len(), 4);
-        let _ = top;
     }
 }
 
@@ -2164,6 +2164,7 @@ fn malignant_growth_bills_the_extra_draws() {
         g.add_card_to_library(1, catalog::grizzly_bears());
     }
     g.active_player_idx = 1;
+    g.turn_number = 2;
     g.step = TurnStep::Upkeep;
     while g.step != TurnStep::PreCombatMain {
         g.perform_action(GameAction::PassPriority).expect("pass");

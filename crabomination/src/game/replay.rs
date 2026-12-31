@@ -53,6 +53,7 @@ picks! {
     game.pending_ability_tap_other: CardId,
     scratch.pending_cast_sacrifices: Vec<CardId>,
     scratch.pending_cast_discards: Vec<CardId>,
+    scratch.pending_escape_cards: Vec<CardId>,
     scratch.pending_ability_exile_other: Vec<CardId>,
     scratch.pending_ability_sac_any: Vec<CardId>,
     scratch.pending_ability_exile_permanent: CardId,
@@ -86,7 +87,11 @@ fn wrapper(action: &mut GameAction) -> Option<Announced<'_>> {
 }
 
 /// `whole` with what the questions so far added to the cast inside it.
-fn graft(mut whole: GameAction, inner: GameAction) -> GameAction {
+fn graft(mut whole: GameAction, mut inner: GameAction) -> GameAction {
+    // Asked of the whole cast (`next_target.rs`), which carries the answer.
+    if std::mem::discriminant(&whole) == std::mem::discriminant(&inner) && wrapper(&mut inner).is_some() {
+        return inner;
+    }
     if let GameAction::CastSpell { target, additional_targets, mode, x_value, .. }
     | GameAction::CastSpellKicked { target, additional_targets, mode, x_value, .. } = inner
         && let Some((t, more, m, x)) = wrapper(&mut whole)
@@ -124,13 +129,21 @@ impl GameState {
             return Ok(());
         }
         self.undo_but_ask(before);
+        let per_kick = matches!(action, GameAction::CastSpellMultikicked { card_id, .. }
+            if self.find_card_anywhere(card_id).is_some_and(|c| c.definition.effect.targets_one_plus_kicks()));
         self.note_replay(Some(action), Picks::default());
         let mut probe = self.clone();
         for p in probe.players.iter_mut().filter(|p| p.manual_mana) {
             p.let_the_engine_pay();
         }
         // One answer: its replay is held here in turn, and settles the next.
-        if let Err(e @ GameError::Mana(_)) = probe.settle_target_ask() {
+        // Nor of one with fewer targets than its kicks want (Comet Storm).
+        let refused = match probe.settle_target_ask() {
+            Err(e @ GameError::Mana(_)) => Some(e),
+            Err(e @ GameError::InvalidTarget) if per_kick => Some(e),
+            _ => None,
+        };
+        if let Some(e) = refused {
             self.pending_decision = None;
             self.scratch.replay = None;
             return Err(e);
@@ -145,6 +158,14 @@ impl GameState {
         if !cancelled && asked.resume.is_action_replay() && r.posed == format!("{:?}", asked.decision) {
             r.picks.clone().restore(self);
             self.scratch.replay = Some(r);
+        }
+    }
+
+    /// The question just answered was about the whole action, not the cast inside it: its own replay
+    /// carries the answer, and the one kept here from before it was asked would undo it.
+    pub(super) fn replay_is_whole(&mut self) {
+        if let Some(r) = self.scratch.replay.as_mut() {
+            r.whole = None;
         }
     }
 

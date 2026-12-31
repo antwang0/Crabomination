@@ -683,7 +683,7 @@ pub fn avengers_under_siege() -> CardDefinition {
                 3,
                 Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::count(Selector::EachPermanent(my_villains())),
+                    count: Value::count(Selector::EachPermanent(villain().and(R::ControlledByYou))),
                     definition: Arc::new(crabomination_base::tokens::treasure_token()),
                 },
             ),

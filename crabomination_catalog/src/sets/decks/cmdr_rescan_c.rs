@@ -122,13 +122,13 @@ pub fn cheering_crowd() -> CardDefinition {
             effect: Effect::MayDoBy {
                 who: PlayerRef::ActivePlayer,
                 description: "Put a +1/+1 counter on Cheering Crowd?".into(),
-                body: Box::new(Effect::Seq(vec![
+                body: Box::new(crate::effect::shortcut::if_counters(
                     Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                     Effect::AddMana {
                         who: PlayerRef::You,
                         pool: ManaPayload::Colorless(Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) }),
                     },
-                ])),
+                )),
             },
         }],
         ..creature("Cheering Crowd", cost(&[generic(1), hybrid(Color::Red, Color::Green)]), vec![CreatureType::Human, CreatureType::Citizen], 2, 2)
@@ -577,7 +577,7 @@ pub fn ayesha_tanaka_armorer() -> CardDefinition {
         })],
         static_abilities: vec![StaticAbility {
             description: "Ayesha Tanaka can't be blocked as long as defending player controls three or more artifacts.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Unblockable,
                 condition: Predicate::ValueAtLeast(
                     Value::PermanentCountControlledByMatching(PlayerRef::DefendingPlayer, R::Artifact),
@@ -835,13 +835,18 @@ pub fn zareth_san_the_trickster() -> CardDefinition {
                 R::Creature.and(R::HasCreatureType(CreatureType::Rogue)).and(R::IsAttacking).and(R::IsUnblocked),
                 1,
             )),
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                },
-                Effect::JoinCombatAttackingChosen { what: Selector::LastMoved, cleanup: Default::default() },
-            ]),
+            // Discarded in response, she stays in the graveyard.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::InGraveyard },
+                then: Box::new(Effect::Noop),
+                else_: Box::new(Effect::Seq(vec![
+                    Effect::Move {
+                        what: Selector::This,
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                    },
+                    Effect::JoinCombatAttackingChosen { what: Selector::LastMoved, cleanup: Default::default() },
+                ])),
+            },
             ..Default::default()
         }],
         triggered_abilities: vec![TriggeredAbility {
@@ -1578,15 +1583,7 @@ pub fn diaochan_artful_beauty() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(vec![
-                    Predicate::CurrentStepIs(TurnStep::Upkeep),
-                    Predicate::CurrentStepIs(TurnStep::Draw),
-                    Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::Seq(vec![
                 Effect::Destroy { what: Selector::TargetFiltered { slot: 0, filter: R::Creature } },
                 Effect::OpponentChoosesPermanentThen {

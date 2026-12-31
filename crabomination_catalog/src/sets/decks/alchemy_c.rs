@@ -1769,7 +1769,7 @@ pub fn penregon_besieged() -> CardDefinition {
             PlayerRef::You,
             perpetual_pump(chosen_one(), -1, -1),
         ))],
-        sacrifice_when: Some(not(Predicate::SelectorExists(each(foe())))),
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: not(Predicate::SelectorExists(each(foe()))), effect: Effect::SacrificeSource }),
         ..card("Penregon Besieged", cost(&[generic(1), b()]), CardType::Enchantment, Effect::Noop)
     }
 }

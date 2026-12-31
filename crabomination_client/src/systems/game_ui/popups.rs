@@ -32,7 +32,7 @@ pub struct CardMenuPlacement<'w, 's> {
 impl CardMenuPlacement<'_, '_> {
     /// Snapshot the card at open time so hover animations cannot move a
     /// button out from under the pointer. Fall back to the invocation point.
-    pub(super) fn node(&self, id: CardId, cursor: Vec2) -> Node {
+    pub(super) fn node(&self, id: CardId, cursor: Vec2) -> (Node, crate::systems::ui_card_hover::CardMenu) {
         let projected = self.camera.single().ok().and_then(|(cam, eye)| {
             let (_, card) = self.cards.iter().find(|(g, _)| g.0 == id)?;
             let project = |point| theme::project_to_ui(cam, eye, &self.scale, point);
@@ -58,7 +58,7 @@ impl CardMenuPlacement<'_, '_> {
             node.left = Val::Px(pos.x);
             node.top = Val::Px(pos.y);
         }
-        node
+        (node, crate::systems::ui_card_hover::CardMenu)
     }
 }
 
@@ -101,11 +101,59 @@ pub enum PermanentAction {
     /// CR 702.122 / 702.171 — open the creature picker for the tap cost.
     Crew,
     Saddle,
+    /// CR 702.6 — pick what it is moved to.
+    Equip,
     /// CR 702.152 — attach to a creature (or unattach, with no target).
     Reconfigure,
     Unattach,
     /// CR 709.5e — pay a locked door's cost at sorcery speed.
     UnlockDoor { right: bool },
+}
+
+/// What `pv`'s controller can do with it that is no activated ability, a row each.
+fn permanent_actions(cv: &crabomination::net::ClientView, pv: &crabomination::net::PermanentView) -> Vec<(PermanentAction, String)> {
+    let mut rows: Vec<(PermanentAction, String)> = Vec::new();
+    if pv.controller != cv.your_seat {
+        return rows;
+    }
+    if pv.equippable {
+        rows.push((PermanentAction::Equip, pv.equip_label.clone()));
+    }
+    if pv.crew_value > 0 {
+        rows.push((PermanentAction::Crew, format!("Crew {}", pv.crew_value)));
+    }
+    if pv.saddle_value > 0 && !pv.saddled {
+        rows.push((PermanentAction::Saddle, format!("Saddle {}", pv.saddle_value)));
+    }
+    if pv.reconfigurable {
+        rows.push((PermanentAction::Reconfigure, "Reconfigure (attach)".into()));
+        if pv.attached_to.is_some() {
+            rows.push((PermanentAction::Unattach, "Reconfigure (unattach)".into()));
+        }
+    }
+    // CR 709.5e — `room_unlockable` carries the still-locked door mask.
+    if let Some((_, doors)) = cv.room_unlockable.iter().find(|(id, _)| *id == pv.id) {
+        for (bit, right, side) in [(0b01u8, false, "left"), (0b10, true, "right")] {
+            if doors & bit != 0 {
+                rows.push((PermanentAction::UnlockDoor { right }, format!("Unlock the {side} door")));
+            }
+        }
+    }
+    rows
+}
+
+/// Whether `pv` has anything in the ability menu for the viewer but its mana: what is theirs, and
+/// "any player may activate this ability" of another's.
+pub(crate) fn has_ability_menu_entry(cv: &crabomination::net::ClientView, pv: &crabomination::net::PermanentView) -> bool {
+    if pv.controller != cv.your_seat {
+        return pv.abilities.iter().any(|a| !a.is_mana && (a.any_player || a.opponents_only));
+    }
+    pv.abilities.iter().any(|a| !a.is_mana)
+        || !pv.loyalty_abilities.is_empty()
+        || pv.turn_up_cost_label.is_some()
+        || !permanent_actions(cv, pv).is_empty()
+        || (pv.prepare_spell_name.is_some()
+            && pv.counters.iter().any(|(k, n)| *k == crabomination::card::CounterType::Prepared && *n > 0))
 }
 
 /// The "Turn face up" entry on a face-down permanent's menu (CR 708.7).
@@ -180,9 +228,9 @@ pub fn spawn_ability_menu(
             } else if a.gate_label.is_empty() {
                 String::new()
             } else if a.gate_blocked {
-                format!("  — needs {}", a.gate_label)
+                format!("  — only if {}", a.gate_label)
             } else {
-                format!("  ({})", a.gate_label)
+                format!("  (only if {})", a.gate_label)
             };
             if a.modes.len() > 1 {
                 a.modes
@@ -202,31 +250,7 @@ pub fn spawn_ability_menu(
             }
         })
         .collect();
-    // Non-ability permanent actions the client could never submit.
-    let mut perm_actions: Vec<(PermanentAction, String)> = Vec::new();
-    if viewer_controls {
-        if pv.crew_value > 0 {
-            perm_actions.push((PermanentAction::Crew, format!("Crew {}", pv.crew_value)));
-        }
-        if pv.saddle_value > 0 && !pv.saddled {
-            perm_actions.push((PermanentAction::Saddle, format!("Saddle {}", pv.saddle_value)));
-        }
-        if pv.reconfigurable {
-            perm_actions.push((PermanentAction::Reconfigure, "Reconfigure (attach)".into()));
-            if pv.attached_to.is_some() {
-                perm_actions.push((PermanentAction::Unattach, "Reconfigure (unattach)".into()));
-            }
-        }
-        // CR 709.5e — `room_unlockable` carries the still-locked door mask.
-        if let Some((_, doors)) = cv.room_unlockable.iter().find(|(id, _)| *id == pv.id) {
-            for (bit, right, side) in [(0b01u8, false, "left"), (0b10, true, "right")] {
-                if doors & bit != 0 {
-                    perm_actions
-                        .push((PermanentAction::UnlockDoor { right }, format!("Unlock the {side} door")));
-                }
-            }
-        }
-    }
+    let perm_actions = permanent_actions(cv, pv);
     // CR 606 — a planeswalker's loyalty abilities. They are not activated
     // abilities and never appear in `pv.abilities`, so without their own
     // rows here a planeswalker on the battlefield had no way at all to be
@@ -459,6 +483,11 @@ pub fn handle_ability_menu(
                     .map(|c| (c.id, format!("{} ({}/{})", c.name, c.power, c.toughness)))
                     .collect();
                 helper_tap.open(item.card_id, mechanic, candidates, None);
+            }
+            PermanentAction::Equip => {
+                targeting.active = true;
+                targeting.pending_card_id = None;
+                targeting.pending_equip_source = Some(item.card_id);
             }
             PermanentAction::Reconfigure => {
                 targeting.active = true;
@@ -1169,7 +1198,8 @@ pub struct SplitCastModal;
 #[derive(Component)]
 pub struct SplitCastButton {
     pub spell: CardId,
-    pub choice: crate::game::SplitCastChoice,
+    /// Both halves (CR 702.102): the `ClientView::play_ways` row.
+    pub fused: bool,
     pub needs_target: bool,
 }
 
@@ -1240,7 +1270,7 @@ pub fn spawn_split_cast_modal(
                 ));
                 let button = |panel: &mut ChildSpawnerCommands,
                                   label: String,
-                                  choice: crate::game::SplitCastChoice,
+                                  fused: bool,
                                   needs_target: bool| {
                     panel
                         .spawn((
@@ -1250,7 +1280,7 @@ pub fn spawn_split_cast_modal(
                                 ..default()
                             },
                             BackgroundColor(theme::BUTTON_INFO_BG),
-                            SplitCastButton { spell: spell_id, choice, needs_target },
+                            SplitCastButton { spell: spell_id, fused, needs_target },
                         ))
                         .with_children(|b| {
                             b.spawn((
@@ -1262,18 +1292,11 @@ pub fn spawn_split_cast_modal(
                 button(
                     panel,
                     format!("Cast right half ({})", known.split_right_cost_label),
-                    crate::game::SplitCastChoice::Right,
+                    false,
                     known.split_right_needs_target,
                 );
-                // Fused with targets needs two target picks — beyond the
-                // single-target cursor; offer Fused only when target-free.
-                if known.split_fusable && !known.split_fused_needs_target {
-                    button(
-                        panel,
-                        "Cast fused (both halves)".into(),
-                        crate::game::SplitCastChoice::Fused,
-                        false,
-                    );
+                if let Some(way) = fused_way(cv, spell_id) {
+                    button(panel, way.label.clone(), true, way.needs_target);
                 }
                 panel
                     .spawn((
@@ -1300,10 +1323,13 @@ pub fn spawn_split_cast_modal(
 
 /// Half-pick button → submit immediately (no target) or arm the targeting
 /// cursor with `pending_split` so the eventual pick routes through
-/// `CastSplitRight` / `CastSplitFused`.
+/// `CastSplitRight`. Fused is one of the engine's play ways; it asks for the
+/// second half's targets itself.
 pub fn handle_split_cast_buttons(
     mut state: ResMut<crate::game::SplitCastState>,
     mut targeting: ResMut<TargetingState>,
+    mut legal_targets: ResMut<crate::game::LegalTargets>,
+    view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
     pick_q: Query<(&Interaction, &SplitCastButton), Changed<Interaction>>,
     cancel_q: Query<&Interaction, (Changed<Interaction>, With<SplitCastCancelButton>)>,
@@ -1317,26 +1343,33 @@ pub fn handle_split_cast_buttons(
             continue;
         }
         state.pending = None;
+        if btn.fused {
+            if let (Some(cv), Some(outbox)) = (view.0.as_ref(), &outbox)
+                && let Some(way) = fused_way(cv, btn.spell)
+            {
+                crate::systems::ui::take_way(way, Some(cv), &mut targeting, &mut legal_targets, outbox);
+            }
+            return;
+        }
         if btn.needs_target {
             targeting.active = true;
             targeting.pending_card_id = Some(btn.spell);
-            targeting.pending_split = Some(btn.choice);
+            targeting.pending_split = true;
             return;
         }
         let Some(outbox) = &outbox else { return };
-        let action = match btn.choice {
-            crate::game::SplitCastChoice::Right => GameAction::CastSplitRight {
-                card_id: btn.spell, target: None, additional_targets: vec![],
-                mode: None, x_value: None,
-            },
-            crate::game::SplitCastChoice::Fused => GameAction::CastSplitFused {
-                card_id: btn.spell, target: None, additional_targets: vec![],
-                mode: None, x_value: None,
-            },
+        let action = GameAction::CastSplitRight {
+            card_id: btn.spell, target: None, additional_targets: vec![],
+            mode: None, x_value: None,
         };
         outbox.submit(action);
         return;
     }
+}
+
+/// The engine's offer of `spell`, a split card in the viewer's hand, with both halves cast.
+fn fused_way(cv: &crabomination::net::ClientView, spell: CardId) -> Option<&crabomination::net::PlayWay> {
+    cv.play_ways.iter().find(|w| w.card == spell && matches!(w.action, GameAction::CastSplitFused { .. }))
 }
 
 // ── Spree / Tiered mode picker (CR 702.172) ─────────────────────────────────
@@ -1503,13 +1536,9 @@ pub fn spawn_spree_cast_modal(
 }
 
 /// Toggle / confirm / cancel handling for the Spree mode picker. Confirm
-/// submits directly for untargeted spells; targeted ones arm the targeting
-/// cursor with the chosen modes so the click-submit routes through
-/// `CastSpellSpree`.
+/// submits the modes; the engine asks for the targets they want.
 pub fn handle_spree_cast_buttons(
     mut state: ResMut<crate::game::SpreeCastState>,
-    mut targeting: ResMut<TargetingState>,
-    view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
     toggle_q: Query<(&Interaction, &SpreeModeToggle), Changed<Interaction>>,
     confirm_q: Query<&Interaction, (Changed<Interaction>, With<SpreeConfirmButton>)>,
@@ -1550,19 +1579,7 @@ pub fn handle_spree_cast_buttons(
         if modes.is_empty() {
             return; // CR 702.172: at least one mode must be chosen.
         }
-        let needs_target = view.0.as_ref().is_some_and(|cv| {
-            cv.players.get(cv.your_seat).is_some_and(|p| {
-                p.hand.iter().any(|h| matches!(h,
-                    crabomination::net::HandCardView::Known(k)
-                    if k.id == spell_id && k.needs_target))
-            })
-        });
-        if needs_target {
-            targeting.active = true;
-            targeting.pending_card_id = Some(spell_id);
-            targeting.back_face_pending = false;
-            targeting.pending_spree_modes = Some(modes);
-        } else if let Some(outbox) = &outbox {
+        if let Some(outbox) = &outbox {
             outbox.submit(GameAction::CastSpellSpree {
                 card_id: spell_id, spree_modes: modes, target: None,
                 additional_targets: vec![], x_value: None,
@@ -2112,5 +2129,38 @@ mod alt_cast_tests {
             alt_cast_action(spell, None, false, true),
             GameAction::CastSpellGrantedAlternative { card_id, .. } if card_id == spell
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crabomination::catalog;
+    use crabomination::game::TurnStep;
+
+    /// A Vehicle, an Equipment, a Mount and a morph have no activated ability, and a menu all the same.
+    #[test]
+    fn what_is_no_ability_opens_the_menu_too() {
+        let mut state = crabomination::demo::build_demo_state_seeded(7);
+        state.step = TurnStep::PreCombatMain;
+        state.battlefield.clear();
+        let bear = state.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let copter = state.add_card_to_battlefield(0, catalog::smugglers_copter());
+        let greaves = state.add_card_to_battlefield(0, catalog::lightning_greaves());
+        let theirs = state.add_card_to_battlefield(1, catalog::smugglers_copter());
+        let hidden = state.add_card_to_battlefield(0, catalog::exalted_angel());
+        state.battlefield_find_mut(hidden).unwrap().turn_face_down();
+        state.players[0].wants_ui = true;
+        let cv = crabomination::server::view::project(&state, 0);
+        let pv = |id| cv.battlefield.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(permanent_actions(&cv, pv(greaves)), [(PermanentAction::Equip, "Equip {0}".to_string())]);
+        assert_eq!(permanent_actions(&cv, pv(copter)), [(PermanentAction::Crew, "Crew 1".to_string())]);
+        let has = |id| has_ability_menu_entry(&cv, pv(id));
+        assert_eq!([bear, copter, greaves, hidden, theirs].map(has), [false, true, true, true, false]);
+        let open = state.add_card_to_battlefield(1, catalog::excavation());
+        let cv = crabomination::server::view::project(&state, 0);
+        assert!(has_ability_menu_entry(&cv, cv.battlefield.iter().find(|p| p.id == open).unwrap()), "any player may");
+        // And they glow when they can be used.
+        assert_eq!((cv.equip_ready.clone(), cv.crew_ready.clone()), (vec![greaves], vec![copter]));
     }
 }

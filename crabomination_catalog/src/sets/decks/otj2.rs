@@ -1,12 +1,12 @@
 //! Outlaws of Thunder Junction's remaining build-around legends plus
-//! Assimilation Aegis. Tests in `tests/recent_b/otj_gaps2.rs`.
+//! Assimilation Aegis. Tests in `tests/recent_a/otj_gaps2.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
     ExileReturnZone, Keyword, SelectionRequirement as R, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{etb, flurry, target_any};
+use crate::effect::shortcut::{choose_one_then, chosen_one, etb, flurry, target_any};
 use crate::effect::{
     Duration, Effect, EventKind, EventScope, EventSpec, PlayerRef, Predicate, Selector, ZoneDest,
 };
@@ -53,12 +53,19 @@ pub fn assimilation_aegis() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecameAttached, EventScope::SelfSource),
-                effect: Effect::BecomeCopyOfFor {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    source: Selector::CardExiledWithSource,
-                    duration: Duration::WhileSourceAttached,
-                    non_legendary: false,
-                },
+                effect: choose_one_then(
+                    Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+                        filter: R::Creature,
+                    },
+                    PlayerRef::You,
+                    Effect::BecomeCopyOfFor {
+                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                        source: chosen_one(),
+                        duration: Duration::WhileSourceAttached,
+                        non_legendary: false,
+                    },
+                ),
             },
         ],
         ..Default::default()
@@ -76,9 +83,11 @@ pub fn breeches_the_blastmaker() -> CardDefinition {
             count: Value::ONE,
             then: Box::new(Effect::FlipCoin {
                 count: Value::ONE,
-                on_heads: Box::new(Effect::CopySpellMayChooseTargets {
-                    what: Selector::TriggerSource,
-                    count: Value::ONE,
+                on_heads: Box::new(Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::CopySpellMayChooseTargets {
+                        what: Selector::TriggerSource,
+                        count: Value::ONE,
+                    }),
                 }),
                 // "When you lose the flip": aimed after the flip (ruling).
                 on_tails: Box::new(Effect::WithX {

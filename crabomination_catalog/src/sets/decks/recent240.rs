@@ -1,5 +1,5 @@
 //! DSK (Duskmourn) gap batch 2 — Nightmare removal, graveyard recursion, and
-//! Survival payoffs. Tests in `tests/recent_b/recent240.rs`.
+//! Survival payoffs. Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CreatureType,

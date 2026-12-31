@@ -2,6 +2,7 @@ use super::*;
 use crate::card::{CardType, Keyword};
 use crate::decision::{AmountKind, OptionalKind, PayFor, PickValue};
 use crate::effect::{Effect, ManaPayload};
+use crate::game::cast_cost::Aims;
 use crate::game::effects::cast_aim::CastAim;
 use crate::mana::{Color as ManaColor, ManaSymbol};
 use smallvec::SmallVec;
@@ -89,6 +90,11 @@ pub mod cast_census {
     }
 }
 
+/// Is `id` among a cast's targets?
+fn aims_at(id: CardId, target: &Option<Target>, more: &[Target]) -> bool {
+    target.iter().chain(more).any(|t| *t == Target::Permanent(id))
+}
+
 /// The heaviest colour in a `color_weights`-shaped table, restricted to
 /// `legal`. Ties break toward the first colour (WUBRG), so a board with no
 /// information answers White as before (`max_by_key` would answer Green).
@@ -107,9 +113,6 @@ fn pick_densest(table: &[(ManaColor, u32)], legal: &[ManaColor]) -> ManaColor {
 /// colors)`. Stamped onto the resolution scratch so the spell body can read
 /// `Value::Sacrificed*` and `Predicate::SacrificedWas*`.
 type SacrificeSnapshot = (CardId, u32, bool, i32, u32, bool, bool, Vec<ManaColor>);
-/// Rebuilds a suspended cast's action from its card, target, extra targets,
-/// mode and X (`pose_extra_cast_target`'s `replay`).
-type CastReplay = fn(CardId, Option<Target>, Vec<Target>, Option<usize>, Option<u32>) -> GameAction;
 
 /// CR 804.2 — the 2HG deploy-creatures option's grant, "{T}: Target teammate
 /// gains control of this creature. Activate only as a sorcery."
@@ -382,29 +385,16 @@ impl GameState {
         {
             return Err(GameError::NoAlternativeCost);
         }
-        let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-            .ok_or(GameError::CardNotInHand(card_id))?;
-        self.players[p].hand.push(card);
-        self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-        let mut r = self.cast_spell_alternative_from(
-            AltCastZone::Hand, card_id, None, target, additional_targets, mode, x_value,
-        );
-        self.casting_hop = None;
-        if r.is_err()
-            && let Some(card) = Self::take_card(&mut self.players[p].hand, card_id)
-        {
-            self.players[p].send_to_graveyard(card);
-        }
-        if let Ok(evs) = &mut r {
-            self.note_left_graveyard(p, card_id, evs);
-            if self.stack.iter().any(|si| {
+        self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| {
+            g.cast_spell_alternative_from(AltCastZone::Hand, card_id, None, target, additional_targets, mode, x_value)
+        }, |g, _| {
+            if g.stack.iter().any(|si| {
                 matches!(si, StackItem::Spell { card, .. } if card.id == card_id
                     && card.definition.alternative_cost.as_ref().is_some_and(|a| a.graveyard_cast_exiles))
             }) {
-                self.mark_spell_exiles_on_resolve(card_id);
+                g.mark_spell_exiles_on_resolve(card_id);
             }
-        }
-        r
+        })
     }
 
     /// Take `card_id` out of the zone an alt cast sources from.
@@ -444,7 +434,7 @@ impl GameState {
                 SE::FreeExileCastOncePerTurn => true,
                 SE::FreeExileCastOncePerTurnMatching(f) => g.evaluate_requirement_on_card(f, card, p),
                 SE::ZeroCostOncePerTurnFromAnywhere { filter } => {
-                    !g.players[p].zero_alt_cast_used_this_turn && g.evaluate_requirement_on_card(filter, card, p)
+                    g.players[p].zero_alt_casts_this_turn == 0 && g.evaluate_requirement_on_card(filter, card, p)
                 }
                 SE::WhileYourTurn { inner } => g.on_active_team(p) && grants(g, inner, p, card),
                 _ => false,
@@ -547,7 +537,7 @@ impl GameState {
         card_id: CardId,
     ) -> Option<crate::card::AlternativeCost> {
         let card = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)?;
-        let granted = self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
+        let granted = self.seat_static_sources(p).any(|c| {
             self.live_statics(c).iter().any(|sa| match &sa.effect {
                 crate::effect::StaticEffect::GrantBlitzToSpells { filter } => {
                     self.evaluate_requirement_on_card(filter, card, p)
@@ -555,10 +545,11 @@ impl GameState {
                 _ => false,
             })
         });
-        if !granted {
+        let flat = matches!(zone, AltCastZone::Hand).then(|| self.plane_blitz(p, card)).flatten();
+        if !granted && flat.is_none() {
             return None;
         }
-        let mut alt = crate::effect::shortcut::blitz(card.definition.cost.clone());
+        let mut alt = crate::effect::shortcut::blitz(flat.unwrap_or_else(|| card.definition.cost.clone()));
         self.discount_blitz(p, &mut alt);
         Some(alt)
     }
@@ -615,15 +606,12 @@ impl GameState {
             return self.granted_alternative_cost_in(p, zone, card_id);
         }
         // CR 702.190 — Ninja Teen: a creature hopped from the graveyard under
-        // a sneak grant is cast by sneak (its own, else the granted one).
+        // a sneak grant is cast by sneak (its own or the granted one).
         if self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard))
             && !printed.as_ref().is_some_and(|a| a.from_graveyard || a.also_from_graveyard)
             && let Some(cost) = self.graveyard_sneak_cost(p)
         {
-            return Some(match &printed {
-                Some(alt) if alt.sneak => alt.clone(),
-                _ => crate::effect::shortcut::sneak(cost),
-            });
+            return Some(self.either_sneak(p, printed.as_ref(), cost));
         }
         // Scourge of Nel Toth — a graveyard-only alternative cost is offered
         // only on the graveyard hop (`cast_alternative_from_graveyard`).
@@ -652,21 +640,50 @@ impl GameState {
     /// The alternative cost a permanent `p` controls grants the spell
     /// `card_id`, the card's printed one aside (CR 118.9a: a caster with
     /// both picks one — `GameAction::CastSpellGrantedAlternative`).
+    /// One of several (Henzie's blitz, Fist of Suns) is the one a person picked ([`Self::ask_or_pay`]), else the first `p`
+    /// has the mana for.
     pub(crate) fn granted_alternative_cost_in(
         &self,
         p: usize,
         zone: AltCastZone,
         card_id: CardId,
     ) -> Option<crate::card::AlternativeCost> {
+        if let Some(picked) = self.scratch.granted_alt {
+            return self.granted_alternative_nth(p, zone, card_id, picked);
+        }
+        let first = self.granted_alternative_nth(p, zone, card_id, 0)?;
+        let mut others = (1..8).map_while(|n| self.granted_alternative_nth(p, zone, card_id, n)).peekable();
+        if others.peek().is_none() || self.could_pay_cost(p, &first.mana_cost) {
+            return Some(first);
+        }
+        others.find(|alt| self.could_pay_cost(p, &alt.mana_cost)).or(Some(first))
+    }
+
+    /// The granted alternative costs in order, `skip` of them passed over.
+    pub(crate) fn granted_alternative_nth(
+        &self,
+        p: usize,
+        zone: AltCastZone,
+        card_id: CardId,
+        mut skip: usize,
+    ) -> Option<crate::card::AlternativeCost> {
+        macro_rules! offer {
+            ($alt:expr) => {
+                match skip {
+                    0 => return Some($alt),
+                    _ => skip -= 1,
+                }
+            };
+        }
         // CR 702.152 — Henzie: "[filter] spells you cast have blitz", the
         // blitz cost being the spell's own mana cost.
         if let Some(granted) = self.granted_blitz(p, zone, card_id) {
-            return Some(granted);
+            offer!(granted);
         }
         // CR 702.76 — Hunting Velociraptor: "[filter] spells you cast have
         // prowl [cost]". The prowl gate reads the spell's own creature types.
         if let Some(granted) = self.granted_prowl(p, zone, card_id) {
-            return Some(granted);
+            offer!(granted);
         }
         // CR 702.173 — Ezio: "Assassin spells you cast have freerunning {B}{B}".
         if let Some(card) = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)
@@ -681,7 +698,7 @@ impl GameState {
                 })
             })
         {
-            return Some(crate::effect::shortcut::freerunning(cost));
+            offer!(crate::effect::shortcut::freerunning(cost));
         }
         // CR 702.188 — Amazing Spider-Man: "each legendary spell you cast
         // that's one or more colors has web-slinging {G}{W}{U}".
@@ -697,15 +714,15 @@ impl GameState {
                 })
             })
         {
-            return Some(cost);
+            offer!(cost);
         }
         // CR 702.74 — Ashling: "Elemental permanent spells you cast from
         // your hand gain evoke {4}".
         if let Some(granted) = self.granted_emerge(p, zone, card_id) {
-            return Some(granted);
+            offer!(granted);
         }
         if let Some(granted) = self.granted_evoke(p, zone, card_id) {
-            return Some(granted);
+            offer!(granted);
         }
         let five_color = self.battlefield.iter().any(|c| {
             c.controller == p
@@ -716,7 +733,7 @@ impl GameState {
                     })
         });
         if five_color {
-            return Some(crate::card::AlternativeCost {
+            offer!(crate::card::AlternativeCost {
                 mana_cost: crate::mana::cost(&[
                     crate::mana::w(),
                     crate::mana::u(),
@@ -740,7 +757,7 @@ impl GameState {
                 })
         });
         if generic_alt {
-            return Some(crate::card::AlternativeCost {
+            offer!(crate::card::AlternativeCost {
                 mana_cost: crate::mana::cost(&[crate::mana::generic(card.definition.cost.cmc())]),
                 ..Default::default()
             });
@@ -756,7 +773,7 @@ impl GameState {
             })
         });
         if let Some(mana_cost) = fixed_alt {
-            return Some(crate::card::AlternativeCost { mana_cost, ..Default::default() });
+            offer!(crate::card::AlternativeCost { mana_cost, ..Default::default() });
         }
         // Tannuk, Steadfast Second — "[filter] cards in your hand have warp
         // [cost]".
@@ -776,7 +793,7 @@ impl GameState {
                     _ => None,
                 })
         {
-            return Some(crate::card::AlternativeCost { mana_cost: warp, warp: true, ..Default::default() });
+            offer!(crate::card::AlternativeCost { mana_cost: warp, warp: true, ..Default::default() });
         }
         // Rooftop Storm — "you may pay {0} rather than pay the mana cost for
         // Zombie creature spells you cast": any zone, so a Zombie commander
@@ -793,7 +810,7 @@ impl GameState {
                     })
             })
         {
-            return Some(crate::card::AlternativeCost::default());
+            offer!(crate::card::AlternativeCost::default());
         }
         // Nissa, Worldsoul Speaker — energy rather than mana for [filter]
         // spells (CR 118.9); only offered when the seat has the energy.
@@ -808,12 +825,12 @@ impl GameState {
             })
         });
         if let Some((energy, flash)) = energy_alt {
-            return Some(crate::card::AlternativeCost { energy_cost: energy, flash, ..Default::default() });
+            offer!(crate::card::AlternativeCost { energy_cost: energy, flash, ..Default::default() });
         }
         // Marshland Bloodcaster — the next spell this turn may be paid for
         // with life equal to its mana value.
         if self.players[p].life_alt_next_spell_this_turn {
-            return Some(crate::card::AlternativeCost {
+            offer!(crate::card::AlternativeCost {
                 life_cost: card.definition.cost.cmc(),
                 ..Default::default()
             });
@@ -832,7 +849,7 @@ impl GameState {
                     })
             })
         {
-            return Some(crate::card::AlternativeCost {
+            offer!(crate::card::AlternativeCost {
                 life_cost: card.definition.cost.cmc(),
                 your_turn_only: true,
                 once_per_turn_grant: true,
@@ -841,12 +858,12 @@ impl GameState {
         }
         // As Foretold — once each turn, {0} for a spell of mana value up to
         // the counters on it, cast from anywhere.
-        if !self.players[p].zero_alt_cast_used_this_turn
-            && self.battlefield.iter().any(|c| {
+        let zeroed = usize::from(self.players[p].zero_alt_casts_this_turn);
+        if self.battlefield.iter().filter(|c| {
                 c.controller == p
                     && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::ZeroCostOncePerTurnMvAtMostSourceCounters(kind) => {
-                            card.definition.cost.cmc() <= c.counter_count(*kind)
+                            self.zone_mana_value(card) <= c.counter_count(*kind)
                         }
                         // Grenzo — the exile half is `free_exile_cast_waiver`.
                         crate::effect::StaticEffect::ZeroCostOncePerTurnFromAnywhere { filter } => {
@@ -855,17 +872,21 @@ impl GameState {
                         }
                         _ => false,
                     })
-            })
+            }).count() > zeroed
         {
-            return Some(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
+            offer!(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
         }
         // Darksteel Monolith — once each turn, {0} for a matching spell cast
         // from hand; One with the Multiverse's also covers the library top
         // (the card hops into hand tagged `HopFrom::LibraryTop`).
         let from_library_top = self.casting_hop == Some((card.id, crate::game::HopFrom::LibraryTop));
         if matches!(zone, AltCastZone::Hand)
-            && !self.players[p].zero_alt_cast_used_this_turn
-            && self.battlefield.iter().any(|c| {
+            // An emblem's (Chandra, Pride of Avishkar).
+            && (self.players[p].emblems.iter().flat_map(|e| &e.statics).filter(|sa| {
+                    self.on_active_team(p) && matches!(&sa.effect, crate::effect::StaticEffect::ZeroAlternativeCostOncePerYourTurn { filter }
+                        if self.evaluate_requirement_on_card(filter, card, p))
+                }).count()
+                + self.battlefield.iter().filter(|c| {
                 c.controller == p
                     && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::ZeroAlternativeCostOncePerTurn { filter } => {
@@ -876,9 +897,9 @@ impl GameState {
                         }
                         _ => false,
                     })
-            })
+            }).count()) > zeroed
         {
-            return Some(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
+            offer!(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
         }
         // Weftwalking — anyone's first spell on their own turn, whoever controls it.
         if self.on_active_team(p)
@@ -889,7 +910,7 @@ impl GameState {
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::FirstSpellOnOwnTurnFree))
             })
         {
-            return Some(crate::card::AlternativeCost::default());
+            offer!(crate::card::AlternativeCost::default());
         }
         // Dream Halls — every seat may discard a card sharing a colour with
         // the spell instead of paying for it. Colourless spells share no
@@ -909,10 +930,8 @@ impl GameState {
                 .into_iter()
                 .map(crate::card::SelectionRequirement::HasColor)
                 .reduce(|a, b| a.or(b))?;
-            return Some(crate::card::AlternativeCost {
-                discard_filters: vec![(filter, 1)],
-                ..Default::default()
-            });
+            return (skip == 0)
+                .then(|| crate::card::AlternativeCost { discard_filters: vec![(filter, 1)], ..Default::default() });
         }
         None
     }
@@ -963,11 +982,15 @@ fn drainable_counters(c: &CardInstance, kinds: Option<&[crate::card::CounterType
 /// `layers::compute_permanent_pass` by a `debug_assert!` at the gate: a
 /// fourth writer added there fails the suite.
 fn rewrites_land_types(e: &crate::game::layers::ContinuousEffect) -> bool {
+    use crate::card::CardType::Land;
     use crate::game::layers::Modification as M;
-    matches!(
-        e.modification,
-        M::AddLandType(_) | M::SetLandTypes(_) | M::ReplaceBasicLandType(..)
-    )
+    match &e.modification {
+        M::AddLandType(_) | M::SetLandTypes(_) | M::ReplaceBasicLandType(..) => true,
+        // CR 205.1a — what is no longer a land has no land types.
+        M::SetCardTypes(ts) => !ts.contains(&Land),
+        M::RemoveCardType(t) => *t == Land,
+        _ => false,
+    }
 }
 
 /// Public wrapper for `is_mana_ability` — read by `SelectionRequirement::
@@ -978,6 +1001,11 @@ pub fn is_mana_ability_public(effect: &Effect) -> bool {
 
 /// CR 605.1a — an activated ability is a mana ability when it could add mana
 /// to a player's pool, doesn't require a target, and isn't a loyalty ability.
+/// Circling Vultures' "you may discard this card" (CR 116.2e): a cost and nothing for it.
+fn special_discard(a: &crate::effect::ActivatedAbility) -> bool {
+    a.discard_self_cost && matches!(a.effect, Effect::Noop)
+}
+
 /// A mana ability resolves immediately, without the stack and without a
 /// priority round.
 ///
@@ -1041,7 +1069,7 @@ pub fn effect_moves_library_card(e: &Effect) -> bool {
 
 /// CR 605.1a's first criterion on its own: could this effect add mana to a
 /// player's pool when it resolves? Split from [`is_mana_ability`] so the
-/// whole-catalog audit (`core_rules::mana_abilities`) uses this predicate,
+/// whole-catalog audit (`structural_audit::cr_605_1a_…`) uses this predicate,
 /// not a drifting copy.
 pub fn effect_could_add_mana(e: &Effect) -> bool {
     match e {
@@ -1463,6 +1491,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::HasActivatedAbilitiesOfOtherNamedControlledCreatures
             | SE::HasActivatedAbilitiesOfControlledLegendaryCreatures
             | SE::HasActivatedAbilitiesOfOpponentCreatures
+            | SE::HasActivatedAbilitiesOfOtherPermanents
             | SE::HasActivatedAbilitiesOfCounteredCreatures
             | SE::HasActivatedAbilitiesOfGraveyardLands
             | SE::HasActivatedAbilitiesOfBattlefieldLands
@@ -1678,7 +1707,7 @@ pub(crate) fn or_pay_cost_symbols(
                 .iter()
                 .filter(|c| state.evaluate_requirement_on_card(filter, c, caster))
                 .count() as u32;
-            if matches < *count {
+            if state.pays_mana_half(matches >= *count) {
                 out.extend(pay.symbols.iter().cloned());
             }
         }
@@ -1687,11 +1716,11 @@ pub(crate) fn or_pay_cost_symbols(
         // sacrificed.
         if let crate::card::AdditionalCastCost::SacrificeOrPay { filter, pay_pips, .. } = c
             && !pay_pips.is_empty()
-            && !state.battlefield.iter().any(|b| {
+            && state.pays_mana_half(state.battlefield.iter().any(|b| {
                 b.controller == caster
                     && state.requirement_on_permanent(filter, b, caster, None, &crate::game::effects::PrintedGates::default())
                     && state.sacrificeable_for_cost(b)
-            })
+            }))
         {
             out.extend(pay_pips.iter().map(|&c| crate::mana::ManaSymbol::Colored(c)));
         }
@@ -1705,7 +1734,7 @@ fn converge_count(before: &crate::mana::ManaPool, after: &crate::mana::ManaPool)
     use crate::mana::Color;
     let mut count = 0u32;
     for color in Color::ALL {
-        if before.amount(color) > after.amount(color) {
+        if before.floating_of(color) > after.floating_of(color) {
             count += 1;
         }
     }
@@ -1728,7 +1757,7 @@ fn spent_by_color(
     Color::ALL
         .iter()
         .filter_map(|&c| {
-            let spent = before.amount(c).saturating_sub(after.amount(c));
+            let spent = before.floating_of(c).saturating_sub(after.floating_of(c));
             (spent > 0).then_some((c, spent))
         })
         .collect()
@@ -1745,7 +1774,7 @@ struct CastSpend {
 impl CastSpend {
     fn of(receipt: &PaymentReceipt, after: &crate::mana::ManaPool) -> Self {
         Self {
-            mana: receipt.pool_before.total().saturating_sub(after.total()),
+            mana: receipt.pool_before.floating().saturating_sub(after.floating()),
             by_color: spent_by_color(&receipt.pool_before, after),
         }
     }
@@ -1800,26 +1829,11 @@ pub(crate) fn flashback_additional_costs(
 /// `caster` casts with these targets: {N} less per target for the static's
 /// controller, {N} more for an opponent's. Targets count once each however
 /// many slots name them (2022-02-18 ruling).
-pub fn per_target_cost_shift(
-    state: &crate::game::GameState,
-    caster: usize,
-    card: &crate::card::CardInstance,
-    target: Option<&Target>,
-    additional_targets: &[Target],
-) -> (u32, u32) {
-    if target.is_none() && additional_targets.is_empty() {
+pub fn per_target_cost_shift(state: &crate::game::GameState, caster: usize, aims: Aims<'_>) -> (u32, u32) {
+    if aims.iter().next().is_none() {
         return (0, 0);
     }
     let (mut tax, mut less) = (0u32, 0u32);
-    // "Costs {3} less if it targets a permanent you control" (This Town Ain't
-    // Big Enough): any of its targets. `self_cost_reduction_from_card` reads
-    // the first, so only a later one is added here.
-    if let Some((filter, amount)) = &card.definition.self_cost_reduction_if_target {
-        let hit = |t: &Target| state.evaluate_requirement_static(filter, t, caster, Some(card.id));
-        if !target.is_some_and(hit) && additional_targets.iter().any(hit) {
-            less += amount;
-        }
-    }
     for c in state.battlefield.iter().filter(|c| !c.definition.static_abilities.is_empty()) {
         for sa in &c.definition.static_abilities {
             if let Some(crate::effect::StaticEffect::PerTargetSpellCost { yours_less, opponents_more }) =
@@ -1836,13 +1850,7 @@ pub fn per_target_cost_shift(
     if tax == 0 && less == 0 {
         return (0, 0);
     }
-    let mut distinct: Vec<&Target> = Vec::with_capacity(1 + additional_targets.len());
-    for t in target.into_iter().chain(additional_targets) {
-        if !distinct.contains(&t) {
-            distinct.push(t);
-        }
-    }
-    let n = distinct.len() as u32;
+    let n = aims.distinct();
     (tax.saturating_mul(n), less.saturating_mul(n))
 }
 
@@ -2076,23 +2084,23 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                         && state.requirement_on_permanent(filter, c, caster, None, &gates)
                         && state.sacrificeable_for_cost(c)
                 });
-                if !has_match {
+                if state.pays_mana_half(has_match) {
                     tax += pay;
                 }
             }
             // No forage material → the pay half joins the cost.
             crate::card::AdditionalCastCost::DiscardOrPay { pay }
-                if !state.players[caster].hand.iter().any(|c| c.id != card.id) =>
+                if state.pays_mana_half(state.players[caster].hand.iter().any(|c| c.id != card.id)) =>
             {
                 tax += pay;
             }
             crate::card::AdditionalCastCost::BlightOrPay { pay, .. }
-                if !state.battlefield.iter().any(|c| c.controller == caster && state.computed_is_creature(c)) =>
+                if state.pays_mana_half(state.battlefield.iter().any(|c| c.controller == caster && state.computed_is_creature(c))) =>
             {
                 tax += pay;
             }
             crate::card::AdditionalCastCost::ForageOrPay { pay }
-                if !state.can_forage(caster) =>
+                if state.pays_mana_half(state.can_forage(caster)) =>
             {
                 tax += pay;
             }
@@ -2102,11 +2110,11 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 tax += pay;
             }
             crate::card::AdditionalCastCost::TapOrPay { filter, pay }
-                if !state.battlefield.iter().any(|c| {
+                if state.pays_mana_half(state.battlefield.iter().any(|c| {
                     c.controller == caster
                         && !c.tapped
                         && state.evaluate_requirement_static_on(filter, c, caster, None)
-                }) =>
+                })) =>
             {
                 tax += pay;
             }
@@ -2314,7 +2322,7 @@ pub fn colored_cost_reduction_for_spell(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: Aims<'_>,
 ) -> crate::mana::ManaCost {
     use crate::effect::StaticEffect;
     let mut out = crate::mana::ManaCost::default();
@@ -2363,7 +2371,7 @@ pub fn colored_cost_reduction_for_spell(
                 }
                 Some(StaticEffect::FirstCreatureTargetingSpellColoredLess { less })
                     if !state.players[caster].aimed_at_a_creature_this_turn
-                        && target.is_some_and(|t| aims_at_creature(state, t)) =>
+                        && aims.iter().any(|t| aims_at_creature(state, t)) =>
                 {
                     out.symbols.extend(pips_in_cost(card, less));
                 }
@@ -2386,15 +2394,15 @@ pub fn colored_cost_reduction_for_spell(
 /// Both colored cost statics, in order: `ColoredCostReduction`'s pips come
 /// off, then each `PhyrexianPipForSpells` (the Defilers) turns one remaining
 /// pip of its color Phyrexian — the optional "pay 2 life, {C} less".
-pub(crate) fn apply_colored_cost_statics(
+pub(crate) fn apply_colored_cost_statics<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: impl Into<Aims<'a>>,
     cost: &mut crate::mana::ManaCost,
 ) {
     use crate::effect::StaticEffect;
-    cost.reduce_by_cost(&colored_cost_reduction_for_spell(state, caster, card, target));
+    cost.reduce_by_cost(&colored_cost_reduction_for_spell(state, caster, card, aims.into()));
     for src in &state.battlefield {
         if src.controller != caster {
             continue;
@@ -2456,15 +2464,15 @@ pub(crate) fn colored_spell_tax_for_spell_over<'a>(
     out
 }
 
-pub fn cost_reduction_for_spell(
+pub fn cost_reduction_for_spell<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: impl Into<Aims<'a>>,
 ) -> u32 {
     let hop = |z| state.casting_hop == Some((card.id, z));
     let (graveyard, exile) = (hop(crate::game::HopFrom::Graveyard), hop(crate::game::HopFrom::Exile));
-    cost_reduction_for_spell_full(state, caster, card, target, graveyard, exile)
+    cost_reduction_for_spell_full(state, caster, card, aims, graveyard, exile)
 }
 
 /// Like `cost_reduction_for_spell`, but `from_graveyard` toggles the
@@ -2492,7 +2500,7 @@ impl crate::game::GameState {
                         less += amount
                     }
                     Some(StaticEffect::OpponentFlashbackTax { amount })
-                        if !self.same_team(c.controller, p) =>
+                        if self.reaches_foe(c.controller, p) =>
                     {
                         more += amount
                     }
@@ -2504,14 +2512,14 @@ impl crate::game::GameState {
     }
 }
 
-pub fn cost_reduction_for_spell_zoned(
+pub fn cost_reduction_for_spell_zoned<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: impl Into<Aims<'a>>,
     from_graveyard: bool,
 ) -> u32 {
-    cost_reduction_for_spell_full(state, caster, card, target, from_graveyard, false)
+    cost_reduction_for_spell_full(state, caster, card, aims, from_graveyard, false)
 }
 
 /// CR 702.41a — the artifacts `caster` controls, by their current types, for
@@ -2528,11 +2536,11 @@ fn artifacts_for_affinity(state: &crate::game::GameState, caster: usize) -> u32 
 /// toggles. Exile-cast paths (foretell / adventure-creature / plotted / impulse
 /// pay-own-cost) pass `from_exile: true` so `ExileCastCostReduction` (Doc
 /// Aurlock) and every zone-agnostic reduction apply.
-pub fn cost_reduction_for_spell_full(
+pub fn cost_reduction_for_spell_full<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: impl Into<Aims<'a>>,
     from_graveyard: bool,
     from_exile: bool,
 ) -> u32 {
@@ -2540,7 +2548,7 @@ pub fn cost_reduction_for_spell_full(
         state,
         caster,
         card,
-        target,
+        aims.into(),
         from_graveyard,
         from_exile,
         state.all_static_sources(),
@@ -2554,13 +2562,13 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: Aims<'_>,
     from_graveyard: bool,
     from_exile: bool,
     srcs: impl Iterator<Item = &'a crate::card::CardInstance>,
 ) -> u32 {
     use crate::effect::StaticEffect;
-    let mut reduction = 0u32;
+    let mut reduction = per_target_cost_shift(state, caster, aims).1;
     // CR 702.125a — a grant that gives the spell undaunted (Durnan): {1} less
     // per opponent, however long ago the granter left.
     if from_exile && card.may_play_until.as_ref().is_some_and(|m| m.undaunted && m.player == caster) {
@@ -2570,6 +2578,13 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
     // (Chiss-Goria), counted as the spell is cast.
     if from_exile && card.may_play_until.as_ref().is_some_and(|m| m.affinity_for_artifacts && m.player == caster) {
         reduction = reduction.saturating_add(artifacts_for_affinity(state, caster));
+    }
+    // Shellfish Scholar's "spells you cast from your graveyard this turn".
+    if from_graveyard {
+        reduction += state
+            .emblem_statics(caster)
+            .map(|e| if let StaticEffect::GraveyardCastCostReduction { amount } = e { *amount } else { 0 })
+            .sum::<u32>();
     }
     // CR 315.5 — a face-up conspiracy's cost statics apply from the command
     // zone (Hymn of the Wilds, Brago's Favor), so walk those too.
@@ -2625,6 +2640,12 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 {
                     reduction += amount;
                 }
+                // Semblance Anvil — as are the types of what it imprinted.
+                StaticEffect::CostReduction { filter: crate::card::SelectionRequirement::SharesCardTypeWithExiledBySource, amount }
+                    if src.controller == caster && state.shares_card_type_with_exiled_by(Some(src.id), &card.definition) =>
+                {
+                    reduction += amount;
+                }
                 StaticEffect::CostReduction { filter, amount }
                     if src.controller == caster
                         && state.evaluate_requirement_on_card(filter, card, caster) =>
@@ -2669,12 +2690,12 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                     if src.controller == caster
                         && (card.definition.is_instant() || card.definition.is_sorcery()) =>
                 {
-                    let targets_creature = target.is_some_and(|t| {
-                        matches!(t, crate::game::Target::Permanent(id)
-                            if state.battlefield_find(*id).is_some_and(|c| state.computed_is_creature(c)))
-                    });
-                    if targets_creature {
-                        reduction += amount;
+                    let mut seen: SmallVec<[&Target; 4]> = SmallVec::new();
+                    for t in aims.iter().filter(|t| aims_at_creature(state, t)) {
+                        if !seen.contains(&t) {
+                            seen.push(t);
+                            reduction += amount;
+                        }
                     }
                 }
                 // Locket of Yesterdays — {1} less per same-named card in the
@@ -2683,6 +2704,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                     reduction += state.players[caster]
                         .graveyard
                         .iter()
+                        .filter(|c| c.id != card.id)
                         .filter(|c| c.definition.name == card.definition.name)
                         .count() as u32;
                 }
@@ -2805,8 +2827,10 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                     if !state.evaluate_requirement_on_card(spell_filter, card, caster) {
                         continue;
                     }
-                    let Some(tgt) = target else { continue };
-                    if state.evaluate_requirement_static(target_filter, tgt, caster, Some(card.id)) {
+                    if aims
+                        .iter()
+                        .any(|t| state.evaluate_requirement_static(target_filter, t, caster, Some(card.id)))
+                    {
                         reduction += amount;
                     }
                 }
@@ -2815,13 +2839,9 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 // `GameState::equip`).
                 StaticEffect::CostReductionTargetingHost { amount }
                     if src.controller == caster
-                        && card
-                            .definition
-                            .subtypes
-                            .enchantment_subtypes
-                            .contains(&crate::card::EnchantmentSubtype::Aura)
+                        && card.is_aura_now()
                         && src.attached_to.is_some()
-                        && matches!(target, Some(crate::game::Target::Permanent(pid)) if Some(*pid) == src.attached_to) =>
+                        && aims.iter().any(|t| matches!(t, Target::Permanent(pid) if Some(*pid) == src.attached_to)) =>
                 {
                     reduction += amount;
                 }
@@ -2833,11 +2853,10 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                         !state.same_team(src.controller, caster)
                     } else {
                         *any_caster || src.controller == caster
-                    }) && match target {
-                        Some(crate::game::Target::Permanent(pid)) => *pid == src.id,
-                        Some(crate::game::Target::Player(p)) => src.attached_to_player == Some(*p),
-                        None => false,
-                    } =>
+                    }) && aims.iter().any(|t| match t {
+                        Target::Permanent(pid) => *pid == src.id,
+                        Target::Player(p) => src.attached_to_player == Some(*p),
+                    }) =>
                 {
                     reduction += amount;
                 }
@@ -2907,7 +2926,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
     // nearly every spell in a decision's candidate list has nothing for.
     if card.has_self_cost_reduction() {
         reduction = reduction.saturating_add(self_cost_reduction_from_card(
-            state, caster, card, target,
+            state, caster, card, aims,
         ));
     }
     // One-shot "the next instant or sorcery you cast this turn costs {N}
@@ -2985,7 +3004,7 @@ fn self_cost_reduction_from_card(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: Aims<'_>,
 ) -> u32 {
     use crate::effect::StaticEffect;
     let mut reduction = 0u32;
@@ -3008,6 +3027,7 @@ fn self_cost_reduction_from_card(
         let count = state.players[caster]
             .graveyard
             .iter()
+            .filter(|c| c.id != card.id)
             .filter(|c| state.evaluate_requirement_on_card(filter, c, caster))
             .count();
         reduction = reduction.saturating_add(count as u32);
@@ -3015,8 +3035,7 @@ fn self_cost_reduction_from_card(
     // Card-intrinsic target-conditional reduction (Ride's End): "{amount}
     // less if it targets a permanent matching `filter`." Generic-only.
     if let Some((filter, amount)) = &card.definition.self_cost_reduction_if_target
-        && let Some(tgt) = target
-        && state.evaluate_requirement_static(filter, tgt, caster, Some(card.id))
+        && aims.iter().any(|t| state.evaluate_requirement_static(filter, t, caster, Some(card.id)))
     {
         reduction = reduction.saturating_add(*amount);
     }
@@ -3157,6 +3176,7 @@ fn self_cost_reduction_from_card(
                 let n = state.players[caster]
                     .graveyard
                     .iter()
+                    .filter(|c| c.id != card.id)
                     .filter(|c| state.evaluate_requirement_on_card(filter, c, caster))
                     .count() as u32;
                 reduction = reduction.saturating_add(n.saturating_mul(*per));
@@ -3325,6 +3345,7 @@ fn self_cost_reduction_from_card(
         let n = state.players[caster]
             .graveyard
             .iter()
+            .filter(|c| c.id != card.id)
             .filter(|c| c.definition.is_creature())
             .count() as u32;
         reduction = reduction.saturating_add(n);
@@ -3333,6 +3354,7 @@ fn self_cost_reduction_from_card(
         let types: crate::fxhash::HashSet<crate::card::CardType> = state.players[caster]
             .graveyard
             .iter()
+            .filter(|c| c.id != card.id)
             .flat_map(|c| c.definition.card_types.iter().cloned())
             .collect();
         reduction = reduction.saturating_add(types.len() as u32);
@@ -3408,7 +3430,7 @@ pub(crate) fn cast_cost_scan(state: &crate::game::GameState) -> u32 {
             _ => 0,
         };
     }
-    for card in state.battlefield.iter() {
+    for card in state.battlefield.iter().chain(state.command_zone_sources()) {
         for sa in &card.definition.static_abilities {
             // Classify the innermost effect of a gated static (`WhileCondition`
             // & co.) — a bit only over-approximates, so the gate itself is
@@ -3621,6 +3643,7 @@ fn payload_yields_multiple(pool: &crate::effect::ManaPayload) -> bool {
         | ManaPayload::AnyColorOfSource
         | ManaPayload::AnyColorAmongExiledWithSource
         | ManaPayload::AnyColorAmongYourPermanents
+        | ManaPayload::AnyColorAmongPermanents
         // Vivid adds up to five pips and asks nobody; "multiple" here is
         // about the count, not about the choice.
         | ManaPayload::OneOfEachColorAmongYourPermanents
@@ -3741,7 +3764,7 @@ pub(crate) fn entering_trigger_copiers(
     if !state
         .battlefield
         .find_by_id(entering)
-        .is_some_and(|c| c.definition.is_creature())
+        .is_some_and(|c| state.computed_is_creature(c))
     {
         return Vec::new();
     }
@@ -4063,6 +4086,14 @@ impl crate::game::GameState {
     /// (Veil of Summer in response; Destiny Spinner leaving unlocks the spell).
     pub(crate) fn spell_uncounterable_now(&self, caster: usize, card: &crate::card::CardInstance) -> bool {
         let Some(pl) = self.players.get(caster) else { return false };
+        // Spell mastery (Exquisite Firecraft): "if there are …", as something would counter it.
+        if card.definition.keywords.has_kw(&Keyword::CantBeCounteredWhileCastCondition)
+            && card.definition.as_cast_condition.as_ref().is_some_and(|cond| {
+                self.evaluate_predicate(cond, &crate::game::effects::EffectContext::for_trigger(card.id, caster, None, 0))
+            })
+        {
+            return true;
+        }
         // Turn-scoped grant — Veil of Summer's "spells your opponents
         // control can't counter spells you control this turn."
         if pl.spells_uncounterable_this_turn {
@@ -4117,7 +4148,7 @@ impl crate::game::GameState {
         false
     }
 
-    /// CR 702.187 — `card`'s mayhem cost for `seat`: its printed one, else its
+    /// CR 702.187 — `card`'s mayhem cost for `seat`: its printed one, or its
     /// mana cost when a nonland card in `seat`'s graveyard is granted mayhem
     /// (Green Goblin's Goblin Formula).
     pub fn effective_mayhem_cost(
@@ -4125,10 +4156,11 @@ impl crate::game::GameState {
         seat: usize,
         card: &crate::card::CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if let Some(c) = card.definition.mayhem_cost() {
-            return Some(c.clone());
+        let given = (!card.definition.is_land() && self.grants_graveyard_mayhem(seat)).then(|| card.definition.cost.clone());
+        match card.definition.mayhem_cost() {
+            Some(own) => Some(self.cheaper_payable(seat, own.clone(), given)),
+            None => given,
         }
-        (!card.definition.is_land() && self.grants_graveyard_mayhem(seat)).then(|| card.definition.cost.clone())
     }
 
     /// Whether `seat` controls a `GraveyardNonlandHaveMayhem` static.
@@ -4155,9 +4187,19 @@ impl crate::game::GameState {
         seat: usize,
         card: &crate::card::CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if card.effective_flashback().is_some()
-            || !(card.definition.is_instant() || card.definition.is_sorcery())
-        {
+        if card.effective_flashback().is_some() {
+            return None;
+        }
+        self.graveyard_flashback_static(seat, card)
+    }
+
+    /// [`Self::graveyard_flashback_grant`], whether or not the card has flashback besides.
+    pub(crate) fn graveyard_flashback_static(
+        &self,
+        seat: usize,
+        card: &crate::card::CardInstance,
+    ) -> Option<crate::mana::ManaCost> {
+        if !(card.definition.is_instant() || card.definition.is_sorcery()) {
             return None;
         }
         // "During your turn, each instant and sorcery card in your graveyard
@@ -4186,11 +4228,8 @@ impl crate::game::GameState {
                 _ => None,
             }
         };
-        if let Some(cost) = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == seat)
-            .find_map(|c| self.live_statics(c).iter().find_map(matching))
+        if let Some(cost) =
+            self.seat_static_sources(seat).find_map(|c| self.live_statics(c).iter().find_map(matching))
         {
             return Some(cost);
         }
@@ -4247,21 +4286,22 @@ impl crate::game::GameState {
             out.extend(card.granted_activated_abilities.iter().cloned());
             out.extend(card.granted_activated_eot.iter().cloned());
         }
-        // Varolz — scavenge on creature cards, unless the card prints its own.
+        // Varolz — scavenge on creature cards, beside one of its own.
         if self.computed_is_creature(card)
-            && !card
-                .definition
-                .activated_abilities
-                .iter()
-                .any(|a| a.exile_self_cost && a.from_graveyard)
-            && self.battlefield.iter().any(|c| {
-                c.controller == owner
-                    && self.live_statics(c)
-                        .iter()
-                        .any(|sa| matches!(sa.effect, StaticEffect::GraveyardCreaturesHaveScavenge))
+            && self.seat_static_sources(owner).any(|c| {
+                self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::GraveyardCreaturesHaveScavenge))
             })
         {
             out.push(crate::effect::shortcut::scavenge(card.definition.cost.clone()));
+        }
+        // Naktamun — CR 118.6: no mana cost, no embalm to pay for.
+        if self.computed_is_creature(card)
+            && !card.definition.no_mana_cost
+            && self.seat_static_sources(owner).any(|c| {
+                self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::GraveyardCreaturesHaveEmbalm))
+            })
+        {
+            out.push(crate::effect::shortcut::embalm(card.definition.cost.clone()));
         }
         // Back from the Brink — a card with no mana cost can't be paid for (CR 118.6).
         if self.computed_is_creature(card)
@@ -4301,28 +4341,42 @@ impl crate::game::GameState {
             };
             out.push(crate::effect::shortcut::encore(cost));
         }
-        // Solemn Doomguide — unearth at the static's cost, once however many
-        // grant it; Ghost Ark's until-end-of-turn grant is the same ability.
+        // Solemn Doomguide — unearth at the static's cost, the cheapest of however
+        // many grant it; Ghost Ark's until-end-of-turn grant is the same ability.
         if let Some(cost) = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == owner)
+            .seat_static_sources(owner)
             .flat_map(|c| self.live_statics(c).iter())
-            .find_map(|sa| match &sa.effect {
+            .filter_map(|sa| match &sa.effect {
                 StaticEffect::GraveyardCardsHaveUnearth { filter, cost }
                     if self.evaluate_requirement_on_card(filter, card, owner) =>
                 {
                     Some(cost.clone())
                 }
+                StaticEffect::GraveyardCardsHaveUnearthAtManaCost { filter }
+                    if !card.definition.no_mana_cost && self.evaluate_requirement_on_card(filter, card, owner) =>
+                {
+                    Some(card.definition.cost.clone())
+                }
                 _ => None,
             })
-            .or_else(|| {
-                self.turn.graveyard_unearth_eot.iter().find_map(|(seat, filter, cost)| {
-                    (*seat == owner && self.evaluate_requirement_on_card(filter, card, owner)).then(|| cost.clone())
-                })
-            })
+            .chain(self.turn.graveyard_unearth_eot.iter().filter_map(|(seat, cards, cost)| {
+                (*seat == owner && cards.contains(&card.id)).then(|| cost.clone())
+            }))
+            .min_by_key(|c| c.cmc())
         {
             out.push(crate::effect::shortcut::unearth(cost));
+        }
+        let fossil = |less: u32| {
+            let mut cost = card.definition.cost.clone();
+            cost.reduce_generic(less);
+            crate::effect::shortcut::fossilize(cost)
+        };
+        if self.computed_is_creature(card) {
+            let grants = self.battlefield.iter().filter(|c| c.controller == owner).flat_map(|c| self.live_statics(c).iter());
+            out.extend(grants.filter_map(|sa| match sa.effect {
+                StaticEffect::GraveyardCreaturesHaveFossilize { less } => Some(fossil(less)),
+                _ => None,
+            }));
         }
         out
     }
@@ -4359,15 +4413,31 @@ impl crate::game::GameState {
             })
     }
 
+    /// The colors `receipt` spent, stamped on the card wherever it waits to be cast from (converge, "if {B} was
+    /// spent to cast this spell").
+    pub(crate) fn stamp_spent_colors(&mut self, p: usize, card_id: CardId, receipt: &PaymentReceipt) {
+        let spent = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
+        if !spent.is_empty()
+            && let Some(c) = self.find_card_anywhere_mut(card_id)
+        {
+            c.cast_mana_spent_by_color = spent;
+        }
+    }
+
     /// Note restricted-mana riders from a cast's payment: spending
     /// Cavern-of-Souls mana stamps the cast uncounterable (consumed by
-    /// `finalize_cast`).
+    /// `finalize_cast`, with the rest of what the mana says of the spell).
+    /// Every way to cast a spell calls it once its mana is paid.
     pub(crate) fn note_cast_payment_riders(
         &mut self,
+        p: usize,
         receipt: &PaymentReceipt,
         kind: &crate::mana::SpellKind,
     ) {
         use crate::mana::SpendRestriction;
+        if !receipt.side_effects.spent_restrictions.is_empty() {
+            self.scratch.cast_mana = Some(Box::new((receipt.side_effects.clone(), kind.clone())));
+        }
         // Both riders here are idempotent, so the CR 106.6a count is not read.
         if receipt.side_effects.spent_restrictions.iter().any(|(r, _)| match r {
             SpendRestriction::CreatureOfTypeUncounterable(_) => true,
@@ -4383,7 +4453,6 @@ impl crate::game::GameState {
         }
         // Alchemist's Talent / Rain of Riches — "if mana from a Treasure was
         // spent to cast it": the pool's Treasure provenance fell.
-        let p = self.priority.player_with_priority;
         let treasure_spent =
             receipt.pool_before.treasure_amount().saturating_sub(self.players[p].mana_pool.treasure_amount());
         if treasure_spent > 0 {
@@ -4431,7 +4500,6 @@ impl crate::game::GameState {
             && (receipt.side_effects.spent(SpendRestriction::CreatureHaste)
                 || (dragon && receipt.side_effects.spent(SpendRestriction::DragonCreatureHaste)))
         {
-            let p = self.priority.player_with_priority;
             self.players[p].pending_creature_etb_keywords.push(crate::card::Keyword::Haste);
         }
     }
@@ -4454,11 +4522,13 @@ impl crate::game::GameState {
     /// number" is a thousand.
     pub fn extra_land_plays_per_turn(&self, player: usize) -> u32 {
         use crate::effect::StaticEffect;
-        if !self.battlefield.has_land_play_static() {
+        let offboard = self.command_zone_sources().next().is_some();
+        if !offboard && !self.battlefield.has_land_play_static() {
             return 0;
         }
         self.battlefield
             .iter()
+            .chain(self.command_zone_sources())
             .map(|c| {
                 // Through `active_static`: Thranduil's Company grants the play
                 // only "as long as you control another Elf".
@@ -4472,12 +4542,14 @@ impl crate::game::GameState {
                                 StaticEffect::ExtraLandPerTurn
                                     | StaticEffect::ExtraLandPerTurnEachPlayer
                                     | StaticEffect::AnyNumberOfLandPlays
+                                    | StaticEffect::AnchorOrWaterfall
                             )
                         }) {
                             Some(StaticEffect::ExtraLandPerTurn) if c.controller == player => 1,
                             Some(StaticEffect::ExtraLandPerTurnEachPlayer) => 1,
                             // More than any hand, short of overflowing the sum.
                             Some(StaticEffect::AnyNumberOfLandPlays) if c.controller == player => 1_000,
+                            Some(StaticEffect::AnchorOrWaterfall) if c.modes_chosen.get(player) == Some(&0) => 1,
                             _ => 0,
                         }
                     })
@@ -4547,7 +4619,7 @@ impl crate::game::GameState {
                 .count()
         };
         self.battlefield.iter().any(|src| {
-            !self.same_team(src.controller, player)
+            self.reaches_foe(src.controller, player)
                 && src.definition.static_abilities.iter().any(|sa| {
                     self.static_active_is(&sa.effect, src, |e| matches!(e, crate::effect::StaticEffect::OpponentsWithMoreCantPlayThatType))
                 })
@@ -4591,6 +4663,12 @@ impl crate::game::GameState {
         }
         // One lane read in front of the four walks (PERF `(-238)`); a clear
         // lane is the printed default and nothing else.
+        if self.plane_statics().any(|(_, e)| matches!(e, StaticEffect::AllPlayersNoMaximumHandSize))
+            // CR 114.4 — Tamiyo, Mordenkainen and Wrenn and Seven's emblems.
+            || self.emblem_statics(player).any(|e| matches!(e, StaticEffect::NoMaximumHandSize))
+        {
+            return None;
+        }
         if !self.battlefield.has_hand_size_static() {
             return self.players[player].max_hand_size;
         }
@@ -4616,7 +4694,7 @@ impl crate::game::GameState {
                         size = Some(c.counter_count(kind) as usize);
                     }
                     StaticEffect::OpponentsMaxHandSizeSevenMinusDelirium
-                        if !self.same_team(c.controller, player) && self.delirium_active(c.controller) =>
+                        if self.reaches_foe(c.controller, player) && self.delirium_active(c.controller) =>
                     {
                         size = Some(7usize.saturating_sub(self.distinct_card_types_in_graveyard(c.controller)));
                     }
@@ -4627,7 +4705,7 @@ impl crate::game::GameState {
                     StaticEffect::ControllerMaxHandSizeReduced(n) if mine => {
                         size = size.map(|s| s.saturating_sub(n as usize));
                     }
-                    StaticEffect::OpponentsMaxHandSizeReduced(n) if !self.same_team(c.controller, player) => {
+                    StaticEffect::OpponentsMaxHandSizeReduced(n) if self.reaches_foe(c.controller, player) => {
                         size = size.map(|s| s.saturating_sub(n as usize));
                     }
                     _ => {}
@@ -5107,22 +5185,17 @@ impl crate::game::GameState {
         }
     }
 
-    /// The color words a permanent actually prints (CR 612.2) — today the
-    /// `Protection(color)` keywords, the only place a color word appears in a
-    /// modeled rules text.
+    /// The color words a spell or permanent prints (CR 612.2).
     pub(crate) fn printed_color_words(&self, cid: CardId) -> Vec<ManaColor> {
-        self.battlefield
-            .find_by_id(cid)
-            .map(|c| {
-                c.definition
-                    .keywords
-                    .iter()
-                    .filter_map(|kw| match kw {
-                        crate::card::Keyword::Protection(col) => Some(*col),
-                        _ => None,
-                    })
-                    .collect()
-            })
+        self.find_card_anywhere(cid)
+            .map(|c| crabomination_base::textrewrite::color_words(c.definition.as_ref()))
+            .unwrap_or_default()
+    }
+
+    /// The basic land types a spell or permanent prints.
+    pub(crate) fn printed_land_words(&self, cid: CardId) -> Vec<crate::card::LandType> {
+        self.find_card_anywhere(cid)
+            .map(|c| crabomination_base::textrewrite::basic_land_words(c.definition.as_ref()))
             .unwrap_or_default()
     }
 
@@ -5143,7 +5216,8 @@ impl crate::game::GameState {
         // common case before the `land_id` lookup's battlefield walk. The
         // lane is a superset, so a board with another mana static walks and
         // collects nothing, as before.
-        if self.extra_mana_on_land_tap_this_turn.is_empty() && !self.board_has_mana_static() {
+        let off_board: Vec<(crate::card::CardId, &StaticEffect, usize)> = self.extra_mana_off_board();
+        if self.extra_mana_on_land_tap_this_turn.is_empty() && off_board.is_empty() && !self.board_has_mana_static() {
             return;
         }
         let Some(land) = self.battlefield.find_by_id(land_id) else { return };
@@ -5152,7 +5226,7 @@ impl crate::game::GameState {
         // Monument: any permanent).
         let is_land = self.is_land_now(land);
         let land = land.clone();
-        let grants: Vec<(crate::card::CardId, ExtraManaKind)> = self
+        let mut grants: Vec<(crate::card::CardId, ExtraManaKind)> = self
             .battlefield
             .iter()
             .flat_map(|src| self.live_statics(src).iter().map(move |sa| (src, sa)))
@@ -5171,12 +5245,20 @@ impl crate::game::GameState {
                 if !is_land && !matches!(extra, ExtraManaKind::MirrorColorless) {
                     return None;
                 }
-                (crate::game::layers::requirement_matches_card(filter, &land, src.controller))
+                // What the land is now: a Plains under Urborg is a Swamp (Crypt Ghast).
+                self.evaluate_requirement_static(filter, &Target::Permanent(land_id), src.controller, Some(src.id))
                     .then_some((src.id, *extra))
             })
             .collect();
+        for (src, e, seat) in off_board {
+            if let StaticEffect::ExtraManaOnLandTap { filter, extra, .. } = e
+                && (is_land || matches!(extra, ExtraManaKind::MirrorAnyPermanent))
+                && self.evaluate_requirement_static(filter, &Target::Permanent(land_id), seat, Some(src))
+            {
+                grants.push((src, *extra));
+            }
+        }
         // Bubbling Muck — the turn-scoped floating version of the same grant.
-        let mut grants = grants;
         for (land_type, color) in self.extra_mana_on_land_tap_this_turn.clone() {
             if !is_land {
                 break;
@@ -5213,23 +5295,17 @@ impl crate::game::GameState {
                     }
                     Some(chosen)
                 }
-                ExtraManaKind::Mirror => resolved.iter().find_map(|e| match e {
-                    GameEvent::ManaAdded { player, color, .. } if *player == p => Some(*color),
-                    _ => None,
-                }),
+                ExtraManaKind::Mirror | ExtraManaKind::MirrorAnyPermanent => self.mirrored_type(p, src_id, resolved),
                 ExtraManaKind::MirrorPerOtherNamesake => {
                     let name = self.battlefield_find(land_id).map(|l| l.definition.name);
                     let n = self
                         .battlefield
                         .iter()
                         .filter(|l| {
-                            l.id != land_id && l.controller == p && l.definition.is_land() && Some(l.definition.name) == name
+                            l.id != land_id && l.controller == p && self.is_land_now(l) && Some(l.definition.name) == name
                         })
                         .count() as u32;
-                    let color = resolved.iter().find_map(|e| match e {
-                        GameEvent::ManaAdded { player, color, .. } if *player == p => Some(*color),
-                        _ => None,
-                    });
+                    let color = self.mirrored_type(p, src_id, resolved);
                     for _ in 0..n {
                         if let Some(color) = color {
                             self.players[p].mana_pool.add(color, 1);
@@ -5312,6 +5388,30 @@ impl crate::game::GameState {
 }
 
 impl GameState {
+    /// "One mana of any type that land produced": of several, `p`'s pick. `None` is colorless.
+    fn mirrored_type(&mut self, p: usize, source: CardId, resolved: &[GameEvent]) -> Option<ManaColor> {
+        let mut colors: Vec<ManaColor> = Vec::new();
+        for e in resolved {
+            if let GameEvent::ManaAdded { player, color, .. } = e
+                && *player == p
+                && !colors.contains(color)
+            {
+                colors.push(*color);
+            }
+        }
+        if colors.is_empty() {
+            return None;
+        }
+        if resolved.iter().any(|e| matches!(e, GameEvent::ColorlessManaAdded { player, .. } if *player == p)) {
+            let names = || colors.iter().map(|c| format!("{c:?}")).chain(["Colorless".to_string()]).collect();
+            let i = self.person_picks_option(p, Some(source), "Add which type of mana?", colors.len() + 1, names);
+            if let Some(i) = i {
+                return colors.get(i).copied();
+            }
+        }
+        Some(if colors.len() > 1 { self.chosen_mana_color(p, &colors, Some(source)) } else { colors[0] })
+    }
+
     /// The colours a permanent's mana abilities can produce (Mana Web's
     /// "could produce any type of mana that land could produce").
     pub(crate) fn colors_produced_by(&self, id: CardId) -> Vec<ManaColor> {
@@ -5433,6 +5533,7 @@ pub(crate) fn payload_produced_colors(pool: &ManaPayload) -> crate::mana::ColorS
         | ManaPayload::AnyColorOfSource
         | ManaPayload::AnyColorAmongExiledWithSource
         | ManaPayload::AnyColorAmongYourPermanents
+        | ManaPayload::AnyColorAmongPermanents
         | ManaPayload::OneOfEachColorAmongYourPermanents
         | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
         | ManaPayload::OneOfEachColorAmongExiledWithSource
@@ -5491,6 +5592,14 @@ fn effect_produced_colors_nested(effect: &Effect) -> crate::mana::ColorSet {
         }
         _ => ColorSet::empty(),
     }
+}
+
+/// CR 601.2c — how many different cards a spell must name before it can be cast: "two target creature cards" asks nobody for the
+/// first where there is only one. At least one, where slot 0 is asked for at all.
+fn cards_wanted(effect: &Effect, mode: Option<usize>, x: Option<u32>) -> usize {
+    let distinct = effect.distinct_target_range(mode).map_or(1, |(first, n)| if first == 0 { n } else { 1 });
+    let needed = effect.required_target_slots(mode, x.unwrap_or(0), false).unwrap_or(1);
+    usize::from(needed.min(distinct)).max(1)
 }
 
 impl GameState {
@@ -5553,6 +5662,7 @@ impl GameState {
                             .is_some_and(|cp| cp.subtypes().planeswalker_subtypes.contains(&subtype))
                 })
             }
+            crate::card::MayPlayDuration::WhileExiledFromALaterTurn => self.turn_number > perm.granted_turn,
             // A land is never cast, so it is never played this way.
             crate::card::MayPlayDuration::WhileExiledAfterAnotherSpell => {
                 self.players.get(perm.player).is_some_and(|p| p.spells_cast_this_game_turn > 0)
@@ -5597,6 +5707,9 @@ impl GameState {
         back_face: bool,
     ) -> Result<Vec<GameEvent>, GameError> {
         let p = self.priority.player_with_priority;
+        if back_face && let Some(i) = self.players[p].graveyard.iter().position(|c| c.id == card_id) {
+            return self.play_buried_land_back(p, i, card_id);
+        }
         if !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
@@ -5605,23 +5718,13 @@ impl GameState {
         if !self.can_player_play_land(p) {
             return Err(GameError::AlreadyPlayedLand);
         }
-        // City in a Bottle — a symmetric play-lock binds land plays too.
-        if let Some(c) = self.find_card_anywhere(card_id)
-            && self.play_locked_for_all(p, c)
-        {
-            return Err(GameError::SpellNameLocked);
-        }
-        // Cornered Market — a nonbasic land sharing a nontoken permanent's
-        // name can't be played.
-        if !self.find_card_anywhere(card_id).is_some_and(|c| c.definition.is_basic())
-            && self.name_locked_by_a_permanent(Some(card_id))
-        {
-            return Err(GameError::AlreadyPlayedLand);
+        if let Some(e) = self.land_play_barred(p, card_id) {
+            return Err(e);
         }
         // CR 401.6 — a PlayFromLibraryTop static (Courser of Kruphix,
         // Oracle of Mul Daya) lets the land be played off the library top.
         let from_top = !self.players[p].has_in_hand(card_id)
-            && self.library_top_playable(p, card_id);
+            && if back_face { self.library_top_back_playable(p, card_id) } else { self.library_top_playable(p, card_id) };
         // Xanathar — the top of an opponent's library this turn.
         let foreign_top =
             if from_top || self.players[p].has_in_hand(card_id) { None } else { self.foreign_library_top_seat(p, card_id) };
@@ -5642,7 +5745,7 @@ impl GameState {
             && foreign_hand.is_none()
             && !self.players[p].has_in_hand(card_id)
             && self.exile.iter().any(|c| {
-                c.id == card_id && c.on_adventure && c.owner == p && c.definition.is_land()
+                c.id == card_id && c.adventure_of(p) && c.definition.is_land()
             });
         let from_exile = !from_top
             && !self.players[p].has_in_hand(card_id)
@@ -5679,26 +5782,25 @@ impl GameState {
             // Swap to the back face's definition. Reject if there isn't one,
             // or if the card transforms rather than being modal (CR 712.2 —
             // Search for Azcanta's back face was a land drop from hand).
-            let Some(back) = card.definition.back_face.clone() else {
-                restore(self, card);
-                return Err(GameError::NotALand(card_id));
-            };
-            if card.definition.is_transforming_dfc() {
+            if card.definition.back_face.is_none() || card.definition.is_transforming_dfc() {
                 restore(self, card);
                 return Err(GameError::NotALand(card_id));
             }
             // Keep the front installed until the play is accepted — a
             // rejected play must restore the card unmodified.
-            let front = card.definition.arc();
-            card.set_definition(std::sync::Arc::new(*back));
+            card.play_back_face();
             if !card.definition.is_land() {
-                card.set_definition(front);
+                card.revert_transform();
                 restore(self, card);
                 return Err(GameError::NotALand(card_id));
             }
         } else if !card.definition.is_land() {
             restore(self, card);
             return Err(GameError::NotALand(card_id));
+        }
+        if let Err(e) = self.pay_land_toll(p, &card) {
+            restore(self, card);
+            return Err(e);
         }
         // The Lost and the Damned reads "enters from anywhere other than your
         // hand"; a land drop from hand is the common case.
@@ -5751,6 +5853,27 @@ impl GameState {
         self.place_land_card(p, card, from_hand)
     }
 
+    /// What bars `p` from playing the land wherever it is: City in a Bottle's lock, and Cornered Market's of a nonbasic that
+    /// shares a nontoken permanent's name.
+    pub(crate) fn land_play_barred(&self, p: usize, card_id: CardId) -> Option<GameError> {
+        let card = self.find_card_anywhere(card_id)?;
+        if self.play_locked_for_all(p, card) {
+            return Some(GameError::SpellNameLocked);
+        }
+        (!card.definition.is_basic() && self.name_locked_by_a_permanent(Some(card_id))).then_some(GameError::AlreadyPlayedLand)
+    }
+
+    /// "You have to pay {2}{G} to play this land" (Glade of the Pump Spells, The Bird Pool): a land with a mana cost.
+    pub(crate) fn pay_land_toll(&mut self, p: usize, card: &CardInstance) -> Result<(), GameError> {
+        if card.definition.cost.symbols.is_empty() {
+            return Ok(());
+        }
+        let kind = crate::mana::SpellKind { not_a_cast_or_activation: true, ..Default::default() };
+        let paid = self.pay_action_mana_for(p, &card.definition.cost.clone(), &kind)?;
+        self.scratch.pending_cost_events.extend(paid);
+        Ok(())
+    }
+
     /// CR 702.139 — pay {3} at sorcery speed to move a companion from the
     /// sideboard to its owner's hand (once per game; it leaves the
     /// sideboard for good).
@@ -5766,6 +5889,7 @@ impl GameState {
             .sideboard
             .iter()
             .any(|c| c.id == card_id && c.definition.keywords.has_kw(&Keyword::Companion))
+            || self.players[p].companions.as_ref().is_some_and(|ids| !ids.contains(&card_id))
         {
             return Err(GameError::CardNotInHand(card_id));
         }
@@ -5782,7 +5906,37 @@ impl GameState {
         // CR 702.139a — the companion is PUT into hand, not drawn (CR 121.1):
         // no draw event, no draw trigger.
         self.players[p].hand.push(card);
+        self.players[p].companions = Some(Vec::new());
         Ok(Vec::new())
+    }
+
+    /// CR 712.11 — "you may play lands from your graveyard" (Crucible of Worlds) takes a
+    /// modal card whose back face is a land: only the face being played is asked about.
+    fn play_buried_land_back(&mut self, p: usize, i: usize, card_id: CardId) -> Result<Vec<GameEvent>, GameError> {
+        if !self.players[p].graveyard[i].definition.has_modal_land_back() {
+            return Err(GameError::NotALand(card_id));
+        }
+        self.players[p].graveyard[i].play_back_face();
+        let played = self.play_land_from_graveyard(card_id);
+        if played.is_err()
+            && let Some(c) = self.players[p].graveyard.iter_mut().find(|c| c.id == card_id)
+        {
+            c.revert_transform();
+        }
+        played
+    }
+
+    /// [`library_top_playable`](Self::library_top_playable) for the land on the back of the
+    /// top card (Oracle of Mul Daya): the front's types don't matter (CR 712.11).
+    fn library_top_back_playable(&mut self, p: usize, card_id: CardId) -> bool {
+        let Some(top) = self.players[p].library.first() else { return false };
+        if top.id != card_id || !top.definition.has_modal_land_back() {
+            return false;
+        }
+        self.players[p].library[0].play_back_face();
+        let playable = self.library_top_playable(p, card_id);
+        self.players[p].library[0].revert_transform();
+        playable
     }
 
     /// CR 305 — Play a land from the controller's graveyard, legal only while
@@ -5822,6 +5976,9 @@ impl GameState {
         {
             return Err(GameError::NotALand(card_id));
         }
+        if let Some(e) = self.land_play_barred(p, card_id) {
+            return Err(e);
+        }
         // Serra Paragon's once-a-turn grant pays for the play only when no
         // unlimited permission (Crucible of Worlds) already does.
         let once_grant = if self.player_may_play_lands_from_graveyard(p) {
@@ -5843,6 +6000,8 @@ impl GameState {
             };
             if unlimited { None } else { self.graveyard_land_play_grant(p, Some(card_id)) }
         };
+        let buried = self.players[p].graveyard.iter().find(|c| c.id == card_id).cloned();
+        self.pay_land_toll(p, &buried.ok_or(GameError::NotALand(card_id))?)?;
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::NotALand(card_id))?;
         // Kaldring — a land played through an enters-tapped grant.
@@ -5947,12 +6106,22 @@ impl GameState {
         // CR 613.7d — its timestamp is its entry time; the dispatch restamps it.
         self.part_from_old_object(&card);
         card.battlefield_timestamp = self.next_timestamp();
+        // CR 614.12 — a land creature "would enter under an opponent's control" too (Gather Specimens on a Dryad Arbor).
+        let player = p;
+        let p = self.apply_etb_control_replacement(&card, player);
+        if p != player {
+            card.controller = p;
+        }
+        self.scale_entering_line(&mut card, p);
         self.battlefield.push(card);
         // CR 707.2 — "enter as a copy of any land" (Vesuva) is chosen as it
         // enters, before the as-enters replacements below, which then read
         // the copied card's (the token path's order).
         let mut copy_events = Vec::new();
-        self.apply_enters_as_copy(card_id, p, &mut copy_events);
+        if self.apply_enters_as_copy(card_id, p, &mut copy_events) && self.copy_entry_refused(card_id, p, false, &mut copy_events) {
+            copy_events.insert(0, GameEvent::LandPlayed { player: p, card_id, played: true, from_hand });
+            return Ok(copy_events);
+        }
         // CR 614.12 — a land drop is a battlefield entry, so as-enters
         // replacements run here before counters and ETBs (Cavern of Souls
         // names its type as it's played). A `wants_ui` controller is asked,
@@ -5971,11 +6140,11 @@ impl GameState {
                     remaining,
                 },
             }));
-            let mut out = vec![GameEvent::LandPlayed { player: p, card_id, played: true, from_hand }];
+            let mut out = vec![GameEvent::LandPlayed { player, card_id, played: true, from_hand }];
             out.append(&mut paid_events);
             return Ok(out);
         }
-        let mut out = vec![GameEvent::LandPlayed { player: p, card_id, played: true, from_hand }];
+        let mut out = vec![GameEvent::LandPlayed { player, card_id, played: true, from_hand }];
         out.append(&mut paid_events);
         out.append(&mut copy_events);
         out.append(&mut self.finish_land_entry(card_id, p));
@@ -6026,20 +6195,6 @@ impl GameState {
         out
     }
 
-    /// CR 702.138 — the filter an escaping card puts on the graveyard cards
-    /// it exiles (`CardDefinition::escape_exile_filter`, Helbrute).
-    pub(crate) fn escape_exile_filter_of(
-        &self,
-        p: usize,
-        card_id: CardId,
-    ) -> Option<crate::card::SelectionRequirement> {
-        self.players[p]
-            .graveyard
-            .iter()
-            .find(|c| c.id == card_id)
-            .and_then(|c| c.definition.escape_exile_filter.clone())
-    }
-
     /// CR 614 — a permanent printed `enters_under_opponent_control` enters
     /// under the control of an opponent its owner chooses.
     pub(crate) fn apply_enters_under_opponent_control(&mut self, card_id: CardId) {
@@ -6066,7 +6221,7 @@ impl GameState {
     /// [`fire_self_etb_triggers`](Self::fire_self_etb_triggers).
     pub(crate) fn apply_enters_tapped_replacement(&mut self, card_id: CardId) {
         use crate::effect::StaticEffect;
-        use crate::game::layers::{AffectedPermanents, affected_includes};
+        use crate::game::layers::affected_includes;
         let Some(idx) = self.battlefield.iter().position(|c| c.id == card_id) else {
             return;
         };
@@ -6146,7 +6301,7 @@ impl GameState {
         // board without one, which is nearly every board.
         let etb_scan: &[crate::card::CardInstance] =
             if self.battlefield.has_etb_static() { &self.battlefield } else { &[] };
-        for src in etb_scan {
+        for src in etb_scan.iter().chain(self.command_zone_sources()) {
             if src.id == card_id {
                 continue;
             }
@@ -6180,15 +6335,7 @@ impl GameState {
                     }
                     continue;
                 };
-                // Team-aware: fill `friendly_seats` like gather_continuous_effects.
-                if let AffectedPermanents::AllOpponents { source_controller, friendly_seats, .. } =
-                    &mut affected
-                    && friendly_seats.is_empty()
-                {
-                    let mut seats = self.teammates(*source_controller);
-                    seats.push(*source_controller);
-                    *friendly_seats = seats;
-                }
+                self.spare_teammates(&mut affected);
                 if affected_includes(&affected, src.id, &self.battlefield[idx]) {
                     should_tap = true;
                     break;
@@ -6306,14 +6453,6 @@ impl GameState {
         let loyalty = (c.definition.is_planeswalker() && c.definition.base_loyalty > 0)
             .then_some(c.definition.base_loyalty);
         let defense = (c.definition.is_battle() && c.definition.defense > 0).then_some(c.definition.defense);
-        // CR 702.32a / 702.63a — a copied (or copy-granted) fading or
-        // vanishing enters with its counters.
-        let fade_or_time = c.definition.keywords.iter().find_map(|k| match k {
-            crate::card::Keyword::Fading(n) => Some((CounterType::Fade, *n)),
-            crate::card::Keyword::Vanishing(n) => Some((CounterType::Time, *n)),
-            _ => None,
-        });
-        let fresh = fade_or_time.filter(|&(kind, n)| n > 0 && c.counter_count(kind) == 0);
         // CR 306.5b / 310.4b / 614.16 — entering with loyalty or defense is a
         // placement: the replacement chain scales it (Doubling Season under
         // Spark Double copying a walker). Solemnity doesn't reach either type.
@@ -6329,9 +6468,6 @@ impl GameState {
             if let Some(n) = defense {
                 c.counters.insert(CounterType::Defense, n);
             }
-        }
-        if let Some((kind, n)) = fresh {
-            self.place_counters(card_id, kind, n);
         }
     }
 
@@ -6358,7 +6494,7 @@ impl GameState {
     /// rather than toughness.
     pub(crate) fn lethal_damage_by_power(&self, card_id: CardId) -> bool {
         use crate::effect::StaticEffect;
-        use crate::game::layers::{AffectedPermanents, affected_includes};
+        use crate::game::layers::affected_includes;
         let Some(target) = self.battlefield_find(card_id) else { return false };
         for src in &self.battlefield {
             for sa in self.live_statics(src) {
@@ -6368,14 +6504,7 @@ impl GameState {
                 let Some(mut affected) = super::selector_to_affected(applies_to, src) else {
                     continue;
                 };
-                if let AffectedPermanents::AllOpponents { source_controller, friendly_seats, .. } =
-                    &mut affected
-                    && friendly_seats.is_empty()
-                {
-                    let mut seats = self.teammates(*source_controller);
-                    seats.push(*source_controller);
-                    *friendly_seats = seats;
-                }
+                self.spare_teammates(&mut affected);
                 if affected_includes(&affected, src.id, target) {
                     return true;
                 }
@@ -6605,6 +6734,8 @@ impl GameState {
                         _ => None,
                     }
                 }));
+                let aims: Vec<Target> = auto_target.iter().chain(additional.iter()).cloned().collect();
+                became.extend(self.note_crime(controller, &aims));
                 self.dispatch_triggers_for_events(&became);
             }
         }
@@ -6633,60 +6764,33 @@ impl GameState {
             // `may_cast_back_from_graveyard` permission, hop it into hand for
             // the normal back-face cast pipeline (the Muldrotha idiom),
             // consuming the permission. Restore it to the graveyard on failure.
-            let gy_pos = self.players[p].graveyard.iter().position(|c| {
-                c.id == card_id
-                    && c.may_cast_back_from_graveyard
-                    && c.definition.back_face.is_some()
-            });
-            if gy_pos.is_some()
-                && let Some(mut card) = Self::take_card(&mut self.players[p].graveyard, card_id)
-            {
-                card.may_cast_back_from_graveyard = false; // one-shot
-                self.players[p].hand.push(card);
-                let mut r = self.cast_spell_back_face(card_id, target, additional_targets, mode, x_value);
-                if r.is_err()
-                    && let Some(card) = Self::take_card(&mut self.players[p].hand, card_id)
-                {
-                    self.players[p].send_to_graveyard(card);
-                }
-                if let Ok(evs) = &mut r {
-                    self.note_left_graveyard(p, card_id, evs);
-                }
-                return r;
+            if self.players[p].graveyard.iter().any(|c| {
+                c.id == card_id && c.may_cast_back_from_graveyard && c.definition.back_face.is_some()
+            }) {
+                return self.cast_out_of_graveyard(p, p, card_id, |c| c.may_cast_back_from_graveyard = false, |g| {
+                    g.cast_spell_back_face(card_id, target, additional_targets, mode, x_value)
+                }, |_, _| {});
             }
             return Err(GameError::CardNotInHand(card_id));
         }
-        // Snapshot the front-face definition and look up the back face: a
-        // rejected cast returns the card to hand with the swapped back face,
-        // so restore the front here (or one failed back-face cast burns the
-        // front face for the game).
-        let (front_def, back_def) = {
-            let card = self
-                .players[p]
-                .hand
-                .iter()
-                .find(|c| c.id == card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            let back = match card.definition.back_face.clone() {
-                Some(b) => *b,
-                None => return Err(GameError::NotALand(card_id)),
-            };
-            // CR 712.2 / 202.1a — a transforming DFC's back face prints no
-            // mana cost (a {0} back is `[Generic(0)]`, not empty), and only
-            // a modal DFC is cast by its back face; without this Insectile
-            // Aberration or Jace, Telepath Unbound was cast from hand free.
-            if back.cost.symbols.is_empty() {
-                return Err(GameError::NoManaCost);
-            }
-            (card.definition.arc(), back)
-        };
-        // Swap the in-hand definition to the back face in place. The
-        // hand card's back_face slot is kept (it points at the back
-        // we just installed), so a later restore can flip back without
-        // a second catalog lookup.
-        if let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == card_id) {
-            c.set_definition(std::sync::Arc::new(back_def));
+        let card = self.players[p].hand.iter_mut().find(|c| c.id == card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        // CR 712.2 / 202.1a — a transforming DFC's back face prints no
+        // mana cost (a {0} back is `[Generic(0)]`, not empty), and only
+        // a modal DFC is cast by its back face; without this Insectile
+        // Aberration or Jace, Telepath Unbound was cast from hand free.
+        match card.definition.back_face.as_ref() {
+            None => return Err(GameError::NotALand(card_id)),
+            Some(back) if back.cost.symbols.is_empty() => return Err(GameError::NoManaCost),
+            Some(_) => {}
         }
+        let printed = card.definition.back_face.as_ref().map(|b| b.cost.clone()).unwrap_or_default();
+        // A permission to cast it from exile bills the face being cast (CR 712.11).
+        let billed = super::cast_cost::face_cost_from_exile(card, &printed);
+        let front = card.granted_alt_cast_cost_eot.clone();
+        if front.is_some() {
+            card.granted_alt_cast_cost_eot = Some(billed);
+        }
+        card.play_back_face();
         // Delegate to the regular cast path. The back face's cost,
         // type, target filters, and effect now drive validation.
         // Tag the cast face so the SpellCast event surfaces it.
@@ -6699,7 +6803,10 @@ impl GameState {
         if result.is_err()
             && let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == card_id)
         {
-            c.set_definition(front_def);
+            c.revert_transform();
+            if front.is_some() {
+                c.granted_alt_cast_cost_eot = front;
+            }
         }
         result
     }
@@ -6776,21 +6883,7 @@ impl GameState {
             {
                 return Err(GameError::CardNotInHand(card_id));
             }
-            let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let mut r = self.cast_mutate(card_id, host, on_top, x_value);
-            self.casting_hop = None;
-            if r.is_err()
-                && let Some(card) = Self::take_card(&mut self.players[p].hand, card_id)
-            {
-                self.players[p].send_to_graveyard(card);
-            }
-            if let Ok(evs) = &mut r {
-                self.note_left_graveyard(p, card_id, evs);
-            }
-            return r;
+            return self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| g.cast_mutate(card_id, host, on_top, x_value), |_, _| {});
         }
         let from_command = !self.players[p].has_in_hand(card_id)
             && self.players[p].commanders.contains(&card_id)
@@ -6965,7 +7058,7 @@ impl GameState {
         {
             let p = self.priority.player_with_priority;
             if let Some(c) = self.players[p].hand.iter().find(|c| c.id == card_id) {
-                if c.definition.no_mana_cost && self.casting_hop != Some((card_id, crate::game::HopFrom::Exile)) {
+                if c.definition.no_mana_cost && !self.lent_for_another_cost(c) {
                     return Err(GameError::NoManaCost);
                 }
                 if c.definition.is_land() {
@@ -7041,6 +7134,11 @@ impl GameState {
                 // No X at all: the ordinary cast's own error names what is missing.
                 if let Some(max) = max {
                     let source_name = card.definition.name.to_string();
+                    let def = card.definition.arc();
+                    let act = GameAction::CastSpell { card_id, target: target.clone(), additional_targets: additional_targets.clone(), mode, x_value: None };
+                    if self.pose_card_that_names_x(&act, &def.effect, mode, max)? {
+                        return Ok(vec![]);
+                    }
                     self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
                         decision: crate::decision::Decision::ChooseAmount {
                             source: card_id,
@@ -7107,7 +7205,8 @@ impl GameState {
                     self.offboard_slot0_optional(&c.definition.effect, mode, x_value, card_id, &candidates)
                 });
                 if !skip {
-                    if candidates.is_empty() {
+                    let wanted = self.find_card_anywhere(card_id).map_or(1, |c| cards_wanted(&c.definition.effect, mode, x_value));
+                    if candidates.len() < wanted {
                         return Err(GameError::SelectionRequirementViolated);
                     }
                     self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
@@ -7140,9 +7239,7 @@ impl GameState {
         }
         // Multi-target spells: bind the next missing slot (see
         // `pose_extra_cast_target`).
-        if self.pose_extra_cast_target(card_id, &target, &additional_targets, mode, x_value, |card_id, target, additional_targets, mode, x_value| {
-            GameAction::CastSpell { card_id, target, additional_targets, mode, x_value }
-        }) {
+        if self.pose_own_later_target(GameAction::CastSpell { card_id, target: target.clone(), additional_targets: additional_targets.clone(), mode, x_value }) {
             return Ok(vec![]);
         }
         // Coram, the Undertaker — a card milled into ANY graveyard this turn.
@@ -7174,46 +7271,9 @@ impl GameState {
         if !self.players[p].hand.iter().any(|c| c.id == card_id)
             && self.graveyard_creature_cast_available(p, card_id)
         {
-            let at = self.graveyard_index(p, card_id);
-            let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let mut r = self.cast_spell_with_convoke(
-                card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
-            );
-            self.casting_hop = None;
-            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
-                return r;
-            }
-            match &mut r {
-                Err(_) => {
-                    if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        self.players[p].send_to_graveyard(card);
-                    }
-                }
-                Ok(evs) => {
-                    self.note_left_graveyard(p, card_id, evs);
-                    self.players[p].graveyard_creature_cast_turn = None;
-                    // The Tomb of Aclazotz — the spell enters with a finality
-                    // counter and is the rider's type in addition.
-                    if let Some(t) = self.players[p].graveyard_creature_cast_rider.take() {
-                        for item in self.stack.iter_mut() {
-                            if let StackItem::Spell { card, .. } = item
-                                && card.id == card_id
-                            {
-                                card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
-                                let def = card.definition_make_mut();
-                                if !def.subtypes.creature_types.contains(&t) {
-                                    def.subtypes.creature_types.push(t);
-                                }
-                            }
-                        }
-                    }
-                    self.entered_from_graveyard_this_turn.insert(card_id);
-                }
-            }
-            return r;
+            return self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default())
+            }, |g, _| g.spend_graveyard_creature_cast(p, card_id));
         }
         // Noctis — cast a covered spell from your graveyard by paying the
         // static's life surcharge; it enters with a finality counter. Hop the
@@ -7225,33 +7285,9 @@ impl GameState {
             })
             && let Some(life) = self.graveyard_cast_life_surcharge(p, card_id)
         {
-            let at = self.graveyard_index(p, card_id);
-            let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let mut r = self.cast_spell_with_convoke(
-                card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
-            );
-            self.casting_hop = None;
-            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
-                return r;
-            }
-            match &mut r {
-                Err(_) => {
-                    if let Some(mut card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        card.pending_etb_counters.clear();
-                        self.players[p].send_to_graveyard(card);
-                    }
-                }
-                Ok(evs) => {
-                    self.note_left_graveyard(p, card_id, evs);
-                    self.pay_life_cost(p, life);
-                    self.entered_from_graveyard_this_turn.insert(card_id);
-                }
-            }
-            return r;
+            return self.cast_out_of_graveyard(p, p, card_id, |c| c.pending_etb_counters.push((crate::card::CounterType::Finality, 1)), |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default())
+            }, |g, _| g.pay_life_cost(p, life));
         }
         // Osteomancer Adept — cast a creature spell from your graveyard by
         // foraging in addition to its other costs; it enters with a finality
@@ -7286,37 +7322,15 @@ impl GameState {
                 return Ok(vec![]);
             }
             let picks = take_opt_scratch!(self.pending_cast_forage);
-            let at = self.graveyard_index(p, card_id);
-            let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let r = self.cast_spell_with_convoke(
-                card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
-            );
-            self.casting_hop = None;
-            // Suspended for the spell's own cost ask: the forage pick waits
-            // for the replay with it.
-            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
-                self.scratch.pending_cast_forage = picks;
-                return r;
+            let held = picks.clone();
+            let r = self.cast_out_of_graveyard(p, p, card_id, |c| c.pending_etb_counters.push((crate::card::CounterType::Finality, 1)), |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default())
+            }, |g, evs| evs.append(&mut g.pay_forage_picked(p, picks)));
+            // Suspended for the spell's own cost ask: the forage pick waits for the replay with it.
+            if r.is_ok() && self.pending_decision.is_some() && self.players[p].graveyard.iter().any(|c| c.id == card_id) {
+                self.scratch.pending_cast_forage = held;
             }
-            match r {
-                Err(e) => {
-                    if let Some(mut card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        card.pending_etb_counters.clear();
-                        self.players[p].send_to_graveyard(card);
-                    }
-                    return Err(e);
-                }
-                Ok(mut evs) => {
-                    self.note_left_graveyard(p, card_id, &mut evs);
-                    evs.append(&mut self.pay_forage_picked(p, picks));
-                    self.entered_from_graveyard_this_turn.insert(card_id);
-                    return Ok(evs);
-                }
-            }
+            return r;
         }
         // Exploration Broodship's {8+} band — once during each of your turns,
         // cast a permanent spell from your graveyard by sacrificing a land in
@@ -7326,51 +7340,11 @@ impl GameState {
         if !self.players[p].hand.iter().any(|c| c.id == card_id)
             && let Some((grant, sacrifice)) = self.graveyard_sac_cast_grant(p, card_id)
         {
-            let at = self.graveyard_index(p, card_id);
-            let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let r = self.cast_spell_with_convoke(
-                card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
-            );
-            self.casting_hop = None;
-            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
-                return r;
-            }
-            match r {
-                Err(e) => {
-                    if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        self.players[p].send_to_graveyard(card);
-                    }
-                    return Err(e);
-                }
-                Ok(mut evs) => {
-                    if !self.players[p].hand.iter().any(|c| c.id == card_id) {
-                        self.note_left_graveyard(p, card_id, &mut evs);
-                        self.players[p].graveyard_sac_cast_sources_this_turn.push(grant);
-                        if self.graveyard_grant_exiles(grant) {
-                            self.mark_spell_exiles_on_resolve(card_id);
-                        }
-                        if self.graveyard_grant_enters_tapped(grant) {
-                            self.graveyard_cast_enters_tapped.insert(card_id);
-                        }
-                        if self.graveyard_grant_finality(grant) {
-                            self.stamp_spell_finality(card_id);
-                        }
-                        if let Some(crate::effect::GraveyardPlayRider::PerpetualRat) = self.graveyard_play_rider_of(grant) {
-                            self.make_perpetual_rat(card_id);
-                        } else if let Some(rider) = self.graveyard_play_rider_of(grant) {
-                            self.graveyard_play_riders.push((card_id, rider));
-                        }
-                        if let Some(sacrifice) = &sacrifice {
-                            evs.append(&mut self.sacrifice_for_graveyard_cast(p, grant, sacrifice));
-                        }
-                        self.entered_from_graveyard_this_turn.insert(card_id);
-                    }
-                    return Ok(evs);
-                }
-            }
+            return self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default())
+            }, |g, evs| {
+                g.spend_graveyard_grant(p, card_id, grant, sacrifice.as_ref(), evs)
+            });
         }
         // Bolas's Citadel — cast a spell off the library top paying life equal
         // to its mana value instead of its mana cost. Hop to hand, pay life,
@@ -7474,6 +7448,9 @@ impl GameState {
                 self.cast_from_zone_blocked(p, &c.definition, crate::card::Zone::Library)
             })
             && self.library_top_playable(p, card_id)
+            && self.players[p].library.first().is_some_and(|c| {
+                !c.definition.cost.has_x() || self.library_top_covers(p, &with_x_paid(c, x_value.unwrap_or(0)))
+            })
         {
             let capped = self.library_top_capped_source(p, card_id);
             // Into the Pit: pick the sacrifice now (the seat's decider; the
@@ -7539,11 +7516,32 @@ impl GameState {
     /// permission can cast now.
     pub(crate) fn graveyard_creature_cast_available(&self, p: usize, card_id: CardId) -> bool {
         self.graveyard_creature_cast_live(p)
-            && self.players[p].graveyard.iter().any(|c| {
-                c.id == card_id
-                    && self.computed_is_creature(c)
-                    && !self.cast_from_zone_blocked(p, &c.definition, crate::card::Zone::Graveyard)
-            })
+            && self.players[p].graveyard.iter().any(|c| c.id == card_id && self.graveyard_creature_cast_for(p, c))
+    }
+
+    /// [`Self::graveyard_creature_cast_available`] for `card` as the spell it would be (`lent_cast.rs`).
+    pub(crate) fn graveyard_creature_cast_for(&self, p: usize, card: &CardInstance) -> bool {
+        self.graveyard_creature_cast_live(p)
+            && self.computed_is_creature(card)
+            && !self.cast_from_zone_blocked(p, &card.definition, crate::card::Zone::Graveyard)
+    }
+
+    /// `card_id` was cast by Chainer's or The Tomb of Aclazotz's permission: it is used, and the Tomb's spell enters
+    /// with a finality counter and is the rider's type in addition.
+    pub(crate) fn spend_graveyard_creature_cast(&mut self, p: usize, card_id: CardId) {
+        self.players[p].graveyard_creature_cast_turn = None;
+        let Some(t) = self.players[p].graveyard_creature_cast_rider.take() else { return };
+        for item in self.stack.iter_mut() {
+            if let StackItem::Spell { card, .. } = item
+                && card.id == card_id
+            {
+                card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
+                let def = card.bake_grant();
+                if !def.subtypes.creature_types.contains(&t) {
+                    def.subtypes.creature_types.push(t);
+                }
+            }
+        }
     }
 
     /// When `card_id` sits in `p`'s graveyard on `p`'s turn and a
@@ -7556,9 +7554,13 @@ impl GameState {
         p: usize,
         card_id: CardId,
     ) -> Option<Option<crate::card::CardType>> {
+        self.graveyard_cast_type_for(p, self.players[p].graveyard.iter().find(|c| c.id == card_id)?)
+    }
+
+    /// [`Self::graveyard_cast_type_available`] for `card` as the spell it would be (`lent_cast.rs`).
+    pub(crate) fn graveyard_cast_type_for(&self, p: usize, card: &CardInstance) -> Option<Option<crate::card::CardType>> {
         use crate::card::CardType;
         use crate::effect::StaticEffect;
-        let card = self.players[p].graveyard.iter().find(|c| c.id == card_id)?;
         // "You may cast this card from your graveyard" — the card's own (Hogaak).
         if self.live_statics(card).iter().any(|sa| {
             matches!(
@@ -7679,12 +7681,17 @@ impl GameState {
         p: usize,
         card_id: CardId,
     ) -> Option<(CardId, Option<crate::card::SelectionRequirement>)> {
+        self.graveyard_cast_source(p, self.players[p].graveyard.iter().find(|c| c.id == card_id)?)
+    }
+
+    /// [`Self::graveyard_sac_cast_grant`] for `card` as the spell it would be: a face of a buried card (`buried_faces.rs`).
+    pub(crate) fn graveyard_cast_source(
+        &self,
+        p: usize,
+        card: &CardInstance,
+    ) -> Option<(CardId, Option<crate::card::SelectionRequirement>)> {
         use crate::effect::StaticEffect;
-        if !self.on_active_team(p) {
-            return None;
-        }
-        let card = self.players[p].graveyard.iter().find(|c| c.id == card_id)?;
-        if self.cast_from_zone_blocked(p, &card.definition, crate::card::Zone::Graveyard) {
+        if !self.on_active_team(p) || self.cast_from_zone_blocked(p, &card.definition, crate::card::Zone::Graveyard) {
             return None;
         }
         let used = &self.players[p].graveyard_sac_cast_sources_this_turn;
@@ -7723,7 +7730,7 @@ impl GameState {
                         StaticEffect::GraveyardCastOncePerTurn { filter, mv_at_most_counters, .. }
                             if self.evaluate_requirement_on_card(filter, card, p)
                                 && mv_at_most_counters
-                                    .is_none_or(|k| card.definition.cost.cmc() <= c.counter_count(k)) =>
+                                    .is_none_or(|k| self.zone_mana_value(card) <= c.counter_count(k)) =>
                         {
                             Some((c.id, None))
                         }
@@ -7735,6 +7742,35 @@ impl GameState {
                         _ => None,
                     })
             })
+    }
+
+    /// `card_id` was cast by the once-a-turn permission of `grant`: it is used, and its riders are the spell's.
+    pub(crate) fn spend_graveyard_grant(
+        &mut self,
+        p: usize,
+        card_id: CardId,
+        grant: CardId,
+        sacrifice: Option<&crate::card::SelectionRequirement>,
+        events: &mut Vec<GameEvent>,
+    ) {
+        self.players[p].graveyard_sac_cast_sources_this_turn.push(grant);
+        if self.graveyard_grant_exiles(grant) {
+            self.mark_spell_exiles_on_resolve(card_id);
+        }
+        if self.graveyard_grant_enters_tapped(grant) {
+            self.graveyard_cast_enters_tapped.insert(card_id);
+        }
+        if self.graveyard_grant_finality(grant) {
+            self.stamp_spell_finality(card_id);
+        }
+        if let Some(crate::effect::GraveyardPlayRider::PerpetualRat) = self.graveyard_play_rider_of(grant) {
+            self.make_perpetual_rat(card_id);
+        } else if let Some(rider) = self.graveyard_play_rider_of(grant) {
+            self.graveyard_play_riders.push((card_id, rider));
+        }
+        if let Some(sacrifice) = sacrifice {
+            events.append(&mut self.sacrifice_for_graveyard_cast(p, grant, sacrifice));
+        }
     }
 
     /// Kess, Dissident Mage — does the graveyard-cast grant on `grant` exile
@@ -7861,7 +7897,7 @@ impl GameState {
 
     /// CR 702.34a's rider on a spell just cast: stamp it so the resolver
     /// exiles it rather than putting it into its owner's graveyard.
-    fn mark_spell_exiles_on_resolve(&mut self, card_id: CardId) {
+    pub(crate) fn mark_spell_exiles_on_resolve(&mut self, card_id: CardId) {
         for si in self.stack.iter_mut() {
             if let StackItem::Spell { card, .. } = si
                 && card.id == card_id
@@ -8015,22 +8051,37 @@ impl GameState {
     /// Xanathar, Guild Kingpin — the seat whose library top `card_id` is,
     /// when `p` holds this turn's permission to play that seat's top card.
     pub fn foreign_library_top_seat(&self, p: usize, card_id: CardId) -> Option<usize> {
-        self.players[p].may_play_library_top_of.iter().copied().find(|&q| {
+        let on_top = |q: usize| {
             q != p && self.players.get(q).is_some_and(|pl| pl.library.first().is_some_and(|c| c.id == card_id))
+        };
+        self.players[p].may_play_library_top_of.iter().copied().find(|&q| on_top(q)).or_else(|| {
+            self.may_play_any_library_top(p).then(|| self.living_seats().find(|&q| on_top(q)))?
         })
     }
 
     /// CR 401.6 — true when `card_id` is the top card of `p`'s library and a
     /// `PlayFromLibraryTop` static `p` controls covers it.
     pub fn library_top_playable(&self, p: usize, card_id: CardId) -> bool {
-        use crate::effect::StaticEffect;
         let Some(card) = self.players[p].library.first() else { return false };
-        if card.id != card_id {
-            return false;
-        }
+        // CR 202.3e — an {X} card is castable if some X is one the grant covers.
+        card.id == card_id
+            && (self.library_top_covers(p, card)
+                || card.definition.cost.has_x() && (1..=20).any(|x| self.library_top_covers(p, &with_x_paid(card, x))))
+    }
+
+    /// [`library_top_playable`](Self::library_top_playable) of `card`, the top one as it would be cast.
+    fn library_top_covers(&self, p: usize, card: &crate::card::CardInstance) -> bool {
+        use crate::effect::StaticEffect;
         // CR 401.6 — turn-scoped "play lands and cast spells from the top of
         // your library" grant (The Belligerent) covers any top card.
         if self.players[p].play_from_top_this_turn {
+            return true;
+        }
+        // Temporal Aperture — the revealed land; its spells go by the grant (free).
+        if card.definition.is_land() && card.may_play_until.is_some_and(|m| m.player == p && !m.cast_only) {
+            return true;
+        }
+        if self.may_play_any_library_top(p) {
             return true;
         }
         // Chittering Illuminator — the top card says so itself.
@@ -8130,7 +8181,7 @@ impl GameState {
     /// A library-top grant's `filter` against `card`, its source-relative
     /// leaves concretized against the granting permanent `src` first —
     /// Realmwalker's chosen type, Cemetery Illuminator's exiled card types.
-    fn library_top_grant_covers(
+    pub(crate) fn library_top_grant_covers(
         &self,
         filter: &crate::card::SelectionRequirement,
         src: &crate::card::CardInstance,
@@ -8382,6 +8433,15 @@ impl GameState {
         out
     }
 
+    /// CR 601.2c before 601.2h — targets are chosen before costs are paid, so the
+    /// permanent sacrificed may be one the spell is aimed at: it goes once cast.
+    fn sacrifice_aimed_at(&mut self, id: CardId, who: usize, events: &mut Vec<GameEvent>) -> Result<(), GameError> {
+        // Spent on the way (a mana ability), it can't pay twice.
+        self.battlefield_find(id).filter(|c| c.controller == who).ok_or(GameError::InvalidTarget)?;
+        self.sacrifice_as_cost(id, who, events);
+        Ok(())
+    }
+
     /// CR 702.153 — cast a spell paying its optional Casualty cost. The named
     /// creature (controlled by the caster, power ≥ the casualty number) is
     /// sacrificed as an additional cost before the spell is put on the stack;
@@ -8442,20 +8502,17 @@ impl GameState {
         // Pay the casualty cost (CR 601.2b additional cost): sacrifice now; its
         // own death triggers are parked and go on the stack above the spell
         // (CR 603.3).
-        if let Some(c) = self.dying_snapshot(sacrifice) {
-            self.died_card_snapshots.insert(sacrifice, c);
-            self.scratch.death_snapshot_hold = true;
+        let mut events = Vec::new();
+        let aimed_at = aims_at(sacrifice, &target, &additional_targets);
+        if !aimed_at {
+            self.sacrifice_as_cost(sacrifice, p, &mut events);
         }
-        let mut events = vec![
-            GameEvent::CreatureSacrificed { card_id: sacrifice, who: p },
-            GameEvent::CreatureDied { card_id: sacrifice },
-            GameEvent::PermanentSacrificed { card_id: sacrifice, who: p },
-        ];
-        let mut die = self.remove_to_graveyard_as_cost(sacrifice);
-        events.append(&mut die);
         // Cast the spell normally, then copy it on the stack (CR 702.153a).
         let mut cast_events = self.cast_spell(card_id, target, additional_targets, mode, x_value)?;
         events.append(&mut cast_events);
+        if aimed_at {
+            self.sacrifice_aimed_at(sacrifice, p, &mut events)?;
+        }
         self.cast_copies(p, card_id, 1, rewrite.then_some(sac_power), &mut events);
         Ok(events)
     }
@@ -8493,7 +8550,7 @@ impl GameState {
             .hand
             .iter()
             .find(|c| c.id == card_id)
-            .and_then(|c| c.definition.squad_cost().cloned())
+            .and_then(|c| self.squad_cost_for(p, c))
             .ok_or(GameError::CardNotInHand(card_id))?;
         // The squad cost is part of the total cost, `times` times (CR 601.2f).
         let extra = self
@@ -8740,16 +8797,11 @@ impl GameState {
             return Err(GameError::InvalidTarget);
         }
         // Spell must have Conspire and at least one color (a colorless spell
-        // can never satisfy "shares a color" — CR 702.79b). It is cast from
-        // hand, or from exile off a may-play grant (Rassilon's conspire).
-        let in_hand = self.players[p].hand.iter().any(|c| c.id == card_id);
+        // can never satisfy "shares a color" — CR 702.79b).
         let spell_colors = self.players[p]
             .hand
             .iter()
             .find(|c| c.id == card_id)
-            .or_else(|| {
-                self.exile.iter().find(|c| c.id == card_id && c.may_play_until.is_some_and(|m| m.player == p))
-            })
             .filter(|c| self.spell_has_conspire(p, c))
             .map(|c| self.colors_here(c))
             .ok_or(GameError::CardNotInHand(card_id))?;
@@ -8769,11 +8821,7 @@ impl GameState {
         }
         // Tap both as the additional cost, then cast and copy once.
         self.tap_as_cost(&[c0, c1]);
-        let mut events = if in_hand {
-            self.cast_spell(card_id, target, additional_targets, mode, x_value)?
-        } else {
-            self.cast_from_zone_without_paying(card_id, target, additional_targets, mode, x_value)?
-        };
+        let mut events = self.cast_spell(card_id, target, additional_targets, mode, x_value)?;
         self.cast_copies(p, card_id, 1, None, &mut events);
         Ok(events)
     }
@@ -9022,6 +9070,20 @@ impl GameState {
         })
     }
 
+    /// CR 702.166a — may `p` sacrifice `c` to bargain?
+    pub(crate) fn bargains_away(&self, p: usize, c: &CardInstance) -> bool {
+        use crate::card::CardType::{Artifact, Enchantment};
+        let any = |s: &CardInstance| {
+            self.live_statics(s).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::ControllerBargainsAnyPermanent))
+        };
+        c.controller == p
+            && self.sacrificeable_for_cost(c)
+            && (c.is_token
+                || self.computed_has_card_type(c, Artifact)
+                || self.computed_has_card_type(c, Enchantment)
+                || self.battlefield.iter().any(|s| s.controller == p && any(s)))
+    }
+
     fn cast_spell_bargain_inner(
         &mut self,
         card_id: CardId,
@@ -9044,21 +9106,17 @@ impl GameState {
             return Err(GameError::CardNotInHand(card_id));
         }
         let mut events = Vec::new();
+        let aimed_at = sacrifice.is_some_and(|sac| aims_at(sac, &target, &additional_targets));
         // Pay the optional Bargain cost: sacrifice one artifact / enchantment /
         // token the caster controls.
         if let Some(sac) = sacrifice {
-            let ok = self.battlefield.iter().any(|c| {
-                c.id == sac
-                    && c.controller == p
-                    && self.sacrificeable_for_cost(c)
-                    && (self.computed_has_card_type(c, crate::card::CardType::Artifact)
-                        || self.computed_has_card_type(c, crate::card::CardType::Enchantment)
-                        || c.is_token)
-            });
+            let ok = self.battlefield_find(sac).is_some_and(|c| self.bargains_away(p, c));
             if !ok {
                 return Err(GameError::InvalidTarget);
             }
-            self.sacrifice_as_cost(sac, p, &mut events);
+            if !aimed_at {
+                self.sacrifice_as_cost(sac, p, &mut events);
+            }
             if let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == card_id) {
                 c.bargained = true;
             }
@@ -9080,6 +9138,9 @@ impl GameState {
         self.extra_cast_reduction = 0;
         let mut cast = cast?;
         events.append(&mut cast);
+        if let Some(sac) = sacrifice.filter(|_| aimed_at) {
+            self.sacrifice_aimed_at(sac, p, &mut events)?;
+        }
         Ok(events)
     }
 
@@ -9378,6 +9439,17 @@ impl GameState {
         mode: Option<usize>,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        let p = self.priority.player_with_priority;
+        let card = self.players[p].hand.iter().find(|c| c.id == card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        let all = card.definition.effect.entwined().unwrap_or_else(|| card.definition.effect.clone());
+        let named = target.iter().count() + additional_targets.len();
+        // CR 601.2c — every mode's targets.
+        if all.required_target_slots(None, x_value.unwrap_or(0), false).is_some_and(|n| named < usize::from(n)) {
+            return Err(GameError::TargetRequired);
+        }
+        if self.half_targets_violate(&all, target.as_ref(), &additional_targets, None, x_value, p, card_id) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         self.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags { entwine: true, ..Default::default() })
     }
 
@@ -9505,6 +9577,18 @@ impl GameState {
                     _ => None,
                 })
         })
+        .or_else(|| {
+            // Silverquill, the Disputant: every one of them.
+            let theirs = || self.battlefield.iter().filter(|c| c.controller == seat).flat_map(|c| self.live_statics(c));
+            (def.is_instant() || def.is_sorcery())
+                .then(|| {
+                    theirs().find_map(|sa| match sa.effect {
+                        crate::effect::StaticEffect::InstantsAndSorceriesHaveCasualty(n) => Some(n),
+                        _ => None,
+                    })
+                })
+                .flatten()
+        })
     }
 
     /// CR 702.36b — the generic mana a face-down cast costs `seat`: the flat
@@ -9544,6 +9628,30 @@ impl GameState {
         3u32.saturating_sub(reduction + turn_grant + first)
     }
 
+    /// CR 601.2f — what `card` cast face down costs `p`, `more` besides (a commander's tax): {3}, and what a colorless creature spell with
+    /// no name costs more or less (Sphere of Resistance, Ugin, the Ineffable, Trinisphere).
+    pub(crate) fn face_down_total_cost(&self, p: usize, card: &CardInstance, more: u32) -> crate::mana::ManaCost {
+        let mut spell = card.clone();
+        spell.turn_face_down();
+        let mut cost = crate::mana::ManaCost { symbols: vec![crate::mana::ManaSymbol::Generic(3 + more)] };
+        self.add_spell_taxes(p, &spell, None, &[], &mut cost);
+        cost.reduce_generic(3 - self.face_down_cast_cost(p) + cost_reduction_for_spell(self, p, &spell, None));
+        apply_colored_cost_statics(self, p, &spell, None, &mut cost);
+        apply_spell_cost_floor(self, &mut cost);
+        cost
+    }
+
+    /// The zone `card` is being cast from: the hand, or where [`Self::casting_hop`] took it.
+    fn stamp_cast_zone(&self, card: &mut CardInstance) {
+        use crate::game::HopFrom;
+        let hop = self.casting_hop.filter(|(id, _)| *id == card.id).map(|(_, from)| from);
+        card.cast_from_hand = hop.is_none();
+        card.cast_from_exile = hop == Some(HopFrom::Exile);
+        card.cast_from_library = hop == Some(HopFrom::LibraryTop);
+        card.cast_from_graveyard = hop == Some(HopFrom::Graveyard);
+        card.cast_from_command = hop == Some(HopFrom::CommandZone);
+    }
+
     /// CR 702.36b — cast a card with Morph face down as a 2/2 creature for {3}.
     /// The card is set face down (its real definition stashed) before going on
     /// the stack, so it's a nameless colorless 2/2 creature spell and enters the
@@ -9558,16 +9666,15 @@ impl GameState {
         // dispatcher's hop) still owes its tax.
         let commander_hop = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
         let (tax, tax_life) = if commander_hop { self.commander_tax_for(card) } else { (0, 0) };
-        // Morph is a creature cast: sorcery-speed timing.
-        if !self.can_cast_sorcery_speed(p) {
+        // A nameless creature spell (CR 708.4), to what lets spells be cast as though they had flash too.
+        let shown = Self::as_cast(card, &GameAction::CastFaceDown { card_id }).expect("a face-down spell");
+        if self.timing_bars(p, &shown) {
             return Err(GameError::SorcerySpeedOnly);
         }
         if !self.cost_life_payable(p, tax_life) {
             return Err(GameError::InsufficientLife);
         }
-        let cost = crate::mana::ManaCost {
-            symbols: vec![crate::mana::ManaSymbol::Generic(self.face_down_cast_cost(p) + tax)],
-        };
+        let cost = self.face_down_total_cost(p, card, tax);
         let forced_only = self.players[p].manual_mana;
         let kind = crate::mana::SpellKind {
             creature: true,
@@ -9577,10 +9684,11 @@ impl GameState {
             ..Default::default()
         };
         let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(p, &receipt, &kind);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         if commander_hop {
             self.pay_life_cost(p, tax_life);
             *self.commander_cast_count.entry(card_id).or_insert(0) += 1;
@@ -9589,10 +9697,7 @@ impl GameState {
             .players[p]
             .remove_from_hand(card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
-        if commander_hop {
-            card.cast_from_hand = false;
-            card.cast_from_command = true;
-        }
+        self.stamp_cast_zone(&mut card);
         card.turn_face_down();
         // Panoptic Projektor's discount is spent by this cast.
         if self.players[p].next_face_down_discount_this_turn != 0 {
@@ -9638,15 +9743,7 @@ impl GameState {
         if self.face_up_barred_by_attachment(card_id) {
             return None;
         }
-        // Karlov Watchdog — not on an opponent's turn with one in play.
-        if !self.same_team(self.active_player_idx, seat)
-            && self.battlefield.iter().any(|w| {
-                w.controller == self.active_player_idx
-                    && self.live_statics(w).iter().any(|sa| {
-                        matches!(sa.effect, crate::effect::StaticEffect::OpponentsCantTurnFaceUpOnYourTurn)
-                    })
-            })
-        {
+        if self.watchdog_keeps_face_down(seat) {
             return None;
         }
         // Morph / Megamorph / Disguise takes precedence; otherwise a
@@ -9684,7 +9781,13 @@ impl GameState {
             // A face-down Forest (Yedora), an Ixidron'd creature or a Missy
             // Cyberman is not a manifested card: only a morph-family cost
             // turns it up.
-            None if real.is_creature() && !c.definition.is_land() && !c.turn_up_by_morph_only => {
+            // No mana cost can't be paid (CR 118.6: a manifested Dryad Arbor).
+            None if real.is_creature()
+                && !real.is_land()
+                && !real.no_mana_cost
+                && !c.definition.is_land()
+                && !c.turn_up_by_morph_only =>
+            {
                 let mut cost = real.cost.clone();
                 cost.reduce_generic(u32::from(c.turn_up_discount));
                 Some(cost)
@@ -9693,12 +9796,21 @@ impl GameState {
         }
     }
 
-    /// The Equipment or Aura lending `host` an activated ability.
-    fn granting_attachment(&self, host: CardId) -> Option<CardId> {
-        let lends = |c: &CardInstance| {
-            c.definition.equipped_bonus.as_ref().is_some_and(|b| !b.activated_abilities.is_empty())
-        };
-        self.battlefield.iter().find(|c| c.attached_to == Some(host) && lends(c)).map(|c| c.id)
+    /// Karlov Watchdog — nothing of `seat`'s turns up on an opponent's turn with one in play.
+    fn watchdog_keeps_face_down(&self, seat: usize) -> bool {
+        !self.same_team(self.active_player_idx, seat)
+            && self.battlefield.iter().any(|w| {
+                w.controller == self.active_player_idx
+                    && self.live_statics(w).iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::OpponentsCantTurnFaceUpOnYourTurn)
+                    })
+            })
+    }
+
+    /// Something forbids turning `id` face up, by an effect or not.
+    pub(crate) fn cant_be_turned_face_up(&self, id: CardId) -> bool {
+        self.face_up_barred_by_attachment(id)
+            || self.battlefield_find(id).is_some_and(|c| self.watchdog_keeps_face_down(c.controller))
     }
 
     /// An attached Aura's "it can't be turned face up" (Unable to Scream).
@@ -9841,29 +9953,22 @@ impl GameState {
         if self.foretold_this_turn.contains(&card_id) {
             return Err(GameError::SorcerySpeedOnly);
         }
+        let card = self.exile[pos].clone();
+        if let Some(cast) = self.cast_naming_modes(&card, x_value) {
+            return cast;
+        }
         let foretell_cost =
             self.foretold_cast_cost(&self.exile[pos]).ok_or(GameError::SorcerySpeedOnly)?;
-        let is_instant = self.exile[pos].definition.is_instant_speed() || self.flash_granted_for(p, &self.exile[pos]);
-        let must_be_sorcery_speed = !is_instant || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &self.exile[pos]) {
             return Err(GameError::SorcerySpeedOnly);
         }
         self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), mode, false, x_value)?;
+        self.targets_counted(&self.exile[pos].definition.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
         self.spell_targets_legal(&self.exile[pos], p, target.as_ref(), &additional_targets)?;
         let foretold = self.exile[pos].clone();
         let owed = self.zone_cast_costs(p, &foretold, x_value, target.iter().count() + additional_targets.len())?;
-        let mut cost = if foretell_cost.has_x() {
-            foretell_cost.with_x_value(x_value.unwrap_or(0))
-        } else {
-            foretell_cost
-        };
-        self.add_spell_taxes(p, &self.exile[pos], target.as_ref(), &additional_targets, &mut cost);
-        let reduction =
-            cost_reduction_for_spell_full(self, p, &self.exile[pos], target.as_ref(), false, true);
-        if reduction > 0 {
-            cost.reduce_generic(reduction);
-        }
-        apply_colored_cost_statics(self, p, &foretold, target.as_ref(), &mut cost);
+        let mut cost = crate::game::cast_cost::x_filled(&foretold.definition, foretell_cost, x_value.unwrap_or(0));
+        self.settle_cast_cost(p, &self.exile[pos], (target.as_ref(), &additional_targets), x_value, crate::card::Zone::Exile, &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
         // The spell's own kind, so spend-restricted mana (Niko's "cast spells
@@ -9883,14 +9988,16 @@ impl GameState {
             }
         };
         self.record_assist(card_id, assist);
+        self.note_cast_payment_riders(p, &receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Re-locate by id: payment ran after `pos` was captured.
         let mut card = self.take_from_exile(card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.face_down = false;
         // CR 702.143a — a foretold card is cast from exile (Faldorn).
         card.cast_from_exile = true;
@@ -9936,24 +10043,9 @@ impl GameState {
         // a grant: hop the card into hand for this same pipeline, restore it
         // on failure, spend the grant on success.
         if !self.players[p].hand.iter().any(|c| c.id == card_id) && self.adventure_grant_live(p, card_id) {
-            let card = Self::take_card(&mut self.players[p].graveyard, card_id)
-                .ok_or(GameError::CardNotInHand(card_id))?;
-            self.players[p].hand.push(card);
-            self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
-            let mut r = self.cast_adventure(card_id, target, additional_targets, mode, x_value);
-            self.casting_hop = None;
-            match &mut r {
-                Err(_) => {
-                    if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
-                        self.players[p].send_to_graveyard(card);
-                    }
-                }
-                Ok(evs) => {
-                    self.note_left_graveyard(p, card_id, evs);
-                    self.players[p].adventure_graveyard_grants.retain(|&(c, _)| c != card_id)
-                }
-            }
-            return r;
+            return self.cast_out_of_graveyard(p, p, card_id, |_| {}, |g| {
+                g.cast_adventure(card_id, target, additional_targets, mode, x_value)
+            }, |g, _| g.players[p].adventure_graveyard_grants.retain(|&(c, _)| c != card_id));
         }
         let adv = self
             .players[p]
@@ -9967,8 +10059,7 @@ impl GameState {
         if self.players[p].cant_cast_noncreature_this_turn {
             return Err(GameError::CantCastNoncreature);
         }
-        let must_be_sorcery_speed = !adv.is_instant_speed() || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.half_timing_bars(p, card_id, &adv.cost, &adv.card_types) {
             return Err(GameError::SorcerySpeedOnly);
         }
         if self.half_targets_violate(&adv.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
@@ -9990,11 +10081,8 @@ impl GameState {
         if !extra.is_empty() && !self.additional_costs_payable(p, &extra) {
             return Err(GameError::SelectionRequirementViolated);
         }
-        let mut cost = if adv.cost.has_x() {
-            adv.cost.with_x_value(x_value.unwrap_or(0))
-        } else {
-            adv.cost.clone()
-        };
+        let printed = self.half_cost_where_it_is(p, card_id, &adv.cost);
+        let mut cost = if printed.has_x() { printed.with_x_value(x_value.unwrap_or(0)) } else { printed };
         // CR 903.8 — an Adventure cast from the command zone (on the
         // dispatcher's hop) owes the commander tax, ahead of the discounts.
         let commander_hop = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
@@ -10008,34 +10096,35 @@ impl GameState {
             }
         }
         // CR 601.2f / 716.3 — the Adventure spell's taxes and discounts.
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, Some(adv.name), &adv.cost, &adv.card_types);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
             self.announced_required_target(&probe, &adv.effect, target.as_ref(), mode, false, x_value)?;
+            self.targets_counted(&adv.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
+            kind = self.spell_kind_for(p, &probe);
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(p, &receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         let mut card = self.players[p].remove_from_hand(card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         if commander_hop {
             self.pay_life_cost(p, tax_life);
             *self.commander_cast_count.entry(card_id).or_insert(0) += 1;
         }
         // A hop through the hand (Muldrotha, Chainer, a library-top grant) is
         // a cast from the card's real zone, not from the hand.
-        card.cast_from_hand = self.casting_hop.is_none_or(|(id, _)| id != card_id);
-        card.cast_from_exile = false;
-        card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
-        card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
-        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
+        self.stamp_cast_zone(&mut card);
         card.adventuring = true;
         let mut events = receipt.auto_events;
         if !extra.is_empty() {
@@ -10080,50 +10169,40 @@ impl GameState {
         if self.players[p].cant_cast_noncreature_this_turn {
             return Err(GameError::CantCastNoncreature);
         }
-        let must_be_sorcery_speed = !omen.is_instant_speed() || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.half_timing_bars(p, card_id, &omen.cost, &omen.card_types) {
             return Err(GameError::SorcerySpeedOnly);
         }
         if self.half_targets_violate(&omen.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
-        let mut cost = if omen.cost.has_x() {
-            omen.cost.with_x_value(x_value.unwrap_or(0))
-        } else {
-            omen.cost.clone()
-        };
+        let printed = self.half_cost_where_it_is(p, card_id, &omen.cost);
+        let mut cost = if printed.has_x() { printed.with_x_value(x_value.unwrap_or(0)) } else { printed };
+        // The half's own line; Omen-restricted mana (Maelstrom of the Spirit Dragon) may fund it.
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, Some(omen.name), &omen.cost, &omen.card_types);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
             self.announced_required_target(&probe, &omen.effect, target.as_ref(), mode, false, x_value)?;
+            self.targets_counted(&omen.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
+            kind = crate::mana::SpellKind { omen: true, ..self.spell_kind_for(p, &probe) };
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        // The Omen half is a noncreature instant/sorcery cast; flag it so
-        // Omen-restricted mana (Maelstrom of the Spirit Dragon) may fund it.
-        let kind = crate::mana::SpellKind {
-            instant_or_sorcery: true,
-            casting_nonartifact_spell: true,
-            omen: true,
-            ..Default::default()
-        };
         let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(p, &receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         let mut card = self.players[p].remove_from_hand(card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         // A hop through the hand (Muldrotha, Chainer, a library-top grant) is
         // a cast from the card's real zone, not from the hand.
-        card.cast_from_hand = self.casting_hop.is_none_or(|(id, _)| id != card_id);
-        card.cast_from_exile = false;
-        card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
-        card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
-        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
+        self.stamp_cast_zone(&mut card);
         card.omen_casting = true;
         let mut events = receipt.auto_events;
         events.push(GameEvent::SpellCast { player: p, card_id, face: CastFace::Front });
@@ -10155,34 +10234,22 @@ impl GameState {
         let pos = self
             .exile
             .iter()
-            .position(|c| c.id == card_id && c.owner == p && (c.on_adventure || c.self_exile_castable()))
+            .position(|c| c.id == card_id && (c.adventure_of(p) || c.owner == p && c.self_exile_castable()))
             .ok_or(GameError::CardNotInHand(card_id))?;
         // An adventurer's creature half counts as cast from hand (the
         // existing tally); a "cast this card from exile" card doesn't.
         let was_adventure = self.exile[pos].on_adventure;
-        // CR 601 — Drannith Magistrate forbids casting from any non-hand zone.
-        if self.cast_from_zone_blocked(p, &self.exile[pos].definition, crate::card::Zone::Exile) {
-            return Err(GameError::CardNotInHand(card_id));
-        }
-        let is_instant = self.exile[pos].definition.is_instant_speed();
-        let must_be_sorcery_speed = !is_instant || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        // Drannith Magistrate, and what forbids the spell wherever it is cast from (Meddling Mage, an even mana value).
+        self.zone_cast_lock(p, card_id)?;
+        if self.timing_bars(p, &self.exile[pos]) {
             return Err(GameError::SorcerySpeedOnly);
         }
         self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), mode, false, x_value)?;
+        self.targets_counted(&self.exile[pos].definition.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
         self.spell_targets_legal(&self.exile[pos], p, target.as_ref(), &additional_targets)?;
         let base = self.exile[pos].definition.cost.clone();
-        let mut cost = if base.has_x() {
-            base.with_x_value(x_value.unwrap_or(0))
-        } else {
-            base
-        };
-        self.add_spell_taxes(p, &self.exile[pos], target.as_ref(), &additional_targets, &mut cost);
-        let reduction =
-            cost_reduction_for_spell_full(self, p, &self.exile[pos], target.as_ref(), false, true);
-        if reduction > 0 {
-            cost.reduce_generic(reduction);
-        }
+        let mut cost = crate::game::cast_cost::x_filled(&self.exile[pos].definition, base, x_value.unwrap_or(0));
+        self.settle_cast_cost(p, &self.exile[pos], (target.as_ref(), &additional_targets), x_value, crate::card::Zone::Exile, &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         // Tlincalli Hunter — once each turn, {0} for a creature cast from exile.
         let waive = cost.cmc() > 0 && self.free_exile_cast_waiver(p, &self.exile[pos]);
@@ -10190,18 +10257,21 @@ impl GameState {
             cost = crate::mana::ManaCost::default();
         }
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        let kind = self.spell_kind_for(p, &self.exile[pos]);
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(p, &receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         if waive {
             self.players[p].free_exile_cast_used_this_turn = true;
         }
         // Re-locate by id: payment ran after `pos` was captured.
         let mut card = self.take_from_exile(card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.on_adventure = false;
         card.adventuring = false;
         card.cast_from_hand = false;
@@ -10245,7 +10315,8 @@ impl GameState {
             .find(|c| c.id == card_id)
             .and_then(|c| c.definition.has_split().cloned())
             .ok_or(GameError::CardNotInHand(card_id))?;
-        if fused && !split.fuse {
+        // CR 702.102a — from the hand, and nowhere else.
+        if fused && (!split.fuse || self.casting_hop.is_some_and(|(id, _)| id == card_id)) {
             return Err(GameError::NotFusable);
         }
         // CR 702.127a — an Aftermath half can be cast only from the graveyard
@@ -10258,26 +10329,23 @@ impl GameState {
         if self.players[p].cant_cast_noncreature_this_turn {
             return Err(GameError::CantCastNoncreature);
         }
-        // Sorcery-speed gate: the (fused) cast is instant-speed only when
-        // every half being cast can be cast at instant speed.
-        let left_instant = self.players[p]
-            .hand
-            .iter()
-            .find(|c| c.id == card_id)
-            .map(|c| c.definition.card_types.contains(&CardType::Instant))
-            .unwrap_or(false);
-        let all_instant = if fused {
-            left_instant && split.right.is_instant_speed()
-        } else {
-            split.right.is_instant_speed()
-        };
-        let must_be_sorcery_speed = !all_instant || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        // The (fused) cast is instant-speed only when every half being cast can be cast at instant speed.
+        let left_bars = fused && self.players[p].hand.iter().find(|c| c.id == card_id).is_some_and(|c| self.timing_bars(p, c));
+        if left_bars || self.half_timing_bars(p, card_id, &split.right.cost, &split.right.card_types) {
             return Err(GameError::SorcerySpeedOnly);
+        }
+        // CR 702.102d — a fused spell's targets are the left half's, then the right's.
+        let left = self.players[p].hand.iter().find(|c| c.id == card_id).filter(|_| fused).map(|c| c.definition.effect.clone());
+        let announced = match left {
+            Some(left) => Effect::SlotGroups(vec![left, split.right.effect.clone()]),
+            None => split.right.effect.clone(),
+        };
+        if self.half_targets_violate(&announced, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
+            return Err(GameError::SelectionRequirementViolated);
         }
         // Build the cost: the right half's cost, plus the left half's cost
         // when fused (CR 702.102 — pay both costs).
-        let mut cost = split.right.cost.clone();
+        let mut cost = if fused { split.right.cost.clone() } else { self.half_cost_where_it_is(p, card_id, &split.right.cost) };
         if fused {
             let left_cost = self.players[p]
                 .hand
@@ -10292,6 +10360,7 @@ impl GameState {
         }
         // CR 601.2f / 709.3 — the half (or, fused, both halves: CR 702.102c)
         // is what the cost filters read.
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let mut types = split.right.card_types.clone();
             if fused {
@@ -10302,26 +10371,26 @@ impl GameState {
             // CR 101.2 / 601.2c — the locks and the target gate read the face
             // being cast (fused: both halves' colours, CR 702.102c).
             self.face_cast_lock(p, &probe)?;
-            self.announced_required_target(&probe, if fused { &card.definition.effect } else { &split.right.effect }, target.as_ref(), mode, false, x_value)?;
+            self.announced_required_target(&probe, &announced, target.as_ref(), mode, false, x_value)?;
+            self.targets_counted(&announced, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
+            kind = self.spell_kind_for(p, &probe);
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(p, &receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         let mut card = self.players[p].remove_from_hand(card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         // A hop through the hand (Muldrotha, Chainer, a library-top grant) is
         // a cast from the card's real zone, not from the hand.
-        card.cast_from_hand = self.casting_hop.is_none_or(|(id, _)| id != card_id);
-        card.cast_from_exile = false;
-        card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
-        card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
-        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
+        self.stamp_cast_zone(&mut card);
         card.split_cast = Some(if fused { 2 } else { 1 });
         let mut events = receipt.auto_events;
         events.push(GameEvent::SpellCast { player: p, card_id, face: CastFace::Front });
@@ -10367,24 +10436,28 @@ impl GameState {
         if self.players[p].cant_cast_noncreature_this_turn {
             return Err(GameError::CantCastNoncreature);
         }
-        let must_be_sorcery_speed =
-            !split.right.is_instant_speed() || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.half_timing_bars(p, card_id, &split.right.cost, &split.right.card_types) {
             return Err(GameError::SorcerySpeedOnly);
+        }
+        if self.half_targets_violate(&split.right.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
+            return Err(GameError::SelectionRequirementViolated);
         }
         let mut cost = if split.right.cost.has_x() {
             split.right.cost.with_x_value(x_value.unwrap_or(0))
         } else {
             split.right.cost.clone()
         };
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].graveyard.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, None, &split.right.cost, &split.right.card_types);
+            kind = self.spell_kind_for(p, &probe);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
             if self.cast_from_zone_blocked(p, &probe.definition, crate::card::Zone::Graveyard) {
                 return Err(GameError::CardNotInHand(card_id));
             }
             self.announced_required_target(&probe, &split.right.effect, target.as_ref(), mode, false, x_value)?;
+            self.targets_counted(&split.right.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, true, &mut cost);
         }
@@ -10398,22 +10471,18 @@ impl GameState {
             return Err(GameError::SelectionRequirementViolated);
         }
         let forced_only = self.players[p].manual_mana;
-        // The aftermath half is an instant or sorcery cast from the graveyard.
-        let kind = crate::mana::SpellKind {
-            instant_or_sorcery: true,
-            casting_nonartifact_spell: true,
-            from_graveyard: true,
-            ..Default::default()
-        };
+        kind.from_graveyard = true;
         let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(p, &receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Re-locate by id: payment ran after `pos` was captured.
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::CardNotInGraveyard(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.cast_from_hand = false;
         card.cast_from_graveyard = true;
         // A card cast from hand earlier this game still carries that flag.
@@ -10439,43 +10508,41 @@ impl GameState {
         Ok(events)
     }
 
-    /// CR 702.170 — plot a card from hand: pay its plot cost and exile it
-    /// face-up. Special action; main phase + empty stack only (sorcery speed).
-    pub(crate) fn plot_card(&mut self, card_id: CardId) -> Result<Vec<GameEvent>, GameError> {
-        let p = self.priority.player_with_priority;
-        // CR 702.170 — Fblthp, Lost on the Range grants the top card of your
-        // library plot for its mana cost; that card is plotted from the
-        // library rather than from hand.
-        let from_library_top = self.may_plot_from_library_top(p)
-            && self.players[p].library.first().is_some_and(|c| {
-                c.id == card_id && !c.definition.card_types.contains(&CardType::Land)
-            });
-        let mut cost = if from_library_top {
-            self.players[p].library[0].definition.cost.clone()
-        } else {
-            self.players[p]
-                .hand
-                .iter()
-                .find(|c| c.id == card_id)
-                .and_then(|c| c.definition.plot_cost.clone())
-                .ok_or(GameError::CardNotInHand(card_id))?
-        };
-        if !self.can_cast_sorcery_speed(p) {
-            return Err(GameError::SorcerySpeedOnly);
+    /// Fblthp, Lost on the Range — "the top card of your library has plot": is `card_id` that card of `p`'s?
+    fn plots_off_library_top(&self, p: usize, card_id: CardId) -> bool {
+        self.may_plot_from_library_top(p)
+            && self.players[p].library.first().is_some_and(|c| c.id == card_id && !c.definition.is_land())
+    }
+
+    /// CR 702.170a — what `p` pays to plot `card_id`; `None` if they can't.
+    pub(crate) fn plot_total(&self, p: usize, card_id: CardId) -> Option<crate::mana::ManaCost> {
+        if self.plots_off_library_top(p, card_id) {
+            // One with plot of its own may be plotted for either cost (Fblthp's ruling): the cheaper.
+            let def = &self.players[p].library[0].definition;
+            let own = def.plot_cost.as_ref().filter(|own| own.cmc() < def.cost.cmc());
+            return Some(own.unwrap_or(&def.cost).clone());
         }
+        let mut cost = self.players[p].hand.iter().find(|c| c.id == card_id)?.definition.plot_cost.clone()?;
         // Doc Aurlock — "Plotting cards from your hand costs {2} less."
-        let plot_reduction: u32 = self
+        let less: u32 = self
             .battlefield
             .iter()
             .filter(|s| s.controller == p)
             .flat_map(|s| self.live_statics(s))
-            .filter_map(|sa| match sa.effect {
-                crate::effect::StaticEffect::PlotCostReduction { amount } => Some(amount),
-                _ => None,
-            })
+            .map(|sa| if let crate::effect::StaticEffect::PlotCostReduction { amount } = sa.effect { amount } else { 0 })
             .sum();
-        if plot_reduction > 0 {
-            cost.reduce_generic(plot_reduction);
+        cost.reduce_generic(less);
+        Some(cost)
+    }
+
+    /// CR 702.170 — plot a card from hand: pay its plot cost and exile it
+    /// face-up. Special action; main phase + empty stack only (sorcery speed).
+    pub(crate) fn plot_card(&mut self, card_id: CardId) -> Result<Vec<GameEvent>, GameError> {
+        let p = self.priority.player_with_priority;
+        let from_library_top = self.plots_off_library_top(p, card_id);
+        let cost = self.plot_total(p, card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        if !self.can_cast_sorcery_speed(p) {
+            return Err(GameError::SorcerySpeedOnly);
         }
         let forced_only = self.players[p].manual_mana;
         let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
@@ -10504,6 +10571,8 @@ impl GameState {
         events.push(GameEvent::PermanentExiled { card_id });
         if from_library_top {
             self.note_exiled_from_library(p, card_id, &mut events);
+        } else {
+            self.note_exiled_from_hand_or_by(p);
         }
         self.push_plot_triggers(card_id, p, plot_triggers);
         Ok(events)
@@ -10606,21 +10675,29 @@ impl GameState {
         if self.plotted_this_turn.contains(&card_id) || !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
+        let card = self.exile[pos].clone();
+        if let Some(cast) = self.cast_naming_modes(&card, x_value) {
+            return cast;
+        }
         self.zone_cast_lock(p, card_id)?;
         self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), mode, false, x_value)?;
+        self.targets_counted(&self.exile[pos].definition.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
         self.spell_targets_legal(&self.exile[pos], p, target.as_ref(), &additional_targets)?;
         // CR 118.9d — no mana cost, but whatever is added to it is owed.
         let plotted = self.exile[pos].clone();
+        // CR 107.3b — the X of a mana cost that isn't paid is 0; any other ("sacrifice X lands") is still chosen.
+        let x_value = x_value.filter(|_| !plotted.definition.cost.has_x());
         let owed = self.zone_cast_costs(p, &plotted, x_value, target.iter().count() + additional_targets.len())?;
         let mut cost = crate::mana::ManaCost::default();
-        self.add_spell_taxes(p, &plotted, target.as_ref(), &additional_targets, &mut cost);
+        self.settle_cast_cost(p, &plotted, (target.as_ref(), &additional_targets), x_value, crate::card::Zone::Exile, &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         let (mut events, mut mana_spent) = (Vec::new(), 0);
         if !cost.symbols.is_empty() {
             let kind = self.spell_kind_for(p, &plotted);
             let receipt = self.try_pay_with_auto_tap_kind(p, &cost, self.players[p].manual_mana, &kind)?;
+            self.note_cast_payment_riders(p, &receipt, &kind);
             self.pay_life_cost(p, receipt.side_effects.life_lost);
-            mana_spent = receipt.pool_before.total().saturating_sub(self.players[p].mana_pool.total());
+            mana_spent = receipt.pool_before.floating().saturating_sub(self.players[p].mana_pool.floating());
             events = receipt.auto_events;
         }
         // Re-locate by id at removal time (target checks ran in between).
@@ -10630,20 +10707,31 @@ impl GameState {
         card.cast_from_exile = true;
         self.plotted_cards.remove(&card_id);
         events.push(GameEvent::SpellCast { player: p, card_id, face: CastFace::Front });
-        self.pay_cast_costs(p, &mut card, &owed, (None, None), &mut events);
+        let sac_x = self.pay_cast_costs(p, &mut card, &owed, (None, None), &mut events);
         self.finalize_cast(
             p,
             card,
             target,
             additional_targets,
             mode,
-            // CR 107.3b — with no mana cost paid, X is 0.
-            0,
+            x_value.unwrap_or(0).max(sac_x.unwrap_or(0)),
             0,
             mana_spent,
             false,
         );
         Ok(events)
+    }
+
+    /// "You may cast this card from your graveyard using its bestow ability", and nothing stops that.
+    pub(crate) fn bestows_from_graveyard(&self, p: usize, card_id: CardId) -> bool {
+        self.players[p].graveyard.iter().find(|c| c.id == card_id).is_some_and(|c| {
+            c.definition.bestow.is_some()
+                && !self.cast_from_zone_blocked(p, &c.definition, crate::card::Zone::Graveyard)
+                && self
+                    .live_statics(c)
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::BestowAlsoCosts { from_graveyard: true, .. }))
+        })
     }
 
     /// CR 702.103 — cast an enchantment-creature for its Bestow cost as an
@@ -10657,7 +10745,14 @@ impl GameState {
         mode: Option<usize>,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
-        self.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags { bestow: true, ..Default::default() })
+        let p = self.priority.player_with_priority;
+        let flags = CastFlags { bestow: true, ..Default::default() };
+        if self.bestows_from_graveyard(p, card_id) {
+            return self.cast_hopped_from_graveyard(p, card_id, None, |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], flags)
+            });
+        }
+        self.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], flags)
     }
 
 
@@ -10697,11 +10792,10 @@ impl GameState {
     /// CR 702.51 — true when a `StaticEffect::GrantConvokeToSpells` permanent
     /// `p` controls (Chief Engineer) grants convoke to this spell.
     pub(crate) fn spell_granted_convoke(&self, p: usize, card: &CardInstance) -> bool {
-        self.battlefield.iter().any(|c| {
-            c.controller == p
+        self.seat_static_sources(p).any(|c| {
                 // Through a gate (`WhileCondition` — Peri Brown's "the first
                 // historic spell you cast each turn").
-                && c.definition.static_abilities.iter().any(|sa| match self.active_static_where(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::GrantConvokeToSpells { .. })) {
+                c.definition.static_abilities.iter().any(|sa| match self.active_static_where(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::GrantConvokeToSpells { .. })) {
                     Some(crate::effect::StaticEffect::GrantConvokeToSpells { filter }) => {
                         crate::game::layers::requirement_matches_card(filter, card, p)
                     }
@@ -10764,6 +10858,7 @@ impl GameState {
             .map(|c| (self.computed_permanent(c.id).map_or(0, |cp| cp.power), c.id))
             .collect();
         helpers.sort();
+        let kind = self.find_card_anywhere(card_id).map(|c| self.spell_kind_for(p, c)).unwrap_or_default();
         for k in 1..=helpers.len().min(cost.cmc() as usize) {
             let snapshot = self.snapshot_payment_state(p);
             for &(_, cid) in &helpers[..k] {
@@ -10780,7 +10875,7 @@ impl GameState {
                     None => self.players[p].mana_pool.add_colorless(1),
                 }
             }
-            match self.try_pay_with_auto_tap_mode(p, cost, forced_only) {
+            match self.try_pay_with_auto_tap_kind(p, cost, forced_only, &kind) {
                 Ok(mut receipt) => {
                     // The convoke and waterbend taps are taps (CR 702.51,
                     // 701.67): "becomes tapped" triggers see them.
@@ -10802,12 +10897,12 @@ impl GameState {
     pub fn granted_offspring_cost(
         &self,
         p: usize,
-        def: &crate::card::CardDefinition,
+        card: &CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if Self::has_own_optional_cost(def) {
+        if Self::has_own_optional_cost(&card.definition) {
             return None;
         }
-        self.granted_offspring_static_cost(p, def)
+        self.granted_offspring_static_cost(p, card)
     }
 
     /// A kicker, action kicker or "and/or" kicker of the card's own.
@@ -10821,26 +10916,46 @@ impl GameState {
     pub fn granted_offspring_beside_own(
         &self,
         p: usize,
-        def: &crate::card::CardDefinition,
+        card: &CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if !Self::has_own_optional_cost(def) {
+        if !Self::has_own_optional_cost(&card.definition) {
             return None;
         }
-        self.granted_offspring_static_cost(p, def)
+        self.granted_offspring_static_cost(p, card)
     }
 
     fn granted_offspring_static_cost(
         &self,
         p: usize,
-        def: &crate::card::CardDefinition,
+        card: &CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if !def.is_creature() {
+        if !card.definition.is_creature() {
+            return None;
+        }
+        // By identity: the card may be in no zone while it is being cast.
+        let commander = self.players[p].commanders.contains(&card.id);
+        self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
+            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
+                crate::effect::StaticEffect::CreatureSpellsGainOffspring { cost, commanders } => {
+                    (!commanders || commander).then(|| cost.clone())
+                }
+                _ => None,
+            })
+        })
+    }
+
+    /// CR 702.157 — the squad cost of a card `p` would cast: its own, or one a static gives it.
+    pub fn squad_cost_for(&self, p: usize, card: &CardInstance) -> Option<crate::mana::ManaCost> {
+        if let Some(own) = card.definition.squad_cost() {
+            return Some(own.clone());
+        }
+        if !card.definition.is_permanent() || card.definition.is_land() {
             return None;
         }
         self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
-            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
-                crate::effect::StaticEffect::CreatureSpellsGainOffspring { cost } => {
-                    Some(cost.clone())
+            self.live_statics(c).iter().find_map(|sa| match self.active_static(&sa.effect, c)? {
+                crate::effect::StaticEffect::SpellsHaveSquad { filter, cost } => {
+                    self.evaluate_requirement_on_card(filter, card, p).then(|| cost.clone())
                 }
                 _ => None,
             })
@@ -11069,7 +11184,10 @@ impl GameState {
     /// `GrantConspireToSpells` static its caster controls (Wort; Rassilon's
     /// for a spell cast from exile).
     pub fn spell_has_conspire(&self, p: usize, card: &CardInstance) -> bool {
-        let in_exile = || self.exile.iter().any(|c| c.id == card.id);
+        // On its way through the hand as well (`lent_cast.rs`).
+        let in_exile = || {
+            self.exile.iter().any(|c| c.id == card.id) || self.casting_hop == Some((card.id, crate::game::HopFrom::Exile))
+        };
         card.definition.keywords.has_kw(&crate::card::Keyword::Conspire)
             || self.battlefield.iter().any(|c| {
                 c.controller == p
@@ -11100,8 +11218,9 @@ impl GameState {
     }
 
     /// CR 601.2 — "if … as you cast this spell" is fixed as it is cast: stamp
-    /// the definition's `as_cast_condition` on the spell. Every cast body
-    /// (hand, command zone, alternative cost) calls this.
+    /// the definition's `as_cast_condition` on the spell, before the hand's,
+    /// the command zone's and an alternative cost are paid; `finalize_cast`
+    /// asks for the rest.
     fn stamp_as_cast_condition(&self, card: &mut crate::card::CardInstance, p: usize) {
         let held = card.definition.as_cast_condition.as_ref().is_some_and(|pred| {
             self.evaluate_predicate(pred, &crate::game::effects::EffectContext::for_trigger(card.id, p, None, 0))
@@ -11136,6 +11255,18 @@ impl GameState {
         if !self.players[p].has_in_hand(card_id) {
             return Err(GameError::CardNotInHand(card_id));
         }
+        // CR 702.33c — "one target, then another for each time it was kicked":
+        // a target past that was never chosen.
+        let per_kick = self.players[p]
+            .hand
+            .iter()
+            .find(|c| c.id == card_id)
+            .is_some_and(|c| c.definition.effect.targets_one_plus_kicks())
+            .then_some(self.cast_kick_count as usize);
+        let additional_targets = match per_kick {
+            Some(n) => additional_targets.into_iter().take(n).collect(),
+            None => additional_targets,
+        };
         // One battlefield walk for the six cost-pipeline statics this
         // function used to ask about separately — see `cast_cost_scan`.
         let cost_statics = cast_cost_scan(self);
@@ -11476,7 +11607,7 @@ impl GameState {
         let kicker_options: Vec<u8> = if self.cast_kicker_options.is_empty() {
             Vec::new()
         } else {
-            let beside = self.granted_offspring_beside_own(p, &card.definition).is_some();
+            let beside = self.granted_offspring_beside_own(p, &card).is_some();
             let sticker = self.granted_sticker_kicker(p, &card.definition).is_some();
             // CR 702.33b — each is paid at most once.
             let mut seen = 0u64;
@@ -11499,7 +11630,7 @@ impl GameState {
             && (card.definition.has_kicker().is_some()
                 || card.definition.kicker_action_cost.is_some()
                 || !kicker_options.is_empty()
-                || self.granted_offspring_cost(p, &card.definition).is_some());
+                || self.granted_offspring_cost(p, &card).is_some());
         card.kicked = kicked;
         // CR 702.33 — a spell kicked with its one kicker cost was kicked once:
         // `Value::TimesKicked` reads 1, not multikicker's unset 0.
@@ -11708,6 +11839,9 @@ impl GameState {
             return Err(e);
         }
 
+        // CR 702.42b — entwined, it aims as all its modes.
+        let entwined = if card.entwined { card.definition.effect.entwined() } else { None };
+        let mode = if entwined.is_some() { None } else { mode };
         // CR 601.2c — an opponent's Flagbearer must be chosen if any declared
         // slot could take it (Standard Bearer). Skipped outright for an
         // untargeted spell: `flagbearer_violation` answers `false` for an
@@ -11717,8 +11851,9 @@ impl GameState {
                 target.iter().cloned().chain(additional_targets.iter().cloned()).collect();
             let slots: Vec<Option<crate::card::SelectionRequirement>> = (0..chosen.len())
                 .map(|i| {
-                    card.definition
-                        .effect
+                    entwined
+                        .as_ref()
+                        .unwrap_or(&card.definition.effect)
                         .target_filter_for_slot_in_mode_kicked(i as u8, mode, kicked)
                         .cloned()
                 })
@@ -11734,83 +11869,28 @@ impl GameState {
         // number of / N target …"), the same object can't be chosen twice.
         // Separate "target" clauses (a Seq of single-target effects) may share
         // a target, so this only fires for the divide/support-style effects.
-        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode, &card.spree_modes) {
+        if crate::game::cast_target_fit::names_a_target_twice(entwined.as_ref().unwrap_or(&card.definition.effect), target.as_ref(), &additional_targets, mode, &card.spree_modes) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::DuplicateTarget);
         }
 
-        // CR 601.2c — "N target …" needs N targets (Aether Gale's six), and
-        // every required slot of a multi-slot spell is filled (Prey Upon's
-        // second creature): fewer can't be cast. (A lone required slot 0 is
-        // checked where it binds.)
-        let supplied = usize::from(target.is_some()) + additional_targets.len();
-        let eff = &card.definition.effect;
-        if eff.min_targets_in_mode(mode).is_some_and(|m| m >= 2 && supplied < usize::from(m))
-            // Slot 0 binds on its own; past it, only a cast that stops short of
-            // a declared slot can be missing one (one walk on the common path).
-            || u8::try_from(supplied).is_ok_and(|n| {
-                n >= 1
-                    && eff.target_filter_for_slot_in_mode_kicked(n, mode, kicked).is_some()
-                    && eff.required_target_slots(mode, x_value.unwrap_or(0), kicked).is_some_and(|r| n < r)
-            })
-        {
+        // CR 601.2c — "N target …" needs N targets, "X target …" X, "for each opponent" one of each's.
+        let named = usize::from(target.is_some()) + additional_targets.len();
+        let miscounted = self
+            .miscounted_targets(
+                entwined.as_ref().unwrap_or(&card.definition.effect),
+                (target.as_ref(), &additional_targets).into(),
+                mode,
+                x_value,
+                kicked,
+                &card.spree_modes,
+            )
+            .or_else(|| per_kick.is_some_and(|n| named != n + 1).then_some(GameError::InvalidTarget));
+        if let Some(e) = miscounted {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
-            return Err(GameError::InvalidTarget);
-        }
-
-        // CR 601.2c — "X target …" (`TargetsExactlyX`: Curse of the Swine,
-        // Doppelgang) needs exactly X targets; the activation path already
-        // asks it, the cast path took any number up to X.
-        // So does "destroy X target …" (By Force; Heliod's Intervention's
-        // first mode), whose every slot carries the filter.
-        let destroy_x = |e: &Effect| matches!(e, Effect::DestroyTargets { .. } | Effect::DestroyTargetsPolymorph { .. });
-        let exactly_x = match &card.definition.effect {
-            Effect::TargetsExactlyX { .. } => true,
-            // The one targeting step beside an untargeted rider (Glimpse the
-            // Sun God, Dregs of Sorrow).
-            Effect::Seq(v) => {
-                let mut aimed = v.iter().filter(|e| e.requires_target());
-                matches!((aimed.next(), aimed.next()), (Some(Effect::TargetsExactlyX { .. }), None))
-            }
-            Effect::ChooseMode(modes) => mode
-                .and_then(|m| modes.get(m))
-                .is_some_and(|e| destroy_x(e) || matches!(e, Effect::TargetsExactlyX { .. })),
-            e => destroy_x(e),
-        };
-        if exactly_x
-            && usize::from(target.is_some()) + additional_targets.len() != x_value.unwrap_or(0) as usize
-        {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::InvalidTarget);
-        }
-
-        // CR 601.2c — "for each opponent, … target X that player controls"
-        // (`Effect::ForEachOpponentTarget`): the same cross-target shape one
-        // step stricter, on the target's *controller* rather than the target.
-        // Tempted by the Oriq is the family's only spell; the rest are ETB
-        // triggers, whose targets the picker chooses.
-        // A multi-mode cast checks each chosen mode's own slots; any other
-        // spell, every slot.
-        let groups = crate::game::spree_targets::per_controller_slot_ranges(&card.definition.effect, &card.spree_modes)
-            .unwrap_or_else(|| {
-                let all: std::ops::Range<usize> = 0..usize::MAX;
-                if card.definition.effect.per_opponent_targets(mode) { Vec::from([all]) } else { Vec::new() }
-            });
-        for range in groups {
-            let mut seen: Vec<usize> = Vec::new();
-            let len = range.end.saturating_sub(range.start);
-            for t in target.iter().chain(additional_targets.iter()).skip(range.start).take(len) {
-                let Some(k) = self.target_controller_key(t) else { continue };
-                if seen.contains(&k) {
-                    cast_census::rollback(line!());
-                    self.players[p].hand.push(card);
-                    return Err(GameError::DuplicateTarget);
-                }
-                seen.push(k);
-            }
+            return Err(e);
         }
 
         // Enforce the spell's target requirements (Terror's "non-black,
@@ -11824,12 +11904,15 @@ impl GameState {
         self.target_slots_scratch = std::iter::once(target.clone())
             .chain(additional_targets.iter().cloned().map(Some))
             .collect();
+        // The card is in no zone here: what a filter reads of it by name (Regicide's noted colors).
+        self.source_name_scratch = Some(card.definition.name);
         let filter_violation = {
             let target_effect = if card.gift_promised {
                 card.definition.gift.as_ref().map(|g| &g.gifted_effect)
             } else {
                 None
             }
+            .or(entwined.as_ref())
             .unwrap_or(&card.definition.effect);
             let slot_bad = |slot: u8, tgt: &Target| {
                 // CR 601.2c — an optional slot left empty ahead of a filled one
@@ -11868,6 +11951,7 @@ impl GameState {
                     .enumerate()
                     .any(|(idx, tgt)| slot_bad((idx + 1) as u8, tgt))
         };
+        self.source_name_scratch = None;
         self.target_slots_scratch.clear();
         let filter_violation = filter_violation
             || (target.is_none()
@@ -11878,6 +11962,7 @@ impl GameState {
                     } else {
                         None
                     }
+                    .or(entwined.as_ref())
                     .unwrap_or(&card.definition.effect),
                     mode,
                     kicked,
@@ -11901,75 +11986,8 @@ impl GameState {
             return Err(GameError::SelectionRequirementViolated);
         }
 
-        // "Cast only during combat after blockers are declared" (Flash
-        // Foliage).
-        if card.definition.cast_only_after_blockers
-            && !(self.step.is_combat_phase() && self.blockers_declared)
-        {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // CR 205.4e — a legendary instant or sorcery (Jaya's Immolating
-        // Inferno) needs a legendary creature or planeswalker.
-        if !self.legendary_spell_castable(p, &card.definition) {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // "Cast this spell only during combat" (Cauldron Dance).
-        if card.definition.cast_only_during_combat && !self.step.is_combat_phase() {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // "Cast only during combat before blockers are declared" (Blaze of
-        // Glory).
-        if card.definition.cast_only_before_blockers
-            && (!self.step.is_combat_phase() || self.blockers_declared)
-        {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // "Cast only before attackers are declared" (Master Warcraft) — legal
-        // any time up to and including the Declare Attackers step, until an
-        // attacker is actually on the board.
-        if card.definition.cast_only_before_attackers
-            && (!self.attacking.is_empty()
-                || !matches!(
-                    self.step,
-                    crate::TurnStep::Untap
-                        | crate::TurnStep::Upkeep
-                        | crate::TurnStep::Draw
-                        | crate::TurnStep::PreCombatMain
-                        | crate::TurnStep::BeginCombat
-                        | crate::TurnStep::DeclareAttackers
-                ))
-        {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // "Cast only before combat or during combat before blockers are
-        // declared" (Berserker's Frenzy) — any step up to Declare Attackers.
-        if card.definition.cast_only_before_blockers_step
-            && (self.blockers_declared
-                || !matches!(
-                    self.step,
-                    crate::TurnStep::Untap
-                        | crate::TurnStep::Upkeep
-                        | crate::TurnStep::Draw
-                        | crate::TurnStep::PreCombatMain
-                        | crate::TurnStep::BeginCombat
-                        | crate::TurnStep::DeclareAttackers
-                ))
-        {
+        // CR 205.4e, 601.3 — "cast this spell only during combat", a legendary sorcery with no legend.
+        if !self.cast_window_open(p, &card.definition) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::SelectionRequirementViolated);
@@ -12043,6 +12061,13 @@ impl GameState {
                 }
             }
         }
+        if bestow {
+            for sa in &card.definition.static_abilities {
+                if let crate::effect::StaticEffect::BestowAlsoCosts { cost, .. } = &sa.effect {
+                    additional_costs.push(cost.clone());
+                }
+            }
+        }
         // CR 601.2b — Tegwyll's Scouring cast at instant speed taps its fliers.
         if let Some(fc) = self.flash_additional_cost_for(p, &card) {
             additional_costs.push(fc.clone());
@@ -12097,9 +12122,9 @@ impl GameState {
             // or library cast (Gisa and Geralf) hops through this path. {0}
             // is never worse, so it is taken (CR 118.9).
             crate::mana::ManaCost::default()
-        } else if self.casting_hop == Some((card.id, crate::game::HopFrom::Exile)) {
-            // What the permission asks instead of the mana cost: the card's
-            // own, that many mana of any type, or nothing.
+        } else if self.lent_for_another_cost(&card) {
+            // What the permission asks instead of the mana cost: that many
+            // mana of any type, or nothing.
             card.granted_alt_cast_cost_eot.take().unwrap_or_default()
         } else if self.free_next_spell(p, &card).is_some() {
             // Apex Observatory's / World War Hulk's grant — taken for the same reason, and spent
@@ -12111,33 +12136,21 @@ impl GameState {
                 _ => card.definition.cost.clone(),
             }
         };
-        let mut cost = if base_cost.has_x() {
-            match card.definition.x_mana_color {
-                Some(c) => {
-                    let mut paid = base_cost.with_x_value_colored(x_value.unwrap_or(0), c);
-                    // "Black and/or red mana on X": the printed pips come first, X's after them.
-                    if let Some(also) = card.definition.x_mana_also {
-                        let printed = base_cost.symbols.iter().filter(|s| **s == crate::mana::ManaSymbol::Colored(c)).count();
-                        let mut seen = 0;
-                        for s in paid.symbols.iter_mut().rev().filter(|s| **s == crate::mana::ManaSymbol::Colored(c)) {
-                            seen += 1;
-                            if seen > printed {
-                                *s = crate::mana::ManaSymbol::Hybrid(c, also);
-                            }
-                        }
-                    }
-                    paid
-                }
-                None => base_cost.with_x_value(x_value.unwrap_or(0)),
-            }
-        } else {
-            base_cost
-        };
+        let mut cost = crate::game::cast_cost::x_filled(&card.definition, base_cost, x_value.unwrap_or(0));
+        // CR 118.9d — an additional cost beside "without paying its mana cost": under Omniscience only the kicker,
+        // buyback or entwine is owed (with X the player's, the mana cost was meant).
+        if (kicked || buyback || entwine)
+            && self.casting_hop.is_none()
+            && x_value.unwrap_or(0) == 0
+            && self.player_casts_hand_spells_free(p, &card)
+        {
+            cost.symbols.clear();
+        }
         // CR 702.33b — fold the optional kicker cost into the total cost.
         if kicked && let Some(kick) = card.definition.has_kicker() {
             // CR 107.3a — "Kicker {X}": the X announced is the X paid.
             cost.symbols.extend(kick.with_x_value(x_value.unwrap_or(0)).symbols);
-        } else if kicked && let Some(off) = self.granted_offspring_cost(p, &card.definition) {
+        } else if kicked && let Some(off) = self.granted_offspring_cost(p, &card) {
             // CR 702.175 — a granted offspring cost (Zinnia).
             cost.symbols.extend(off.symbols);
         }
@@ -12148,7 +12161,7 @@ impl GameState {
         }
         // …or one paid beside the card's own kicker / offspring.
         if card.kicked_options.contains(&crate::card::GRANTED_OFFSPRING_OPTION)
-            && let Some(off) = self.granted_offspring_beside_own(p, &card.definition)
+            && let Some(off) = self.granted_offspring_beside_own(p, &card)
         {
             cost.symbols.extend(off.symbols);
         }
@@ -12252,44 +12265,27 @@ impl GameState {
         // Strive (CR 702.122) / Fireball — per-extra-target surcharge.
         cost.symbols.extend(strive_cost_for_spell(&card, additional_targets.len()).symbols);
         cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
-        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, &card, target.as_ref(), &additional_targets);
+        let (per_target_tax, _) = per_target_cost_shift(self, p, (target.as_ref(), &additional_targets).into());
         cost.add_generic(per_target_tax);
         // Apply static cost-reduction effects (Killian's "spells that target
         // a creature cost {2} less"). Tax is applied first so reductions
         // never make the spell free of its tax.
-        let mut reduction = cost_reduction_for_spell(self, p, &card, target.as_ref()).saturating_add(per_target_less);
-        // "…costs {1} less for each permanent sacrificed this way" — the
-        // announced sacrifice count rides the cast's X (Rottenmouth Viper).
-        if card.definition.self_cost_reduction_per_sacrificed {
-            let each = card.definition.self_cost_reduction_per_sacrificed_amount.max(1);
-            reduction = reduction.saturating_add(x_value.unwrap_or(0).saturating_mul(each));
-        }
+        let reduction = cost_reduction_for_spell(self, p, &card, (target.as_ref(), &additional_targets));
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
         debug_assert!(
             cost_statics & cast_static::COLORED_REDUCTION != 0 || self_colored || {
                 let mut probe = cost.clone();
-                apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut probe);
+                apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut probe);
                 probe == cost
             },
             "cast_cost_scan missed a colored cost static",
         );
         if cost_statics & cast_static::COLORED_REDUCTION != 0 || self_colored {
-            apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+            apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut cost);
         }
-        // Colored-aware target-conditional reduction (Brush Off's "{1}{U}
-        // less if it targets an instant or sorcery spell") — mandatory per
-        // CR 601.2f, removed pip-by-pip.
-        // "If it targets" is any of its targets (Hunter's Mark's second).
-        if let Some((filter, less)) = &card.definition.self_cost_reduction_cost_if_target
-            && target
-                .iter()
-                .chain(additional_targets.iter())
-                .any(|tgt| self.evaluate_requirement_static(filter, tgt, p, Some(card.id)))
-        {
-            cost.reduce_by_cost(less);
-        }
+        self.printed_cost_cuts(p, &card, (target.as_ref(), &additional_targets).into(), x_value, &mut cost);
         // Delve (CR 702.66): each graveyard card to be exiled pays {1} of the
         // generic cost. The reduction is clamped to the generic portion by
         // `reduce_generic`; the cards themselves are exiled only after a
@@ -12317,12 +12313,11 @@ impl GameState {
 
         // "Pay X life" additional cost — pre-flight before any payment
         // mutation (CR 119.4: paying down to exactly 0 is legal; below is
-        // not). The life itself is paid after the mana receipt succeeds.
-        // Terror of the Peaks' targeting tax is paid with it.
+        // not). The life itself is paid in `finalize_cast`, with Terror of
+        // the Peaks' targeting tax.
         let pay_x_life: u32 = if card.definition.additional_cost_pay_x_life { x_value.unwrap_or(0) } else { 0 };
-        let pay_x_life =
-            pay_x_life + life_tax_for_spell(self, p, target.as_ref(), &additional_targets) + commander_tax_life;
-        if !self.cost_life_payable(p, pay_x_life) {
+        let aim_life = life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
+        if !self.cost_life_payable(p, pay_x_life + commander_tax_life + aim_life) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::InsufficientLife);
@@ -12429,10 +12424,8 @@ impl GameState {
             *self.commander_cast_count.entry(card_id).or_insert(0) += 1;
         }
         self.pay_life_cost(p, receipt.side_effects.life_lost);
-        self.note_cast_payment_riders(&receipt, &spell_kind);
-        // "Pay X life" additional cost — paid on cast alongside the mana
-        // (CR 601.2h); it stays paid if the spell is countered.
-        self.pay_life_cost(p, pay_x_life);
+        self.note_cast_payment_riders(p, &receipt, &spell_kind);
+        self.pay_life_cost(p, commander_tax_life);
 
         // CR 702.150 — Compleated: remember the life paid to Phyrexian pips so
         // the planeswalker enters with that much less loyalty.
@@ -12465,12 +12458,12 @@ impl GameState {
         // pool by paying the cost. Convoke pips contribute generic only,
         // so they don't raise this count.
         let converged_value = converge_count(&receipt.pool_before, &self.players[p].mana_pool);
-        // Total mana spent — `pool_before.total() - pool_after.total()`.
+        // Total mana spent — `pool_before.floating() - pool_after.floating()`.
         // Read by `Value::CastSpellManaSpent` for Increment / Opus payoffs.
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         card.cast_mana_spent_by_color =
             spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
 
@@ -12534,33 +12527,6 @@ impl GameState {
                 self.convoked_by.push((card_id, convoke_creatures.to_vec()));
             }
         }
-        if self.players[p].next_spell_convoke_this_turn {
-            self.players[p].next_spell_convoke_this_turn = false;
-            self.convoke_granted_spells.push(card_id);
-        }
-        self.players[p].next_spell_improvise_this_turn = false;
-        if self.players[p].next_spell_flash_this_turn {
-            self.players[p].next_spell_flash_this_turn = false;
-        }
-        if self.players[p].next_creature_spell_flash_this_turn && self.computed_is_creature(&card) {
-            self.players[p].next_creature_spell_flash_this_turn = false;
-        }
-        if !self.players[p].next_matching_spell_flash.is_empty()
-            && let Some(i) = self.players[p]
-                .next_matching_spell_flash
-                .iter()
-                .position(|f| self.evaluate_requirement_on_card(f, &card, p))
-        {
-            self.players[p].next_matching_spell_flash.remove(i);
-        }
-        if !self.players[p].next_typed_spell_flash_this_turn.is_empty()
-            && let Some(i) = self.players[p]
-                .next_typed_spell_flash_this_turn
-                .iter()
-                .position(|t| def_is_creature_type(&card.definition, *t))
-        {
-            self.players[p].next_typed_spell_flash_this_turn.remove(i);
-        }
         auto_events.push(GameEvent::SpellCast {
             player: p,
             card_id,
@@ -12585,11 +12551,6 @@ impl GameState {
         }
         // Mana provenance (Opal Palace's counters ride the card; Path of
         // Ancestry's trigger waits until the spell is on the stack).
-        let provenance_scry = self.note_commander_mana_riders(
-            &receipt.side_effects,
-            &spell_kind,
-            &mut card,
-        );
         self.finalize_cast(
             p,
             card,
@@ -12601,7 +12562,6 @@ impl GameState {
             mana_spent,
             true,
         );
-        self.push_commander_mana_scry(p, &spell_kind, provenance_scry);
 
         Ok(events)
     }
@@ -12666,17 +12626,59 @@ impl GameState {
         // Power first, then — among equals — a token before a card and the
         // cheaper card before the dearer: a 2/2 legend worth five mana went
         // to Blood Bairn ahead of a Grizzly Bears because it sat first on the
-        // board. A commander is the last thing fed to a cost.
-        let mut ranked: Vec<(CardId, (bool, i32, bool, u32))> = candidates
+        // board. A commander is the last thing fed to a cost, and what an
+        // opponent's removal is about to take the first (Commander games).
+        let doomed = candidates
+            .first()
+            .and_then(|id| self.battlefield_find(*id))
+            .filter(|c| !self.stack.is_empty() && !self.players[c.controller].commanders.is_empty())
+            .and_then(|c| self.stack_victim(c.controller));
+        type Rank = (bool, bool, i32, bool, u32);
+        let mut ranked: Vec<(CardId, Rank)> = candidates
             .iter()
             .filter_map(|id| {
                 self.battlefield_find(*id).map(|c| {
-                    (*id, (self.is_commander(*id), c.power(), !c.is_token, c.definition.cost.cmc()))
+                    let kept = doomed != Some(*id);
+                    (*id, (kept, kept && self.is_commander(*id), c.power(), !c.is_token, c.definition.cost.cmc()))
                 })
             })
             .collect();
         ranked.sort_by_key(|(_, key)| *key);
         ranked.into_iter().take(count).map(|(id, _)| id).collect()
+    }
+
+    /// "Sacrifice a creature: search your library for a creature card with mana value equal to 1 plus the sacrificed
+    /// creature's": the least of `pool` whose step up is there to be found. `None` for any other effect.
+    fn next_step_fodder(&self, seat: usize, effect: &Effect, pool: &[CardId]) -> Option<CardId> {
+        use crate::card::SelectionRequirement as R;
+        fn step(r: &R) -> Option<u32> {
+            match r {
+                R::ManaValueEqualsSacrificedPlus(n) => Some(*n),
+                R::And(a, b) => step(a).or_else(|| step(b)),
+                _ => None,
+            }
+        }
+        fn sought(e: &Effect) -> Option<(&R, u32)> {
+            match e {
+                Effect::Search { filter, .. } => step(filter).map(|n| (filter, n)),
+                Effect::Seq(v) => v.iter().find_map(sought),
+                Effect::MayDo { body, .. } | Effect::OneSearch { body, .. } => sought(body),
+                _ => None,
+            }
+        }
+        if self.players[seat].commanders.is_empty() {
+            return None;
+        }
+        let (filter, up) = sought(effect)?;
+        let wants_creature = filter.mentions(&R::Creature);
+        let there = |mv: u32| {
+            self.players[seat].library.iter().any(|c| {
+                c.definition.cost.cmc() == mv && !c.definition.is_land() && c.definition.is_creature() == wants_creature
+            })
+        };
+        self.auto_pick_lowest_power(pool, pool.len())
+            .into_iter()
+            .find(|id| self.battlefield_find(*id).is_some_and(|c| there(c.definition.cost.cmc() + up)))
     }
 
     /// The auto-line for a capped "Sacrifice up to `cap` permanents" cost
@@ -12804,6 +12806,21 @@ impl GameState {
             picks.push(id);
         }
         (sum >= power).then_some(picks)
+    }
+
+    /// [`tap_total_power_picks`](Self::tap_total_power_picks), a person naming who taps.
+    pub(crate) fn person_taps_for_power(&mut self, p: usize, filter: &crate::card::SelectionRequirement, power: u32) -> Option<Vec<CardId>> {
+        let own = self.tap_total_power_picks(p, filter, power)?;
+        let ids: Vec<CardId> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == p && !c.tapped && self.evaluate_requirement_static_on(filter, c, p, None))
+            .map(|c| c.id)
+            .collect();
+        let prompt = format!("Tap creatures with total power {power} or more");
+        let named = self.person_picks(p, None, prompt, &ids, (0, ids.len()), PickValue::Cost);
+        let of = |id: &CardId| self.computed_permanent(*id).map_or(0, |c| c.power.max(0) as u32);
+        Some(named.filter(|ids| ids.iter().map(of).sum::<u32>() >= power).unwrap_or(own))
     }
 
     /// CR 601.2b — can every additional cast cost be paid right now? Checked
@@ -12958,7 +12975,7 @@ impl GameState {
 
     /// `PayLifeOrPay`'s choice: pay the life while it leaves `p` at 10 or more.
     pub(crate) fn pays_life_half(&self, p: usize, life: u32) -> bool {
-        self.players.get(p).is_some_and(|pl| pl.life - life as i32 >= 10)
+        self.or_pay().map_or_else(|| self.players.get(p).is_some_and(|pl| pl.life - life as i32 >= 10), |mana| !mana)
             && self.cost_life_payable(p, life)
     }
 
@@ -13005,7 +13022,8 @@ impl GameState {
             .iter()
             .map(|c| self.zone_mana_value(c))
             .sum();
-        total >= amount
+        // A person who declined an optional one casts as if they couldn't.
+        total >= amount && self.or_pay() != Some(true)
     }
 
     /// CR 701.59 — pay collect evidence `amount`: exile the cheapest set of
@@ -13327,13 +13345,16 @@ impl GameState {
                     }
                 }
                 A::ExileFromGraveyardForPower { filter } => {
-                    let pick = self.players[p]
+                    let mut fits: Vec<(CardId, i32)> = self.players[p]
                         .graveyard
                         .iter()
                         .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
                         .map(|c| (c.id, self.pt_here(c, true)))
-                        .max_by_key(|&(id, power)| (power, std::cmp::Reverse(id)))
-                        .map(|(id, power)| (id, power.max(0) as u32));
+                        .collect();
+                    fits.sort_by_key(|&(id, power)| (std::cmp::Reverse(power), id));
+                    let ids: Vec<CardId> = fits.iter().map(|&(id, _)| id).collect();
+                    let named = self.pays_with(p, "Exile which card, for its power?", ids, 1).first().copied();
+                    let pick = fits.iter().find(|(id, _)| Some(*id) == named).map(|&(id, power)| (id, power.max(0) as u32));
                     if let Some((id, power)) = pick
                         && let Some(card) = Self::take_card(&mut self.players[p].graveyard, id)
                     {
@@ -13391,7 +13412,7 @@ impl GameState {
                         .iter()
                         .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
                         .count() as u32;
-                    if matches >= *count {
+                    if !self.pays_mana_half(matches >= *count) {
                         let (mut ev, sp) = self.pay_additional_costs(
                             p,
                             &[A::ExileFromGraveyard { filter: filter.clone(), count: *count }],
@@ -13414,7 +13435,7 @@ impl GameState {
                                 filter, &Target::Permanent(c.id), p, None,
                             )
                     });
-                    if has_match {
+                    if !self.pays_mana_half(has_match) {
                         let (mut ev, sp) = self.pay_additional_costs(
                             p,
                             &[A::SacrificePermanent { filter: filter.clone(), count: 1 }],
@@ -13477,7 +13498,7 @@ impl GameState {
                     }
                 }
                 A::TapTotalPower { filter, power } => {
-                    let ids = self.tap_total_power_picks(p, filter, *power).unwrap_or_default();
+                    let ids = self.person_taps_for_power(p, filter, *power).unwrap_or_default();
                     self.cost_tapped_for_cast = ids.first().copied();
                     for id in ids {
                         if let Some(c) = self.battlefield_find_mut(id) {
@@ -13572,7 +13593,7 @@ impl GameState {
                                 filter, &Target::Permanent(c.id), p, None,
                             )
                     });
-                    if has_token || !self.cost_life_payable(p, *life) {
+                    if self.or_pay().map_or(has_token, |life| !life) || !self.cost_life_payable(p, *life) {
                         let (mut ev, sp) = self.pay_additional_costs(
                             p,
                             &[A::SacrificePermanent { filter: filter.clone(), count: 1 }],
@@ -13601,7 +13622,25 @@ impl GameState {
                 A::BeholdPower { filter, at_least } => {
                     // CR 701.4a — choose a matching permanent you control or
                     // reveal a matching card from hand: the strongest, if it
-                    // clears the bar. Nothing moves.
+                    // clears the bar. Nothing moves. A person names it, or nothing.
+                    let board = self.battlefield.iter().filter(|c| c.controller == p);
+                    let shown: Vec<CardId> = board
+                        .chain(self.players[p].hand.iter())
+                        .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
+                        .map(|c| c.id)
+                        .collect();
+                    if let Some(named) = self.person_picks(p, None, "Behold which, for its power?", &shown, (0, 1), PickValue::Gain) {
+                        let id = named.first().copied();
+                        self.cost_tapped_for_cast = id.filter(|id| self.battlefield_find(*id).is_some());
+                        let power = id.map(|id| match self.battlefield_find(id) {
+                            Some(c) => self.effective_power_on(c).max(0) as u32,
+                            None => self.players[p].hand.iter().find(|c| c.id == id).map_or(0, |c| self.pt_here(c, true).max(0) as u32),
+                        });
+                        if sac_power.is_none() {
+                            sac_power = power;
+                        }
+                        continue;
+                    }
                     let on_bf = self
                         .battlefield
                         .iter()
@@ -13655,7 +13694,7 @@ impl GameState {
                 A::DiscardOrPay { .. } => {
                     // A card in hand pays the discard half; else the pay half
                     // was already folded into the cost.
-                    if !self.players[p].hand.is_empty() {
+                    if !self.pays_mana_half(!self.players[p].hand.is_empty()) {
                         let (mut ev, _) = self.pay_additional_costs(
                             p,
                             &[A::Discard { count: 1, filter: None }],
@@ -13668,7 +13707,7 @@ impl GameState {
                 A::BlightOrPay { n, .. } => {
                     // A creature pays the blight half; else the pay half was
                     // already folded into the cost.
-                    if self.battlefield.iter().any(|c| c.controller == p && self.computed_is_creature(c)) {
+                    if !self.pays_mana_half(self.battlefield.iter().any(|c| c.controller == p && self.computed_is_creature(c))) {
                         let (mut ev, _) = self.pay_additional_costs(p, &[A::Blight { n: *n }], None, None);
                         events.append(&mut ev);
                     }
@@ -13676,7 +13715,7 @@ impl GameState {
                 A::ForageOrPay { .. } => {
                     // With forage material, forage; else the pay half was
                     // already folded into the cost.
-                    if self.can_forage(p) {
+                    if !self.pays_mana_half(self.can_forage(p)) {
                         let picks = take_opt_scratch!(self.pending_cast_forage);
                         let mut forage = self.pay_forage_picked(p, picks);
                         events.append(&mut forage);
@@ -13685,6 +13724,9 @@ impl GameState {
                 A::TapOrPay { filter, .. } => {
                     // An untapped match pays the tap half; else the pay half
                     // was already folded into the cost.
+                    if self.or_pay() == Some(true) {
+                        continue;
+                    }
                     let (mut ev, _) = self.pay_additional_costs(
                         p,
                         &[A::TapPermanents { filter: filter.clone(), count: 1 }],
@@ -13822,6 +13864,32 @@ impl GameState {
     /// give priority back (CR 117.3c, `give_priority_after_action`).
     // Wide argument list: each path hands its payment-time scalars
     // (`x_value`, `converged_value`, `mana_spent`) straight in.
+    /// "The next spell you cast this turn has convoke", ".. can be cast as though it had flash" (Quicken): spent by the next one,
+    /// however and from wherever it is cast.
+    fn spend_next_spell_grants(&mut self, p: usize, card: &CardInstance) {
+        if self.players[p].next_spell_convoke_this_turn {
+            self.players[p].next_spell_convoke_this_turn = false;
+            self.convoke_granted_spells.push(card.id);
+        }
+        if self.players[p].next_spell_improvise_this_turn {
+            self.players[p].next_spell_improvise_this_turn = false;
+        }
+        if self.players[p].next_spell_flash_this_turn {
+            self.players[p].next_spell_flash_this_turn = false;
+        }
+        if self.players[p].next_creature_spell_flash_this_turn && self.computed_is_creature(card) {
+            self.players[p].next_creature_spell_flash_this_turn = false;
+        }
+        let spent = self.players[p].next_matching_spell_flash.iter().position(|f| self.evaluate_requirement_on_card(f, card, p));
+        if let Some(i) = spent {
+            self.players[p].next_matching_spell_flash.remove(i);
+        }
+        let spent = self.players[p].next_typed_spell_flash_this_turn.iter().position(|t| def_is_creature_type(&card.definition, *t));
+        if let Some(i) = spent {
+            self.players[p].next_typed_spell_flash_this_turn.remove(i);
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn finalize_cast(
         &mut self,
@@ -13836,6 +13904,11 @@ impl GameState {
         from_hand: bool,
     ) {
         let mut card = card;
+        // Colors a cast of long ago was paid in aren't this one's; converge reads the ones that are.
+        if mana_spent == 0 && !card.cast_mana_spent_by_color.is_empty() {
+            card.cast_mana_spent_by_color = Default::default();
+        }
+        let converged_value = converged_value.max(card.cast_mana_spent_by_color.len() as u32);
         // "until this card is cast FROM EXILE": a cast from anywhere else is a
         // new object (CR 400.7) that never made the grant, which stays.
         if !self.grants_until_cast.is_empty() && card.cast_from_exile {
@@ -13851,6 +13924,30 @@ impl GameState {
             card.face_down = false;
         }
         let card_id = card.id;
+        // What the mana it was paid with says of the spell (CR 106.6).
+        let mana_riders = self.scratch.cast_mana.is_some().then(|| self.scratch.cast_mana.take()).flatten().map(|m| {
+            let (spent, kind) = *m;
+            let riders = self.note_commander_mana_riders(&spent, &kind, &mut card);
+            (kind, riders)
+        });
+        // CR 601.2 — "as you cast this spell"; the hand cast asks before its costs are paid.
+        if card.definition.as_cast_condition.is_some() && !card.cast_condition_held {
+            self.stamp_as_cast_condition(&mut card, p);
+        }
+        if card.cast_from_graveyard {
+            self.entered_from_graveyard_this_turn.insert(card_id);
+        }
+        // CR 701.67 — a waterbend cost it had to pay, whatever way it is cast.
+        let mut bent = Vec::new();
+        if !card.cast_via_waterbend && waterbend_amount(&card.definition, Some(x_value)).is_some_and(|(n, optional)| n > 0 && !optional) {
+            card.cast_via_waterbend = true;
+            self.note_bent(p, crate::effect::BendKind::Water, &mut bent);
+        }
+        // CR 601.2h — "pay X life" (Hatred) and Terror of the Peaks' life, whatever way the spell is cast
+        // (each has asked whether it can be paid).
+        let aim_life = life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
+        let x_life = if card.definition.additional_cost_pay_x_life { x_value } else { 0 };
+        self.pay_life_cost(p, aim_life + x_life);
         // CR 601.2d / 608.2h — "where X is … as you cast this spell" is fixed
         // now; the body reads it back as the spell's X.
         let x_value = match &card.definition.x_as_cast {
@@ -13887,6 +13984,7 @@ impl GameState {
             }
         }
         self.consume_next_matching_spell_discounts(p, face.as_ref().unwrap_or(&card));
+        self.spend_next_spell_grants(p, face.as_ref().unwrap_or(&card));
         if let Some(i) = self.free_next_spell(p, face.as_ref().unwrap_or(&card)) {
             self.players[p].free_next_spells.remove(i);
         }
@@ -14036,7 +14134,7 @@ impl GameState {
             me.spell_casts_this_turn.push(crate::game::types::CastProfile {
                 colors,
                 card_types: crate::card::CardTypeSet::from_slice(cast_types),
-                mana_value: fdef.cost.cmc().min(255) as u8,
+                mana_value: Self::spell_mana_value(&card, x_value).min(255) as u8,
             });
         }
 
@@ -14101,7 +14199,10 @@ impl GameState {
                     .iter()
                     .filter(|c| c.controller == p)
                     .flat_map(|c| self.live_statics(c).iter())
-                    .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantStormToISSpells))
+                    .map(|sa| &sa.effect)
+                    // Ral, Crackling Wit's emblem.
+                    .chain(self.emblem_statics(p))
+                    .filter(|e| matches!(e, crate::effect::StaticEffect::GrantStormToISSpells))
                     .count();
         }
         let storm_copies = (storms > 0)
@@ -14293,19 +14394,25 @@ impl GameState {
         // CR 700.13 — committing a crime by targeting an opponent / their
         // permanents / cards with this spell (Kaervek, Gisa).
         self.dispatch_crime_for_targets(p, &cast_targets);
+        if !bent.is_empty() {
+            self.dispatch_triggers_for_events(&bent);
+        }
         self.give_priority_after_action(p);
+        if let Some((kind, riders)) = mana_riders {
+            self.push_commander_mana_scry(p, &kind, riders);
+        }
     }
 
     /// CR 700.13 — does choosing `t` as a target for a spell/ability cast by
     /// `caster` constitute a crime? True when `t` is an opponent, a permanent
-    /// an opponent controls, a spell an opponent controls, or any card an
-    /// opponent owns (graveyard / hand / library / exile).
+    /// an opponent controls, a spell an opponent controls, or a card in an
+    /// opponent's graveyard (no other zone).
     pub(crate) fn target_is_crime(&self, caster: usize, t: &Target) -> bool {
         match t {
             Target::Player(p) => !self.same_team(*p, caster) && self.players.get(*p).is_some(),
             Target::Permanent(id) => {
                 if let Some(c) = self.battlefield_find(*id) {
-                    return !self.same_team(c.controller, caster);
+                    return self.reaches_foe(c.controller, caster);
                 }
                 for si in &self.stack {
                     if let StackItem::Spell { card, caster: sc, .. } = si
@@ -14314,18 +14421,26 @@ impl GameState {
                         return !self.same_team(*sc, caster);
                     }
                 }
-                self.find_card_anywhere(*id).is_some_and(|c| !self.same_team(c.owner, caster))
+                (0..self.players.len())
+                    .any(|p| !self.same_team(p, caster) && self.players[p].graveyard.iter().any(|c| c.id == *id))
             }
         }
     }
 
-    /// CR 700.13 — dispatch a single `CommittedCrime` event for `caster` if any
-    /// of `targets` qualifies as a crime. Fires once per spell/ability, not per
-    /// qualifying target.
+    /// CR 700.13 — the one crime a spell cast, an ability activated or a
+    /// triggered ability put on the stack by `actor` with `targets` is, if it is.
+    pub(crate) fn note_crime(&mut self, actor: usize, targets: &[Target]) -> Option<GameEvent> {
+        if !targets.iter().any(|t| self.target_is_crime(actor, t)) {
+            return None;
+        }
+        self.players[actor].committed_crime_this_turn = true;
+        Some(GameEvent::CommittedCrime { player: actor })
+    }
+
+    /// [`Self::note_crime`], heard at once.
     pub(crate) fn dispatch_crime_for_targets(&mut self, caster: usize, targets: &[Target]) {
-        if targets.iter().any(|t| self.target_is_crime(caster, t)) {
-            self.players[caster].committed_crime_this_turn = true;
-            self.dispatch_triggers_for_events(&[GameEvent::CommittedCrime { player: caster }]);
+        if let Some(crime) = self.note_crime(caster, targets) {
+            self.dispatch_triggers_for_events(&[crime]);
         }
     }
 
@@ -14367,7 +14482,11 @@ impl GameState {
         use crate::card::{Keyword, WardCost};
         use crate::effect::Selector;
 
-        for tgt in targets {
+        for (i, tgt) in targets.iter().enumerate() {
+            // "Becomes the target" once, in however many slots.
+            if targets[..i].contains(tgt) {
+                continue;
+            }
             let perm_id = match tgt {
                 Target::Permanent(id) => *id,
                 Target::Player(pl) => {
@@ -14401,8 +14520,15 @@ impl GameState {
                             _ => None,
                         })
                         .collect();
+                    let by_spell = || {
+                        self.stack.iter().any(|s| matches!(s, StackItem::Spell { card, .. } if card.id == target_for_trigger))
+                    };
+                    let spells_only = self.live_statics(c).iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::WardHearsOnlySpells)
+                    });
                     // Nowhere to Run.
                     if costs.is_empty()
+                        || spells_only && !by_spell()
                         || self.battlefield.iter().any(|s| {
                             self.live_statics(s).iter().any(|sa| {
                                 matches!(sa.effect, crate::effect::StaticEffect::OpponentsCreaturesWardDoesntTrigger)
@@ -14544,8 +14670,8 @@ impl GameState {
                 Some(card.id),
                 target.is_some() && additional_targets.is_empty(),
             ),
-            StackItem::Trigger { source, controller, effect, target, .. } => {
-                ((**effect).clone(), *controller, Some(*source), target.is_some())
+            StackItem::Trigger { source, controller, effect, target, additional_targets, .. } => {
+                ((**effect).clone(), *controller, Some(*source), target.is_some() && additional_targets.is_empty())
             }
         };
         if !single {
@@ -14594,6 +14720,17 @@ impl GameState {
         } else {
             triggers.into_iter().flat_map(|t| std::iter::repeat_n(t, 1 + extra)).collect()
         };
+        // What the cast paid, kept with the trigger: the spell may be countered under it (CR 608.2h).
+        let (mana_spent, converged_value) = self
+            .stack
+            .iter()
+            .find_map(|si| match si {
+                StackItem::Spell { card, mana_spent, converged_value, .. } if card.id == source => {
+                    Some((*mana_spent, *converged_value))
+                }
+                _ => None,
+            })
+            .unwrap_or((0, 0));
         for (filter, effect) in triggers {
             // Evaluate the trigger's filter (Infusion's
             // LifeGainedThisTurnAtLeast, etc.) before pushing. The ctx
@@ -14609,8 +14746,8 @@ impl GameState {
                     trigger_source: Some(crate::game::effects::EntityRef::Card(source)),
                     mode: 0,
                     x_value: cast_x,
-                    converged_value: 0,
-                    mana_spent: 0,
+                    converged_value,
+                    mana_spent,
                     mana_spent_by_color: Vec::new(),
                     source_name: None,
                     cast_from_hand: true,
@@ -14652,8 +14789,8 @@ impl GameState {
                     actor: None,
                     from_mana_ability: false,
                     x_value: cast_x,
-                    converged_value: 0,
-                    mana_spent: 0,
+                    converged_value,
+                    mana_spent,
                 });
                 continue;
             }
@@ -14674,6 +14811,8 @@ impl GameState {
                     .mode(mode)
                     .additional_targets(additional)
                     .x_value(cast_x)
+                    .mana_spent(mana_spent)
+                    .converged_value(converged_value)
                     // Self-cast trigger: carry the cast card's id so
                     // Effect::CopySpell can find it on the stack.
                     .trigger_source(Some(crate::game::effects::EntityRef::Card(source)))
@@ -14715,7 +14854,7 @@ impl GameState {
         if card.definition.back_face.is_none() {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &super::cast_cost::disturb_probe(&card)) {
             return Err(GameError::SorcerySpeedOnly);
         }
         // CR 101.2 / 712.6b — the locks and the target gate read the back face
@@ -14727,18 +14866,14 @@ impl GameState {
         }
         self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
         let mut cost = disturb_cost;
-        self.add_spell_taxes(p, &card, None, &[], &mut cost);
-        let reduction = cost_reduction_for_spell_zoned(self, p, &card, None, true);
-        if reduction > 0 {
-            cost.reduce_generic(reduction);
-        }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        // What costs less or more is the back face, and what it aims at.
+        self.settle_cast_cost(p, &probe, (target.as_ref(), &additional_targets), None, crate::card::Zone::Graveyard, &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         let snapshot = self.snapshot_payment_state(p);
         let forced_only = self.players[p].manual_mana;
         // CR 601.2a — a graveyard cast; "your graveyard" excludes a pooled
         // opponent's (Shaman's Trance).
-        let mut spell_kind = card.definition.spell_kind();
+        let mut spell_kind = self.spell_kind_for(p, &probe);
         spell_kind.from_graveyard = card.owner == p;
         spell_kind.disturb = true;
         let mut receipt = self.try_pay_after_snapshot_mode(
@@ -14746,15 +14881,16 @@ impl GameState {
         )?;
         self.queue_payment_events(std::mem::take(&mut receipt.auto_events));
         self.pay_life_cost(p, receipt.side_effects.life_lost);
-        self.note_cast_payment_riders(&receipt, &spell_kind);
+        self.note_cast_payment_riders(p, &receipt, &spell_kind);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Re-locate by id: `graveyard_pos` was captured before payment ran,
         // and payment side effects may have reshuffled the graveyard.
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.cast_from_graveyard = true;
         // A card cast from hand earlier this game still carries that flag.
         card.cast_from_hand = false;
@@ -14780,16 +14916,14 @@ impl GameState {
     /// missing slot here — a `wants_ui` caster picks via `ChooseTarget`
     /// (suspend + clean replay; nothing paid yet), others auto-fill; no
     /// candidate leaves it empty ("up to one"). Shared by hand and flashback
-    /// casts (`replay` rebuilds the action). Returns `true` if it suspended.
-    fn pose_extra_cast_target(
-        &mut self,
-        card_id: CardId,
-        target: &Option<Target>,
-        additional_targets: &[Target],
-        mode: Option<usize>,
-        x_value: Option<u32>,
-        replay: CastReplay,
-    ) -> bool {
+    /// casts, and by the others off `game/next_target.rs`. `effect` is what `cast` announces.
+    /// Returns `true` if it suspended.
+    pub(crate) fn pose_extra_cast_target(&mut self, cast: &GameAction, effect: &Effect) -> bool {
+        let ability = matches!(cast, GameAction::ActivateAbility { .. });
+        let Some(card_id) = cast.announced_card() else { return false };
+        let (target, additional_targets) = cast.targets();
+        let (target, x_value) = (&target.cloned(), cast.announced_x());
+        let mode = cast.clone().mode_slot().and_then(|m| *m);
         let p = self.priority.player_with_priority;
         // A `DeclineTarget` answer stamps this cast's shape into the
         // suppress scratch — skip the prompt so declining ends target
@@ -14797,29 +14931,28 @@ impl GameState {
         // is replayed once per mana tap, and every one of those replays
         // is the same declined decision.
         let suppressed = self.further_targets_declined(card_id, target.as_ref(), additional_targets);
-        let slot_info = if !suppressed && target.is_some() && self.seat_prompts(p) {
+        let slot_info = if !suppressed && self.seat_prompts(p) {
             self.find_card_anywhere(card_id).and_then(|card| {
                 // CR 205.4e — a legendary sorcery with no legend behind it is refused, not asked about.
-                if !self.legendary_spell_castable(p, &card.definition) {
+                if !ability && !self.legendary_spell_castable(p, &card.definition) {
                     return None;
                 }
                 // "Extra target only on your main phase" spells (Return
                 // to Dust) genuinely cast single-target off-main — don't
                 // prompt for the slot the rules forbid.
-                if card.definition.extra_targets_main_phase_only
+                if !ability
+                    && card.definition.extra_targets_main_phase_only
                     && !(self.on_active_team(p) && self.step.is_main_phase())
                 {
                     return None;
                 }
                 // Total: a slot count past `u8` is past every printed cap
                 // (an unbounded slot run once overflowed here).
-                let slot = u8::try_from(1 + additional_targets.len()).ok()?;
-                if self.past_cap(&card.definition.effect, usize::from(slot), x_value.unwrap_or(0), card_id, p) {
+                let slot = u8::try_from(target.iter().count() + additional_targets.len()).ok()?;
+                if self.past_cap(effect, usize::from(slot), x_value.unwrap_or(0), card_id, p) {
                     return None;
                 }
-                card.definition
-                    .effect
-                    .target_filter_for_slot_in_mode(slot, mode)
+                effect.target_filter_for_slot_in_mode_kicked(slot, mode, cast.is_kicked())
                     .map(|f| {
                         (
                             f.resolve_x(x_value.unwrap_or(0)),
@@ -14830,26 +14963,23 @@ impl GameState {
                             // asks for a player to draw X and then for any
                             // target to take X, and both prompts read the
                             // same.
-                            card.definition
-                                .effect
-                                .target_slot_text(slot, mode)
+                            effect.target_slot_text(slot, mode)
                                 .unwrap_or_else(|| {
                                     crate::decision::EXTRA_CAST_TARGET_PROMPT.to_string()
                                 }),
                             // "Up to N targets" slots past the printed
                             // minimum may be declined.
-                            card.definition.effect.target_slot_optional_x(
-                                slot,
-                                mode,
-                                x_value.unwrap_or(0),
-                            ),
+                            !effect.targets_one_plus_kicks()
+                                && effect.target_slot_optional_x(
+                                    slot,
+                                    mode,
+                                    x_value.unwrap_or(0),
+                                ),
                             // CR 115.3 — the slots of one multi-target
                             // instance must name distinct objects.
                             // `Some(first)`: distinct from the picks at
                             // slots `first..`.
-                            card.definition
-                                .effect
-                                .distinct_target_range(mode)
+                            effect.distinct_target_range(mode)
                                 .filter(|&(first, n)| slot >= first && slot < first.saturating_add(n))
                                 .map(|(first, _)| usize::from(first)),
                         )
@@ -14861,9 +14991,7 @@ impl GameState {
         // CR 601.2c — one target per opponent (`ForEachOpponentTarget`):
         // no slot past the opponent count, and no candidate under a
         // controller already named.
-        let (per_opponent, per_player) = self.find_card_anywhere(card_id).map_or((false, false), |c| {
-            (c.definition.effect.per_opponent_targets(mode), c.definition.effect.per_player_targets(mode))
-        });
+        let (per_opponent, per_player) = (effect.per_opponent_targets(mode), effect.per_player_targets(mode));
         let seats = if per_player { self.living_seats().count() } else { self.opponents_of(p).len() };
         let slot_info = slot_info.filter(|_| !per_opponent || 1 + additional_targets.len() < seats);
         if let Some((filter, source_name, slot_text, optional, distinct)) = slot_info {
@@ -14909,7 +15037,7 @@ impl GameState {
                         },
                         resume: crate::game::types::ResumeContext::CastExtraTargetPick {
                             caster: p,
-                            action: Box::new(replay(card_id, target.clone(), additional_targets.to_vec(), mode, x_value)),
+                            action: Box::new(cast.clone()),
                         },
                     }));
                     return true;
@@ -14928,16 +15056,29 @@ impl GameState {
             // player with protection from its type (CR 702.16j), is a prompt
             // whose answer always fails, and a bot recast forever (Arc
             // Lightning at Kor Firewalker, 2026-10-27).
-            let spell = self.find_card_anywhere(card_id).cloned();
+            let spell = self
+                .find_card_anywhere(card_id)
+                .filter(|_| !ability)
+                .map(|c| Self::other_face(c, cast).unwrap_or_else(|| c.clone()));
             // CR 601.2c — "another target" reads the slots already named, as
             // the cast's own check will: Common Goal offered its third slot the
             // creature in its second, and refused it.
             self.target_slots_scratch = chosen.iter().map(|t| Some((*t).clone())).collect();
+            let stacked: Vec<Target> = self
+                .stack
+                .iter()
+                .filter(|_| filter.mentions_stack_object())
+                .filter_map(|it| match it {
+                    StackItem::Spell { card, .. } => Some(Target::Permanent(card.id)),
+                    StackItem::Trigger { .. } => None,
+                })
+                .collect();
             let candidates: Vec<Target> = self.with_frozen_layers(|s| {
                 s.battlefield
                     .iter()
                     .map(|c| Target::Permanent(c.id))
                     .chain((0..s.players.len()).map(Target::Player))
+                    .chain(stacked.iter().cloned())
                     .filter(|t| {
                         distinct.is_none_or(|first| !chosen.iter().skip(first).any(|c| *c == t))
                             && (named_controllers.is_empty()
@@ -14946,7 +15087,7 @@ impl GameState {
                             && fits(s, t)
                             && match spell.as_ref() {
                                 Some(sp) => s.spell_target_legal(sp, p, t).is_ok(),
-                                None => s.check_target_legality(t, p).is_ok(),
+                                None => s.check_target_legality(t, p).is_ok() && !(ability && s.ability_target_has_protection(t, card_id)),
                             }
                     })
                     .collect()
@@ -14966,14 +15107,7 @@ impl GameState {
                         .filter(|t| {
                             let with: Vec<Target> = additional_targets.iter().chain([t]).cloned().collect();
                             cost(&with) <= base
-                                || self.surcharged_slot_affordable(
-                                    card_id,
-                                    target,
-                                    additional_targets,
-                                    t.clone(),
-                                    mode,
-                                    x_value,
-                                )
+                                || self.surcharged_slot_affordable(cast, t.clone())
                         })
                         .collect()
                 }
@@ -14984,14 +15118,7 @@ impl GameState {
                 && self.find_card_anywhere(card_id).is_some_and(|c| c.definition.cost_per_extra_target.is_some());
             if !candidates.is_empty()
                 && (!surcharged
-                    || self.surcharged_slot_affordable(
-                        card_id,
-                        target,
-                        additional_targets,
-                        candidates[0].clone(),
-                        mode,
-                        x_value,
-                    ))
+                    || self.surcharged_slot_affordable(cast, candidates[0].clone()))
             {
                 self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
                     decision: crate::decision::Decision::ChooseTarget {
@@ -15007,7 +15134,7 @@ impl GameState {
                     },
                     resume: crate::game::types::ResumeContext::CastExtraTargetPick {
                         caster: p,
-                        action: Box::new(replay(card_id, target.clone(), additional_targets.to_vec(), mode, x_value)),
+                        action: Box::new(cast.clone()),
                     },
                 }));
                 return true;
@@ -15085,7 +15212,7 @@ impl GameState {
         if skip {
             return Ok(false);
         }
-        if candidates.is_empty() {
+        if candidates.len() < self.find_card_anywhere(card_id).map_or(1, |c| cards_wanted(&c.definition.effect, mode, x_value)) {
             return Err(GameError::SelectionRequirementViolated);
         }
         self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
@@ -15123,6 +15250,9 @@ impl GameState {
             .find_in_playable_graveyard(p, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?
             .clone();
+        if let Some(cast) = self.cast_naming_modes(&card, x_value) {
+            return cast;
+        }
         // Grafdigger's Cage / Soulless Jailer — no casting from graveyards.
         if self.cast_from_zone_blocked(p, &card.definition, crate::card::Zone::Graveyard) {
             return Err(GameError::CardNotInHand(card_id));
@@ -15156,16 +15286,18 @@ impl GameState {
             && !gy_cast
             && lier_cost.is_none()
             && self.graveyard_beam_me_up_grant(p, &card);
+        // The flashback it was given, not its own (Snapcaster Mage on a Faithless Looting).
+        let given = (!jumpstart && !mayhem).then(|| self.flashback_as_given(p, &card)).flatten();
         // Conditional graveyard casting (Viral Spawning's Corrupted gate;
         // Undead Sprinter's "if a non-Zombie creature died this turn"). The
         // gate applies to every graveyard-cast flavor, not just flashback.
-        if let Some(cond) = &card.definition.flashback_condition {
+        if given.is_none() && let Some(cond) = &card.definition.flashback_condition {
             let cctx = crate::game::effects::EffectContext::for_spell(p, None, 0, 0);
             if !self.evaluate_predicate(cond, &cctx) {
                 return Err(GameError::SorcerySpeedOnly);
             }
         }
-        let flashback_cost = match card.effective_flashback() {
+        let flashback_cost = match given.as_ref().or(card.effective_flashback()) {
             Some(c) => c.clone(),
             None if jumpstart || gy_cast => card.definition.cost.clone(),
             None if mayhem => {
@@ -15186,13 +15318,15 @@ impl GameState {
         // has been paid yet). Mirrors the cast_spell X prompt, including its
         // [`manual_mana`] gate and the reason for it.
         // A bot spends the loyalty it can spare (`planeswalker_costs.rs`).
-        let loyalty_x =
-            card.definition.flashback_additional_cost.contains(&crate::card::AdditionalCastCost::RemoveLoyaltyXFromCost);
+        let own_riders = given.is_none();
+        let loyalty_x = own_riders && card.definition.flashback_additional_cost.contains(&crate::card::AdditionalCastCost::RemoveLoyaltyXFromCost);
         let x_value = x_value.or_else(|| (loyalty_x && !self.players[p].manual_mana).then(|| self.spare_loyalty(p)));
-        let cost_x = self.flashback_cost_x(p, &card);
-        if (flashback_cost.has_x() || cost_x.is_some()) && x_value.is_none() && self.players[p].manual_mana {
+        let cost_x = own_riders.then(|| self.flashback_cost_x(p, &card)).flatten();
+        let life_x = card.definition.additional_cost_pay_x_life;
+        if (flashback_cost.has_x() || cost_x.is_some() || life_x) && x_value.is_none() && self.players[p].manual_mana {
             let guess = match cost_x {
                 Some((most, _)) if !flashback_cost.has_x() => most,
+                _ if life_x => self.players[p].life.max(0) as u32,
                 _ => self.max_prompt_x(p, &flashback_cost, None),
             };
             let max = self
@@ -15223,15 +15357,7 @@ impl GameState {
             }
         }
 
-        // Timing: instants can be cast at instant speed, others at sorcery
-        // speed. Honor Teferi-style opponent restriction.
-        // Sigarda's Aid — a battlefield static can grant flash timing to
-        // matching spells (Auras + Equipment). Serpent of the Pass — a
-        // card-intrinsic `SelfFlashIf` condition on the spell being cast.
-        let flash_granted = self.flash_granted_for(p, &card);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
 
@@ -15241,7 +15367,7 @@ impl GameState {
         // every CardDefinition literal). Reject up front if unpayable so no
         // mana is spent on an uncastable flashback.
         let mut flashback_additional =
-            flashback_additional_costs(&card.definition, x_value.unwrap_or(0));
+            if own_riders { flashback_additional_costs(&card.definition, x_value.unwrap_or(0)) } else { Vec::new() };
         if jumpstart {
             flashback_additional.push(crate::card::AdditionalCastCost::Discard { count: 1, filter: None });
         }
@@ -15297,37 +15423,21 @@ impl GameState {
         // CR 702.34a — a flashback cast is a cast: a multi-target spell
         // (Predictive Preparations' "one or two target creatures") asks for
         // its slots 1+ the way the hand cast does.
-        if self.pose_extra_cast_target(card_id, &target, &additional_targets, mode, x_value, |card_id, target, additional_targets, mode, x_value| {
-            GameAction::CastFlashback { card_id, target, additional_targets, mode, x_value }
-        }) {
+        if self.pose_own_later_target(GameAction::CastFlashback { card_id, target: target.clone(), additional_targets: additional_targets.clone(), mode, x_value }) {
             return Ok(vec![]);
         }
         // Validate target.
         // CR 601.2c — the spell target gate (Ward is a trigger, CR 702.21a,
         // pushed after `finalize_cast`).
+        self.targets_counted(&card.definition.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
 
         // Pay the flashback cost.
-        let mut cost = if flashback_cost.has_x() {
-            flashback_cost.with_x_value(x_value.unwrap_or(0))
-        } else {
-            flashback_cost
-        };
+        let mut cost = crate::game::cast_cost::x_filled(&card.definition, flashback_cost, x_value.unwrap_or(0));
         // Flashback IS a cast (CR 702.34a), so Killian-style target-aware
         // cost reductions apply the same as for hand casts. Drain
         // generic-only pips after substituting X.
-        // CR 701.67 — a waterbend cost is an additional cost here too, paid
-        // with mana (the hand cast names the helpers).
-        let waterbend = waterbend_amount(&card.definition, x_value).filter(|(_, optional)| !optional).map_or(0, |(n, _)| n);
-        if waterbend > 0 {
-            cost.symbols.push(crate::mana::ManaSymbol::Generic(waterbend));
-        }
-        self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
-        let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
-        if reduction > 0 {
-            cost.reduce_generic(reduction);
-        }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        self.settle_cast_cost(p, &card, (target.as_ref(), &additional_targets), x_value, crate::card::Zone::Graveyard, &mut cost);
         // Catalyst Stone — flashback-specific shifts, applied after the
         // generic reductions so the tax can't be reduced away.
         let (fb_less, fb_more) = self.flashback_cost_shift(p, &card);
@@ -15340,7 +15450,7 @@ impl GameState {
         apply_spell_cost_floor(self, &mut cost);
         // CR 601.2a — a graveyard cast; "your graveyard" excludes a pooled
         // opponent's (Shaman's Trance).
-        let mut spell_kind = card.definition.spell_kind();
+        let mut spell_kind = self.spell_kind_for(p, &card);
         spell_kind.from_graveyard = card.owner == p;
         spell_kind.flashback |= self.has_flashback(p, &card);
         // CR 601.2g — float-spend confirmation. Nothing is mutated yet (card
@@ -15391,7 +15501,7 @@ impl GameState {
         self.record_assist(card_id, assist);
         self.queue_payment_events(std::mem::take(&mut receipt.auto_events));
         self.pay_life_cost(p, receipt.side_effects.life_lost);
-        self.note_cast_payment_riders(&receipt, &spell_kind);
+        self.note_cast_payment_riders(p, &receipt, &spell_kind);
         let spent = CastSpend::of(&receipt, &self.players[p].mana_pool);
 
         // Pay the flashback-only additional cost(s) now (CR 601.2h). A
@@ -15410,12 +15520,6 @@ impl GameState {
                 self.players[p].graveyard.push(c);
             }
         }
-        if waterbend > 0 {
-            if let Some(c) = self.players[p].graveyard.iter_mut().find(|c| c.id == card_id) {
-                c.cast_via_waterbend = true;
-            }
-            self.note_bent(p, crate::effect::BendKind::Water, &mut cost_events);
-        }
         let mut events = self.finalize_flashback_cast(
             p,
             card_id,
@@ -15425,7 +15529,7 @@ impl GameState {
             x_value.unwrap_or(0).max(sac_x.unwrap_or(0)),
             spent,
             mayhem,
-            gy_cast,
+            gy_cast || jumpstart && self.jump_start_doesnt_exile(p),
         )?;
         // Sacrifice/discard events precede the cast events in the log.
         cost_events.append(&mut events);
@@ -15446,6 +15550,8 @@ impl GameState {
         mode: Option<usize>,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        // The card itself for "none": a person who was asked (`game/play_ways.rs`).
+        let tap_creature = tap_creature.filter(|id| *id != card_id);
         let p = self.priority.player_with_priority;
         self.zone_cast_lock(p, card_id)?;
         let graveyard_pos = self.players[p]
@@ -15463,10 +15569,7 @@ impl GameState {
             .clone();
 
         // Timing: instants at instant speed, the rest at sorcery speed.
-        let must_be_sorcery_speed =
-            !(card.definition.is_instant_speed() || self.flash_granted_for(p, &card))
-                || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
 
@@ -15497,30 +15600,22 @@ impl GameState {
             return Ok(vec![]);
         }
         self.announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)?;
+        self.targets_counted(&card.definition.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         let owed = self.zone_cast_costs(p, &card, x_value, target.iter().count() + additional_targets.len())?;
 
         // Build the total cost: harmonize cost (with X), reduced by the tapped
         // creature's power plus any target-aware cost reductions.
-        let mut cost = if harmonize_cost.has_x() {
-            harmonize_cost.with_x_value(x_value.unwrap_or(0))
-        } else {
-            harmonize_cost
-        };
-        self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
-        let reduction =
-            tap_power + cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
-        if reduction > 0 {
-            cost.reduce_generic(reduction);
-        }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        let mut cost = crate::game::cast_cost::x_filled(&card.definition, harmonize_cost, x_value.unwrap_or(0));
+        self.settle_cast_cost(p, &card, (target.as_ref(), &additional_targets), x_value, crate::card::Zone::Graveyard, &mut cost);
+        cost.reduce_generic(tap_power);
         apply_spell_cost_floor(self, &mut cost);
 
         let forced_only = self.players[p].manual_mana;
         let snapshot = self.snapshot_payment_state(p);
         // CR 601.2a — a graveyard cast; "your graveyard" excludes a pooled
         // opponent's (Shaman's Trance).
-        let mut spell_kind = card.definition.spell_kind();
+        let mut spell_kind = self.spell_kind_for(p, &card);
         spell_kind.from_graveyard = card.owner == p;
         spell_kind.flashback |= self.has_flashback(p, &card);
         let mut receipt = self.try_pay_after_snapshot_mode(
@@ -15528,7 +15623,7 @@ impl GameState {
         )?;
         self.queue_payment_events(std::mem::take(&mut receipt.auto_events));
         self.pay_life_cost(p, receipt.side_effects.life_lost);
-        self.note_cast_payment_riders(&receipt, &spell_kind);
+        self.note_cast_payment_riders(p, &receipt, &spell_kind);
         let spent = CastSpend::of(&receipt, &self.players[p].mana_pool);
 
         // CR 702.180b — tap the nominated creature as the cost is paid.
@@ -15641,13 +15736,7 @@ impl GameState {
         if !self.effective_retrace(&card, p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        // Sigarda's Aid — a battlefield static can grant flash timing to
-        // matching spells (Auras + Equipment). Serpent of the Pass — a
-        // card-intrinsic `SelfFlashIf` condition on the spell being cast.
-        let flash_granted = self.flash_granted_for(p, &card);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
         // Additional cost: a land card in hand to discard. Reject before
@@ -15669,30 +15758,23 @@ impl GameState {
             return Ok(vec![]);
         }
         self.announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)?;
+        self.targets_counted(&card.definition.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         let owed = self.zone_cast_costs(p, &card, x_value, target.iter().count() + additional_targets.len())?;
         // Pay the printed mana cost (Retrace doesn't change it).
-        let mut cost = if card.definition.cost.has_x() {
-            card.definition.cost.with_x_value(x_value.unwrap_or(0))
-        } else {
-            card.definition.cost.clone()
-        };
-        self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
-        let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
-        if reduction > 0 {
-            cost.reduce_generic(reduction);
-        }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        let mut cost = crate::game::cast_cost::x_filled(&card.definition, card.definition.cost.clone(), x_value.unwrap_or(0));
+        self.settle_cast_cost(p, &card, (target.as_ref(), &additional_targets), x_value, crate::card::Zone::Graveyard, &mut cost);
         apply_spell_cost_floor(self, &mut cost);
-        let mut kind = card.definition.spell_kind();
+        let mut kind = self.spell_kind_for(p, &card);
         kind.from_graveyard = true;
         let mut receipt = self.try_pay_with_auto_tap_kind(p, &cost, false, &kind)?;
+        self.note_cast_payment_riders(p, &receipt, &kind);
         self.queue_payment_events(std::mem::take(&mut receipt.auto_events));
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Discard the land as the additional cost (routes through the
         // central discard path so discard-matters triggers fire).
         let mut events = Vec::new();
@@ -15705,6 +15787,7 @@ impl GameState {
         // initial scan and can reshuffle the graveyard.
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.cast_from_graveyard = true;
         // A card cast from hand earlier this game still carries that flag.
         card.cast_from_hand = false;
@@ -15742,48 +15825,12 @@ impl GameState {
             .position(|c| c.id == card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
         let card = self.players[p].graveyard[graveyard_pos].clone();
-        let (escape_cost, exile_count, once_grant) = self
-            .effective_escape_grant(&card, p)
-            .ok_or(GameError::SorcerySpeedOnly)?;
-        let (exile_cards, escape_permanent) = self.split_escape_permanent(p, &card, exile_cards)?;
-        let exile_cards = exile_cards.as_slice();
-        // Sigarda's Aid — a battlefield static can grant flash timing to
-        // matching spells (Auras + Equipment). Serpent of the Pass — a
-        // card-intrinsic `SelfFlashIf` condition on the spell being cast.
-        let flash_granted = self.flash_granted_for(p, &card);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        // The exile set must be exactly N distinct *other* graveyard cards.
-        if exile_cards.len() as u32 != exile_count {
-            return Err(GameError::SelectionRequirementViolated);
-        }
-        for cid in exile_cards {
-            if *cid == card_id
-                || !self.players[p].graveyard.iter().any(|c| c.id == *cid)
-            {
-                return Err(GameError::SelectionRequirementViolated);
-            }
-        }
-        let mut seen = exile_cards.to_vec();
-        seen.sort_unstable();
-        seen.dedup();
-        if seen.len() != exile_cards.len() {
-            return Err(GameError::SelectionRequirementViolated);
-        }
-        if let Some(filter) = self.escape_exile_filter_of(p, card_id)
-            && exile_cards.iter().any(|cid| {
-                !self.players[p]
-                    .graveyard
-                    .iter()
-                    .find(|c| c.id == *cid)
-                    .is_some_and(|c| self.requirement_on_graveyard_card(&filter, c, p, Some(card_id)))
-            })
-        {
-            return Err(GameError::SelectionRequirementViolated);
-        }
+        let crate::game::escape_extra::PaidEscape { cost: escape_cost, once: once_grant, cards: exile_cards, permanent: escape_permanent, own } =
+            self.escape_paid_with(p, &card, exile_cards)?;
+        let exile_cards = exile_cards.as_slice();
         // A graveyard/exile target the cursor couldn't pick.
         if self.pose_offboard_graveyard_cast_target(card_id, &target, mode, x_value, || GameAction::CastEscape {
             card_id,
@@ -15795,32 +15842,33 @@ impl GameState {
         })? {
             return Ok(vec![]);
         }
+        if crate::game::effects::cast_aim::names_modes_as_cast(&card.definition.effect) && escape_permanent.is_none() {
+            self.scratch.pending_escape_cards = Some(exile_cards.to_vec());
+            let cast = self.cast_naming_modes(&card, x_value);
+            self.scratch.pending_escape_cards = None;
+            if let Some(cast) = cast {
+                return cast;
+            }
+        }
         self.announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)?;
+        self.targets_counted(&card.definition.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         let owed = self.zone_cast_costs(p, &card, x_value, target.iter().count() + additional_targets.len())?;
         // Pay the escape mana cost (with X substitution + reductions).
-        let mut cost = if escape_cost.has_x() {
-            escape_cost.with_x_value(x_value.unwrap_or(0))
-        } else {
-            escape_cost
-        };
-        self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
-        let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
-        if reduction > 0 {
-            cost.reduce_generic(reduction);
-        }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        let mut cost = crate::game::cast_cost::x_filled(&card.definition, escape_cost, x_value.unwrap_or(0));
+        self.settle_cast_cost(p, &card, (target.as_ref(), &additional_targets), x_value, crate::card::Zone::Graveyard, &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        let mut kind = card.definition.spell_kind();
+        let mut kind = self.spell_kind_for(p, &card);
         kind.from_graveyard = true;
         let mut receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(p, &receipt, &kind);
         self.queue_payment_events(std::mem::take(&mut receipt.auto_events));
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Pay the additional cost: exile the chosen graveyard cards.
         let mut events = Vec::new();
         if let Some(id) = escape_permanent {
@@ -15829,9 +15877,9 @@ impl GameState {
         for cid in exile_cards {
             if let Some(mut exiled) = Self::take_card(&mut self.players[p].graveyard, *cid) {
                 self.note_exiled_from_graveyard(p, *cid, &mut events);
-                // The escape cost's cards are "exiled with" the escaping card
-                // (Skyway Robber casts from among them).
-                exiled.exiled_with = Some(card_id);
+                if own {
+                    exiled.exiled_with = Some(card_id);
+                }
                 self.exile.push(exiled);
             }
         }
@@ -15840,6 +15888,7 @@ impl GameState {
         // graveyard on resolution and can be escaped again.
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         // Stamp the escape-cast flag so the "sacrifice unless it escaped"
         // ETB rider on Kroxa/Uro sees this entered via Escape.
         card.cast_from_escape = true;
@@ -15886,13 +15935,7 @@ impl GameState {
             .definition
             .has_flashback_tap()
             .ok_or(GameError::FlashbackTapInvalid)?;
-        // Sigarda's Aid — a battlefield static can grant flash timing to
-        // matching spells (Auras + Equipment). Serpent of the Pass — a
-        // card-intrinsic `SelfFlashIf` condition on the spell being cast.
-        let flash_granted = self.flash_granted_for(p, &card);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
         if tap_creatures.len() as u32 != required_taps {
@@ -15918,6 +15961,7 @@ impl GameState {
             }
         }
         self.announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)?;
+        self.targets_counted(&card.definition.effect, (target.as_ref(), &additional_targets).into(), mode, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         let owed = self.zone_cast_costs(p, &card, x_value, target.iter().count() + additional_targets.len())?;
         // Pay the tap cost: tap every nominated creature.
@@ -15986,7 +16030,27 @@ impl GameState {
         x_value: Option<u32>,
         exile_after: bool,
     ) -> Result<Vec<GameEvent>, GameError> {
+        self.cast_card_aimed_billed(p, card_id, source_zone, aim, x_value, exile_after, None)
+    }
+
+    /// [`cast_card_aimed`](Self::cast_card_aimed); `billed`: the mana the caller
+    /// has paid, for a cost with the taxes in it (madness).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn cast_card_aimed_billed(
+        &mut self,
+        p: usize,
+        card_id: CardId,
+        source_zone: crate::card::Zone,
+        aim: CastAim,
+        x_value: Option<u32>,
+        exile_after: bool,
+        billed: Option<u32>,
+    ) -> Result<Vec<GameEvent>, GameError> {
         let CastAim { mode, picks, target, more: additional_targets } = aim;
+        // CR 118.9 — nor for free, or for a madness cost, under Htbr.
+        if self.alternative_costs_barred() {
+            return Ok(Vec::new());
+        }
         // ⚠ A cast lock makes this cast impossible, not erroneous. Grafdigger's
         // Cage, Drannith Magistrate and the graveyard locks refuse correctly,
         // but `cast_card_from_zone_spending` reports it as `CardNotInHand`,
@@ -16033,16 +16097,24 @@ impl GameState {
         if !self.printed_costs_payable(p, card_id, x_value, target.iter().count() + additional_targets.len()) {
             return Ok(Vec::new());
         }
-        // CR 118.8d / 702.172a — the modes of a Spree spell are paid for even here.
+        // CR 118.9d / 702.172a — a tax (Thalia, Sphere of Resistance) and a Spree
+        // spell's modes are paid for even here.
         let owed = self
             .find_card_anywhere(card_id)
-            .map(|c| crate::game::effects::cast_aim::mode_costs(&c.definition.effect, &picks))
+            .map(|c| {
+                let modes = crate::game::effects::cast_aim::mode_costs(&c.definition.effect, &picks);
+                let at = (target.as_ref(), &additional_targets[..]);
+                if billed.is_some() { modes } else { self.immediate_cast_bill(c, p, source_zone, &modes, 0, at, x_value.unwrap_or(0)) }
+            })
             .unwrap_or_default();
         let before = (!owed.symbols.is_empty()).then(|| self.snapshot_payment_state(p));
         let mut events = Vec::new();
         if before.is_some() {
-            match self.try_pay_with_auto_tap_mode(p, &owed, false) {
+            let kind = self.find_card_anywhere(card_id).map(|c| self.spell_kind_for(p, c)).unwrap_or_default();
+            match self.try_pay_with_auto_tap_kind(p, &owed, false, &kind) {
                 Ok(receipt) => {
+                    self.note_cast_payment_riders(p, &receipt, &kind);
+                    self.stamp_spent_colors(p, card_id, &receipt);
                     self.pay_life_cost(p, receipt.side_effects.life_lost);
                     events = receipt.auto_events;
                 }
@@ -16051,7 +16123,7 @@ impl GameState {
         }
         self.stamp_cast_modes(card_id, &picks);
         let cast = self.cast_card_from_zone_spending(
-            p, card_id, source_zone, target, additional_targets, mode, x_value, exile_after, owed.cmc(),
+            p, card_id, source_zone, target, additional_targets, mode, x_value, exile_after, owed.cmc() + billed.unwrap_or(0),
         );
         match (cast, before) {
             (Ok(mut cast), _) => {
@@ -16130,6 +16202,9 @@ impl GameState {
             }
             if let Some(e) = additional_targets.iter().find_map(|t| self.spell_target_legal(spell, p, t).err()) {
                 return Err(e);
+            }
+            if !self.cost_life_payable(p, life_tax_for_spell(self, p, target.as_ref(), &additional_targets)) {
+                return Err(GameError::InsufficientLife);
             }
         }
         // Lift the card out of the named zone. Owner-based zones
@@ -16219,20 +16294,22 @@ impl GameState {
         card.cast_from_exile = matches!(source_zone, Zone::Exile);
         card.cast_from_library = matches!(source_zone, Zone::Library);
         card.cast_from_graveyard = matches!(source_zone, Zone::Graveyard);
+        let face = self.take_off_face(&mut card);
         // Route to exile on resolve when the granting effect demands it
         // (Nita's "if would go to graveyard, exile instead").
         if exile_after {
             card.cast_via_flashback = true;
         }
         // Bump the "card left graveyard this turn" counter for gy casts.
-        if matches!(source_zone, Zone::Graveyard) {
+        let left_graveyard = source_zone == Zone::Graveyard && !card.is_token;
+        if left_graveyard {
             let owner = card.owner;
             self.players[owner].cards_left_graveyard_this_turn =
                 self.players[owner].cards_left_graveyard_this_turn.saturating_add(1);
         }
 
         let mut events = cost_events;
-        if matches!(source_zone, Zone::Graveyard) {
+        if left_graveyard {
             events.push(GameEvent::CardLeftGraveyard {
                 player: card.owner,
                 card_id,
@@ -16241,7 +16318,7 @@ impl GameState {
         events.push(GameEvent::SpellCast {
             player: p,
             card_id,
-            face: CastFace::Front,
+            face,
         });
         self.finalize_cast(
             p,
@@ -16294,10 +16371,18 @@ impl GameState {
         if card_ref.definition.is_land() {
             return Err(GameError::CardNotInHand(card_id));
         }
+        if crate::game::effects::cast_aim::names_modes_as_cast(&card_ref.definition.effect) {
+            let card = card_ref.clone();
+            if let Some(cast) = self.cast_naming_modes(&card, x_value) {
+                return cast;
+            }
+        }
+        let card_ref = self
+            .find_card_anywhere(card_id)
+            .ok_or(GameError::CardNotInHand(card_id))?;
         self.announced_required_target(
             card_ref, &card_ref.definition.effect, target.as_ref(), mode, false, x_value,
         )?;
-        let is_instant = card_ref.definition.is_instant_speed();
         // A "miracle {N}"-style grant attaches an alternative cast cost to
         // the permission (Lorehold, the Historian). When present, the cast
         // isn't free — the controller pays this cost instead of the card's
@@ -16319,26 +16404,19 @@ impl GameState {
         // apply, as on `CastWithoutPayingImmediate`'s paid arm. Urianger's
         // linked-exile discount and a Thalia on the table both went unread.
         if let Some(cost) = alt_cast_cost.as_mut().filter(|c| !c.symbols.is_empty()) {
-            self.add_spell_taxes(p, card_ref, target.as_ref(), &additional_targets, cost);
-            let less = cost_reduction_for_spell_full(
-                self,
-                p,
-                card_ref,
-                target.as_ref(),
-                zone == crate::card::Zone::Graveyard,
-                zone == crate::card::Zone::Exile,
-            );
-            if less > 0 {
-                cost.reduce_generic(less);
-            }
-            apply_colored_cost_statics(self, p, card_ref, target.as_ref(), cost);
+            self.settle_cast_cost(p, card_ref, (target.as_ref(), &additional_targets), x_value, zone, cost);
             apply_spell_cost_floor(self, cost);
-            // Draugr Necromancer (CR 609.4b): snow mana spends as any type on
-            // the ice-countered cards it lets you cast.
-            if card_ref.may_play_until.is_some_and(|m| {
-                matches!(m.duration, crate::card::MayPlayDuration::WhileExiledIfHolderControlsCounterCaster { .. })
-            }) {
-                self.snow_pays_unreachable_pips(p, cost);
+            // CR 609.4b — snow mana spends as any type on the ice-countered cards
+            // Draugr Necromancer lets you cast, colorless as any color on Abstruse
+            // Appropriation's.
+            match card_ref.may_play_until.map(|m| m.duration) {
+                Some(crate::card::MayPlayDuration::WhileExiledIfHolderControlsCounterCaster { .. }) => {
+                    self.pays_unreachable_pips(p, cost, ManaSymbol::Snow);
+                }
+                Some(crate::card::MayPlayDuration::WhileExiledColorlessAsAny) => {
+                    self.pays_unreachable_pips(p, cost, ManaSymbol::Colorless(1));
+                }
+                _ => {}
             }
         }
         // "It costs [N] more to cast this way unless the spell targets a
@@ -16388,8 +16466,12 @@ impl GameState {
                 if permission.player != p || !self.may_play_usable(&permission) {
                     return Err(GameError::CardNotInHand(card_id));
                 }
+                // A card in a library is played only while it is on top (Temporal Aperture).
+                if zone == crate::card::Zone::Library && !self.is_library_top(card_id) {
+                    return Err(GameError::CardNotInHand(card_id));
+                }
                 if !self.turn.granted_cast_mv_caps.is_empty()
-                    && !self.granted_cast_under_cap(card_id, card_ref.definition.cost.cmc())
+                    && !self.granted_cast_under_cap(card_id, self.zone_mana_value(card_ref))
                 {
                     return Err(GameError::CardNotInHand(card_id));
                 }
@@ -16445,10 +16527,10 @@ impl GameState {
         // Defensive — the cleanup hook also clears expired permissions.
         // CR 702.94e — a Miracle cast happens inside the reveal trigger's
         // window, where the rules permit casting a sorcery; skip the gate.
-        let must_be_sorcery_speed = !aluren_flash
+        if !aluren_flash
             && !miracle_window
-            && (!is_instant || self.player_locked_to_sorcery_timing(p));
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+            && self.find_card_anywhere(card_id).is_some_and(|c| self.timing_bars(p, c))
+        {
             return Err(GameError::SorcerySpeedOnly);
         }
         // The ordinary pipeline does the rest: {X}, additional costs, colors
@@ -16538,8 +16620,10 @@ impl GameState {
             self.queue_payment_events(std::mem::take(&mut receipt.auto_events));
             mana_spent = receipt
                 .pool_before
-                .total()
-                .saturating_sub(self.players[p].mana_pool.total());
+                .floating()
+                .saturating_sub(self.players[p].mana_pool.floating());
+            self.note_cast_payment_riders(p, &receipt, &kind);
+            self.stamp_spent_colors(p, card_id, &receipt);
             self.pay_life_cost(p, receipt.side_effects.life_lost);
         }
         let mut events = match evidence_toll {
@@ -16633,35 +16717,21 @@ impl GameState {
         // No printed cost: the tax, and whatever else is laid on the cast.
         let mut cost = crate::mana::ManaCost::default();
         let (commander_tax, tax_life) = self.commander_tax_for(&card);
-        let tax_life = tax_life + life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
+        let aim_life = life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
         if commander_tax > 0 {
             cost.symbols
                 .push(crate::mana::ManaSymbol::Generic(commander_tax));
         }
         // CR 119.4 — life is payable only up to the life total.
-        if !self.cost_life_payable(p, tax_life) {
+        if !self.cost_life_payable(p, tax_life + aim_life) {
             self.players[p].command.push(card);
             self.offboard_keyword_grants = true;
             return Err(GameError::InsufficientLife);
         }
-        let tax = extra_cost_for_spell_targets(self, p, &card, target.as_ref(), &additional_targets);
-        if tax > 0 {
-            cost.symbols
-                .push(crate::mana::ManaSymbol::Generic(tax));
-        }
-        cost.symbols.extend(colored_spell_tax_for_spell(self, p, &card).symbols);
         if let Some(extra) = self.flash_surcharge_for(p, &card) {
             cost.symbols.extend(extra.symbols.iter().cloned());
         }
-        cost.symbols.extend(strive_cost_for_spell(&card, additional_targets.len()).symbols);
-        cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
-        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, &card, target.as_ref(), &additional_targets);
-        cost.add_generic(per_target_tax);
-        let reduction = cost_reduction_for_spell(self, p, &card, target.as_ref()).saturating_add(per_target_less);
-        if reduction > 0 {
-            cost.reduce_generic(reduction);
-        }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        self.settle_cast_cost(p, &card, (target.as_ref(), &additional_targets), None, crate::card::Zone::Command, &mut cost);
         apply_spell_cost_floor(self, &mut cost);
 
         // Pay. On failure put the card back in the command zone.
@@ -16693,22 +16763,17 @@ impl GameState {
         };
         self.record_assist(card_id, assist);
         self.pay_life_cost(p, receipt.side_effects.life_lost + tax_life);
-        self.note_cast_payment_riders(&receipt, &spell_kind);
+        self.note_cast_payment_riders(p, &receipt, &spell_kind);
         let converged_value = converge_count(&receipt.pool_before, &self.players[p].mana_pool);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
 
         // Bump the cast counter on success. Opal Palace's rider reads it
         // *after* this line: the 2020-11-10 ruling counts the cast in progress.
         *self.commander_cast_count.entry(card_id).or_insert(0) += 1;
         let mut card = card;
-        let provenance_scry = self.note_commander_mana_riders(
-            &receipt.side_effects,
-            &spell_kind,
-            &mut card,
-        );
 
         let mut auto_events = receipt.auto_events;
         auto_events.push(GameEvent::SpellCast {
@@ -16730,7 +16795,6 @@ impl GameState {
             mana_spent,
             false,
         );
-        self.push_commander_mana_scry(p, &spell_kind, provenance_scry);
 
         Ok(auto_events)
     }
@@ -16969,7 +17033,7 @@ impl GameState {
                                 None,
                             )
                     })
-                    .map(|c| (c.definition.cost.cmc(), (c.definition.is_legendary(), c.power().saturating_add(c.toughness())), c.id))
+                    .map(|c| (c.definition.cost.cmc(), (self.is_legendary_here(c), c.power().saturating_add(c.toughness())), c.id))
                     .collect();
                 // Only the generic part shrinks, so the cheapest creature that
                 // covers it all loses nothing more (Herigast need not feed
@@ -17097,11 +17161,8 @@ impl GameState {
         let from_hand = zone == AltCastZone::Hand;
         // CR 601.2a — a card a hop moved into the hand to cast (graveyard,
         // library top) was not cast from the hand, as the normal path reads it.
-        card.cast_from_hand = from_hand && self.casting_hop.is_none_or(|(id, _)| id != card_id);
-        card.cast_from_exile = false;
-        card.cast_from_library = from_hand && self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
-        card.cast_from_graveyard = from_hand && self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
-        card.cast_from_command = from_hand && self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
+        self.stamp_cast_zone(&mut card);
+        card.cast_from_hand &= from_hand;
         if alt.evoke_sacrifice {
             card.evoked = true;
         }
@@ -17138,9 +17199,12 @@ impl GameState {
 
         // Timing: sorcery-speed unless instant-speed (or the alt cost grants
         // flash — Rout), plus Teferi-style opponent restriction.
-        let must_be_sorcery_speed = (!card.definition.is_instant_speed() && !alt.flash)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        let barred = if alt.flash {
+            self.player_locked_to_sorcery_timing(p) && !self.can_cast_sorcery_speed(p)
+        } else {
+            self.timing_bars(p, &card)
+        };
+        if barred {
             self.return_from_alt_cast(p, zone, card);
             return Err(GameError::SorcerySpeedOnly);
         }
@@ -17173,6 +17237,20 @@ impl GameState {
                 return Err(GameError::SelectionRequirementViolated);
             }
         }
+        // The slots after the first, no target twice, a Flagbearer if there is one.
+        if (target.is_some() || !additional_targets.is_empty())
+            && !card.kicked_options.contains(&crate::card::ALT_COST_KICK_OPTION)
+        {
+            let effect = alt.effect_override.clone().unwrap_or_else(|| card.definition.effect.clone());
+            let unsaid = mode.is_none() && crate::game::required_target::has_mode_choice(&effect);
+            if !unsaid
+                && !crate::game::spree_targets::is_cast_modal(&effect)
+                && self.half_targets_violate(&effect, target.as_ref(), &additional_targets, mode, x_value, p, card.id)
+            {
+                self.return_from_alt_cast(p, zone, card);
+                return Err(GameError::SelectionRequirementViolated);
+            }
+        }
         // Alt-cost-specific target filter (e.g. Mystical Dispute's "target
         // must be a blue spell"). Applied on top of the spell's regular
         // target filter, only on the alternative-cast path.
@@ -17186,7 +17264,7 @@ impl GameState {
 
         // Pay the alt mana cost (with X substitution + static-ability tax + Ward).
         let mut mana_cost = if alt.mana_cost.has_x() {
-            alt.mana_cost.with_x_value(x_value.unwrap_or(0))
+            crate::game::cast_cost::x_filled(&card.definition, alt.mana_cost.clone(), x_value.unwrap_or(0))
         } else {
             alt.mana_cost.clone()
         };
@@ -17203,49 +17281,24 @@ impl GameState {
             }
             tax_life
         };
-        let tax_life = tax_life + life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
+        let aim_life = life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
         // CR 119.4 — the alt cost's life and a life-paid tax come out of one total.
-        if !self.cost_life_payable(p, tax_life + alt.life_cost) {
+        if !self.cost_life_payable(p, tax_life + aim_life + alt.life_cost) {
             self.return_from_alt_cast(p, zone, card);
             return Err(GameError::InsufficientLife);
         }
-        let tax = extra_cost_for_spell_targets(self, p, &card, target.as_ref(), &additional_targets);
-        if tax > 0 {
-            mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-        }
-        mana_cost.symbols.extend(colored_spell_tax_for_spell(self, p, &card).symbols);
         if let Some(extra) = self.flash_surcharge_for(p, &card) {
             mana_cost.symbols.extend(extra.symbols.iter().cloned());
         }
-        mana_cost.symbols.extend(strive_cost_for_spell(&card, additional_targets.len()).symbols);
-        mana_cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
-        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, &card, target.as_ref(), &additional_targets);
-        mana_cost.add_generic(per_target_tax);
-        // CR 601.2f: cost reductions apply uniformly across cast paths
-        // (hand cast / flashback / alt-cost), and `cost_reduction_for_
-        // spell` returns the same delta in each. The alt cost is often
-        // {0} for pitch spells (Force of Negation, Mystical Dispute), in
-        // which case the reduction simply no-ops (clamps at zero).
+        let from = match self.casting_hop.filter(|(id, _)| *id == card.id) {
+            Some((_, crate::game::HopFrom::Graveyard)) => crate::card::Zone::Graveyard,
+            Some((_, crate::game::HopFrom::Exile)) => crate::card::Zone::Exile,
+            _ => crate::card::Zone::Hand,
+        };
+        // CR 601.2f — an alternative cost is added to and cut like any other.
+        self.settle_cast_cost(p, &card, (target.as_ref(), &additional_targets), x_value, from, &mut mana_cost);
         let dash_less = if alt.dash { self.controller_dash_discount(p) } else { 0 };
-        let reduction =
-            cost_reduction_for_spell(self, p, &card, target.as_ref()) + emerge_reduction + per_target_less + dash_less;
-        if reduction > 0 {
-            mana_cost.reduce_generic(reduction);
-        }
-        // The colored statics too (`ColoredCostReduction`, the Defilers'
-        // Phyrexian pips), as the hand and command-zone paths apply them: a
-        // commander cast for Fist of Suns' WUBRG under Defiler of Vigor.
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut mana_cost);
-        // Colored-aware target-conditional reduction — applies uniformly
-        // across cast paths (CR 601.2f).
-        if let Some((filter, less)) = &card.definition.self_cost_reduction_cost_if_target
-            && target
-                .iter()
-                .chain(additional_targets.iter())
-                .any(|tgt| self.evaluate_requirement_static(filter, tgt, p, Some(card.id)))
-        {
-            mana_cost.reduce_by_cost(less);
-        }
+        mana_cost.reduce_generic(emerge_reduction + dash_less);
         if let Some((_, ref sac_cost)) = offering_pick {
             mana_cost.reduce_by_cost(sac_cost);
         }
@@ -17314,12 +17367,12 @@ impl GameState {
             }
         };
         self.record_assist(card_id, assist);
-        self.note_cast_payment_riders(&receipt, &spell_kind);
+        self.note_cast_payment_riders(p, &receipt, &spell_kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost + tax_life);
         let alt_mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // CR 601.2h — the colors paid, as the normal cast path stamps them:
         // an evoked Vibrance's "if {R}{R} was spent to cast it" reads these,
         // and converge (CR 702.144) counts them.
@@ -17331,7 +17384,7 @@ impl GameState {
             self.players[p].life_alt_cast_used_this_turn = true;
         }
         if alt.once_per_turn_zero {
-            self.players[p].zero_alt_cast_used_this_turn = true;
+            self.players[p].zero_alt_casts_this_turn = self.players[p].zero_alt_casts_this_turn.saturating_add(1);
         }
         if alt.energy_cost > 0 {
             self.spend_energy(p, alt.energy_cost);
@@ -17374,12 +17427,8 @@ impl GameState {
                 self.exile.push(exiled);
                 self.players[p].cards_exiled_this_turn =
                     self.players[p].cards_exiled_this_turn.saturating_add(1);
-                auto_events.push(GameEvent::CardLeftGraveyard {
-                    player: p,
-                    card_id: *gy_cid,
-                });
-                self.players[p].cards_left_graveyard_this_turn =
-                    self.players[p].cards_left_graveyard_this_turn.saturating_add(1);
+                auto_events.push(GameEvent::PermanentExiled { card_id: *gy_cid });
+                self.note_exiled_from_graveyard(p, *gy_cid, &mut auto_events);
             }
         }
 
@@ -17475,7 +17524,7 @@ impl GameState {
         // effect to the alternative version so it resolves with "each"
         // instead of "target" semantics (or whatever the override says).
         if let Some(override_effect) = alt.effect_override {
-            card.definition_make_mut().effect = override_effect;
+            card.bake_grant().effect = override_effect;
         }
 
         // CR 903.8 — a successful command-zone cast bumps the tax counter,
@@ -17490,12 +17539,6 @@ impl GameState {
             face: CastFace::Front,
         });
         let events = auto_events;
-        let mut card = card;
-        let provenance_scry = self.note_commander_mana_riders(
-            &receipt.side_effects,
-            &spell_kind,
-            &mut card,
-        );
         // A command-zone (or hop) alternative cast is not a cast from the
         // hand (`spells_cast_from_hand_this_turn`).
         let cast_from_hand = card.cast_from_hand;
@@ -17510,7 +17553,6 @@ impl GameState {
             alt_mana_spent,
             cast_from_hand,
         );
-        self.push_commander_mana_scry(p, &spell_kind, provenance_scry);
         Ok(events)
     }
 
@@ -17532,15 +17574,14 @@ impl GameState {
 
     /// CR 601.2b — "you may cast this spell as though it had flash if you pay
     /// [cost] more". Returns the surcharge only when the caster is actually
-    /// outside sorcery timing, so a main-phase cast pays the printed cost.
+    /// outside sorcery timing and nothing else gives the spell flash (a Vedalken Orrery), so any other cast pays the printed cost.
     pub fn flash_surcharge_for<'a>(
         &self,
         player: usize,
         card: &'a CardInstance,
     ) -> Option<&'a crate::mana::ManaCost> {
         let extra = card.definition.flash_surcharge.as_ref()?;
-        (!self.can_cast_sorcery_speed(player) && !self.player_locked_to_sorcery_timing(player))
-            .then_some(extra)
+        self.owes_for_flash(player, card).then_some(extra)
     }
 
     /// The non-mana sibling of [`Self::flash_surcharge_for`]: the flash cost
@@ -17551,10 +17592,15 @@ impl GameState {
         card: &'a CardInstance,
     ) -> Option<&'a crate::card::AdditionalCastCost> {
         let extra = card.definition.flash_additional_cost.as_ref()?;
-        (!self.can_cast_sorcery_speed(player)
+        (self.owes_for_flash(player, card) && self.additional_costs_payable(player, std::slice::from_ref(extra))).then_some(extra)
+    }
+
+    /// Only by paying its own "as though it had flash if" can `player` cast `card` now.
+    fn owes_for_flash(&self, player: usize, card: &CardInstance) -> bool {
+        !self.can_cast_sorcery_speed(player)
             && !self.player_locked_to_sorcery_timing(player)
-            && self.additional_costs_payable(player, std::slice::from_ref(extra)))
-        .then_some(extra)
+            && !card.has_keyword(&Keyword::Flash)
+            && !self.flash_granted_unpaid(player, card, u32::MAX, 0)
     }
 
     /// CR 702.8 — true if a permanent `player` controls grants `card` flash via
@@ -17569,7 +17615,7 @@ impl GameState {
         // Through `active_static`, so a gated grant (Radagast of Rhosgobel's
         // "the first creature spell you cast each turn … as though it had
         // flash", a `WhileCondition`) is honoured while its gate is open.
-        self.battlefield.iter().any(|c| {
+        self.battlefield.iter().chain(self.command_zone_sources()).any(|c| {
             c.definition.static_abilities.iter().any(|sa| match self.active_static(&sa.effect, c) {
                 None => false,
                 Some(StaticEffect::AnyPlayerSpellsHaveFlash { filter }) => {
@@ -17602,6 +17648,15 @@ impl GameState {
     ) -> bool {
         if crate::game::cast_target_fit::names_a_target_twice(effect, target, additional_targets, mode, &[]) {
             return true;
+        }
+        // An opponent's Flagbearer is chosen if it can be, whatever zone the spell is cast from and whatever it costs.
+        if !self.flagbearer_candidates(p).is_empty() {
+            let chosen: Vec<Target> = target.into_iter().chain(additional_targets).cloned().collect();
+            let slots: Vec<_> =
+                (0..chosen.len()).map(|i| effect.target_filter_for_slot_in_mode_kicked(i as u8, mode, false).cloned()).collect();
+            if self.flagbearer_violation(p, &chosen, &slots) {
+                return true;
+            }
         }
         self.target_slots_scratch =
             std::iter::once(target.cloned()).chain(additional_targets.iter().cloned().map(Some)).collect();
@@ -17893,7 +17948,7 @@ impl GameState {
     pub(crate) fn tomik_locks(&self, player: usize) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            !self.same_team(c.controller, player)
+            self.reaches_foe(c.controller, player)
                 && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, StaticEffect::LandsUntargetableByOpponents)
                 })
@@ -17904,25 +17959,29 @@ impl GameState {
     /// legally target, when an opponent of `actor` has the restriction up.
     /// Empty when the restriction is inactive, so callers can treat "no
     /// candidates" as "no restriction".
-    pub(crate) fn flagbearer_candidates(&self, actor: usize) -> Vec<CardId> {
+    pub(crate) fn flagbearer_candidates(&self, actor: usize) -> Vec<Target> {
         use crate::effect::StaticEffect;
         let restricted = self.battlefield.iter().any(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::FlagbearersMustBeTargeted))
-                && !self.same_team(c.controller, actor)
+                && self.reaches_foe(c.controller, actor)
         });
         if !restricted {
             return Vec::new();
         }
+        let enrolled = |c: &&CardInstance| {
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerIsFlagbearer))
+        };
         self.battlefield
             .iter()
             .filter(|c| {
                 self.computed_permanent_on(c)
-                    .is_some_and(|cp| cp.subtypes().creature_types.contains(&crate::card::CreatureType::Flagbearer))
-                    && self.check_target_legality(&Target::Permanent(c.id), actor).is_ok()
+                    .is_some_and(|cp| cp.is_type(crate::card::CreatureType::Flagbearer))
             })
-            .map(|c| c.id)
+            .map(|c| Target::Permanent(c.id))
+            .chain(self.battlefield.iter().filter(enrolled).map(|c| Target::Player(c.controller)))
+            .filter(|t| self.check_target_legality(t, actor).is_ok())
             .collect()
     }
 
@@ -17946,18 +18005,13 @@ impl GameState {
         if candidates.is_empty() {
             return false;
         }
-        if chosen.iter().any(|t| matches!(t, Target::Permanent(c) if candidates.contains(c))) {
+        if chosen.iter().any(|t| candidates.contains(t)) {
             return false;
         }
         // "If able": only a violation when some declared slot would have
         // accepted a Flagbearer.
         slot_filters.iter().any(|f| {
-            candidates.iter().any(|&fb| match f {
-                Some(filter) => {
-                    self.evaluate_requirement(filter, &Target::Permanent(fb), actor)
-                }
-                None => true,
-            })
+            candidates.iter().any(|fb| f.as_ref().is_none_or(|filter| self.evaluate_requirement(filter, fb, actor)))
         })
     }
 
@@ -18027,7 +18081,7 @@ impl GameState {
             )
         };
         self.battlefield.iter().any(|c| {
-            self.live_statics(c).iter().any(locks) && !self.same_team(c.controller, player)
+            self.live_statics(c).iter().any(locks) && self.reaches_foe(c.controller, player)
         }) || self.players.iter().enumerate().any(|(q, pl)| {
             !pl.emblems.is_empty()
                 && !self.same_team(q, player)
@@ -18048,8 +18102,8 @@ impl GameState {
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| {
                 matches!(
-                    &sa.effect,
-                    StaticEffect::PlayersCantPlayMatching { filter }
+                    self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::PlayersCantPlayMatching { .. })),
+                    Some(StaticEffect::PlayersCantPlayMatching { filter })
                         if self.evaluate_requirement_on_card(filter, card, player)
                 ) || (matches!(sa.effect, StaticEffect::ChosenNamesCantBePlayed)
                     && [c.named_card.as_deref(), c.named_card_2.as_deref()]
@@ -18092,10 +18146,8 @@ impl GameState {
                 StaticEffect::NoncreatureSpellsCantBeCastIf { min_mana_value, or_has_x } => {
                     mv >= min_mana_value || (or_has_x && has_x)
                 }
-                // Sanctum Prelate — locked only at the exact chosen mana value.
-                StaticEffect::NoncreatureSpellsWithChosenManaValueCantBeCast => {
-                    c.chosen_number == Some(mv)
-                }
+                // Sanctum Prelate — locked only at the exact chosen mana value; X counts (`mana_value_lock`).
+                StaticEffect::NoncreatureSpellsWithChosenManaValueCantBeCast => !has_x && c.chosen_number == Some(mv),
                 _ => false,
             })
         })
@@ -18310,7 +18362,7 @@ impl GameState {
         let src_mv = self
             .battlefield_find(source)
             .or(lki)
-            .map(|c| c.definition.cost.cmc())
+            .map(|c| self.zone_mana_value(c))
             .unwrap_or(0);
         // Hexproof from [color] (printed or Veil's turn grant) blocks an
         // opponent's same-color ability.
@@ -18339,7 +18391,7 @@ impl GameState {
                 self.outside_commander_identity(tgt_controller, &src.colors)
             }
             Keyword::ProtectionFromCreatures => src_is_creature,
-            Keyword::ProtectionFromCreatureType(ty) => src.subtypes().creature_types.contains(ty),
+            Keyword::ProtectionFromCreatureType(ty) => src.is_type(*ty),
             Keyword::ProtectionFromMatching(f) => match lki {
                 Some(c) => self.evaluate_requirement_on_card(f, c, tgt_controller),
                 None => self.evaluate_requirement_static(f, &Target::Permanent(source), tgt_controller, None),
@@ -18458,7 +18510,7 @@ impl GameState {
     pub fn player_has_static_hexproof(&self, player: usize) -> bool {
         use crate::effect::StaticEffect;
         self.players.get(player).is_some_and(|p| p.hexproof_until_next_turn || p.hexproof_this_turn)
-            || self.battlefield.iter().any(|c| {
+            || self.battlefield.iter().chain(self.command_zone_sources()).any(|c| {
                 c.controller == player
                     && c.definition.static_abilities.iter().any(|sa| {
                         // Gruul Spellbreaker's is "as long as it's your turn".
@@ -18524,8 +18576,8 @@ impl GameState {
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| match sa.effect {
                 StaticEffect::PlayersCantSearchLibraries => true,
-                StaticEffect::OpponentsCantSearchAnyLibrary => !self.same_team(c.controller, player),
-                StaticEffect::OpponentsCantSearchLibraries => !any_library && !self.same_team(c.controller, player),
+                StaticEffect::OpponentsCantSearchAnyLibrary => self.reaches_foe(c.controller, player),
+                StaticEffect::OpponentsCantSearchLibraries => !any_library && self.reaches_foe(c.controller, player),
                 _ => false,
             })
         })
@@ -18533,29 +18585,23 @@ impl GameState {
 
     /// Opposition Agent — the seat that controls `searcher` while they search
     /// their library: a live opponent of `searcher` who controls a
-    /// `ControlOpponentsSearches` permanent. With several such opponents
-    /// (multiplayer, two Agents on different sides) the first in APNAP order
-    /// takes the search — CR 723's control effects would timestamp-order
-    /// them, and the engine keeps no timestamp for a static's control grant,
-    /// so APNAP is the deterministic stand-in.
+    /// `ControlOpponentsSearches` permanent. Of several, the one that entered
+    /// most recently (2020-11-10 ruling).
     pub(crate) fn search_hijacker(&self, searcher: usize) -> Option<usize> {
         use crate::effect::StaticEffect;
-        let mut seats: Vec<usize> = Vec::new();
+        let mut seat: Option<(u64, usize)> = None;
         for c in self.battlefield.iter() {
             if self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::ControlOpponentsSearches))
-                && !self.same_team(c.controller, searcher)
+                && self.reaches_foe(c.controller, searcher)
                 && self.players[c.controller].is_alive()
-                && !seats.contains(&c.controller)
+                && seat.is_none_or(|(ts, _)| c.battlefield_timestamp > ts)
             {
-                seats.push(c.controller);
+                seat = Some((c.battlefield_timestamp, c.controller));
             }
         }
-        if seats.len() > 1 {
-            seats = self.apnap_sort(seats);
-        }
-        seats.first().copied()
+        seat.map(|(_, s)| s)
     }
 
     /// Opposition Agent — a card found by a hijacked search goes to exile
@@ -18581,9 +18627,7 @@ impl GameState {
             affinity_for_artifacts: false,
             enters_tapped: false,
         });
-        card.granted_alt_cast_cost_eot = Some(crate::mana::ManaCost::new(vec![
-            crate::mana::generic(card.definition.cost.cmc()),
-        ]));
+        card.granted_alt_cast_cost_eot = Some(card.definition.cost.payable_with_any_type());
         let cid = card.id;
         self.exile.push(card);
         events.push(GameEvent::PermanentExiled { card_id: cid });
@@ -18619,6 +18663,12 @@ impl GameState {
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::OpponentsCantMakeYouSacrifice))
         })
+    }
+
+    /// Is it an opponent's resolving spell or ability that would have `player` discard, forced or offered, under Tamiyo?
+    /// Her controller's own rummaging is their own.
+    pub(crate) fn shielded_from_discard(&self, player: usize) -> bool {
+        self.resolution_causer.is_some_and(|by| !self.same_team(by, player)) && self.player_cant_be_made_to_discard(player)
     }
 
     /// The discard sibling of the above (Tamiyo, Collector of Tales).
@@ -18722,8 +18772,16 @@ impl GameState {
                 // (Vivien, Monsters' Advocate — "a creature card with lesser
                 // mana value" via `ManaValueLessThanEventAmount`).
                 let cast_mv = self
-                    .find_card_anywhere(cast_card)
-                    .map(|c| c.definition.cost.cmc())
+                    .stack
+                    .iter()
+                    .find_map(|si| match si {
+                        // CR 202.3e — {X} is what was chosen for it.
+                        StackItem::Spell { card, x_value, .. } if card.id == cast_card => {
+                            Some(Self::spell_mana_value(card, *x_value))
+                        }
+                        _ => None,
+                    })
+                    .or_else(|| self.find_card_anywhere(cast_card).map(|c| c.definition.cost.cmc()))
                     .unwrap_or(0);
                 for dt in next_cast {
                     // CR 603.3d — a prompting controller names the targets.
@@ -18913,8 +18971,8 @@ impl GameState {
         // Walk printed triggers AND statics-/equip-granted ones (Red Mage's
         // Rapier's "equipped creature has 'whenever you cast a noncreature
         // spell, …'", Sliver-granted Magecraft): granted abilities fire as
-        // though printed on the host. Granted triggers use a sentinel index and
-        // are never once-per-turn.
+        // though printed on the host. A granted trigger's "only once each turn"
+        // slot is its place among the host's grants, past any printed index.
         #[allow(clippy::type_complexity)]
         let mut candidates: Vec<(CardId, usize, Effect, Option<crate::effect::Predicate>, usize, bool)> =
             Vec::new();
@@ -18981,7 +19039,7 @@ impl GameState {
                 .iter()
                 .map(|t| (cid, *t))
                 .chain(equip_granted.iter().map(|(src, t)| (*src, t)));
-            for (src, t) in granted {
+            for (nth, (src, t)) in granted.enumerate() {
                 if t.event.kind == EventKind::SpellCast
                     && (!copy_only || t.event.or_copy)
                     && scope_matches(t.event.scope, c_controller)
@@ -18991,8 +19049,8 @@ impl GameState {
                         c_controller,
                         t.effect.clone(),
                         t.event.filter.clone(),
-                        usize::MAX,
-                        false,
+                        crate::game::GRANTED_CAST_SLOTS + nth,
+                        t.event.once_per_turn,
                     ));
                 }
             }
@@ -19014,7 +19072,7 @@ impl GameState {
                 // CR 113.6b — Eminence: only the triggers that say they
                 // function here do, unless the whole card does (Vanguard).
                 let all_active = c.command_zone_abilities_active();
-                for t in &c.definition.triggered_abilities {
+                for (idx, t) in c.definition.triggered_abilities.iter().enumerate() {
                     if !all_active && !t.event.zone.in_command_zone() {
                         continue;
                     }
@@ -19027,8 +19085,8 @@ impl GameState {
                             seat,
                             t.effect.clone(),
                             t.event.filter.clone(),
-                            usize::MAX,
-                            false,
+                            idx,
+                            t.event.once_per_turn,
                         ));
                     }
                 }
@@ -19052,6 +19110,12 @@ impl GameState {
         // Veyran, Voice of Duality — your instant or sorcery cast makes each
         // of your permanents' cast triggers fire once more per such static.
         let is_or_doublers = if candidates.is_empty() { 0 } else { self.instant_sorcery_cast_doublers(controller, cast_card) };
+        // CR 603.3b — in turn order, the active player's first: on an opponent's
+        // turn the board's own order put seat 0's below everybody's.
+        if candidates.iter().any(|c| c.1 != candidates[0].1) {
+            let order = self.apnap_sort((0..self.players.len()).collect());
+            candidates.sort_by_key(|c| order.iter().position(|&s| s == c.1));
+        }
         for (source, listener_controller, effect, filter, trig_idx, once_per_turn) in candidates {
             // CR 603.3d — "This ability triggers only once each turn"
             // (Whispering Wizard, Welcoming Vampire-style SpellCast payoffs).
@@ -19326,13 +19390,6 @@ impl GameState {
             })
     }
 
-    /// CR 702.8 — may `p` cast `card` at instant speed? `SelfFlashIf`, a
-    /// battlefield grant (Sigarda's Aid), a flash surcharge (Vedalken Orrery),
-    /// or Winding Canyons' turn permission; shared by the six cast entry points.
-    pub(crate) fn flash_granted_for(&self, p: usize, card: &crate::card::CardInstance) -> bool {
-        self.flash_granted_for_with(p, card, u32::MAX)
-    }
-
     /// CR 601.2 / 307.1 — does the sorcery-speed timing gate bar `p` from
     /// casting `card` right now? One expression, two call sites (PERF
     /// candidate (Q)): [`cast_spell_with_convoke`](Self::cast_spell_with_convoke)
@@ -19359,27 +19416,42 @@ impl GameState {
         cost_statics: u32,
         x: u32,
     ) -> bool {
+        if self.scratch.cast_midway {
+            return false;
+        }
         let flash_granted = self.flash_granted_for_at(p, card, cost_statics, x);
         let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted);
         // Time Raveler's static holds against any "as though it had flash".
         !self.can_cast_sorcery_speed(p)
             && (self.player_locked_to_sorcery_timing(p)
-                || must_be_sorcery_speed && !self.players[p].sorceries_as_flash)
+                || must_be_sorcery_speed && !(self.players[p].sorceries_as_flash && card.definition.is_sorcery()))
     }
 
-    /// [`flash_granted_for`](Self::flash_granted_for) with [`cast_cost_scan`]'s
-    /// mask: the board walk is skipped when nothing grants flash (the
-    /// intrinsic, surcharge and turn-scoped legs always run).
-    pub(crate) fn flash_granted_for_with(
-        &self,
-        p: usize,
-        card: &crate::card::CardInstance,
-        statics: u32,
-    ) -> bool {
-        self.flash_granted_for_at(p, card, statics, 0)
+    /// [`sorcery_timing_bars`](Self::sorcery_timing_bars) for a spell cast otherwise than from the hand for its mana cost. Its own
+    /// "as though it had flash if you pay" is no part of that.
+    pub(crate) fn timing_bars(&self, p: usize, spell: &CardInstance) -> bool {
+        !self.scratch.cast_midway
+            && !self.can_cast_sorcery_speed(p)
+            && (self.player_locked_to_sorcery_timing(p)
+                || !(spell.definition.is_instant_speed()
+                    || self.flash_granted_unpaid(p, spell, u32::MAX, 0)
+                    || self.players[p].sorceries_as_flash && spell.definition.is_sorcery()))
     }
 
-    /// [`Self::flash_granted_for_with`] with the cast's X for `SelfFlashIf`.
+    /// ... for the half of `card_id` with that cost and those types (CR 709.3b, 715.3b): the card's own flash isn't its.
+    fn half_timing_bars(&self, p: usize, card_id: CardId, cost: &crate::mana::ManaCost, types: &[CardType]) -> bool {
+        self.find_card_anywhere(card_id).is_some_and(|card| {
+            let mut half = super::cast_cost::half_spell_probe(card, None, cost, types);
+            half = half.view_with(|d| {
+                d.keywords.clear();
+                d.static_abilities.clear();
+            });
+            self.timing_bars(p, &half)
+        })
+    }
+
+    /// CR 702.8 — may `p` cast `card`, with `x`, at instant speed? `SelfFlashIf`, a battlefield grant (Sigarda's Aid) unless
+    /// [`cast_cost_scan`]'s mask rules one out, its own surcharge, or a turn's permission (Winding Canyons).
     fn flash_granted_for_at(
         &self,
         p: usize,
@@ -19387,6 +19459,13 @@ impl GameState {
         statics: u32,
         x: u32,
     ) -> bool {
+        self.flash_granted_unpaid(p, card, statics, x)
+            || self.flash_surcharge_for(p, card).is_some()
+            || self.flash_additional_cost_for(p, card).is_some()
+    }
+
+    /// `flash_granted_for_at`, the spell's own "if you pay {2} more" aside.
+    fn flash_granted_unpaid(&self, p: usize, card: &crate::card::CardInstance, statics: u32, x: u32) -> bool {
         let self_flash = !self.player_locked_to_sorcery_timing(p)
             && self.live_statics(card).iter().any(|sa| {
                 if let crate::effect::StaticEffect::SelfFlashIf { condition } = &sa.effect {
@@ -19402,8 +19481,6 @@ impl GameState {
         );
         self_flash
             || (statics & cast_static::FLASH != 0 && self.battlefield_grants_flash(p, card))
-            || self.flash_surcharge_for(p, card).is_some()
-            || self.flash_additional_cost_for(p, card).is_some()
             || ((self.players[p].creature_spells_as_flash_this_turn
                 || self.players[p].creature_flash_until_your_turn)
                 && self.computed_is_creature(card))
@@ -19474,14 +19551,16 @@ impl GameState {
     /// `try_pay_with_auto_tap`, but `forced_only` gates manual tapping.
     /// When `forced_only` is true (human-initiated casts/activations), the
     /// engine auto-taps *only* when the payment is forced — see
-    /// `try_pay_after_snapshot_mode`.
+    /// `try_pay_after_snapshot_mode`. For a cost that casts nothing and activates nothing (a special action, "you
+    /// may pay"): spells-only and abilities-only mana stay out of it (CR 106.6).
     pub(crate) fn try_pay_with_auto_tap_mode(
         &mut self,
         payer: usize,
         cost: &crate::mana::ManaCost,
         forced_only: bool,
     ) -> Result<PaymentReceipt, GameError> {
-        self.try_pay_with_auto_tap_kind(payer, cost, forced_only, &crate::mana::SpellKind::default())
+        let kind = crate::mana::SpellKind { not_a_cast_or_activation: true, ..Default::default() };
+        self.try_pay_with_auto_tap_kind(payer, cost, forced_only, &kind)
     }
 
     /// `try_pay_with_auto_tap_mode` with an explicit `SpellKind`, so a cast
@@ -19606,7 +19685,57 @@ impl GameState {
         if self.players[payer].any_type_spells_this_turn > 0 && kind.is_spell() {
             return self.pay_for_one_spell_with_any_type(payer, cost, snapshot, forced_only, kind, spend_float);
         }
+        if let Some(richer) = self.cost_in_asked_colors(payer, cost, &snapshot, forced_only, kind, spend_float) {
+            return self.try_pay_after_snapshot_mode_typed(payer, &richer, snapshot, forced_only, kind, spend_float);
+        }
         self.try_pay_after_snapshot_mode_typed(payer, cost, snapshot, forced_only, kind, spend_float)
+    }
+
+    /// CR 601.2g — which mana pays is the payer's choice, and a card that asks after a
+    /// color ("if at least three red mana was spent") is paid with it when it can be: every
+    /// color asked for, or else one; as much snow as there is. `None` leaves the cost as it is.
+    fn cost_in_asked_colors(
+        &self,
+        payer: usize,
+        cost: &crate::mana::ManaCost,
+        snapshot: &PaymentSnapshot,
+        forced_only: bool,
+        kind: &crate::mana::SpellKind,
+        spend_float: Option<bool>,
+    ) -> Option<crate::mana::ManaCost> {
+        use crate::mana::{AskedMana, ManaSymbol as S};
+        if kind.asked == AskedMana::default() {
+            return None;
+        }
+        let AskedMana { colors, one_color, colorless, snow, few_colors } = kind.asked;
+        let payable = |richer: &crate::mana::ManaCost| {
+            self.clone()
+                .try_pay_after_snapshot_mode_typed(payer, richer, snapshot.clone(), forced_only, kind, spend_float)
+                .is_ok()
+        };
+        let only = |i: usize, n: u8| -> [u8; 5] { std::array::from_fn(|j| if i == j { n } else { 0 }) };
+        let each = (0..5).filter(|&i| colors[i] > 0).map(|i| only(i, colors[i]));
+        let any = (0..5).filter(|_| one_color > 0).map(|i| only(i, one_color));
+        let colored = std::iter::once(colors).chain(each).chain(any).find_map(|want| cost.with_colors_spent(want).filter(payable));
+        let base = colored.as_ref().unwrap_or(cost);
+        let generic = base.symbols.iter().map(|s| if let S::Generic(n) = s { *n } else { 0 }).max().unwrap_or(0);
+        let mut pips = None;
+        if colorless > 0 {
+            pips = base.with_generic_as(S::Colorless(1), u32::from(colorless)).filter(payable);
+        }
+        if few_colors {
+            // Colorless and one color, as much colorless as there is.
+            pips = (0..=generic).rev().find_map(|n| {
+                let rest = base.with_generic_as(S::Colorless(1), n)?;
+                crate::mana::Color::ALL
+                    .into_iter()
+                    .find_map(|c| rest.with_generic_as(S::Colored(c), generic - n).filter(payable))
+            });
+        }
+        if snow {
+            pips = (1..=generic).rev().find_map(|n| base.with_generic_as(S::Snow, n).filter(payable));
+        }
+        pips.or(colored)
     }
 
     /// [`Self::try_pay_after_snapshot_mode`] past North Star's "one spell".
@@ -19626,9 +19755,38 @@ impl GameState {
             .filter(|s| matches!(s, S::Phyrexian(_) | S::PhyrexianHybrid(_, _)))
             .count();
         if phyrexian == 0 {
+            let ways = if kind.activating_ability { Vec::new() } else { self.mono_hybrids_settled(cost) };
+            if let Some((last, first)) = ways.split_last() {
+                let payable = |c: &&crate::mana::ManaCost| {
+                    self.clone().try_pay_after_snapshot_mode_any_life(payer, c, snapshot.clone(), forced_only, kind, spend_float).is_ok()
+                };
+                let cost = first.iter().find(payable).unwrap_or(last);
+                return self.try_pay_after_snapshot_mode_any_life(payer, cost, snapshot, forced_only, kind, spend_float);
+            }
             return self.try_pay_after_snapshot_mode_any_life(
                 payer, cost, snapshot, forced_only, kind, spend_float,
             );
+        }
+        if self.scratch.rehearsal.is_some()
+            && self.poses_to_person(payer)
+            && let Some(paid) = self.pay_phyrexian_as_asked(payer, cost, phyrexian, &snapshot, forced_only, kind, spend_float)
+        {
+            return paid;
+        }
+        // Under a Trinisphere life saves no mana that three wouldn't take: as many as can be are paid with mana.
+        if !kind.activating_ability && spell_cost_floor(self) > 0 {
+            let mut last = GameError::InsufficientLife;
+            for mana in (0..=phyrexian).rev() {
+                let mut trial = self.clone();
+                match trial.pay_phyrexian(payer, cost, (phyrexian, mana), &snapshot, forced_only, kind, spend_float) {
+                    Ok(r) if self.payment_life_payable(payer, kind, r.side_effects.life_lost) => {
+                        return self.pay_phyrexian(payer, cost, (phyrexian, mana), &snapshot, forced_only, kind, spend_float);
+                    }
+                    Ok(_) => {}
+                    Err(e) => last = e,
+                }
+            }
+            return Err(last);
         }
         let original = snapshot.clone();
         let pre = self.snapshot_payment_state(payer);
@@ -19683,6 +19841,106 @@ impl GameState {
         // The all-mana attempt pays no life, so it either succeeded above or
         // left its error here.
         Err(last_err.unwrap_or(GameError::InsufficientLife))
+    }
+
+    /// CR 601.2b, 601.2f: a spell's {2/G} is settled as one mana or two before its total cost is, so {2/G}{2/G} paid {G}{G} owes a
+    /// Trinisphere one more. Each way to settle them, cheapest first; none unless a floor bites.
+    fn mono_hybrids_settled(&self, cost: &crate::mana::ManaCost) -> Vec<crate::mana::ManaCost> {
+        use crate::mana::ManaSymbol as S;
+        let at: Vec<usize> = (0..cost.symbols.len()).filter(|&i| matches!(cost.symbols[i], S::MonoHybrid(..))).collect();
+        if at.is_empty() || cost.cmc() - at.len() as u32 >= spell_cost_floor(self) {
+            return Vec::new();
+        }
+        let mut ways: Vec<crate::mana::ManaCost> = (0..1u32 << at.len().min(5))
+            .map(|colored| {
+                let mut way = cost.clone();
+                for (k, &i) in at.iter().enumerate() {
+                    if let S::MonoHybrid(n, c) = way.symbols[i] {
+                        way.symbols[i] = if colored >> k & 1 == 1 { S::Colored(c) } else { S::Generic(n) };
+                    }
+                }
+                apply_spell_cost_floor(self, &mut way);
+                way
+            })
+            .collect();
+        ways.sort_by_key(|w| w.cmc());
+        ways
+    }
+
+    /// Pays `cost`, `mana` of its `pips` Phyrexian symbols as colors and the rest as life. A spell's symbols are settled before its total
+    /// cost is (CR 601.2b, 601.2f): what is paid in life isn't among a Trinisphere's three mana.
+    #[allow(clippy::too_many_arguments)]
+    fn pay_phyrexian(
+        &mut self,
+        payer: usize,
+        cost: &crate::mana::ManaCost,
+        (pips, mana): (usize, usize),
+        snapshot: &PaymentSnapshot,
+        forced_only: bool,
+        kind: &crate::mana::SpellKind,
+        spend_float: Option<bool>,
+    ) -> Result<PaymentReceipt, GameError> {
+        use crate::mana::ManaSymbol as S;
+        let mut left = mana;
+        let symbols = cost
+            .symbols
+            .iter()
+            .filter_map(|s| match *s {
+                S::Phyrexian(_) | S::PhyrexianHybrid(_, _) if left == 0 => None,
+                S::Phyrexian(c) => {
+                    left -= 1;
+                    Some(S::Colored(c))
+                }
+                S::PhyrexianHybrid(a, b) => {
+                    left -= 1;
+                    Some(S::Hybrid(a, b))
+                }
+                other => Some(other),
+            })
+            .collect();
+        let life = 2 * (pips - mana) as u32;
+        let mut paid = crate::mana::ManaCost { symbols };
+        if !kind.activating_ability {
+            apply_spell_cost_floor(self, &mut paid);
+        }
+        let mut receipt = self.try_pay_after_snapshot_mode_any_life(payer, &paid, snapshot.clone(), forced_only, kind, spend_float)?;
+        receipt.side_effects.life_lost += life;
+        Ok(receipt)
+    }
+
+    /// CR 107.4f / 601.2b — a person says how many of `cost`'s `pips` Phyrexian symbols they pay with
+    /// life. `None` with only one way to pay.
+    #[allow(clippy::too_many_arguments)]
+    fn pay_phyrexian_as_asked(
+        &mut self,
+        payer: usize,
+        cost: &crate::mana::ManaCost,
+        pips: usize,
+        snapshot: &PaymentSnapshot,
+        forced_only: bool,
+        kind: &crate::mana::SpellKind,
+        spend_float: Option<bool>,
+    ) -> Option<Result<PaymentReceipt, GameError>> {
+        let pay = |g: &mut Self, mana: usize| g.pay_phyrexian(payer, cost, (pips, mana), snapshot, forced_only, kind, spend_float);
+        let ways: Vec<usize> = (0..=pips)
+            .filter(|&mana| {
+                let mut trial = self.clone();
+                match pay(&mut trial, mana) {
+                    Ok(r) => trial.payment_life_payable(payer, kind, r.side_effects.life_lost),
+                    // The person taps for it themselves, and casts again.
+                    Err(GameError::ManualTapRequired { .. }) => self.payment_life_payable(payer, kind, 2 * (pips - mana) as u32),
+                    Err(_) => false,
+                }
+            })
+            .collect();
+        let label = |mana: usize| match (mana, 2 * (pips - mana)) {
+            (_, 0) => "Pay with mana only".to_string(),
+            (0, life) => format!("Pay {life} life"),
+            (mana, life) => format!("Pay {life} life, and mana for {mana}"),
+        };
+        let prompt = "Pay for the Phyrexian mana with mana or with life?";
+        let way = self.person_picks_option(payer, None, prompt, ways.len(), || ways.iter().map(|&m| label(m)).collect())?;
+        Some(pay(self, *ways.get(way)?))
     }
 
     /// [`Self::try_pay_after_snapshot_mode`] without the CR 119.4 life check
@@ -19844,7 +20102,15 @@ impl GameState {
                 Err(e) => {
                     crate::game::pay_census::record_kind(line!(), cost, kind, Some(&e));
                     self.restore_payment_keeping_departed(payer, snapshot, &events);
-                    Err(GameError::Mana(e))
+                    // The routes a bot's payment tries past the greedy one (Path of Ancestry, a filter land, Channel): one
+                    // that pays is the player's to tap for.
+                    let now = self.snapshot_payment_state(payer);
+                    let payable = [true, false].into_iter().any(|smart| {
+                        let mut dry = self.clone();
+                        (dry.players[payer].manual_mana, dry.players[payer].smart_tap) = (false, smart);
+                        dry.try_pay_after_snapshot_mode_any_life(payer, cost, now.clone(), false, kind, None).is_ok()
+                    });
+                    Err(if payable { GameError::ManualTapRequired { cost: cost.summary() } } else { GameError::Mana(e) })
                 }
             };
         }
@@ -20647,7 +20913,7 @@ impl GameState {
     /// Divergent Equation's `{X}{X}{U}` costs `2X + 1`). Guidance only — the
     /// payment path decides affordability. `spent` is a source the cost itself
     /// taps, which makes no mana for it (Treasure Vault's {X}{X}, {T}).
-    fn max_prompt_x(&self, player: usize, cost: &crate::mana::ManaCost, spent: Option<CardId>) -> u32 {
+    pub(crate) fn max_prompt_x(&self, player: usize, cost: &crate::mana::ManaCost, spent: Option<CardId>) -> u32 {
         let pool = self.players[player].mana_pool.total();
         let sources = self
             .battlefield
@@ -20749,9 +21015,9 @@ impl GameState {
     /// Count untapped permanents `player` controls that can tap for `color`,
     /// for `auto_tap_for_cost_inner`'s hybrid-half choice. "Any one color"
     /// sources (Birds of Paradise) count for every colour.
-    /// "Spend mana from snow sources as though it were mana of any type": each
-    /// colored pip `player`'s pool and untapped sources can't reach becomes {S}.
-    fn snow_pays_unreachable_pips(&self, player: usize, cost: &mut crate::mana::ManaCost) {
+    /// "Spend `stand_in` mana as though it were mana of any type / color": each colored
+    /// pip `player`'s pool and untapped sources can't reach becomes `stand_in`.
+    fn pays_unreachable_pips(&self, player: usize, cost: &mut crate::mana::ManaCost, stand_in: ManaSymbol) {
         let mut reach = [u32::MAX; 5];
         for s in cost.symbols.iter_mut() {
             if let ManaSymbol::Colored(c) = *s {
@@ -20762,7 +21028,7 @@ impl GameState {
                 if *r > 0 {
                     *r -= 1;
                 } else {
-                    *s = ManaSymbol::Snow;
+                    *s = stand_in;
                 }
             }
         }
@@ -21707,7 +21973,7 @@ impl GameState {
                         Some(c) => s.color_idx[color_index(c)],
                         None => s.first_idx,
                     };
-                    let unsnowy = snow_short > 0 && !self.source_card(s).is_some_and(|c| c.definition.is_snow());
+                    let unsnowy = snow_short > 0 && !self.source_card(s).is_some_and(|c| self.is_snow_here(c));
                     let last_of_needed = spare.contains(&s.id)
                         || !hand_need.is_empty()
                             && ManaColor::ALL.into_iter().any(|c| {
@@ -22125,8 +22391,7 @@ impl GameState {
         let printed_count = card.definition.activated_abilities.len();
         // One layer read for the whole list: both CR 305.6 checks below ask
         // for the card's *computed* land types. Skipped outright when nothing
-        // in scope can rewrite a land type (only three modifications write
-        // `subtypes.land_types`, see `rewrites_land_types`): inside a freeze
+        // in scope can rewrite a land type (see `rewrites_land_types`): inside a freeze
         // scope that's a walk of the gathered list; outside, the old path
         // stands rather than pay a gather to save one. A scan built inside
         // the scope answers for the whole loop
@@ -22211,8 +22476,10 @@ impl GameState {
                     || (card.kicked
                         && card.definition.keywords.has_kw(&crate::card::Keyword::SplitSecondIfKicked))
                     || (card.cast_artifact_mana > 0 && self.grants_artifact_mana_split_second(card.controller))
-                    || ((card.definition.is_instant() || card.definition.is_sorcery())
-                        && self.grants_is_split_second(card.controller))
+                    || self.grants_split_second(
+                        card.controller,
+                        card.definition.is_instant() || card.definition.is_sorcery(),
+                    )
             }
             _ => false,
         })
@@ -22230,12 +22497,15 @@ impl GameState {
     }
 
     /// Samut, Tyrant of Naktamun — `seat` controls a
-    /// `YourISSpellsHaveSplitSecond` static.
-    fn grants_is_split_second(&self, seat: usize) -> bool {
-        self.battlefield.iter().any(|c| {
-            c.controller == seat
-                && self.live_statics(c).iter().any(|sa| {
-                    matches!(sa.effect, crate::effect::StaticEffect::YourISSpellsHaveSplitSecond)
+    /// `YourISSpellsHaveSplitSecond` static, or The Misty Stepper's for any spell.
+    fn grants_split_second(&self, seat: usize, is: bool) -> bool {
+        self.seat_static_sources(seat).any(|c| {
+            self.live_statics(c).iter().any(|sa| {
+                    match sa.effect {
+                        crate::effect::StaticEffect::YourISSpellsHaveSplitSecond => is,
+                        crate::effect::StaticEffect::YourSpellsHaveSplitSecond => true,
+                        _ => false,
+                    }
                 })
         })
     }
@@ -22274,7 +22544,7 @@ impl GameState {
             | A::ActivateAbilityWaterbend { card_id, ability_index, .. } => {
                 // Allow mana abilities (CR 702.61b).
                 let ability = self.ability_named(*card_id, *ability_index);
-                !ability.is_some_and(|a| is_mana_ability(&a.effect))
+                !ability.is_some_and(|a| is_mana_ability(&a.effect) || special_discard(&a))
             }
             _ => false,
         }
@@ -22355,8 +22625,19 @@ impl GameState {
         if self.players.iter().any(|p| !p.command.is_empty()) {
             let mut ignored = false;
             for p in &self.players {
-                for src in p.command.iter().filter(|c| c.command_zone_abilities_active()) {
+                for src in p.command.iter().filter(|c| c.command_zone_statics_active()) {
                     push_grants(src, &mut ignored);
+                }
+            }
+        }
+        // CR 113.6 — a spell's own, while it waits on the stack (Torrent of Lava).
+        if !self.stack.is_empty() {
+            let mut ignored = false;
+            for item in &self.stack {
+                if let StackItem::Spell { card, .. } = item
+                    && (card.definition.is_instant() || card.definition.is_sorcery())
+                {
+                    push_grants(card, &mut ignored);
                 }
             }
         }
@@ -22461,10 +22742,10 @@ impl GameState {
     fn scan_land_type_rewrites(&self, scan: &mut GrantScan<'_>) {
         // This is the scope's first computed read, so `frozen_effects()` would
         // pay a whole-game gather nothing else here reads. `false` from
-        // `land_type_change_in_scope` (printed twin of `rewrites_land_types`,
+        // `land_types_may_change` (printed twin of `rewrites_land_types`,
         // `debug_assert!`ed in `gather_continuous_effects`) settles it from a
         // board walk; once `layers_memoized`, the memo read is cheaper.
-        if !self.layers_memoized() && !self.land_type_change_in_scope() {
+        if !self.layers_memoized() && !self.land_types_may_change() {
             scan.land_types_rewritten = Some(false);
             return;
         }
@@ -22542,7 +22823,7 @@ impl GameState {
                 // 9600037), so Hibernation Sliver's ability never reached it.
                 if f.creature_type.is_some()
                     || *gates[1].get_or_insert_with(|| {
-                        self.creature_type_change_in_scope() || self.changeling_grant_in_scope()
+                        self.creature_types_may_change() || self.changeling_grant_in_scope()
                     })
                 {
                     return false;
@@ -22725,12 +23006,17 @@ impl GameState {
         use crate::effect::{Selector, StaticEffect};
         let card_id = me.id;
         let mut out = Vec::new();
+        // CR 613.7 — a grant older than the strip that emptied this permanent went with it.
+        let stripped = self.lost_all_abilities(card_id);
+        let stands = |src: &CardInstance, a: &crate::effect::ActivatedAbility| {
+            !stripped || !self.grant_stripped(card_id, src.object_timestamp(), is_mana_ability(&a.effect))
+        };
         // Which of the "has the activated abilities of …" statics this
         // permanent carries, in one pass of its static abilities instead of
         // one pass per block below.
         let (mut welder, mut ooze, mut marvin, mut kraj, mut safehouse, mut snoop) =
             (false, false, false, false, false, false);
-        let (mut drana, mut refractor, mut trazyn, mut robaran) = (false, false, false, false);
+        let (mut drana, mut refractor, mut trazyn, mut robaran, mut vazal) = (false, false, false, false, false);
         let mut fence = false;
         let mut sharkey = false;
         let mut gy_filters: Vec<&crate::card::SelectionRequirement> = Vec::new();
@@ -22758,6 +23044,7 @@ impl GameState {
                 StaticEffect::HasActivatedAbilitiesOfControlledLegendaryCreatures => robaran = true,
                 StaticEffect::HasActivatedAbilitiesOfCounteredCreatures => kraj = true,
                 StaticEffect::HasActivatedAbilitiesOfOpponentCreatures => drana = true,
+                StaticEffect::HasActivatedAbilitiesOfOtherPermanents => vazal = true,
                 StaticEffect::HasActivatedAbilitiesOfGraveyardLands => safehouse = true,
                 StaticEffect::HasActivatedAbilitiesOfBattlefieldLands => refractor = true,
                 StaticEffect::HasNonmanaActivatedAbilitiesOfOpponentLands => sharkey = true,
@@ -22804,6 +23091,12 @@ impl GameState {
         if fence && let Some(lent) = me.chosen_permanent.and_then(|id| self.battlefield_find(id)) {
             out.extend(lent.definition.activated_abilities.iter());
         }
+        // Vazal, the Compleat.
+        if vazal {
+            for c in self.battlefield.iter().filter(|c| c.id != card_id) {
+                out.extend(c.definition.activated_abilities.iter());
+            }
+        }
         // CR 804.2 — the deploy creatures option gives every creature
         // "{T}: Target teammate gains control of this creature. Activate
         // only as a sorcery."
@@ -22844,14 +23137,14 @@ impl GameState {
                         }
                         None => walk(),
                     };
-                    if pass {
+                    if pass && stands(src, ability) {
                         out.push(*ability);
                     }
                 }
                 // "Enchanted/equipped creature has [ability]" — the
                 // grant rides the attachment link (Splinter Twin).
                 Selector::AttachedTo(inner) if matches!(**inner, Selector::This) => {
-                    if src.attached_to == Some(card_id) {
+                    if src.attached_to == Some(card_id) && stands(src, ability) {
                         out.push(*ability);
                     }
                 }
@@ -22865,7 +23158,7 @@ impl GameState {
                 // "Target artifact gains '…' for as long as you control this"
                 // (Quicksmith Spy): the source's remembered permanent.
                 Selector::ChosenPermanentOfSource => {
-                    if src.chosen_permanent == Some(card_id) {
+                    if src.chosen_permanent == Some(card_id) && stands(src, ability) {
                         out.push(*ability);
                     }
                 }
@@ -22883,8 +23176,8 @@ impl GameState {
         // Necrotic Ooze — a permanent with
         // `HasActivatedAbilitiesOfGraveyardCreatures` gains every battlefield-
         // usable activated ability of every creature card in every graveyard.
-        // Skip graveyard-only activations (`from_graveyard` / `exile_self_cost`)
-        // — those function only from the graveyard, so the Ooze can't use them.
+        // Skip activations that function only from a graveyard or a hand; "Exile
+        // this artifact:" (Perilous Vault, craft) is a cost like another.
         if ooze {
             for pl in &self.players {
                 for card in &pl.graveyard {
@@ -22892,7 +23185,7 @@ impl GameState {
                         continue;
                     }
                     for ab in &card.definition.activated_abilities {
-                        if ab.from_graveyard || ab.exile_self_cost {
+                        if ab.from_graveyard || ab.from_hand {
                             continue;
                         }
                         out.push(ab);
@@ -22905,7 +23198,7 @@ impl GameState {
         if trazyn && let Some(pl) = self.players.get(me.controller) {
             for card in pl.graveyard.iter().filter(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact)) {
                 for ab in &card.definition.activated_abilities {
-                    if !(ab.from_graveyard || ab.exile_self_cost) {
+                    if !(ab.from_graveyard || ab.from_hand) {
                         out.push(ab);
                     }
                 }
@@ -22921,7 +23214,7 @@ impl GameState {
                     continue;
                 }
                 for ab in &card.definition.activated_abilities {
-                    if !(ab.from_graveyard || ab.exile_self_cost) {
+                    if !(ab.from_graveyard || ab.from_hand) {
                         out.push(ab);
                     }
                 }
@@ -22948,7 +23241,7 @@ impl GameState {
             for other in &self.battlefield {
                 if other.controller != seat
                     || other.id == card_id
-                    || !other.definition.supertypes.contains(&crate::card::Supertype::Legendary)
+                    || !self.is_legendary_here(other)
                     || !self.computed_is_creature(other)
                 {
                     continue;
@@ -22992,7 +23285,7 @@ impl GameState {
                         continue;
                     }
                     for ab in &card.definition.activated_abilities {
-                        if ab.from_graveyard || ab.exile_self_cost {
+                        if ab.from_graveyard || ab.from_hand {
                             continue;
                         }
                         out.push(ab);
@@ -23030,7 +23323,7 @@ impl GameState {
                     && self.evaluate_requirement_on_card(filter, top, me.controller)
                 {
                     for ab in &top.definition.activated_abilities {
-                        if ab.from_graveyard || ab.exile_self_cost || ab.from_hand {
+                        if ab.from_graveyard || ab.from_hand {
                             continue;
                         }
                         out.push(ab);
@@ -23065,7 +23358,7 @@ impl GameState {
                     && exiled.exiled_with.is_some_and(|s| cauldrons.contains(&s))
                 {
                     for ab in &exiled.definition.activated_abilities {
-                        if ab.from_graveyard || ab.exile_self_cost {
+                        if ab.from_graveyard || ab.from_hand {
                             continue;
                         }
                         out.push(ab);
@@ -23103,14 +23396,14 @@ impl GameState {
                 continue;
             }
             if let Some(bonus) = self.live_bonus(eq) {
-                out.extend(bonus.activated_abilities.iter());
+                out.extend(bonus.activated_abilities.iter().filter(|a| stands(eq, a)));
                 // Host-conditional grants ("as long as enchanted creature is a
                 // Wizard, it has …" — Lavamancer's Skill).
                 for cond in &bonus.conditional {
                     if cond.activated_abilities.is_empty() {
                         continue;
                     }
-                    if !self.evaluate_requirement_on_card(&cond.host_filter, me, eq.controller) {
+                    if !self.evaluate_requirement_static_on(&cond.host_filter, me, eq.controller, Some(eq.id)) {
                         continue;
                     }
                     // The same gate the layer walk applies to the rider's P/T
@@ -23126,7 +23419,7 @@ impl GameState {
                             continue;
                         }
                     }
-                    out.extend(cond.activated_abilities.iter());
+                    out.extend(cond.activated_abilities.iter().filter(|a| stands(eq, a)));
                 }
             }
         }
@@ -23443,7 +23736,7 @@ impl GameState {
         let source = self.battlefield.find_by_id(card_id);
         let treasure_before = source
             .filter(|c| {
-                c.definition.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Treasure)
+                self.permanent_has_artifact_subtype(c, crate::card::ArtifactSubtype::Treasure)
             })
             .map(|_| self.players[p].mana_pool.total());
         // Coin of Mastery — any artifact's mana is marked per bucket.
@@ -23470,8 +23763,7 @@ impl GameState {
         // of Frost's "{S} spent", the {S} pip).
         let snow_before = source
             .filter(|c| {
-                self.computed_permanent(c.id)
-                    .map_or(c.definition.is_snow(), |cp| cp.supertypes().contains(&crate::card::Supertype::Snow))
+                self.is_snow_here(c)
             })
             .map(|_| {
                 let pool = &self.players[p].mana_pool;
@@ -23633,6 +23925,10 @@ impl GameState {
             return Err(GameError::OutOfRange);
         }
 
+        if let Some(out) = self.activate_stack_borne(card_id, ability_index, events) {
+            return out;
+        }
+
         // "Tap X untapped [filter]:" (Aryel) with no X named: X is the target's
         // power, the least that makes its "power X or less" target legal.
         let x_value = match (x_value, &target) {
@@ -23640,7 +23936,12 @@ impl GameState {
                 if self
                     .battlefield_find(card_id)
                     .and_then(|c| c.definition.activated_abilities.get(ability_index))
-                    .is_some_and(|a| a.tap_n_x) =>
+                    .is_some_and(|a| {
+                        // A person whose target doesn't fix X says it (Secluded Starforge).
+                        a.tap_n_x
+                            && (!self.players[p].manual_mana
+                                || a.effect.target_filter_for_slot(0).is_some_and(|f| f.names_x_or_converge()))
+                    }) =>
             {
                 self.battlefield_find(*t).map(|c| self.effective_power(c).max(0) as u32)
             }
@@ -23720,6 +24021,7 @@ impl GameState {
                 .iter()
                 .position(|pl| pl.command.iter().any(|c| c.id == card_id))
             {
+                // CR 311.5: a plane is its controller's to activate.
                 (false, false, false, true, o)
             } else {
                 return Err(GameError::CardNotOnBattlefield(card_id));
@@ -23855,7 +24157,7 @@ impl GameState {
                 &self.battlefield[pos],
                 ability_index,
             ) {
-                Some(basic) if self.land_type_change_in_scope() => bf_cp!()
+                Some(basic) if self.land_types_may_change() => bf_cp!()
                     .as_ref()
                     .is_some_and(|c| !c.subtypes().land_types.contains(&basic)),
                 _ => false,
@@ -23968,6 +24270,20 @@ impl GameState {
         } else {
             target
         };
+        // CR 602.2b — an ability that says "target" nowhere has none, whatever
+        // was sent along: it would be warded against, kill a Skulking Ghost,
+        // and fizzle when the stray one left.
+        let stray = (target.is_some() || !additional_targets.is_empty())
+            && !ability.effect.requires_target()
+            && ability.effect.target_filter_for_slot_in_mode(0, chosen_mode).is_none();
+        let (target, additional_targets) = if stray { (None, Vec::new()) } else { (target, additional_targets) };
+
+        // CR 116.2e — "you may discard Circling Vultures any time you could cast
+        // an instant" is a special action: no activation, nothing on the stack.
+        if special_discard(ability) && self.players[p].hand.iter().any(|c| c.id == card_id) {
+            self.discard_card_not_effect(p, card_id, events);
+            return Ok(());
+        }
 
         // CR 733.3 — before any cost is paid, so a rejected announcement
         // leaves no trace. Not for a mana ability: the auto-tapper announces
@@ -23985,9 +24301,12 @@ impl GameState {
         // paid yet). The auto path keeps `x_value` as-is (unwrapped to 0
         // downstream, the historical behavior). [`manual_mana`] rather than
         // `wants_ui` for the same reason as the cast_spell X prompt.
+        // So does an X of counters, creatures, life or cards: it was 0 for whoever didn't say (Krav, Chatterfang).
+        let asked = x_value.is_none() && self.players[p].manual_mana;
+        let things = asked && Self::x_is_not_mana(ability);
+        let names_x = asked && (things || ability.mana_cost.has_x());
         let x_value = x_value.or_else(|| {
-            let asks = ability.mana_cost.has_x() && self.players[p].manual_mana;
-            asks.then(|| {
+            names_x.then(|| {
                 // CR 601.2c — of "X target creatures", the ones named are X.
                 if target.is_some() && matches!(ability.effect, Effect::TargetsExactlyX { .. }) {
                     return Some(1 + additional_targets.len() as u32);
@@ -23996,19 +24315,30 @@ impl GameState {
                 self.x_named_by_target(filter, target.as_ref(), p, card_id)
             })?
         });
-        if ability.mana_cost.has_x()
-            && x_value.is_none()
-            && self.players[p].manual_mana
-        {
+        if names_x && x_value.is_none() {
             if ability.tap_cost && !ability.emblem_ability && self.battlefield_find(card_id).is_some_and(|c| c.tapped) {
                 return Err(GameError::CardIsTapped(card_id));
             }
-            let guess = self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id));
-            let max = self
-                .payable_x(p, guess, |g, x| {
-                    g.activate_ability(card_id, ability_index, target.clone(), additional_targets.clone(), Some(x), asked_mode)
-                });
+            let pays = |g: &mut GameState, x: u32| {
+                g.activate_ability(card_id, ability_index, target.clone(), additional_targets.clone(), Some(x), asked_mode)
+            };
+            let max = if things {
+                self.payable_x_of_things(p, card_id, ability, pays)
+            } else {
+                self.payable_x(p, self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id)), pays)
+            };
             if let Some(max) = max {
+                let act = GameAction::ActivateAbility {
+                    card_id,
+                    ability_index,
+                    target: target.clone(),
+                    additional_targets: additional_targets.clone(),
+                    x_value: None,
+                    mode: asked_mode,
+                };
+                if self.pose_card_that_names_x(&act, &ability.effect, chosen_mode, max)? {
+                    return Ok(());
+                }
                 let source_name = self
                     .find_card_anywhere(card_id)
                     .map(|c| c.definition.name.to_string())
@@ -24105,7 +24435,8 @@ impl GameState {
         // except abilities flagged `opponents_only` (CR 602.5 — Detention
         // Vortex's escape clause), which only an opponent of the controller may.
         if source_in_gy || source_in_hand || source_in_exile || source_in_command {
-            if source_owner != p {
+            let plane = self.command_card(card_id).filter(|c| source_in_command && c.definition.is_plane());
+            if plane.map_or(source_owner, |c| c.controller) != p {
                 return Err(GameError::NotYourPriority);
             }
         } else {
@@ -24223,7 +24554,7 @@ impl GameState {
                             sa.effect,
                             crate::effect::StaticEffect::OpponentsCantActivateArtifactAbilities
                         )
-                    }) && !self.same_team(c.controller, p)
+                    }) && self.reaches_foe(c.controller, p)
                 })
             {
                 return Err(GameError::AbilitySuppressedByNamedCard);
@@ -24295,7 +24626,7 @@ impl GameState {
         if !ability_is_mana
             && !source_in_gy
             && !source_in_hand
-            && let Some(ctrl) = bf_src!().filter(|c| c.definition.is_land()).map(|c| c.controller)
+            && let Some(ctrl) = bf_src!().filter(|c| self.is_land_now(c)).map(|c| c.controller)
             && self.opponent_has_static(ctrl, |e| {
                 matches!(e, crate::effect::StaticEffect::OpponentsLandNonmanaAbilitiesLocked)
             })
@@ -24366,6 +24697,10 @@ impl GameState {
             && on_battlefield
             && bf_src!().is_some_and(|src| src.tapped)
         {
+            return Err(GameError::CardIsTapped(card_id));
+        }
+
+        if ability.tap_cost && !ability.emblem_ability && on_battlefield && self.taps_only_to_attack(card_id) {
             return Err(GameError::CardIsTapped(card_id));
         }
 
@@ -24643,6 +24978,21 @@ impl GameState {
                 return Err(GameError::InvalidTarget);
             }
         }
+        // CR 602.2b / 601.2c — a person is asked for the targets past the one
+        // they clicked: "attach target Equipment to target creature" was refused.
+        if target.is_some() && self.poses_to_person(p) {
+            let act = GameAction::ActivateAbility {
+                card_id,
+                ability_index,
+                target: target.clone(),
+                additional_targets: additional_targets.clone(),
+                x_value,
+                mode: asked_mode,
+            };
+            if self.pose_extra_cast_target(&act, &ability.effect) {
+                return Ok(());
+            }
+        }
         // Reject when the effect still references a target slot we weren't
         // given (a two-target ability invoked with too few targets — the
         // bot / affordance path passes only slot 0). Without this the extra
@@ -24883,7 +25233,7 @@ impl GameState {
                 let mv = |id: &CardId| {
                     self.players[p].graveyard.iter().find(|c| c.id == *id).map_or(0, |c| match pip_color {
                         Some(color) => c.definition.cost.pips_of(color),
-                        None => c.definition.cost.cmc(),
+                        None => self.zone_mana_value(c),
                     })
                 };
                 let mut by_mv = candidates.clone();
@@ -25115,7 +25465,7 @@ impl GameState {
                         .iter()
                         .flat_map(|pl| pl.graveyard.iter())
                         .find(|c| c.id == t)
-                        .map(|c| c.definition.cost.cmc())
+                        .map(|c| self.zone_mana_value(c))
                         .ok_or(GameError::SelectionRequirementViolated)?,
                     _ => return Err(GameError::SelectionRequirementViolated),
                 };
@@ -25165,7 +25515,9 @@ impl GameState {
                     return Ok(());
                 } else {
                     let n = *count as usize;
-                    let auto = self.auto_pick_lowest_power(&candidates, n);
+                    // An animated Food Chain feeds on something else if it can.
+                    let others: Vec<CardId> = candidates.iter().copied().filter(|&id| id != card_id).collect();
+                    let auto = self.auto_pick_lowest_power(if others.len() >= n { &others } else { &candidates }, n);
                     if n > 1 {
                         self.person_picks(p, Some(card_id), format!("Exile {n} permanents (cost)"), &candidates, (n, n), PickValue::Cost)
                             .unwrap_or(auto)
@@ -25271,6 +25623,10 @@ impl GameState {
             let others: Vec<CardId> = candidates.iter().copied().filter(|&id| id != card_id).collect();
             let auto_pool = if others.len() >= count { &others } else { &candidates };
             let auto_pick = |g: &Self, pool: &[CardId]| -> Vec<CardId> {
+                // Birthing Pod: the least creature that has a next step in the library.
+                if count == 1 && let Some(id) = g.next_step_fodder(p, &ability.effect, pool) {
+                    return vec![id];
+                }
                 if ability.sac_other_mv == SacOtherMv::AboveTarget {
                     let mut by_mv = pool.to_vec();
                     by_mv.sort_by_key(|id| (mv_of(id), *id));
@@ -25395,9 +25751,10 @@ impl GameState {
         }
 
         if !ability.sac_other_each.is_empty() {
-            let picks = self
+            let auto = self
                 .sac_each_picks(p, card_id, &ability.sac_other_each)
                 .ok_or(GameError::SelectionRequirementViolated)?;
+            let picks = self.person_sacrifices_each(p, card_id, &ability.sac_other_each, auto);
             sac_other_picks.extend(picks);
         }
 
@@ -25417,7 +25774,10 @@ impl GameState {
             if candidates.len() < count as usize {
                 return Err(GameError::SelectionRequirementViolated);
             }
-            let picks = self.auto_pick_lowest_power(&candidates, count as usize);
+            let picks = match self.person_pays_with(p, "Sacrifice which to pay the cost?", &candidates, count) {
+                Some(picked) => picked,
+                None => self.auto_pick_lowest_power(&candidates, count as usize),
+            };
             sac_other_picks.extend(picks);
         }
 
@@ -25696,6 +26056,7 @@ impl GameState {
                 candidates.retain(|id| *id != card_id);
                 let power = |id: &CardId| self.computed_permanent(*id).map_or(0, |c| c.power.max(0) as u32);
                 candidates.sort_by_key(|id| (std::cmp::Reverse(power(id)), *id));
+                let all = candidates.clone();
                 let mut sum = 0;
                 let mut picks = Vec::new();
                 for id in candidates {
@@ -25708,7 +26069,11 @@ impl GameState {
                 if sum < need {
                     return Err(GameError::SelectionRequirementViolated);
                 }
-                picks
+                // Which they are is a person's, so long as they add up.
+                let prompt = format!("Tap creatures with total power {need} or more");
+                self.person_picks(p, Some(card_id), prompt, &all, (1, all.len()), crate::decision::PickValue::Cost)
+                    .filter(|v| v.iter().map(|id| self.computed_permanent(*id).map_or(0, |c| c.power.max(0) as u32)).sum::<u32>() >= need)
+                    .unwrap_or(picks)
             } else {
                 if ability.tap_n_share_creature_type {
                     candidates = self.creatures_sharing_a_type(&candidates, count);
@@ -26055,6 +26420,13 @@ impl GameState {
             }
         }
 
+        // "They haven't already sacrificed a permanent to end the effect this turn" (Damping Engine).
+        if matches!(ability.effect, Effect::IgnoreStaticFromSourceThisTurn)
+            && self.players[p].statics_ignored_this_turn.contains(&card_id)
+        {
+            return Err(GameError::AbilityAlreadyUsedThisTurn);
+        }
+
         if let Some(kw) = ability.remove_keyword_counter_cost.as_ref()
             && self.battlefield_find(card_id).is_none_or(|c| c.keyword_counters.get(kw).copied().unwrap_or(0) == 0)
         {
@@ -26063,7 +26435,7 @@ impl GameState {
 
         // Pre-flight remove-ALL-counters gate: "Remove all [kind] counters
         // from this:" needs at least one to pay with (Essence Bottle).
-        let counter_bank = if ability.counters_from_attachment { self.granting_attachment(card_id) } else { Some(card_id) };
+        let counter_bank = if ability.counters_from_attachment { self.granting_attachment(card_id, ability) } else { Some(card_id) };
         if let Some(kind) = ability.remove_all_counters_cost.as_ref()
             && counter_bank.and_then(|b| self.battlefield_find(b)).map(|c| c.counter_count(*kind)).unwrap_or(0) == 0
         {
@@ -26213,64 +26585,9 @@ impl GameState {
             }
         }
 
-        // Apply self-counter cost reduction (Strixhaven Book artifacts).
-        // Subtracts one generic pip per counter of the specified kind on
-        // the source permanent. Clamped at the printed generic total via
-        // `ManaCost::reduce_generic`. Only applies when the source is on
-        // the battlefield (graveyard-activations skip; the source carries
-        // no live counter pool there).
-        let mut effective_mana_cost = if ability.mana_cost.has_x() {
-            // Bind the X value from the action into the printed cost so
-            // the player has to actually pay X generic mana. Used by
-            // Pernicious Deed's `{X}, Sacrifice this: …` activation,
-            // future Walking Ballista-style `{X}` activations.
-            match ability.x_mana_color {
-                // CR 601.2g — "spend only [colour] mana on X".
-                Some(c) => ability.mana_cost.with_x_value_colored(x_value.unwrap_or(0), c),
-                None => ability.mana_cost.with_x_value(x_value.unwrap_or(0)),
-            }
-        } else {
-            ability.mana_cost.clone()
-        };
-        // A generic cost whose amount the game state defines rather than the
-        // activator (Bargaining Table's "X is the number of cards in an
-        // opponent's hand"). Folded into the printed generic; the body reads
-        // it back via `Value::XFromCost`.
-        let state_defined_x = ability.generic_cost_value.as_ref().map(|v| {
-            let ctx = crate::game::effects::EffectContext::for_trigger(card_id, p, None, 0);
-            self.evaluate_value(v, &ctx).max(0) as u32
-        });
-        if let Some(n) = state_defined_x {
-            effective_mana_cost.add_generic(n);
-        }
-        // CR 601.2f — cost increases from other objects land before any
-        // reduction below, so a floored cut (Zirda) sees the taxed total.
-        // Skyseer's Chariot — abilities of sources with the named card name
-        // cost {N} more. A non-mana ability reads it in `nonmana_activation_tax`
-        // below; a mana ability here, behind the mana-static lane.
-        if ability_is_mana {
-            let tax = self.mana_source_tax(card_id);
-            if tax > 0 {
-                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-            }
-        }
-
-        // Suppression Field — non-mana activated abilities cost {N} more,
-        // for every player's activations. Tithe Taker adds the same tax but
-        // only to opponents' activations on its controller's turn.
-        if !ability_is_mana {
-            let tax = self.nonmana_activation_tax(p, card_id);
-            if tax > 0 {
-                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-            }
-        }
-
-        // Kopala, Warden of Waves — an opponent's ability aimed at a matching
-        // permanent of the static's controller costs {N} more.
-        let tax = self.targeted_ability_tax(p, target.iter().chain(additional_targets.iter()));
-        if tax > 0 {
-            effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-        }
+        let state_defined_x = self.state_defined_x(p, card_id, ability);
+        let effective_mana_cost =
+            self.ability_total_cost(p, card_id, ability, source_in_gy, (target.as_ref(), &additional_targets), x_value)?;
         let activated_x = if let Some(n) = state_defined_x {
             n
         } else if ability.mana_cost.has_x()
@@ -26288,351 +26605,6 @@ impl GameState {
         } else {
             0
         };
-        if let Some(kind) = ability.self_counter_cost_reduction
-            && !source_in_gy
-            && let Some(src) = self.battlefield_find(card_id)
-        {
-            let count = src.counter_count(kind);
-            if count > 0 {
-                effective_mana_cost.reduce_generic(count);
-            }
-        }
-        // "Pay {1} for each [kind] counter on this creature" (Skeleton
-        // Scavengers) — the surcharge mirror of the reduction above.
-        if let Some(kind) = ability.mana_cost_per_self_counter
-            && let Some(src) = self.battlefield_find(card_id)
-        {
-            let count = src.counter_count(kind);
-            if count > 0 {
-                effective_mana_cost.add_generic(count);
-            }
-        }
-        // "Pay enchanted creature's mana cost" (Merseine); no host, no cost to pay.
-        if ability.host_mana_cost {
-            let host = self
-                .battlefield_find(card_id)
-                .and_then(|c| c.attached_to)
-                .and_then(|h| self.battlefield_find(h))
-                .filter(|h| !h.definition.no_mana_cost && !h.face_down)
-                .ok_or(GameError::SelectionRequirementViolated)?;
-            effective_mana_cost.symbols.extend(host.definition.cost.symbols.iter().filter(|s| !matches!(s, crate::mana::ManaSymbol::X)));
-        }
-        // "Costs {1} more to activate for each [value]" (Loreseeker's Stone).
-        if let Some(v) = &ability.mana_cost_increase {
-            let ctx = crate::game::effects::EffectContext::for_ability(card_id, p, None);
-            let n = self.evaluate_value(v, &ctx).max(0) as u32;
-            if n > 0 {
-                effective_mana_cost.add_generic(n);
-            }
-        }
-        // "Costs {1} less for each [kind] counter on [filter] you control"
-        // (Deepwood Denizen).
-        if let Some((kind, filter)) = &ability.cost_reduction_per_counter {
-            let count: u32 = self.with_frozen_layers(|g| {
-                g.battlefield
-                    .iter()
-                    .filter(|c| {
-                        c.controller == p
-                            && g.evaluate_requirement_static(
-                                filter,
-                                &Target::Permanent(c.id),
-                                p,
-                                Some(card_id),
-                            )
-                    })
-                    .map(|c| c.counter_count(*kind))
-                    .sum()
-            });
-            if count > 0 {
-                effective_mana_cost.reduce_generic(count);
-            }
-        }
-        // "Costs {1} less for each [filter] you control" (channel lands).
-        if let Some(filter) = &ability.cost_reduction_per {
-            let count = self.with_frozen_layers(|g| {
-                g.battlefield
-                    .iter()
-                    .filter(|c| {
-                        c.controller == p
-                            && g.evaluate_requirement_static(
-                                filter,
-                                &Target::Permanent(c.id),
-                                p,
-                                Some(card_id),
-                            )
-                    })
-                    .count() as u32
-            });
-            if count > 0 {
-                effective_mana_cost.reduce_generic(count);
-            }
-        }
-        // "Costs {N} less to activate if you control a [filter]" (Starport
-        // Security): once, not per match.
-        if let Some((filter, n)) = &ability.cost_reduction_if_control {
-            let any = self.with_frozen_layers(|g| {
-                g.battlefield.iter().any(|c| {
-                    c.controller == p
-                        && g.evaluate_requirement_static(
-                            filter,
-                            &Target::Permanent(c.id),
-                            p,
-                            Some(card_id),
-                        )
-                })
-            });
-            if any {
-                effective_mana_cost.reduce_generic(*n);
-            }
-        }
-        // "Costs {N} less to activate if [predicate]" (Razorlash
-        // Transmogrant's "if an opponent controls four or more nonbasic lands").
-        if let Some((filter, n)) = &ability.cost_reduction_if_targets {
-            let mut chosen = target.iter().chain(additional_targets.iter()).peekable();
-            if chosen.peek().is_some()
-                && chosen.all(|t| self.evaluate_requirement_static(filter, t, p, Some(card_id)))
-            {
-                effective_mana_cost.reduce_generic(*n);
-            }
-        }
-        if let Some((cond, n)) = &ability.cost_reduction_if {
-            let ctx = crate::game::effects::EffectContext::for_trigger(card_id, p, None, 0);
-            if self.evaluate_predicate(cond, &ctx) {
-                effective_mana_cost.reduce_generic(*n);
-            }
-        }
-        if let Some((cond, less)) = &ability.cost_reduction_if_mana {
-            let ctx = crate::game::effects::EffectContext::for_trigger(card_id, p, None, 0);
-            if self.evaluate_predicate(cond, &ctx) {
-                effective_mana_cost.reduce_by_cost(less);
-            }
-        }
-        if ability.is_boast() {
-            let less: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == p)
-                .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c, sa)))
-                .filter_map(|(c, sa)| match self.active_static_where(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::BoastsCostLessPer { .. })) {
-                    Some(crate::effect::StaticEffect::BoastsCostLessPer { filter }) => {
-                        let gates = crate::game::effects::PrintedGates::default();
-                        Some(
-                            self.battlefield
-                                .iter()
-                                .filter(|o| {
-                                    o.controller == p && self.requirement_on_permanent(filter, o, p, Some(c.id), &gates)
-                                })
-                                .count() as u32,
-                        )
-                    }
-                    _ => None,
-                })
-                .sum();
-            if less > 0 {
-                effective_mana_cost.reduce_generic(less);
-            }
-        }
-        // CR 702.193a/b — power-up costs the source's mana cost less the
-        // turn it entered.
-        if ability.power_up {
-            let entered = self.battlefield_find(card_id).filter(|c| c.entered_turn == Some(self.turn_number));
-            if let Some(cost) = entered.map(|c| c.definition.cost.clone()) {
-                effective_mana_cost.reduce_by_cost(&cost);
-            }
-            // Hulk, Gamma Goliath — other creatures' power-ups cost less.
-            let less: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == p && c.id != card_id)
-                .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c, sa)))
-                .filter_map(|(c, sa)| match self.active_static_where(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::OtherPowerUpsCostLess { .. })) {
-                    Some(crate::effect::StaticEffect::OtherPowerUpsCostLess { amount }) => Some(*amount),
-                    _ => None,
-                })
-                .sum();
-            if less > 0 {
-                effective_mana_cost.reduce_generic(less);
-            }
-            // Advancing the Spirit — the first power-up of each of your turns
-            // may cost {0} instead.
-            if self.on_active_team(p)
-                && self.players[p].power_up_turn != Some(self.turn_number)
-                && self.battlefield.iter().any(|c| {
-                    c.controller == p
-                        && c.definition.static_abilities.iter().any(|sa| {
-                            self.static_active_is(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::FirstPowerUpEachYourTurnFree))
-                        })
-                })
-            {
-                effective_mana_cost.symbols.clear();
-            }
-        }
-        if let Some(v) = &ability.cost_reduction_value {
-            let ctx = crate::game::effects::EffectContext::for_trigger(card_id, p, None, 0);
-            let n = self.evaluate_value(v, &ctx).max(0) as u32;
-            if n > 0 {
-                effective_mana_cost.reduce_generic(n);
-            }
-        }
-        // "Costs {X} less to activate, where X is this creature's power"
-        // (The Dominion Bracelet, granted to its bearer).
-        if ability.cost_reduction_per_equipped_power {
-            let power = self
-                .computed_permanent(card_id)
-                .map(|c| c.power.max(0) as u32)
-                .unwrap_or(0);
-            if power > 0 {
-                effective_mana_cost.reduce_generic(power);
-            }
-        }
-        // "Costs {1} less for each [filter] card in your graveyard"
-        // (Battlefield Butcher).
-        if let Some(filter) = &ability.cost_reduction_per_graveyard {
-            let count = self.players[p]
-                .graveyard
-                .iter()
-                .filter(|c| crate::game::layers::requirement_matches_card(filter, c, p))
-                .count() as u32;
-            if count > 0 {
-                effective_mana_cost.reduce_generic(count);
-            }
-        }
-        // Zirda, Training Grounds / Heartstone, Sam / Forensic Gadgeteer —
-        // shared with the keyword actions (`activation_locks.rs`).
-        self.activation_cost_cuts(p, card_id, !ability_is_mana, &mut effective_mana_cost);
-        // Convergence of Dominion — abilities that function from your
-        // graveyard (unearth, scavenge, ...) cost {N} less, floored at one
-        // mana of the cost.
-        // Embalmer's Tools — activated abilities of *creature* cards in
-        // your graveyard cost {N} less, with no floor.
-        if ability.from_graveyard && !effective_mana_cost.symbols.is_empty() {
-            let this = &*self;
-            let creature_card = this.players[p]
-                .graveyard
-                .iter()
-                .any(|c| c.id == card_id && self.computed_is_creature(c));
-            let (total, creature_cut) = this
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == p)
-                .flat_map(|c| {
-                    c.definition.static_abilities.iter().filter_map(move |sa| this.active_static(&sa.effect, c))
-                })
-                .fold((0u32, 0u32), |(t, k), e| match e {
-                    crate::effect::StaticEffect::GraveyardActivatedAbilitiesCostLess { amount } => (t + *amount, k),
-                    crate::effect::StaticEffect::GraveyardCreatureAbilitiesCostLess { amount } if creature_card => {
-                        (t, k + *amount)
-                    }
-                    _ => (t, k),
-                });
-            if total > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(total.min(max_cut));
-            }
-            if creature_cut > 0 {
-                effective_mana_cost.reduce_generic(creature_cut);
-            }
-        }
-        // Highway Reaver — the first unearth of the turn may cost {0}.
-        if ability.is_unearth()
-            && !effective_mana_cost.symbols.is_empty()
-            && !self.players[p].unearthed_this_turn
-            && self.controls_static(p, |e| matches!(e, crate::effect::StaticEffect::FirstUnearthEachTurnFree))
-        {
-            effective_mana_cost = Default::default();
-        }
-        // Professor Hojo — the first ability you activate during your turn
-        // that targets a creature you control costs {N} less (generic only).
-        if !effective_mana_cost.symbols.is_empty()
-            && self.targets_own_creature(p, target.iter().chain(additional_targets.iter()))
-        {
-            let n = self.own_creature_target_discount(p);
-            if n > 0 {
-                effective_mana_cost.reduce_generic(n);
-            }
-        }
-        // Tezzeret, Betrayer of Flesh — the first artifact ability you
-        // activate each turn costs {N} less (generic only, no floor).
-        if !self.players[p].artifact_ability_activated_this_turn
-            && !effective_mana_cost.symbols.is_empty()
-            && self
-                .battlefield_find(card_id)
-                .is_some_and(|c| c.controller == p && self.computed_has_card_type(c, crate::card::CardType::Artifact))
-        {
-            let total: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == p)
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::FirstArtifactAbilityEachTurnCostsLess { amount } => amount,
-                    _ => 0,
-                })
-                .sum();
-            if total > 0 {
-                effective_mana_cost.reduce_generic(total);
-            }
-        }
-        // Power Artifact (shared with the keyword actions).
-        self.attached_activation_cut(card_id, &mut effective_mana_cost);
-        // Boom Scholar — exhaust abilities of your *other* permanents cost {N}
-        // less (generic-only, floored at one mana of the printed cost).
-        if ability.exhaust && !effective_mana_cost.symbols.is_empty() {
-            let total: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == p && c.id != card_id)
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::OtherExhaustActivationCostReduction { amount } => {
-                        amount
-                    }
-                    _ => 0,
-                })
-                .sum();
-            if total > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(total.min(max_cut));
-            }
-        }
-        // CR 106.6 — "spend only mana of the chosen color": last, so taxes and
-        // reductions land first and every remaining generic pip is recoloured.
-        if ability.spend_only_chosen_color
-            && let Some(color) = self.battlefield_find(card_id).and_then(|c| c.chosen_color)
-        {
-            effective_mana_cost = effective_mana_cost.generic_as(color);
-        }
-        if let Some(color) = ability.spend_color_as_any {
-            effective_mana_cost = effective_mana_cost.colored_payable_by(color);
-        }
-        if let Some(color) = self.battlefield_find(card_id).and_then(|c| {
-            self.live_statics(c).iter().find_map(|sa| match sa.effect {
-                crate::effect::StaticEffect::SpendColorAsAnyForOwnAbilities { color } => Some(color),
-                _ => None,
-            })
-        }) {
-            effective_mana_cost = effective_mana_cost.colored_payable_by(color);
-        }
-        // Agatha's Soul Cauldron — a creature of yours activates with mana of
-        // any color; Chromatic Orrery (and Mycosynth Lattice) — any ability.
-        if effective_mana_cost.symbols.iter().any(|s| !matches!(s, crate::mana::ManaSymbol::Generic(_)))
-            && self.battlefield.iter().any(|c| {
-                self.live_statics(c).iter().any(|sa| match sa.effect {
-                    crate::effect::StaticEffect::PlayersMaySpendManaAsAnyColor => true,
-                    crate::effect::StaticEffect::YouMaySpendManaAsAnyColor => c.controller == p,
-                    crate::effect::StaticEffect::MaySpendManaAsAnyColorForYourCreatureAbilities => {
-                        c.controller == p
-                            && self
-                                .battlefield_find(card_id)
-                                .is_some_and(|s| s.controller == p && self.computed_is_creature(s))
-                    }
-                    _ => false,
-                })
-            })
-        {
-            effective_mana_cost = effective_mana_cost.colored_as_generic();
-        }
-        self.phyrexianize_for_payer(p, &mut effective_mana_cost);
 
         // CR 601.2g — float-spend confirmation: with pre-existing floating
         // mana the cost could either spend or avoid, ask before tapping
@@ -26783,7 +26755,7 @@ impl GameState {
             };
             activation_mana_colors =
                 spent_by_color(&receipt.pool_before, &self.players[p].mana_pool).to_vec();
-            activation_mana_total = receipt.pool_before.total().saturating_sub(self.players[p].mana_pool.total());
+            activation_mana_total = receipt.pool_before.floating().saturating_sub(self.players[p].mana_pool.floating());
             activation_treasure_mana =
                 receipt.pool_before.treasure_amount().saturating_sub(self.players[p].mana_pool.treasure_amount());
             activation_copy_pips =
@@ -26983,17 +26955,7 @@ impl GameState {
             // instead (CR 702.6e).
             let detach = match self.battlefield.find_by_id(card_id) {
                 Some(c) if c.attached_to.is_some() => Some(card_id),
-                Some(_) => self
-                    .battlefield
-                    .iter()
-                    .find(|c| {
-                        c.attached_to == Some(card_id)
-                            && c.definition
-                                .equipped_bonus
-                                .as_ref()
-                                .is_some_and(|b| !b.activated_abilities.is_empty())
-                    })
-                    .map(|c| c.id),
+                Some(_) => self.granting_attachment(card_id, ability),
                 None => None,
             };
             match detach.and_then(|id| self.battlefield.find_by_id_mut(id)) {
@@ -27014,18 +26976,7 @@ impl GameState {
         // "Exile [this Equipment]" as a cost on an ability the Equipment grants
         // its bearer: the cost exiles the granter, not the payer.
         if ability.exile_attachment_cost {
-            let granter = self
-                .battlefield
-                .iter()
-                .find(|c| {
-                    c.attached_to == Some(card_id)
-                        && c.definition
-                            .equipped_bonus
-                            .as_ref()
-                            .is_some_and(|b| !b.activated_abilities.is_empty())
-                })
-                .map(|c| c.id)
-                .ok_or(GameError::SelectionRequirementViolated)?;
+            let granter = self.granting_attachment(card_id, ability).ok_or(GameError::SelectionRequirementViolated)?;
             self.remove_from_battlefield_to_exile(granter);
             events.push(GameEvent::PermanentExiled { card_id: granter });
         }
@@ -27036,7 +26987,7 @@ impl GameState {
         if ability.sac_attachment_cost {
             // CR 701.21a — an opponent's Equipment can't be sacrificed for it.
             let granter = self
-                .granting_attachment(card_id)
+                .granting_attachment(card_id, ability)
                 .filter(|g| self.battlefield_find(*g).is_some_and(|c| c.controller == p))
                 .ok_or(GameError::SelectionRequirementViolated)?;
             let controller = self
@@ -27391,12 +27342,8 @@ impl GameState {
         if let Some((kind, count)) = ability.remove_counter_cost
             && let Some(c) = self.battlefield.find_by_id_mut(card_id)
         {
-            let ctrl = c.controller;
             c.remove_counters(kind, count);
             events.push(GameEvent::CounterRemoved { card_id, counter_type: kind, count });
-            if kind == crate::card::CounterType::Oil {
-                self.players[ctrl].oil_activity_this_turn = true;
-            }
         }
 
         if let Some(kw) = ability.remove_keyword_counter_cost.as_ref()
@@ -27439,6 +27386,7 @@ impl GameState {
         // (otherwise Vizier of Remedies spared Devoted Druid's effect counter
         // but not its cost counter, and the combo killed the Druid).
         if let Some((kind, count)) = ability.add_counter_cost {
+            let _cost = super::CounterCostGuard::paid_by(p);
             let scaled = if self.battlefield.find_by_id(card_id).is_some() {
                 self.scaled_counter_count_on(card_id, kind, count)
             } else {
@@ -27645,11 +27593,7 @@ impl GameState {
                 break;
             }
             let card = self.players[p].library.remove(0);
-            let cid = card.id;
-            if !self.route_to_graveyard(card, events) {
-                self.note_milled(p, cid);
-                events.push(GameEvent::CardMilled { player: p, card_id: cid });
-            }
+            self.mill_card(p, card, events);
         }
 
         // Process-as-cost: the pre-flight-picked exile cards go to their
@@ -27707,6 +27651,12 @@ impl GameState {
             self.tapped_for_cost = tap_n_picks.clone();
         }
         self.tap_as_cost(&tap_n_picks);
+        if ability.remembers_tapped
+            && !tap_n_picks.is_empty()
+            && let Some(c) = self.find_card_anywhere_mut(card_id)
+        {
+            c.tapped_to_pay_this_turn.extend_from_slice(&tap_n_picks);
+        }
 
         // Exile-a-spell-you-control-as-cost (CR 602.5b): with tap/mana/life
         // paid, pull the cost-picked spell off the stack and exile it — it
@@ -27772,9 +27722,8 @@ impl GameState {
             if in_gy {
                 if let Some(card) = Self::take_card(&mut self.players[p].graveyard, other_cid) {
                     self.exile.push(card);
-                    events.push(GameEvent::CardLeftGraveyard { player: p, card_id: other_cid });
-                    self.players[p].cards_left_graveyard_this_turn =
-                        self.players[p].cards_left_graveyard_this_turn.saturating_add(1);
+                    events.push(GameEvent::PermanentExiled { card_id: other_cid });
+                    self.note_exiled_from_graveyard(p, other_cid, events);
                 }
                 self.players[p].cards_exiled_this_turn =
                     self.players[p].cards_exiled_this_turn.saturating_add(1);
@@ -27818,20 +27767,16 @@ impl GameState {
                 }
                 if ability.exile_other_to_library_bottom {
                     self.players[owner].library.push(card);
+                    self.note_left_graveyard(owner, other_cid, events);
                 } else {
                     self.exile.push(card);
                     self.cost_exiled_cards.push(other_cid);
                     self.players[p].cards_exiled_this_turn = self.players[p]
                         .cards_exiled_this_turn
                         .saturating_add(1);
+                    events.push(GameEvent::PermanentExiled { card_id: other_cid });
+                    self.note_exiled_from_graveyard(owner, other_cid, events);
                 }
-                events.push(GameEvent::CardLeftGraveyard {
-                    player: owner,
-                    card_id: other_cid,
-                });
-                self.players[owner].cards_left_graveyard_this_turn = self.players[owner]
-                    .cards_left_graveyard_this_turn
-                    .saturating_add(1);
             }
         }
 
@@ -27871,11 +27816,7 @@ impl GameState {
                 self.players[owner].cards_exiled_this_turn = self.players[owner]
                     .cards_exiled_this_turn
                     .saturating_add(1);
-                // Emit CardLeftGraveyard so Lorehold "cards leave your gy" payoffs fire.
-                events.push(GameEvent::CardLeftGraveyard { player: owner, card_id });
-                self.players[owner].cards_left_graveyard_this_turn = self.players[owner]
-                    .cards_left_graveyard_this_turn
-                    .saturating_add(1);
+                self.note_exiled_from_graveyard(owner, card_id, events);
             }
         }
 
@@ -28014,7 +27955,16 @@ impl GameState {
                     // is about to put the body on the stack.
                     body: Box::new(ability.effect.clone()),
                 },
-                None => ability.effect.clone(),
+                None => match &ability.effect {
+                    // CR 601.2c — "up to X target …": X is counted as it is activated.
+                    Effect::CapTargetsAt { amount, body } => {
+                        let mut ctx = EffectContext::for_ability(card_id, p, None);
+                        ctx.x_value = x_value.unwrap_or(0);
+                        let cap = crate::effect::Value::Const(self.evaluate_value(amount, &ctx));
+                        Effect::CapTargetsAt { amount: cap, body: body.clone() }
+                    }
+                    e => e.clone(),
+                },
             };
             // Carry the Station-tapped creature's power into resolution
             // (CR 702.184a) so `Value::TappedForCostPower` reads it.
@@ -28169,12 +28119,7 @@ impl GameState {
             // activation's other events (e.g. a sacrifice-cost death trigger)
             // so `perform_action` dispatches them together, in order, rather
             // than firing this out-of-band mid-activation.
-            if let Some(t) = &ability_target
-                && self.target_is_crime(p, t)
-            {
-                self.players[p].committed_crime_this_turn = true;
-                events.push(GameEvent::CommittedCrime { player: p });
-            }
+            events.extend(self.note_crime(p, &all_targets));
             self.give_priority_after_action(p);
         }
 
@@ -28433,14 +28378,16 @@ impl GameState {
     /// `WardCost::RemoveCounterFromPermanent` — take one counter off `cid`:
     /// its most-stacked kind, loyalty only when nothing else is on it. False
     /// when `cid` is gone or bare.
-    pub(crate) fn remove_one_counter_from(&mut self, cid: CardId, events: &mut Vec<GameEvent>) -> bool {
+    /// A person removing one of several kinds names it.
+    pub(crate) fn remove_one_counter_from(&mut self, payer: usize, cid: CardId, events: &mut Vec<GameEvent>) -> bool {
+        let named = self.person_names_counter_on(payer, cid);
         let Some(kind) = self.battlefield_find(cid).and_then(|c| {
             let live = || c.counter_kinds().filter(|(k, _)| self.counter_removable(cid, *k));
             live()
                 .filter(|(k, _)| *k != crate::card::CounterType::Loyalty)
                 .max_by_key(|(_, n)| *n)
                 .or_else(|| live().next())
-                .map(|(k, _)| k)
+                .map(|(k, _)| named.unwrap_or(k))
         }) else {
             return false;
         };
@@ -28533,4 +28480,15 @@ pub(crate) fn ability_protection_keyword(k: &Keyword) -> bool {
             | Keyword::ProtectionFromColorsOutsideCommanderIdentity
             | Keyword::ProtectionFromEverything
     )
+}
+
+/// `card` as a spell cast with {X} = `x`, for a question about its mana value.
+fn with_x_paid(card: &crate::card::CardInstance, x: u32) -> crate::card::CardInstance {
+    let mut c = card.clone();
+    for s in &mut c.definition_make_mut().cost.symbols {
+        if matches!(s, crate::mana::ManaSymbol::X) {
+            *s = crate::mana::ManaSymbol::Generic(x);
+        }
+    }
+    c
 }

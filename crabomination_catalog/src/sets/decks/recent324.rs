@@ -1,6 +1,6 @@
 //! Fifth Dawn (5DN) gap batch 3 — the Bringer cycle, the sunburst artifacts,
 //! the alternate-attach Equipment and the utility rares. Tests in
-//! `recent_b/fdn5`.
+//! `recent_a/fdn5`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType,
@@ -930,7 +930,7 @@ pub fn reversal_of_fortune() -> CardDefinition {
     }
 }
 
-/// Spectral Shift — rewrite a basic land type or a colour word, or both.
+/// Spectral Shift — rewrite a basic land type or a colour word, or both, of a spell or permanent.
 pub fn spectral_shift() -> CardDefinition {
     CardDefinition {
         name: "Spectral Shift",
@@ -939,11 +939,11 @@ pub fn spectral_shift() -> CardDefinition {
         keywords: vec![Keyword::Entwine(cost(&[generic(2)]))],
         effect: Effect::ChooseMode(vec![
             Effect::ReplaceBasicLandType {
-                what: target_filtered(R::Permanent),
+                what: target_filtered(R::Permanent.or(R::IsSpellOnStack)),
                 duration: Duration::Permanent,
             },
             Effect::ReplaceColorWord {
-                what: target_filtered(R::Permanent),
+                what: target_filtered(R::Permanent.or(R::IsSpellOnStack)),
                 duration: Duration::Permanent,
             },
         ]),
@@ -1009,7 +1009,10 @@ pub fn scythe_of_the_wretched() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
+                what: Selector::TriggerSource,
+                filter: R::DamagedThisTurnByMatching(std::sync::Arc::new(R::IsHostOfSource)),
+            }),
             effect: Effect::ReturnVictimAndAttachSelf,
         }],
         ..artifact("Scythe of the Wretched", cost(&[generic(2)]))

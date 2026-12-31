@@ -1,6 +1,6 @@
 //! Commander: the cards the **Peace Offering** precon (BLC, Ms.
 //! Bumbleflower) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_bumbleflower.rs`.
+//! `tests/recent_a/cmdr_bumbleflower.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

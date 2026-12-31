@@ -1,6 +1,6 @@
 //! Bloomburrow and Duskmourn gap batch — the Gift artifact and sorcery, the
 //! Bat/Bird legends, Grievous Wound and The Jolly Balloon Man. Tests in
-//! `tests/recent_b/blb2.rs`.
+//! `tests/recent_a/blb2.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -70,17 +70,18 @@ pub fn starforged_sword() -> CardDefinition {
         }),
         gift: Some(Box::new(Gift {
             label: "a tapped Fish",
-            gifted_effect: Effect::Seq(vec![
-                Effect::CreateToken {
-                    who: PlayerRef::ChosenPlayerOfSource,
-                    count: Value::ONE,
-                    definition: std::sync::Arc::new(tapped_fish()),
-                },
-                Effect::AttachSourceTo {
-                    host: target_filtered(R::Creature.and(R::ControlledByYou)),
-                },
-            ]),
+            gifted_effect: Effect::CreateToken {
+                who: PlayerRef::ChosenPlayerOfSource,
+                count: Value::ONE,
+                definition: std::sync::Arc::new(tapped_fish()),
+            },
         })),
+        // "When this Equipment enters, if the gift was promised": aimed then, not as it was cast.
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::EntersBattlefield, crate::card::EventScope::SelfSource)
+                .with_filter(crate::effect::Predicate::SourceGiftPromised),
+            effect: Effect::AttachSourceTo { host: target_filtered(R::Creature.and(R::ControlledByYou)) },
+        }],
         ..Default::default()
     }
 }
@@ -172,7 +173,8 @@ pub fn the_jolly_balloon_man() -> CardDefinition {
                         filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
                     },
                     extra_creature_types: vec![CreatureType::Balloon],
-                    extra_card_types: Vec::new(),
+                    // "a 1/1 red Balloon creature": of a crewed Vehicle too.
+                    extra_card_types: vec![CardType::Creature],
                     override_pt: Some((1, 1)),
                     override_colors: None,
                     enters_tapped: false,

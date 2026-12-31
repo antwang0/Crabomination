@@ -72,8 +72,8 @@ pub fn ugins_binding() -> CardDefinition {
 }
 
 /// Abstruse Appropriation — {2}{W}{B} Devoid instant. Exile a nonland
-/// permanent; you may cast it for as long as it stays exiled, spending any
-/// mana for its cost (the "colorless as any color" rider is generalized).
+/// permanent; you may cast it for as long as it stays exiled, spending
+/// colorless mana as though it were mana of any color.
 pub fn abstruse_appropriation() -> CardDefinition {
     CardDefinition {
         name: "Abstruse Appropriation",
@@ -86,11 +86,11 @@ pub fn abstruse_appropriation() -> CardDefinition {
             },
             Effect::GrantMayPlay {
                 what: Selector::Target(0),
-                duration: MayPlayDuration::WhileExiled,
+                duration: MayPlayDuration::WhileExiledColorlessAsAny,
                 to_owner: false,
                 exile_after: false,
                 pay_own_cost: true,
-                any_color: true,
+                any_color: false,
             },
         ]),
         ..Default::default()
@@ -522,8 +522,8 @@ pub fn eladamri_korvecdal() -> CardDefinition {
             tap_cost: true,
             tap_n_filter: Some((R::Creature.and(R::OtherThanSource), 2)),
             condition: Some(crate::effect::Predicate::IsTurnOf(crate::effect::PlayerRef::You)),
-            effect: Effect::ChooseMode(vec![
-                Effect::PutFromHandOntoBattlefield {
+            effect: crate::effect::shortcut::your_choice_of([
+                ("From your hand", Effect::PutFromHandOntoBattlefield {
                     who: crate::effect::PlayerRef::You,
                     filter: R::Creature,
                     count: Value::ONE,
@@ -532,8 +532,8 @@ pub fn eladamri_korvecdal() -> CardDefinition {
                     sacrifice_eot: false,
                     return_eot: false,
                     then: None,
-                },
-                Effect::If {
+                }),
+                ("Top of your library", Effect::If {
                     cond: crate::effect::Predicate::EntityMatches { what: top(), filter: R::Creature },
                     then: Box::new(Effect::Move {
                         what: top(),
@@ -543,7 +543,7 @@ pub fn eladamri_korvecdal() -> CardDefinition {
                         },
                     }),
                     else_: Box::new(Effect::Noop),
-                },
+                }),
             ]),
             ..Default::default()
         }],
@@ -922,12 +922,12 @@ pub fn charitable_levy() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::AddCounter {
                     what: Selector::This,
-                    kind: CounterType::Growth,
+                    kind: CounterType::Collection,
                     amount: Value::ONE,
                 },
                 Effect::If {
                     cond: Predicate::SourceHasCountersAtLeast {
-                        counter: CounterType::Growth,
+                        counter: CounterType::Collection,
                         n: 3,
                     },
                     then: Box::new(Effect::Seq(vec![

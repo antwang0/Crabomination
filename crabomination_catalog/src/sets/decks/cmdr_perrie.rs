@@ -1,6 +1,6 @@
 //! Commander: the cards the **Bedecked Brokers** precon (NCC, Perrie, the
 //! Pulverizer) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_perrie.rs`.
+//! `tests/recent_a/cmdr_perrie.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
@@ -173,11 +173,13 @@ pub fn aven_mimeomancer() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_upkeep(Effect::MayDo {
             description: "Put a feather counter on target creature?".into(),
-            body: Box::new(Effect::Seq(vec![
+            body: Box::new(crate::effect::shortcut::if_counters(
                 counter(target_filtered(R::Creature), CounterType::Feather),
-                Effect::SetBasePT { what: Selector::Target(0), power: Value::Const(3), toughness: Value::Const(1), duration: feather },
-                Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Flying, duration: feather },
-            ])),
+                Effect::Seq(vec![
+                    Effect::SetBasePT { what: Selector::Target(0), power: Value::Const(3), toughness: Value::Const(1), duration: feather },
+                    Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Flying, duration: feather },
+                ]),
+            )),
         })],
         ..creature(
             "Aven Mimeomancer",

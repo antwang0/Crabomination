@@ -51,6 +51,7 @@ impl GameState {
             ManaPayload::AnyColorAmongYourPermanents | ManaPayload::OneOfEachColorAmongYourPermanents => {
                 self.colors_among_your_permanents(p).into_iter().collect()
             }
+            ManaPayload::AnyColorAmongPermanents => self.colors_among_all_permanents().into_iter().collect(),
             ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents => {
                 self.colors_among_your_permanents_where(p, true).into_iter().collect()
             }
@@ -307,7 +308,7 @@ impl GameState {
         let lands: Vec<&CardInstance> =
             self.battlefield.iter().filter(|c| c.controller == seat && !c.tapped && self.is_land_now(c)).collect();
         let mut extra = 0;
-        for src in self.battlefield.iter() {
+        for src in self.battlefield.iter().chain(self.command_zone_sources()) {
             for sa in self.live_statics(src).iter() {
                 let StaticEffect::ExtraManaOnLandTap { enchanted_only, filter, extra: kind, while_monarch } = &sa.effect
                 else {
@@ -320,6 +321,7 @@ impl GameState {
                     ExtraManaKind::AnyColors(n) => *n,
                     ExtraManaKind::FixedBySourceIntensity(_) => self.intensity_of(src.id),
                     ExtraManaKind::Mirror
+                    | ExtraManaKind::MirrorAnyPermanent
                     | ExtraManaKind::Fixed(_)
                     | ExtraManaKind::ChosenColor
                     | ExtraManaKind::AnyColor => 1,
@@ -333,7 +335,7 @@ impl GameState {
                     .iter()
                     .filter(|l| {
                         (!*enchanted_only || src.attached_to == Some(l.id))
-                            && super::layers::requirement_matches_card(filter, l, src.controller)
+                            && self.evaluate_requirement_static_on(filter, l, src.controller, Some(src.id))
                     })
                     .count() as u32;
                 extra += each * hits;

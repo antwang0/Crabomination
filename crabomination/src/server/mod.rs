@@ -88,7 +88,9 @@ mod heuristic_pt;
 pub(crate) mod land_return_gate;
 mod lethal_swing;
 mod may_gate;
+mod seal;
 mod sim_answer;
+mod combat_ability;
 mod combat_only;
 mod sneak_pick;
 mod suspend;
@@ -103,6 +105,7 @@ mod trigger_copy;
 mod voyage;
 mod accept_offer;
 mod evasion;
+mod extra_combat;
 mod attraction_midway;
 mod next_spell_copy;
 mod manland;
@@ -114,18 +117,29 @@ pub(crate) mod end_step_mint;
 mod modal_wipe;
 mod combat_grant;
 mod cantrip_rock;
+mod cost_words;
+mod trigger_words;
 mod end_step_ping;
+mod graveyard_grant;
 mod graveyard_hate;
+mod pay_now;
+mod stack_borne;
+mod planar_die;
 mod pre_combat_tap;
 #[cfg(test)]
 mod ability_probe;
 mod cycling;
+mod challenge_aim;
 mod channel;
 mod grant_cast;
 mod commander_guard;
 mod declaration_repair;
 mod command_zone;
 mod keyword_shield;
+mod answer_ability;
+mod idle_pump;
+mod idle_value;
+pub(crate) mod table_rocks;
 mod lethal_pump;
 mod defensive_ability;
 mod team_combat;
@@ -136,6 +150,7 @@ mod damage_pick;
 mod fight_pick;
 mod retaliation;
 mod aura_host;
+pub(crate) mod aura_side;
 pub(crate) mod trigger_order;
 mod loyalty_pick;
 mod life_draw;
@@ -161,7 +176,7 @@ mod loyalty_crew;
 mod untap_ramp;
 mod alt_answer;
 mod graveyard_cast;
-mod helper_cast;
+pub(crate) mod helper_cast;
 mod hideaway;
 mod renewal_guard;
 mod copy_pick;
@@ -1096,20 +1111,20 @@ fn play(
                 let now = Instant::now();
                 let prev = clock_since.map(|(s, _)| s).filter(|_| !clocks_drifted);
                 bill_clock(&mut clock_left, &mut clock_since);
-                if let Some((seat, _)) = clock_since.take() {
-                    if clock_left[seat].is_some_and(|left| left.is_zero()) {
-                        report_error(seat, "chess clock expired — you concede", seat_tx);
-                        let rng = state.rng.position();
-                        let events = state.concede(seat);
-                        game_record::concede(&state, seat, rng);
-                        let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
-                        broadcast_update(&state, &wire, seat_tx, spectator_tx);
-                        if state.is_game_over() {
-                            broadcast_match_over(&state, seat_tx, spectator_tx);
-                            return capture_outcome(&state);
-                        }
-                        continue;
+                if let Some((seat, _)) = clock_since.take()
+                    && clock_left[seat].is_some_and(|left| left.is_zero())
+                {
+                    report_error(seat, "chess clock expired — you concede", seat_tx);
+                    let rng = state.rng.position();
+                    let events = state.concede(seat);
+                    game_record::concede(&state, seat, rng);
+                    let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
+                    broadcast_update(&state, &wire, seat_tx, spectator_tx);
+                    if state.is_game_over() {
+                        broadcast_match_over(&state, seat_tx, spectator_tx);
+                        return capture_outcome(&state);
                     }
+                    continue;
                 }
                 let actor = awaited_seat(&state);
                 if actor < n && clock_left[actor].is_some() {

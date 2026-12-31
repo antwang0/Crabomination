@@ -228,7 +228,7 @@ pub fn giant_oyster() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesUntapped, EventScope::SelfSource),
-                effect: release(),
+                effect: Effect::Seq(vec![release(), Effect::RememberPermanentOnSource { what: Selector::None }]),
             },
             TriggeredAbility {
                 event: EventSpec::new(
@@ -356,13 +356,13 @@ pub fn orcish_mine() -> CardDefinition {
                 n: 1,
             })),
             effect: Effect::Seq(vec![
+                Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(
                         std::sync::Arc::new(Selector::This),
                     )))),
                     amount: Value::Const(2),
                 },
-                Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ]),
         }),
         ..Default::default()

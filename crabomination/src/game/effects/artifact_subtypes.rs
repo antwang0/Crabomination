@@ -28,6 +28,29 @@ impl GameState {
         }
     }
 
+    /// `Effect::AddArtifactSubtypeFor` — `subtype` beside the ones it has.
+    pub(super) fn add_artifact_subtype_for(
+        &mut self,
+        what: &Selector,
+        subtype: ArtifactSubtype,
+        duration: Duration,
+        ctx: &EffectContext,
+    ) {
+        let duration = self.effect_duration_for(duration, ctx.controller);
+        for id in self.resolve_selector(what, ctx).iter().filter_map(|e| e.as_permanent_id()).collect::<Vec<_>>() {
+            let timestamp = self.next_timestamp();
+            self.add_continuous_effect(ContinuousEffect {
+                timestamp,
+                source: ctx.source.unwrap_or(CardId(0)),
+                affected: AffectedPermanents::just(id),
+                layer: Layer::L4Type,
+                sublayer: None,
+                duration: duration.clone(),
+                modification: Modification::AddArtifactSubtype(subtype),
+            });
+        }
+    }
+
     pub(super) fn become_artifact_subtypes_for(
         &mut self,
         what: &Selector,

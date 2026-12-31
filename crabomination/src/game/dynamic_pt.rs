@@ -87,11 +87,11 @@ impl GameState {
                 (n, n)
             }
             crate::card::DynamicPt::BasePlusUnspentColorMana { base_p, base_t, color } => {
-                let n = self.players[card.controller].mana_pool.amount(color) as i32;
+                let n = self.players[card.controller].mana_pool.floating_of(color) as i32;
                 (base_p + n, base_t + n)
             }
             crate::card::DynamicPt::BasePlusUnspentMana { base_p, base_t } => {
-                let n = self.players[card.controller].mana_pool.total() as i32;
+                let n = self.players[card.controller].mana_pool.floating() as i32;
                 (base_p + n, base_t + n)
             }
             crate::card::DynamicPt::BasePlusCreaturesInControllerGraveyard { base } => {
@@ -196,7 +196,7 @@ impl GameState {
                     .players
                     .iter()
                     .flat_map(|p| p.graveyard.iter())
-                    .filter(|c| c.definition.card_types.contains(&ty))
+                    .filter(|c| c.definition.card_types.contains(&ty) || self.card_off_battlefield_gains_card_type(c, ty.clone()))
                     .count() as i32;
                 (n, n)
             }
@@ -243,12 +243,12 @@ impl GameState {
                     .battlefield
                     .iter()
                     .filter(|c| c.controller == seat && !self.computed_is_creature(c))
-                    .map(|c| c.definition.cost.cmc() as i32);
+                    .map(|c| self.zone_mana_value(c) as i32);
                 let in_yard = self.players[seat]
                     .graveyard
                     .iter()
                     .filter(|c| !self.computed_is_creature(c))
-                    .map(|c| c.definition.cost.cmc() as i32);
+                    .map(|c| self.zone_mana_value(c) as i32);
                 (on_board.chain(in_yard).max().unwrap_or(0), toughness)
             }
             crate::card::DynamicPt::CreaturesControlledPower { base_p, base_t } => {
@@ -603,7 +603,7 @@ impl GameState {
                 let is_is = |c: &CardInstance| c.definition.is_instant() || c.definition.is_sorcery();
                 let n = gy.iter().filter(|c| is_is(c)).count() as i32
                     + self.exile.iter()
-                        .filter(|c| c.owner == card.controller && is_is(c))
+                        .filter(|c| c.owner == card.controller && !c.face_down && is_is(c))
                         .count() as i32;
                 (n, base_t)
             }
@@ -676,16 +676,17 @@ impl GameState {
                     .exile
                     .iter()
                     .find(|c| c.exiled_with == Some(card.id))
-                    .map_or(0, |c| c.definition.cost.cmc() as i32);
+                    .map_or(0, |c| self.zone_mana_value(c) as i32);
                 (mv, mv)
             }
             crate::card::DynamicPt::ExiledWithSourcePt { base_p, base_t } => self
                 .last_creature_exiled_with(card.id)
-                .map(|c| (c.definition.base_power(), c.definition.base_toughness()))
+                // CR 604.3 — a */*'s size is defined in every zone.
+                .map(|c| self.dynamic_pt_now(c).unwrap_or((c.definition.base_power(), c.definition.base_toughness())))
                 .unwrap_or((base_p, base_t)),
             crate::card::DynamicPt::BasePlusPerAttachedAura { base_p, base_t, per } => {
                 let n = self.battlefield.iter().filter(|c| {
-                    c.attached_to == Some(card.id) && c.definition.is_aura()
+                    c.attached_to == Some(card.id) && c.is_aura_now()
                 }).count() as i32;
                 (base_p + n * per, base_t + n * per)
             }
@@ -699,7 +700,7 @@ impl GameState {
                     n += self.attached_equipment_count(card.id) as i32;
                 }
                 if auras {
-                    n += self.battlefield.iter().filter(|c| c.attached_to == Some(card.id) && c.definition.is_aura()).count()
+                    n += self.battlefield.iter().filter(|c| c.attached_to == Some(card.id) && c.is_aura_now()).count()
                         as i32;
                 }
                 (base_p + n * per_p, base_t + n * per_t)

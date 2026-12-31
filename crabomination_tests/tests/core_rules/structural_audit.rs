@@ -313,8 +313,12 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         // "Target player adds one mana of any color", beside a targeted exile.
         "Color Pie",
         "Deathrite Shaman",
+        // No target, but "Activate only as an instant": its coin waits on the stack.
+        "Everythingamajig",
         // "Target player adds that much {C}" (Radiant Lotus's shape).
         "Jetfire, Ingenious Scientist",
+        // A die roll's worth for a target player.
+        "Mad Science Fair Project",
         "Priest of Forgotten Gods",
         "Radiant Lotus",
         // Alluring Eyes goads a target creature, then adds {R} (CR 605.1a).
@@ -944,6 +948,49 @@ fn a_trigger_batch_binder_is_the_root_of_its_trigger() {
     }
     flagged.sort();
     assert!(flagged.is_empty(), "trigger-batch binder below a trigger's root (its batch stays empty): {flagged:#?}");
+}
+
+/// Every object in the tree of a definition's JSON, for `hit` to judge.
+fn json_objects(v: &serde_json::Value, hit: &mut impl FnMut(&serde_json::Map<String, serde_json::Value>)) {
+    match v {
+        serde_json::Value::Object(m) => {
+            hit(m);
+            m.values().for_each(|x| json_objects(x, hit));
+        }
+        serde_json::Value::Array(a) => a.iter().for_each(|x| json_objects(x, hit)),
+        _ => {}
+    }
+}
+
+/// Two shapes that compile, resolve and do nothing. "Choose one of them", and
+/// then a body that never names the one chosen (`Selector::SeparatedPile`):
+/// Minamo's chaos moved the trigger's source. And "that player" of a beginning
+/// of step read as the event's player, which a step has not: it is
+/// `PlayerRef::ActivePlayer` (Collapsing Borders).
+#[test]
+fn a_choice_is_used_and_a_step_has_no_event_player() {
+    let mut flagged: HashSet<String> = HashSet::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        json_objects(&serde_json::to_value(&def).expect("CardDefinition serializes"), &mut |m| {
+            for kind in ["ChooseOneAmong", "ChooseSomeAmong"] {
+                if let Some(choice) = m.get(kind)
+                    && !format!("{}{}", choice["chosen"], choice["other"]).contains("SeparatedPile")
+                {
+                    flagged.insert(format!("{}: {kind}", def.name));
+                }
+            }
+            if let (Some(event), Some(effect)) = (m.get("event"), m.get("effect"))
+                && event.to_string().contains("StepBegins")
+                && effect.to_string().contains("TriggerEventPlayer")
+            {
+                flagged.insert(format!("{}: a step's event player", def.name));
+            }
+        });
+    }
+    let mut flagged: Vec<String> = flagged.into_iter().collect();
+    flagged.sort();
+    assert!(flagged.is_empty(), "{flagged:#?}");
 }
 
 /// CR 202.1b / 601.3e — a card that prints NO mana cost can't be cast by
@@ -1588,6 +1635,10 @@ fn every_printed_you_may_is_a_choice() {
     for factory in all_known_factories() {
         let def = factory();
         if !seen.insert(def.name) {
+            continue;
+        }
+        // Printed with six texts; the cache holds another than the catalog's.
+        if def.name == "Sly Spy" {
             continue;
         }
         // A miss is a synthesized name with no printing; a non-object entry is
@@ -2958,20 +3009,28 @@ fn a_removal_pays_last_and_one_search_is_one() {
         "Beast Within", "Brightglass Gearhulk", "Generous Gift", "Lay Down Arms", "Nature's Claim", "Oust",
         "Path of Peace", "Planar Engineering", "Pongify", "Ranger of Eos", "Rapid Hybridization", "Reality Shift",
         "Smash to Smithereens", "Springbloom Druid", "Tooth and Nail", "Vapor Snag",
-        // Not frozen: "if it was …" reads the target while it is there; Unification prints the draw first.
-        "Faller's Faithful", "Hour of Glory", "Liliana's Defeat", "Prophesied End", "Public Execution",
+        // Unification prints the draw first.
         "Unification",
     ];
     fn removes(e: &Effect) -> bool {
         matches!(
             e,
             Effect::Destroy { what } | Effect::DestroyNoRegen { what } | Effect::Exile { what } | Effect::Move { what, .. }
-                if matches!(what, Selector::TargetFiltered { slot: 0, .. })
+                if matches!(what, Selector::TargetFiltered { slot: 0, .. } | Selector::Target(0))
         )
     }
     fn pays(e: &Effect) -> bool {
+        let pay = matches!(
+            e,
+            Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. } | Effect::GainLife { .. } | Effect::LoseLife { .. }
+                | Effect::Draw { .. } | Effect::Scry { .. } | Effect::Cloak { .. } | Effect::Manifest { .. }
+                | Effect::SearchUpToN { .. } | Effect::Search { .. } | Effect::DealDamage { .. }
+        );
         let s = format!("{e:?}");
-        s.contains("ControllerOf(Target(0))") || s.contains("OwnerOf(Target(0))")
+        s.contains("ControllerOf(Target(0))") || s.contains("OwnerOf(Target(0))") || match e {
+            Effect::If { then, else_, .. } => pays(then) || pays(else_),
+            _ => pay && s.contains("Target(0)"),
+        }
     }
     /// Whose library `e` searches, looking inside a condition.
     fn searcher(e: &Effect) -> Option<String> {
@@ -3052,4 +3111,30 @@ fn a_back_face_without_a_cost_has_its_colour() {
     bad.sort_unstable();
     bad.dedup();
     assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// CR 605.1a: an activated ability without a target that could add mana is a mana ability, whatever
+/// wraps the mana. `effect_could_add_mana` lists the wrappers, and one it misses uses the stack.
+#[test]
+fn cr_605_1a_every_ability_that_adds_mana_is_known_to() {
+    use crabomination::effect::Effect;
+    // Read: a coin, a die or a player's payment decides, and no payment counts on it; a draw (605.1a) or a "when you do".
+    const STACK: [&str; 6] =
+        ["Mana Screw", "Everythingamajig", "Jack-in-the-Mox", "Rhystic Cave", "Selvala, Explorer Returned", "Oyaminartok, Polar Werebear"];
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut bad: Vec<String> = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) || STACK.contains(&def.name) {
+            continue;
+        }
+        let lent = def.equipped_bonus.iter().flat_map(|b| &b.activated_abilities);
+        for a in def.activated_abilities.iter().chain(lent) {
+            let adds = a.effect.any_nested(&|e: &Effect| matches!(e, Effect::AddMana { .. } | Effect::DoubleUnspentMana));
+            if adds && !a.effect.requires_target() && !crabomination::game::actions::effect_could_add_mana(&a.effect) {
+                bad.push(format!("{}: {:.200}", def.name, format!("{:?}", a.effect)));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} abilities that add mana use the stack:\n{}", bad.len(), bad.join("\n"));
 }

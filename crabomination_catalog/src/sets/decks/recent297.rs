@@ -1,6 +1,6 @@
 //! Ravnica batch 7: Boros aggro (team pumps, Radiance +1/+1 reusing
 //! `Selector::RadianceGroup`), a Dimir miller, and an upkeep-bounce aura.
-//! Tests in `recent_b/recent_297`.
+//! Tests in `recent_a/recent_297`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Eldrazi Unbound** precon (CMM, Zhulodok, Void
 //! Gorger) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_zhulodok.rs`.
+//! `tests/recent_a/cmdr_zhulodok.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

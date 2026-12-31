@@ -1,6 +1,6 @@
 //! Commander: the cards the **Mirror Mastery** precon (CMD, Riku of Two
 //! Reflections) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_riku.rs`.
+//! `tests/recent_a/cmdr_riku.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword, LandType,
@@ -255,21 +255,27 @@ pub fn intet_the_dreamer() -> CardDefinition {
                             to: ZoneDest::ExileWithSourceStamp,
                         }),
                     },
-                    Effect::GrantMayPlay {
-                        what: Selector::LastMoved,
-                        duration: crate::card::MayPlayDuration::WhileExiled,
-                        to_owner: false,
-                        exile_after: false,
-                        pay_own_cost: false,
-                        any_color: false,
+                    // The source gone already, nothing is granted.
+                    Effect::If {
+                        cond: Predicate::SourceOnBattlefield,
+                        then: Box::new(Effect::GrantMayPlay {
+                            what: Selector::LastMoved,
+                            duration: crate::card::MayPlayDuration::WhileSourceOnBattlefield {
+                                source: crate::card::CardId(0),
+                                one_spell_a_turn: false,
+                                follows_control: false,
+                                counts_lands: false,
+                            },
+                            to_owner: false,
+                            exile_after: false,
+                            pay_own_cost: false,
+                            any_color: false,
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ])),
                 else_: None,
             }),
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
-                effect: Effect::EndMayPlayOnCardsExiledWithSource,
-            },
         ],
         ..legend(
             "Intet, the Dreamer",

@@ -89,7 +89,9 @@ fn ronom_serpent_needs_snow_on_both_sides() {
     g.add_card_to_battlefield(1, catalog::snow_covered_island());
     assert!(g.declare_attackers(attack).is_ok());
     let _ = g.remove_to_graveyard_with_triggers(mine);
+    g.step = TurnStep::PostCombatMain;
     g.check_state_based_actions();
+    drain_stack(&mut g);
     assert!(g.battlefield_find(s).is_none());
 }
 

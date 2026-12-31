@@ -2,7 +2,6 @@
 
 use crabomination::card::{CardType, CounterType, Keyword, LandType};
 use crabomination::catalog;
-use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Effect, Selector, Value};
 use crabomination::game::types::Target;
 use crabomination::mana::Color;
@@ -174,8 +173,8 @@ fn lydari_druid_shuffles_the_lands() {
 #[test]
 fn whimsy_plays_random_instants() {
     let mut g = pod(2);
+    // Unscripted: which instants, and so what they ask, moves with the catalog.
     let whimsy = hand(&mut g, 0, catalog::whimsy());
-    script(&mut g, std::iter::repeat_n(DecisionAnswer::Bool(true), 8));
     assert!(cast_x(&mut g, whimsy, &[], Some(2), None));
     assert!(g.stack.is_empty() && g.exile.iter().all(|c| !c.is_token));
     assert!(g.players[0].hand.iter().all(|c| !c.is_token));

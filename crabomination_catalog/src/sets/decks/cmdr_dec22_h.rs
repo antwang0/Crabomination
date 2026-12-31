@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use crate::sets::shuffle_back;
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, SelectionRequirement as R, Selector, SplitCard, SplitHalf,
@@ -203,28 +204,6 @@ fn next_upkeep_draw(n: i32) -> Effect {
     Effect::AtNextTurnsUpkeep {
         body: Box::new(draw(n)),
     }
-}
-
-/// "Target player shuffles up to `max` target cards from their graveyard into
-/// their library."
-fn shuffle_back(max: u8) -> Effect {
-    Effect::Seq(vec![
-        Effect::SlotGroups(vec![
-            Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::Noop) },
-            up_to(
-                max,
-                R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
-                Effect::Move {
-                    what: Selector::Target(0),
-                    to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOfMoved,
-                        pos: LibraryPosition::Shuffled,
-                    },
-                },
-            ),
-        ]),
-        Effect::ShuffleLibrary { who: PlayerRef::Target(0) },
-    ])
 }
 
 /// Power Sink — {X}{U}. Counter target spell unless its controller pays {X}; if they don't, their lands
@@ -533,7 +512,7 @@ pub fn muck_drubb() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Madness(cost(&[generic(2), b()]))],
         triggered_abilities: vec![etb(Effect::RedirectSpellTargetToSelf {
-            what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget).and(R::SpellTargetsCreature)),
+            what: target_filtered(R::IsSpellOnStack.and(R::SpellTargetsOnlyOneCreature)),
         })],
         ..creature("Muck Drubb", cost(&[generic(3), b(), b()]), vec![CreatureType::Beast], 3, 3)
     }
@@ -802,7 +781,7 @@ pub fn intercessors_arrest() -> CardDefinition {
         cost(&[generic(2), w()]),
         R::Permanent,
         EquipBonus {
-            keywords: vec![Keyword::CantAttack, Keyword::CantBlock, Keyword::CantActivateNonManaAbilities],
+            keywords: vec![Keyword::CantAttack, Keyword::CantBlock, Keyword::CantCrew, Keyword::CantActivateNonManaAbilities],
             ..Default::default()
         },
     )
@@ -1112,7 +1091,7 @@ pub fn treacherous_pit_dweller() -> CardDefinition {
             duration: Duration::Permanent,
         }),
     });
-    turncoat.event = turncoat.event.with_filter(Predicate::TriggerSourceEnteredFromGraveyard);
+    turncoat.event = turncoat.event.with_filter(Predicate::TriggerSourceEnteredStraightFromGraveyard);
     CardDefinition {
         keywords: vec![Keyword::Undying],
         triggered_abilities: vec![turncoat],
@@ -1504,7 +1483,7 @@ pub fn lilianas_indignation() -> CardDefinition {
                 who: target_filtered(R::Player),
                 amount: Value::Times(
                     Arc::new(Value::Const(2)),
-                    Arc::new(Value::CreatureCardsMilledThisEffect),
+                    Arc::new(Value::CardsMilledThisEffectMatching { filter: R::Creature.and(R::InGraveyard) }),
                 ),
             },
         ]),
@@ -1683,7 +1662,7 @@ pub fn river_serpent() -> CardDefinition {
         keywords: vec![Keyword::Cycling(cost(&[u()]))],
         static_abilities: vec![static_ab(
             "This creature can't attack unless there are five or more cards in your graveyard.",
-            StaticEffect::SelfHasKeywordIf {
+            StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::CantAttack,
                 condition: Predicate::ValueAtMost(Value::GraveyardSizeOf(PlayerRef::You), Value::Const(4)),
             },

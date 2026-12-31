@@ -7,7 +7,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, LandType, ModesWiden, Predicate, SelectionRequirement as R, StaticAbility,
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value, WardCost,
 };
-use crate::effect::shortcut::{deal, each_opponent, etb, gain_life, on_attack, on_dies, on_exert, on_you_attack, target_filtered, unearth};
+use crate::effect::shortcut::{both, deal, each_opponent, etb, gain_life, on_attack, on_dies, on_exert, on_you_attack, target_filtered, unearth};
 use crate::effect::{Duration, Effect, LookPick, PlayerRef, Selector, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w};
@@ -1180,20 +1180,6 @@ pub fn the_falcon_sam_wilson() -> CardDefinition {
 
 // ── Lady Sun ────────────────────────────────────────────────────────────────
 
-/// "Activate only during your turn, before attackers are declared."
-fn your_turn_before_attackers() -> Predicate {
-    Predicate::All(vec![
-        Predicate::IsTurnOf(PlayerRef::You),
-        Predicate::Any(vec![
-            Predicate::CurrentStepIs(TurnStep::Untap),
-            Predicate::CurrentStepIs(TurnStep::Upkeep),
-            Predicate::CurrentStepIs(TurnStep::Draw),
-            Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-            Predicate::CurrentStepIs(TurnStep::BeginCombat),
-        ]),
-    ])
-}
-
 /// Lady Sun — {1}{U}{U} legendary 1/1 Human Advisor. {T}: return Lady Sun and
 /// another target creature to their owners' hands; only during your turn,
 /// before attackers are declared.
@@ -1201,17 +1187,20 @@ pub fn lady_sun() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(your_turn_before_attackers()),
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(R::Creature.and(R::OtherThanSource)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
-                },
-                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
-            ]),
+            condition: Some(crate::sets::your_turn_before_attackers()),
+            effect: Effect::Move {
+                what: both(target_filtered(R::Creature.and(R::OtherThanSource)), Selector::This),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             ..Default::default()
         }],
-        ..legend(creature("Lady Sun", cost(&[generic(1), u(), u()]), vec![CreatureType::Human, CreatureType::Advisor], 1, 1))
+        ..legend(creature(
+            "Lady Sun",
+            cost(&[generic(1), u(), u()]),
+            vec![CreatureType::Human, CreatureType::Advisor],
+            1,
+            1,
+        ))
     }
 }
 
@@ -1322,7 +1311,7 @@ pub fn arcum_dagsson() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::SacrificePermanent { what: target_filtered(R::Artifact.and(R::Creature)) },
+                Effect::SacrificeSelected { what: target_filtered(R::Artifact.and(R::Creature)) },
                 Effect::MayDoBy { who: them(), description: "Search for a noncreature artifact card?".into(), body: Box::new(Effect::Search {
                     who: PlayerRef::You,
                     filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
@@ -1506,12 +1495,13 @@ pub fn barren_glory() -> CardDefinition {
 /// cost {X} less, X its power. Day/night changing: a +1/+1 counter on it.
 pub fn vadrik_astral_archmage() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![
-            etb(Effect::If {
+        // CR 614.1c — "it becomes day as this creature enters" is a replacement.
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::Any(vec![Predicate::IsDay, Predicate::IsNight]))),
                 then: Box::new(Effect::BecomeDay),
                 else_: Box::new(Effect::Noop),
             }),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },

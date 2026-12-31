@@ -54,6 +54,9 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::Vigilance => "Vigilance",
         Keyword::FirstStrike => "First strike",
         Keyword::DoubleStrike => "Double strike",
+        Keyword::LastStrike => "Last strike",
+        Keyword::TripleStrike => "Triple strike",
+        Keyword::AlphaStrike => "Alpha strike",
         Keyword::Trample => "Trample",
         Keyword::TrampleOverPlaneswalkers => "Trample over planeswalkers",
         Keyword::Lifelink => "Lifelink",
@@ -74,6 +77,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::Decayed => "Decayed",
         Keyword::Persist => "Persist",
         Keyword::Undying => "Undying",
+        Keyword::Augment => "Augment",
         Keyword::Cascade => "Cascade",
         Keyword::Epic => "Epic",
         Keyword::Assist => "Assist",
@@ -100,6 +104,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::Companion => "Companion",
         Keyword::Partner => "Partner",
         Keyword::PartnerWith(_) => "Partner with",
+        Keyword::AlsoCommander(_) => "Shares the command zone",
         Keyword::PartnerLabel(_) => "Partner—[text]",
         Keyword::ChooseABackground => "Choose a Background",
         Keyword::DoctorsCompanion => "Doctor's companion",
@@ -212,6 +217,9 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::CantBeTargetedByAuras
         | Keyword::CantBeTargetedBySpells
         | Keyword::SurvivesSplitLethalDamage
+        | Keyword::SurvivesZeroToughness
+        | Keyword::StaysOneOne
+        | Keyword::CommanderNinjutsuTaxed
         | Keyword::DamageBecomesMinusCounters
         | Keyword::Regenerate(_) | Keyword::Unblockable | Keyword::CantBeCountered
         | Keyword::Recursion | Keyword::Inspired | Keyword::CantBlock | Keyword::CantBeSacrificed | Keyword::CantBeSuspected | Keyword::CantCrew
@@ -227,7 +235,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantAttack | Keyword::CantBeAttacked | Keyword::CantActivateAbilities
         | Keyword::CantActivateNonManaAbilities
         | Keyword::MustBeBlocked | Keyword::MustBeBlockedByAtLeast(_) | Keyword::AllMustBlock
-        | Keyword::MustAttack | Keyword::MustBlock | Keyword::MustAttackOrBlock
+        | Keyword::MustAttack | Keyword::MustBlock | Keyword::MustAttackOrBlock | Keyword::MustBlockEach
         | Keyword::MustAttackIfAnotherAttacks
         | Keyword::MustAttackChosenPlayer
         | Keyword::CantBlockCreatureType(_)
@@ -280,8 +288,9 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantBlockUnlessHandSizeAtLeast(_)
         | Keyword::CantAttackUnlessMoreCreaturesThanDefender
         | Keyword::CantBlockUnlessMoreCreaturesThanAttacker
-        | Keyword::DealsNoCombatDamage | Keyword::CombatDamageItDealsPrevented | Keyword::DealsNoDamage | Keyword::AssignsCombatDamageByToughness
+        | Keyword::DealsNoCombatDamage | Keyword::CombatDamageItDealsPrevented | Keyword::DealsNoDamage | Keyword::TapsOnlyToAttack | Keyword::AssignsCombatDamageByToughness
         | Keyword::AssignsCombatDamageByGreaterToughness
+        | Keyword::AssignsCombatDamageByManaValue
         | Keyword::AssignsCombatDamageAsThoughPowerPositive
         | Keyword::DividesCombatDamageAmongDefenders
         | Keyword::AssignsUnblockedDamageToOneDefender
@@ -316,6 +325,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CanBlockOnlyFlying
         | Keyword::CantBeCounteredIfXAtLeast(_)
         | Keyword::CantBeCounteredIfCastCondition
+        | Keyword::CantBeCounteredWhileCastCondition
         | Keyword::ProtectionFromCreatures | Keyword::UmbraArmor | Keyword::UmbraArmorWhileHostIsYours => return None,
         Keyword::Unleash => "Unleash",
         Keyword::Riot => "Riot",
@@ -344,6 +354,7 @@ fn card_type_str(ct: &CardType) -> &'static str {
         CardType::Scheme => "Scheme",
         CardType::Plane => "Plane",
         CardType::Phenomenon => "Phenomenon",
+        CardType::Hero => "Hero",
     }
 }
 
@@ -354,6 +365,8 @@ fn supertype_str(st: &Supertype) -> &'static str {
         Supertype::Snow => "Snow",
         Supertype::World => "World",
         Supertype::Ongoing => "Ongoing",
+        Supertype::Host => "Host",
+        Supertype::Elite => "Elite",
     }
 }
 

@@ -235,7 +235,8 @@ impl GameState {
         use crate::card::Predicate;
         use crate::decision::{Decision, DecisionAnswer};
         use crate::effect::{EventKind, KeywordAct, StaticEffect};
-        if self.players[seat].die_shift_used_this_turn || self.life_to_pay(seat) < 6 {
+        let life = self.life_to_pay(seat);
+        if self.players[seat].die_shift_used_this_turn || life < 1 {
             return;
         }
         let mine = || self.battlefield.iter().filter(|c| c.controller == seat);
@@ -269,7 +270,7 @@ impl GameState {
         };
         // The ballot: the headless answer first, then keeping the results,
         // then +1 / -1 on each die in order.
-        let mut choices: Vec<Option<(usize, bool)>> = vec![rolls.iter().position(|&r| better(r)).map(|k| (k, true))];
+        let mut choices: Vec<Option<(usize, bool)>> = vec![rolls.iter().position(|&r| life >= 6 && better(r)).map(|k| (k, true))];
         choices.push(None);
         for k in 0..rolls.len() {
             choices.extend([Some((k, true)), Some((k, false))]);

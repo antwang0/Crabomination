@@ -246,12 +246,18 @@ fn halfdane_takes_a_rivals_body() {
     let pt = g.computed_permanent(dane).expect("alive");
     assert_eq!((pt.power, pt.toughness), (2, 2), "the Bears' body");
     // "Until the end of your next upkeep": with no creature to copy then, the
-    // old body ends and Halfdane is a 3/3 again.
+    // old body lasts that upkeep out and Halfdane is a 3/3 again.
     g.remove_from_battlefield_to_graveyard_raw(bears);
     g.turn_number += 2;
     to_upkeep(&mut g);
-    let pt = g.computed_permanent(dane).expect("alive");
-    assert_eq!((pt.power, pt.toughness), (3, 3));
+    let body = |g: &GameState| g.computed_permanent(dane).map(|c| (c.power, c.toughness));
+    assert_eq!(body(&g), Some((2, 2)));
+    g.players[0].library.clear();
+    g.add_card_to_library(0, catalog::island());
+    while g.step == TurnStep::Upkeep {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(body(&g), Some((3, 3)));
 }
 
 /// Sentinel's toughness is set to one more than what it's blocking.

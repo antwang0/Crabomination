@@ -212,6 +212,7 @@ pub fn simic_manipulator() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             remove_counter_x: Some(CounterType::PlusOnePlusOne),
+            x_nonzero: true,
             effect: Effect::GainControl {
                 what: target_filtered(R::Creature.and(R::PowerAtMostXFromCost)),
                 to: Some(PlayerRef::You),

@@ -166,7 +166,7 @@ fn brain_gorgers_can_be_bought_off() {
     for pays in [true, false] {
         let mut g = pod(2);
         let bear = ready(&mut g, 1, catalog::grizzly_bears());
-        script(&mut g, [DecisionAnswer::Bool(false), DecisionAnswer::Bool(pays)]);
+        script(&mut g, [DecisionAnswer::Bool(pays)]);
         let id = cast(&mut g, catalog::brain_gorgers(), None);
         assert_eq!(g.battlefield_find(id).is_some(), !pays);
         assert_eq!(g.battlefield_find(bear).is_some(), !pays);
@@ -180,7 +180,8 @@ fn innocent_traveler_turns_when_nobody_pays() {
         let mut g = pod(3);
         ready(&mut g, 2, catalog::white_knight());
         let id = ready(&mut g, 0, catalog::innocent_traveler());
-        script(&mut g, [DecisionAnswer::Bool(false), DecisionAnswer::Bool(pays)]);
+        // Seat 1 has no creature to sacrifice and isn't asked.
+        script(&mut g, [DecisionAnswer::Bool(pays)]);
         g.step = TurnStep::Untap;
         while g.step != TurnStep::Draw {
             g.perform_action(GameAction::PassPriority).unwrap();

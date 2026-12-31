@@ -153,7 +153,9 @@ mod tests {
             let cmd = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
             g.players[0].commanders.push(cmd);
             let leonin = g.add_card_to_battlefield(0, crate::catalog::stalking_leonin());
-            g.battlefield_find_mut(leonin).unwrap().chosen_player = Some(chosen);
+            let perm = g.battlefield_find_mut(leonin).unwrap();
+            // Seat 0 made the choice (`YouChoseForSource`).
+            (perm.chosen_player, perm.remembered_amount) = (Some(chosen), Some(0));
             let wurm = g.add_card_to_battlefield(1, crate::catalog::craw_wurm());
             g.clear_sickness(wurm);
             g.step = TurnStep::DeclareAttackers;

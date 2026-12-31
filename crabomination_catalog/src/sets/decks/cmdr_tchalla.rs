@@ -1,6 +1,6 @@
 //! Commander: the cards the **Wakanda Forever** precon (MSC, T'Challa, the
 //! Black Panther) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_tchalla.rs`.
+//! `tests/recent_a/cmdr_tchalla.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,
@@ -280,10 +280,7 @@ pub fn fight_for_the_throne() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             counter(target_filtered(yours(R::Creature)), Value::ONE),
-            Effect::Fight {
-                attacker: Selector::Target(0),
-                defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
-            },
+            // Watched before the fight, which may kill it at once.
             Effect::WhenTargetDiesThisTurn {
                 body: Box::new(Effect::If {
                     cond: Predicate::ControlsOwnCommander { who: PlayerRef::You },
@@ -292,6 +289,10 @@ pub fn fight_for_the_throne() -> CardDefinition {
                 }),
                 slot: 1,
                 filter: None,
+            },
+            Effect::Fight {
+                attacker: Selector::Target(0),
+                defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
             },
         ]),
     )
@@ -395,11 +396,11 @@ pub fn king_solomons_frogs() -> CardDefinition {
                     min_targets: 0,
                     filter: R::Permanent.and(R::ControlledByOpponent).and(R::ManaValueAtLeast(3)),
                     effect: Box::new(Effect::Seq(vec![
+                        Effect::Exile { what: Selector::Target(0) },
                         Effect::Draw {
                             who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                             amount: Value::ONE,
                         },
-                        Effect::Exile { what: Selector::Target(0) },
                     ])),
                 }),
             }),
@@ -421,15 +422,7 @@ pub fn loyal_retainers() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(vec![
-                    Predicate::CurrentStepIs(TurnStep::Upkeep),
-                    Predicate::CurrentStepIs(TurnStep::Draw),
-                    Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::Move {
                 what: target_filtered(
                     R::Creature.and(R::HasSupertype(Supertype::Legendary)).and(R::InYourGraveyard),

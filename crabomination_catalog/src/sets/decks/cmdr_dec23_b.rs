@@ -850,21 +850,15 @@ pub fn tornado() -> CardDefinition {
 /// Daredevil Dragster — {3} 4/4. At end of combat, if this Vehicle attacked or blocked this combat, put a velocity
 /// counter on it. Then if it has two or more velocity counters on it, sacrifice it and draw two cards. / Crew 2
 pub fn daredevil_dragster() -> CardDefinition {
-    let crash = || {
-        end_of_combat(when(Predicate::SourceOnBattlefield, seq(vec![
-            put(Selector::This, CounterType::Velocity, 1),
-            when(
-                Predicate::SourceHasCountersAtLeast {
-                    counter: CounterType::Velocity,
-                    n: 2,
-                },
-                seq(vec![Effect::SacrificeSource, draw(2)]),
-            ),
-        ])))
-    };
+    let velocity = Value::CountersOn { what: arc(Selector::This), kind: CounterType::Velocity };
+    // Gone with two counters on it, it still pays out.
+    let crash = seq(vec![
+        when(Predicate::SourceOnBattlefield, put(Selector::This, CounterType::Velocity, 1)),
+        when(Predicate::ValueAtLeast(velocity, n(2)), seq(vec![Effect::SacrificeSource, draw(2)])),
+    ]);
     CardDefinition {
         keywords: vec![Keyword::Crew(2)],
-        triggered_abilities: vec![on_attack(crash()), on_self(EventKind::Blocks, crash())],
+        triggered_abilities: vec![super::cmdr_kit::fought_this_combat(crash)],
         subtypes: Subtypes {
             artifact_subtypes: vec![ArtifactSubtype::Vehicle],
             ..Default::default()
@@ -1731,6 +1725,8 @@ pub fn harms_way() -> CardDefinition {
         cost(&[w()]),
         CardType::Instant,
         Effect::PreventNextFromChosenSourceToTeam {
+            creatures_only: false,
+            deals: false,
             amount: n(2),
             to: target_any(),
             one_event: false,
@@ -5484,7 +5480,7 @@ pub fn venomous_breath() -> CardDefinition {
         cost(&[generic(3), g()]),
         CardType::Instant,
         Effect::AtEndOfCombat {
-            body: Box::new(destroy(Selector::CreaturesInCombatWith(arc(tgt(
+            body: Box::new(destroy(Selector::BlockPartnersThisTurn(arc(tgt(
                 R::Creature,
             ))))),
         },
@@ -5528,7 +5524,10 @@ pub fn imperial_mask() -> CardDefinition {
                 what: Selector::This,
                 filter: R::NotToken,
             },
-            token_copy_of(PlayerRef::EachTeammate, n(1), Selector::This),
+            Effect::EachPlayerDoes {
+                who: PlayerRef::EachTeammate,
+                body: Box::new(token_copy_of(PlayerRef::You, n(1), Selector::This)),
+            },
         )],
         static_abilities: vec![stat(
             "You have hexproof.",

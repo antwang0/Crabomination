@@ -221,9 +221,8 @@ pub fn prophesied_end() -> CardDefinition {
         name: "Prophesied End",
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Instant],
-        // Read before the destroy: whether it was attacking is its last state.
-        // The destroy declares the slot; the condition reads it.
         effect: Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Creature) },
             Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -235,7 +234,6 @@ pub fn prophesied_end() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-            Effect::Destroy { what: target_filtered(R::Creature) },
         ]),
         ..Default::default()
     }
@@ -699,7 +697,7 @@ pub fn doctor_doom() -> CardDefinition {
 pub fn invoke_despair() -> CardDefinition {
     // The first step declares the opponent (slot 0); the later two reuse it.
     let step = |who: Selector, filter: R| Effect::If {
-        cond: Predicate::ValueAtLeast(Value::PermanentCountControlledByMatching(PlayerRef::Target(0), filter.clone()), Value::ONE),
+        cond: Predicate::CanSacrifice { who: PlayerRef::Target(0), filter: filter.clone() },
         then: Box::new(Effect::Sacrifice { who: who.clone(), count: Value::ONE, filter }),
         else_: Box::new(Effect::Seq(vec![Effect::LoseLife { who, amount: Value::Const(2) }, draw(1)])),
     };

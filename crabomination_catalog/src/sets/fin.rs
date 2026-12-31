@@ -140,7 +140,7 @@ pub fn magitek_armor() -> CardDefinition {
 /// token that gets +1/+0 until end of turn whenever a land you control enters.
 pub fn chocobo_racetrack() -> CardDefinition {
     let bird = TokenDefinition {
-        name: "Racetrack Bird".into(),
+        name: "Bird".into(),
         power: 2,
         toughness: 2,
         card_types: vec![CardType::Creature],
@@ -677,6 +677,10 @@ pub fn zidane_tantalus_thief() -> CardDefinition {
             },
         ])), TriggeredAbility {
             event: EventSpec::new(EventKind::LostControl { yours: true }, EventScope::AnyPlayer),
+            effect: mint_treasures(1),
+        }, TriggeredAbility {
+            // "Including itself."
+            event: EventSpec::new(EventKind::LostControl { yours: false }, EventScope::AnyPlayer),
             effect: mint_treasures(1),
         }],
         ..Default::default()
@@ -2840,14 +2844,19 @@ pub fn prishes_wanderings() -> CardDefinition {
                     tapped: true,
                 },
             },
-            Effect::ReflexiveTrigger {
-                body: Box::new(Effect::AddCounter {
-                    what: target_filtered(
-                        SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                    ),
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::Const(1),
+            // Who may not search hasn't (CR 603.12).
+            Effect::If {
+                cond: crate::effect::Predicate::CanSearchLibrary { who: PlayerRef::You },
+                then: Box::new(Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::AddCounter {
+                        what: target_filtered(
+                            SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                        ),
+                        kind: CounterType::PlusOnePlusOne,
+                        amount: Value::Const(1),
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
         ..Default::default()
@@ -3158,7 +3167,7 @@ pub fn yuna_hope_of_spira() -> CardDefinition {
     let ward2 = || Keyword::Ward(WardCost::generic(2));
     let self_kw = |kw: Keyword| StaticAbility {
         description: "During your turn, Yuna has this keyword.",
-        effect: StaticEffect::SelfHasKeywordIf {
+        effect: StaticEffect::SelfHasKeywordWhilePredicate {
             keyword: kw,
             condition: Predicate::IsTurnOf(PlayerRef::You),
         },
@@ -4338,7 +4347,7 @@ pub fn world_map() -> CardDefinition {
 /// it. Flashback {5}{U}.
 pub fn retrieve_the_esper() -> CardDefinition {
     let robot = TokenDefinition {
-        name: "Robot".into(),
+        name: "Robot Warrior".into(),
         power: 3,
         toughness: 3,
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -5316,7 +5325,7 @@ pub fn from_father_to_son() -> CardDefinition {
 /// Flashback {5}{R}.
 pub fn call_the_mountain_chocobo() -> CardDefinition {
     let bird = TokenDefinition {
-        name: "Chocobo".into(),
+        name: "Bird".into(),
         power: 2,
         toughness: 2,
         card_types: vec![CardType::Creature],
@@ -5593,7 +5602,7 @@ pub fn freya_crescent() -> CardDefinition {
         toughness: 1,
         static_abilities: vec![StaticAbility {
             description: "Jump — During your turn, Freya Crescent has flying.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Flying,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -6037,14 +6046,14 @@ pub fn cloud_planets_champion() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "During your turn, while equipped, Cloud has double strike.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::DoubleStrike,
                     condition: equipped_this_turn(),
                 },
             },
             StaticAbility {
                 description: "During your turn, while equipped, Cloud has indestructible.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Indestructible,
                     condition: equipped_this_turn(),
                 },
@@ -8528,7 +8537,7 @@ pub fn kain_traitorous_dragoon() -> CardDefinition {
         toughness: 4,
         static_abilities: vec![StaticAbility {
             description: "Jump — During your turn, Kain has flying.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Flying,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -9646,35 +9655,27 @@ pub fn ultima_origin_of_oblivion() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::AddCounter {
-                what: target_filtered(SelectionRequirement::Land),
-                kind: CounterType::Blight,
-                amount: Value::ONE,
-            },
+            effect: Effect::Seq(vec![
+                Effect::AddCounter {
+                    what: target_filtered(SelectionRequirement::Land),
+                    kind: CounterType::Blight,
+                    amount: Value::ONE,
+                },
+                Effect::LoseLandTypesAndAbilities {
+                    what: Selector::Target(0),
+                    duration: Duration::WhileHasCounter(CounterType::Blight),
+                },
+                Effect::GainActivatedAbility {
+                    what: Selector::Target(0),
+                    ability: Box::new(ActivatedAbility {
+                        condition: Some(Predicate::SourceHasCountersAtLeast { counter: CounterType::Blight, n: 1 }),
+                        ..crate::sets::tap_add_colorless()
+                    }),
+                    duration: Duration::WhileHasCounter(CounterType::Blight),
+                },
+            ]),
         }],
         static_abilities: vec![
-            StaticAbility {
-                description: "A land with a blight counter on it loses all land types and abilities and has \"{T}: Add {C}.\"",
-                effect: StaticEffect::BlightedLandsNeutralized,
-            },
-            StaticAbility {
-                description: "A land with a blight counter on it has \"{T}: Add {C}.\"",
-                effect: StaticEffect::GrantActivatedAbility {
-                    applies_to: Selector::EachPermanent(
-                        SelectionRequirement::Land
-                            .and(SelectionRequirement::WithCounter(CounterType::Blight)),
-                    ),
-                    ability: ActivatedAbility {
-                        tap_cost: true,
-                        effect: Effect::AddMana {
-                            who: PlayerRef::You,
-                            pool: ManaPayload::Colorless(Value::ONE),
-                        },
-                        ..Default::default()
-                    },
-                    condition: None,
-                },
-            },
             StaticAbility {
                 description: "Whenever you tap a land for {C}, add an additional {C}.",
                 effect: StaticEffect::ExtraManaOnLandTap {
@@ -9708,10 +9709,17 @@ pub fn gilgamesh_master_at_arms() -> CardDefinition {
             PlayerRef::You,
             Value::ONE,
             true,
-            Effect::Attach {
+            // Which one gets it is chosen too.
+            Effect::WithTargets {
                 what: crate::effect::shortcut::chosen_one(),
-                to: Selector::GreatestPowerControlledMatching(SelectionRequirement::HasCreatureType(
-                    CreatureType::Samurai,
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::EachPermanent(
+                        SelectionRequirement::Creature
+                            .and(SelectionRequirement::HasCreatureType(CreatureType::Samurai))
+                            .and(SelectionRequirement::ControlledByYou),
+                    ),
+                    PlayerRef::You,
+                    Effect::Attach { what: Selector::Target(0), to: crate::effect::shortcut::chosen_one() },
                 )),
             },
         ))),

@@ -2,7 +2,7 @@
 //! lists alongside it (and a few from the Umbris, Fear Manifest page) that the
 //! catalog lacked. Graveyard churn: self-mill, "cards leave your graveyard"
 //! payoffs, land recursion, and the Sultai mana base. Tests in
-//! `tests/recent_b/cmdr_teval.rs`.
+//! `tests/recent_a/cmdr_teval.rs`.
 //!
 //! New primitives this batch added (engine side):
 //! * `Effect::ChooseUnchosenModeThisTurn` — "choose one that hasn't been chosen
@@ -241,7 +241,8 @@ pub fn thranduil_sindarin_liege() -> CardDefinition {
                 filter: R::Land,
                 take: Value::Const(2),
                 otherwise: None,
-            },
+mandatory: false,
+},
         })),
         ..legend(
             "Thranduil, Sindarin Liege",
@@ -644,10 +645,10 @@ pub fn diviner_of_mist() -> CardDefinition {
             mill(4),
             // You pick the spell (not the priciest).
             crate::effect::shortcut::choose_one_then(
-                your_graveyard(instant_or_sorcery().and(R::ManaValueAtMost(4))),
+                your_graveyard(instant_or_sorcery().and(R::ManaValueAtMost(4)).as_a_spell()),
                 PlayerRef::You,
                 Effect::CastWithoutPayingImmediate {
-                    what: crate::effect::shortcut::chosen_one(),
+                    what: crate::effect::shortcut::castable_as(crate::effect::shortcut::chosen_one(), instant_or_sorcery().and(R::ManaValueAtMost(4))),
                     source_zone: Zone::Graveyard,
                     exile_after: true,
                     copy: false,

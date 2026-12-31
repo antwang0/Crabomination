@@ -1,6 +1,6 @@
 //! Commander: the cards the **Heavenly Inferno** precon (CMD, Kaalia of the
 //! Vast) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kaalia.rs`.
+//! `tests/recent_a/cmdr_kaalia.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,

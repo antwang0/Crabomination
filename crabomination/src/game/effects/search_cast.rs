@@ -29,6 +29,16 @@ impl GameState {
         !self.no_search_this_turn && !self.search_lock_against(searcher, true)
     }
 
+    /// Two cards of `seat`'s library share a mana value, power, toughness or card type (The Karst, Enchanted).
+    pub(crate) fn library_cards_alike(&self, seat: usize, a: CardId, b: CardId) -> bool {
+        let of = |id| self.players[seat].library.iter().find(|c| c.id == id).map(|c| &c.definition);
+        let (Some(a), Some(b)) = (of(a), of(b)) else { return false };
+        let sized = |d: &crate::card::CardDefinition| d.is_creature() || d.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Vehicle);
+        a.cost.cmc() == b.cost.cmc()
+            || a.card_types.iter().any(|t| b.card_types.contains(t))
+            || sized(a) && sized(b) && (a.power == b.power || a.toughness == b.toughness)
+    }
+
     /// How deep `p`'s search reaches: Aven Mindcensor's "the top four cards
     /// instead" (`usize::MAX`: the whole library).
     pub(crate) fn library_search_window(&self, p: usize) -> usize {
@@ -79,14 +89,17 @@ impl GameState {
         self.offer_casts_while_searching(p, ctx, events);
     }
 
-    /// Offer `p` each castable-while-searching card in their library. A seat
-    /// that prompts isn't offered (the ask would need a suspend inside the
-    /// search arm, ahead of its own stashed pick).
+    /// Offer `p` each castable-while-searching card in their library, once: a
+    /// search run again on its answer has offered them.
     pub(super) fn offer_casts_while_searching(&mut self, p: usize, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
         let castable = |c: &crate::card::CardInstance| {
             self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::CastFromLibraryWhileSearching))
         };
-        if !self.players[p].library.iter().any(castable) || self.seat_prompts(p) {
+        if !self.players[p].library.iter().any(castable) {
+            return;
+        }
+        let asks = self.seat_prompts(p);
+        if asks && (!self.commander_game() || self.scratch.stashed_resolution_answer.is_some()) {
             return;
         }
         let ids: Vec<CardId> = self.players[p].library.iter().filter(|c| castable(c)).map(|c| c.id).collect();
@@ -97,7 +110,14 @@ impl GameState {
             if !self.could_pay_cost(p, &cost) {
                 continue;
             }
-            // The immediate cast asks "cast it?" itself and pays the card's cost.
+            if asks {
+                let name = self.find_card_anywhere(id).map_or("it", |c| c.definition.name);
+                let prompt = format!("You are searching your library: cast {name} from it for {}?", cost.summary());
+                if !self.takes_free_cast(p, id, id, prompt) {
+                    continue;
+                }
+            }
+            // A headless seat's immediate cast asks "cast it?" itself; each pays the card's cost.
             let free_cast = Effect::CastWithoutPayingImmediate {
                 what: Selector::Target(0),
                 source_zone: Zone::Library,
@@ -107,7 +127,11 @@ impl GameState {
                 pay_own_cost: true,
             };
             let cast_ctx = EffectContext { targets: vec![Target::Permanent(id)], ..ctx.clone() };
-            let _ = self.run_effect(&free_cast, &cast_ctx, events);
+            let _ = if asks {
+                self.run_cast_unasked(&free_cast, &cast_ctx, events)
+            } else {
+                self.run_effect(&free_cast, &cast_ctx, events)
+            };
         }
     }
 }

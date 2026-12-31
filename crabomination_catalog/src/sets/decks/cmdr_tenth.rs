@@ -1,6 +1,6 @@
 //! Commander: the cards the **Timey-Wimey** precon (WHO, The Tenth Doctor +
 //! Rose Tyler) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_tenth.rs`.
+//! `tests/recent_a/cmdr_tenth.rs`.
 
 use std::sync::Arc;
 
@@ -791,21 +791,27 @@ pub fn the_day_of_the_doctor() -> CardDefinition {
                 life_per_revealed: 0,
                 miss_dest: crate::effect::RevealMissDest::BottomRandom,
             },
-            Effect::GrantMayPlay {
-                what: Selector::LastMoved,
-                duration: MayPlayDuration::WhileExiled,
-                to_owner: false,
-                exile_after: false,
-                pay_own_cost: true,
-                any_color: false,
+            // The source gone already, nothing is granted.
+            Effect::If {
+                cond: Predicate::SourceOnBattlefield,
+                then: Box::new(Effect::GrantMayPlay {
+                    what: Selector::LastMoved,
+                    duration: crate::card::MayPlayDuration::WhileSourceOnBattlefield {
+                        source: crate::card::CardId(0),
+                        one_spell_a_turn: false,
+                        follows_control: false,
+                        counts_lands: false,
+                    },
+                    to_owner: false,
+                    exile_after: false,
+                    pay_own_cost: true,
+                    any_color: false,
+                }),
+                else_: Box::new(Effect::Noop),
             },
         ])
     };
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
-            effect: Effect::EndMayPlayOnCardsExiledWithSource,
-        }],
         ..saga(
             "The Day of the Doctor",
             cost(&[generic(3), r(), w()]),
@@ -1139,10 +1145,9 @@ pub fn the_war_doctor() -> CardDefinition {
             // No counters, no damage, and so no creature "dealt damage this way".
             on_attack(Effect::If {
                 cond: Predicate::ValueAtLeast(time_counters_on_self(), Value::ONE),
-                then: Box::new(Effect::Seq(vec![
-                    Effect::ExileIfWouldDieThisTurn { what: target_filtered(R::any_target()) },
-                    Effect::DealDamage { to: Selector::Target(0), amount: time_counters_on_self() },
-                ])),
+                then: Box::new(Effect::DamageThisWayExiles {
+                    body: Box::new(Effect::DealDamage { to: target_filtered(R::any_target()), amount: time_counters_on_self() }),
+                }),
                 else_: Box::new(Effect::Noop),
             }),
         ],

@@ -103,7 +103,7 @@ pub fn dread_defiler() -> CardDefinition {
             exile_other_filter: Some((R::Creature.and(R::InYourGraveyard), 1)),
             effect: Effect::LoseLife {
                 who: target_filtered(R::OpponentPlayer),
-                amount: Value::SacrificedPower,
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::CostExiledCards)),
             },
             ..Default::default()
         }],
@@ -618,8 +618,10 @@ pub fn consuming_sinkhole() -> CardDefinition {
 }
 
 /// Ruin in Their Wake — {1}{G} Sorcery. Devoid. Fetch a basic land — onto the
-/// battlefield tapped if you control a Wastes, otherwise to hand.
+/// battlefield tapped if you control a Wastes and choose to, otherwise to hand.
 pub fn ruin_in_their_wake() -> CardDefinition {
+    let find = |to| Box::new(Effect::Search { who: PlayerRef::You, filter: R::IsBasicLand, to });
+    let to_hand = || find(ZoneDest::Hand(PlayerRef::You));
     CardDefinition {
         name: "Ruin in Their Wake",
         cost: cost(&[generic(1), g()]),
@@ -630,19 +632,12 @@ pub fn ruin_in_their_wake() -> CardDefinition {
                 sel: Selector::EachPermanent(R::Land.and(R::ControlledByYou).and(R::HasName("Wastes".into()))),
                 n: Value::Const(1),
             },
-            then: Box::new(Effect::Search {
-                who: PlayerRef::You,
-                filter: R::IsBasicLand,
-                to: ZoneDest::Battlefield {
-                    controller: PlayerRef::You,
-                    tapped: true,
-                },
+            then: Box::new(Effect::MayDoElse {
+                description: "Put it onto the battlefield tapped (instead of into your hand)?".into(),
+                body: find(ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true }),
+                else_: to_hand(),
             }),
-            else_: Box::new(Effect::Search {
-                who: PlayerRef::You,
-                filter: R::IsBasicLand,
-                to: ZoneDest::Hand(PlayerRef::You),
-            }),
+            else_: to_hand(),
         },
         ..Default::default()
     }

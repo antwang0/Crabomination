@@ -1127,7 +1127,7 @@ pub fn ramunap_hydra() -> CardDefinition {
 pub fn sludge_titan() -> CardDefinition {
     let bg = || hybrid(Color::Black, Color::Green);
     let pick = |filter| Effect::MoveChosen {
-        from: Selector::MatchingAmong { inner: Arc::new(Selector::LastMoved), filter: R::InYourGraveyard },
+        from: Selector::MatchingAmong { inner: Arc::new(Selector::LastMoved), filter: R::InYourGraveyard.or(R::InExile) },
         filter: Some(filter),
         count: Value::ONE,
         up_to: true,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Silverquill Statement** precon (C21, Breena,
 //! the Demagogue) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_breena.rs`.
+//! `tests/recent_a/cmdr_breena.rs`.
 
 use std::sync::Arc;
 
@@ -278,7 +278,7 @@ pub fn deathbringer_liege() -> CardDefinition {
 pub fn deathbringer_regent() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(
                 Predicate::All(vec![
                     Predicate::CastFromHand,
@@ -289,7 +289,7 @@ pub fn deathbringer_regent() -> CardDefinition {
                 ]),
             ),
             effect: Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::OtherThanSource)) },
-        }],
+        })],
         ..creature("Deathbringer Regent", cost(&[generic(5), b(), b()]), vec![CreatureType::Dragon], 5, 6)
     }
 }

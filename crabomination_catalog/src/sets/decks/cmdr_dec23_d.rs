@@ -68,7 +68,7 @@ fn borrow(what: Selector) -> Effect {
         Effect::DelayUntilWithCapture {
             kind: DelayedTriggerKind::WhenYouLoseSource,
             capture: Selector::LastMoved,
-            body: Box::new(Effect::SacrificeSelected {
+            body: Box::new(Effect::SacrificePermanent {
                 what: Selector::Target(0),
             }),
         },
@@ -221,7 +221,7 @@ pub fn natures_wrath() -> CardDefinition {
                         EventKind::EntersBattlefield,
                         EventScope::AnyPlayer,
                         Effect::Sacrifice {
-                            who: player(PlayerRef::ControllerOf(arc(Selector::TriggerSource))),
+                            who: player(PlayerRef::TriggerEventPlayer),
                             count: Value::ONE,
                             filter: caught.clone(),
                         },
@@ -552,6 +552,7 @@ pub fn hour_of_glory() -> CardDefinition {
     card("Hour of Glory", cost(&[generic(3), b()]), CardType::Instant, {
         let owner = || PlayerRef::ControllerOf(arc(Selector::Target(0)));
         seq(vec![
+            Effect::Exile { what: tgt(R::Creature) },
             when(
                 Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -568,7 +569,6 @@ pub fn hour_of_glory() -> CardDefinition {
                     },
                 ]),
             ),
-            Effect::Exile { what: tgt(R::Creature) },
         ])
     })
 }
@@ -984,7 +984,7 @@ pub fn thelons_chant() -> CardDefinition {
                     EventKind::EntersBattlefield,
                     EventScope::AnyPlayer,
                     Effect::AsPlayer {
-                        who: PlayerRef::ControllerOf(arc(Selector::TriggerSource)),
+                        who: PlayerRef::TriggerEventPlayer,
                         body: Box::new(Effect::If {
                             cond: control(R::Creature),
                             then: Box::new(Effect::MayDoElse {
@@ -1016,13 +1016,17 @@ pub fn thelons_chant() -> CardDefinition {
 /// Azra Bladeseeker — {2}{R} 3/2. When this creature enters, each player on your team may discard a card, then each
 /// player who discarded a card this way draws a card.
 pub fn azra_bladeseeker() -> CardDefinition {
+    let rummage = || Effect::MayDiscard {
+        description: "Discard a card to draw a card?".into(),
+        count: Value::ONE,
+        then: Box::new(draw(1)),
+        else_: None,
+    };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MayDiscard {
-            description: "Discard a card to draw a card?".into(),
-            count: Value::ONE,
-            then: Box::new(draw(1)),
-            else_: None,
-        })],
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            rummage(),
+            Effect::EachPlayerDoes { who: PlayerRef::EachTeammate, body: Box::new(rummage()) },
+        ]))],
         ..creature(
             "Azra Bladeseeker",
             cost(&[generic(2), r()]),
@@ -1251,7 +1255,12 @@ pub fn ogre_geargrabber() -> CardDefinition {
                 what: Selector::Target(0),
                 to: Selector::This,
             },
-            crate::effect::shortcut::unattach_as_control_is_lost(0),
+            // Off whatever creature it's on by then (ruling).
+            Effect::DelayUntilWithCapture {
+                kind: crate::effect::DelayedTriggerKind::WhenYouLoseControlOfTarget,
+                capture: Selector::Target(0),
+                body: Box::new(Effect::Unattach { what: Selector::Target(0) }),
+            },
         ]))],
         ..creature(
             "Ogre Geargrabber",
@@ -1492,11 +1501,13 @@ pub fn aquamorph_entity() -> CardDefinition {
                 power: 5,
                 toughness: 1,
                 keywords: vec![], creature_types: vec![],
+                ..Default::default()
             },
             EntersChoiceMode {
                 power: 1,
                 toughness: 5,
                 keywords: vec![], creature_types: vec![],
+                ..Default::default()
             },
         ]),
         as_turned_face_up: Some(Effect::PlayerChoosesOne {
@@ -1620,7 +1631,7 @@ pub fn mutagen_connoisseur() -> CardDefinition {
 pub fn oculus_whelp() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![filtered(on_dies(draw(1)), control(R::IsTransformed))],
+        triggered_abilities: vec![filtered(on_dies(draw(1)), Predicate::ControlledAsItLeft { filter: R::IsTransformed })],
         ..creature(
             "Oculus Whelp",
             cost(&[generic(3), u()]),
@@ -2011,18 +2022,18 @@ pub fn crackling_emergence() -> CardDefinition {
 /// this turn died, put that card onto the battlefield under your control. Sacrifice it when you lose control of
 /// this creature.
 pub fn krovikan_vampire() -> CardDefinition {
+    let bitten = || Selector::EachMatching {
+        zone: ZoneRef::Graveyard(PlayerRef::EachPlayer),
+        filter: R::DamagedBySourceThisTurn.and(R::PutIntoGraveyardFromBattlefieldThisTurn),
+    };
+    let mut rise = on(
+        EventKind::StepBegins(TurnStep::End),
+        EventScope::AnyPlayer,
+        Effect::ForEach { selector: bitten(), body: Box::new(borrow(Selector::TriggerSource)) },
+    );
+    rise.event = rise.event.with_filter(Predicate::SelectorExists(bitten()));
     CardDefinition {
-        triggered_abilities: vec![on(
-            EventKind::StepBegins(TurnStep::End),
-            EventScope::AnyPlayer,
-            Effect::ForEach {
-                selector: Selector::EachMatching {
-                    zone: ZoneRef::Graveyard(PlayerRef::EachPlayer),
-                    filter: R::DamagedBySourceThisTurn.and(R::PutIntoGraveyardFromBattlefieldThisTurn),
-                },
-                body: Box::new(borrow(Selector::TriggerSource)),
-            },
-        )],
+        triggered_abilities: vec![rise],
         ..creature(
             "Krovikan Vampire",
             cost(&[generic(3), b(), b()]),
@@ -2489,7 +2500,7 @@ pub fn ereboss_titan() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![stat(
             "As long as your opponents control no creatures, this creature has indestructible.",
-            StaticEffect::SelfHasKeywordIf {
+            StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Indestructible,
                 condition: not(Predicate::SelectorExists(each(theirs(R::Creature)))),
             },
@@ -2690,20 +2701,14 @@ pub fn discover_the_impossible() -> CardDefinition {
                         what: picked(),
                         to: ZoneDest::Exile,
                     },
-                    when(
-                        Predicate::EntityMatches {
-                            what: picked(),
-                            filter: castable,
-                        },
-                        Effect::CastWithoutPayingImmediate {
-                            what: picked(),
-                            source_zone: Zone::Exile,
-                            exile_after: false,
-                            copy: false,
-                            reduce_generic: 0,
-                            pay_own_cost: false,
-                        },
-                    ),
+                    Effect::CastWithoutPayingImmediate {
+                        what: crate::effect::shortcut::castable_as(picked(), castable),
+                        source_zone: Zone::Exile,
+                        exile_after: false,
+                        copy: false,
+                        reduce_generic: 0,
+                        pay_own_cost: false,
+                    },
                     Effect::Move {
                         what: Selector::MatchingAmong {
                             inner: arc(picked()),
@@ -3033,7 +3038,7 @@ pub fn baneblade_scoundrel() -> CardDefinition {
             lose(Selector::Player(PlayerRef::ControllerOf(arc(Selector::TriggerSource))), 1),
         ),
         Predicate::All(vec![
-            subject(R::BlockedSourceThisTurn),
+            subject(R::BlockedSourceThisCombat),
             Predicate::EntityMatches { what: Selector::This, filter: R::IsAttacking },
         ]),
     );

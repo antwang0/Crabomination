@@ -316,18 +316,10 @@ pub fn glyph_of_life() -> CardDefinition {
     glyph(
         "Glyph of Life",
         cost(&[w()]),
-        Effect::GrantTriggeredAbility {
+        Effect::WheneverDealtDamageThisTurn {
             what: target_filtered(R::Creature.and(R::HasCreatureType(CreatureType::Wall))),
-            trigger: Box::new(TriggeredAbility {
-                event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).with_filter(
-                    Predicate::EntityMatches {
-                        what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
-                        filter: R::IsAttacking,
-                    },
-                ),
-                effect: Effect::GainLife { who: you(), amount: Value::TriggerEventAmount },
-            }),
-            duration: Duration::EndOfTurn,
+            body: Box::new(Effect::GainLife { who: you(), amount: Value::TriggerEventAmount }),
+            by_attacker: true,
         },
     )
 }
@@ -881,7 +873,7 @@ pub fn infinite_authority() -> CardDefinition {
         // Toughness is read now; "destroy that creature at end of combat".
         effect: Effect::ForEach {
             selector: Selector::MatchingAmong {
-                inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::HostAsTriggered))),
                 filter: R::Creature.and(R::ToughnessAtMost(3)),
             },
             body: Box::new(Effect::DelayUntilWithCapture {
@@ -895,7 +887,7 @@ pub fn infinite_authority() -> CardDefinition {
                         then: Box::new(Effect::DelayUntil {
                             kind: crate::effect::DelayedTriggerKind::NextEndStep,
                             body: Box::new(Effect::AddCounter {
-                                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                                what: Selector::HostAsTriggered,
                                 kind: CounterType::PlusOnePlusOne,
                                 amount: Value::ONE,
                             }),
@@ -948,8 +940,7 @@ pub fn imprison() -> CardDefinition {
 }
 
 /// Takklemaggot — a wasting disease on the host; when it dies its controller
-/// passes it to a creature of their choice. (With no creature left it stays in
-/// the graveyard, where the printed card returns as a pinging non-Aura.)
+/// passes it to a creature of their choice, or with none left is plagued by it.
 pub fn takklemaggot() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
@@ -966,9 +957,16 @@ pub fn takklemaggot() -> CardDefinition {
         },
         TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
-            effect: Effect::ReturnSelfAttachedToChoiceOf {
+            effect: Effect::ReturnSelfAttachedElseUnattached {
                 chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                filter: R::Creature,
+                gains: Box::new(TriggeredAbility {
+                    event: upkeep(EventScope::AnyPlayer)
+                        .with_filter(Predicate::IsTurnOf(PlayerRef::ChosenPlayerOfSource)),
+                    effect: Effect::DealDamage {
+                        to: Selector::Player(PlayerRef::ChosenPlayerOfSource),
+                        amount: Value::ONE,
+                    },
+                }),
             },
         }],
         ..aura("Takklemaggot", cost(&[generic(2), b(), b()]), R::Creature)

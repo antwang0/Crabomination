@@ -63,7 +63,11 @@ impl GameState {
         for (src, effect) in runs {
             let mut ctx = crate::game::effects::EffectContext::for_ability(src, ctrl, Some(target.clone()));
             ctx.targets = vec![target.clone()];
-            let _ = self.resolve_as_enters_driven(&effect, &ctx);
+            if let Ok(events) = self.resolve_as_enters_driven(&effect, &ctx)
+                && !events.is_empty()
+            {
+                self.scratch.pending_cost_events.extend(events);
+            }
         }
     }
 
@@ -135,7 +139,10 @@ impl GameState {
             granted = before - self.pending_etb_keyword_grants.len();
         }
         for _ in 0..self.entering_keyword_count(card_id, &Keyword::Riot) + granted {
-            let counter = if self.seat_prompts(ctrl) {
+            let named = self.person_picks_option(ctrl, Some(card_id), "Riot", 2, || vec!["Haste".into(), "+1/+1 counter".into()]);
+            let counter = if let Some(i) = named {
+                i == 1
+            } else if self.seat_prompts(ctrl) {
                 !self.riot_prefers_haste(card_id, ctrl)
             } else {
                 let decision = crate::decision::Decision::ChooseMode {

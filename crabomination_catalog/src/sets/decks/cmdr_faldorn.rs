@@ -1,6 +1,6 @@
 //! Commander: the cards the **Exit from Exile** precon (CLB, Faldorn, Dread
 //! Wolf Herald) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, Adventure, CardDefinition, CardType, CounterType, CreatureType,

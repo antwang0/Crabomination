@@ -15,7 +15,7 @@
 //!   player's library under your control (CR 701.34).
 
 use crate::card::{CardId, MayPlayDuration, MayPlayPermission, Zone};
-use crate::effect::{Effect, PlayerRef, Selector};
+use crate::effect::{Effect, PlayerRef, Selector, ZoneDest};
 use crate::game::effects::EffectContext;
 use crate::game::types::{GameEvent, StackItem, Target};
 use crate::game::{GameError, GameState};
@@ -69,7 +69,7 @@ impl GameState {
                 enters_tapped: false,
             });
             card.granted_alt_cast_cost_eot =
-                Some(crate::mana::ManaCost::new(vec![crate::mana::generic(card.definition.cost.cmc())]));
+                Some(card.definition.cost.payable_with_any_type());
         }
     }
 
@@ -88,6 +88,7 @@ impl GameState {
         rest_to_graveyard: bool,
         any_color: bool,
         take: u32,
+        cast_only: bool,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
         effect: &Effect,
@@ -140,8 +141,13 @@ impl GameState {
                 events.push(GameEvent::PermanentExiled { card_id: pick });
                 self.note_exiled_from_library(seat, pick, events);
                 self.grant_any_type_play(pick, ctx.controller);
-                if any_color && let Some(c) = self.exile.iter_mut().find(|c| c.id == pick) {
-                    c.granted_alt_cast_cost_eot = Some(c.definition.cost.colored_as_generic());
+                if let Some(c) = self.exile.iter_mut().find(|c| c.id == pick) {
+                    if any_color {
+                        c.granted_alt_cast_cost_eot = Some(c.definition.cost.colored_as_generic());
+                    }
+                    if cast_only && let Some(m) = c.may_play_until.as_mut() {
+                        m.cast_only = true;
+                    }
                 }
             }
         }
@@ -336,5 +342,67 @@ impl GameState {
         // bound, a replacement) is face up again (audit pod seed 2814860).
         self.manifest_card(id, ctx.controller, ctx, events);
         Ok(())
+    }
+
+    /// `Effect::RedealLandsAtRandom` (Gerrymandering): a token land is no card, and goes for good.
+    pub(super) fn redeal_lands_at_random(&mut self, ctx: &EffectContext, events: &mut Vec<GameEvent>) -> Result<(), GameError> {
+        use rand::seq::SliceRandom;
+        let lands: Vec<(CardId, usize, bool)> = self
+            .battlefield
+            .iter()
+            .filter(|c| self.is_land_now(c))
+            .map(|c| (c.id, c.controller, c.is_token))
+            .collect();
+        let all = lands.iter().map(|l| l.0).collect();
+        self.run_effect(&Effect::Exile { what: Selector::ExactObjects(all) }, ctx, events)?;
+        let mut cards: Vec<CardId> = lands.iter().filter(|l| !l.2).map(|l| l.0).collect();
+        cards.retain(|id| self.exile.iter().any(|c| c.id == *id));
+        cards.shuffle(&mut self.rng.draw());
+        for seat in self.apnap_sort(self.living_seats().collect()) {
+            let share = lands.iter().filter(|l| l.1 == seat && !l.2).count().min(cards.len());
+            let dealt = cards.drain(..share).collect();
+            let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(seat), tapped: false };
+            self.run_effect(&Effect::Move { what: Selector::ExactObjects(dealt), to: dest }, ctx, events)?;
+        }
+        Ok(())
+    }
+
+    /// `Effect::ExileUntilLesserMayCastFree` (Codie, Vociferous Codex).
+    pub(super) fn exile_until_lesser_may_cast_free(
+        &mut self,
+        filter: &crate::card::SelectionRequirement,
+        below: &crate::effect::Value,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        use rand::seq::SliceRandom;
+        let me = ctx.controller;
+        let below = self.evaluate_value(below, ctx);
+        let (mut found, mut rest) = (None, Vec::new());
+        while found.is_none() {
+            let Some(top) = self.players[me].library.first().map(|c| c.id) else { break };
+            self.move_card_to(top, &ZoneDest::Exile, ctx, events);
+            crate::game::exile_triggers::exiled_alone(events);
+            let Some(card) = self.exile.iter().find(|c| c.id == top) else { break };
+            if self.zone_mana_value(card) as i32 >= below || !self.evaluate_requirement_on_card(filter, card, me) {
+                rest.push(top);
+            } else {
+                found = Some(top);
+            }
+        }
+        if let Some(id) = found {
+            let may = Effect::GrantMayPlay {
+                what: Selector::ExactObjects(vec![id]),
+                duration: MayPlayDuration::EndOfThisTurn,
+                to_owner: false,
+                exile_after: false,
+                pay_own_cost: false,
+                any_color: false,
+            };
+            self.run_effect(&may, ctx, events)?;
+        }
+        rest.shuffle(&mut self.rng.draw());
+        let under = ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: crate::effect::LibraryPosition::Bottom };
+        self.run_effect(&Effect::Move { what: Selector::ExactObjects(rest), to: under }, ctx, events)
     }
 }

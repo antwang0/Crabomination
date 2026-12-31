@@ -877,8 +877,7 @@ pub fn flamecast_wheel() -> CardDefinition {
 }
 
 /// Decorated Griffin — {4}{W} 2/3 Griffin with flying. {1}{W}: prevent the
-/// next 1 combat damage that would be dealt to you this turn. The shield isn't
-/// combat-scoped, so it also eats one point of noncombat damage.
+/// next 1 combat damage that would be dealt to you this turn.
 pub fn decorated_griffin() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {

@@ -9,7 +9,7 @@ use crate::card::{
 };
 use std::sync::Arc;
 use crate::card::{StaticAbility, StaticEffect};
-use crate::effect::shortcut::{etb, exalted, on_attack, target_any, target_filtered};
+use crate::effect::shortcut::{both, etb, exalted, on_attack, target_any, target_filtered};
 use crate::effect::{ActivationTrait, Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w};
@@ -94,18 +94,7 @@ pub fn cinderbones() -> CardDefinition {
 /// "{T}: 1 damage to any target", optionally gated to "only during your turn,
 /// before attackers are declared".
 fn pinger(name: &'static str, types: Vec<CreatureType>, before_attackers: bool) -> CardDefinition {
-    let condition = before_attackers.then(|| {
-        Predicate::All(vec![
-            Predicate::IsTurnOf(PlayerRef::You),
-            Predicate::Any(vec![
-                Predicate::CurrentStepIs(TurnStep::Untap),
-                Predicate::CurrentStepIs(TurnStep::Upkeep),
-                Predicate::CurrentStepIs(TurnStep::Draw),
-                Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                Predicate::CurrentStepIs(TurnStep::BeginCombat),
-            ]),
-        ])
-    });
+    let condition = before_attackers.then(crate::sets::your_turn_before_attackers);
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -714,11 +703,11 @@ pub fn indigo_faerie() -> CardDefinition {
 }
 
 fn color_word_swap() -> Effect {
-    Effect::ReplaceColorWord { what: target_filtered(R::Permanent), duration: Duration::Permanent }
+    Effect::ReplaceColorWord { what: target_filtered(R::Permanent.or(R::IsSpellOnStack)), duration: Duration::Permanent }
 }
 
-/// Glamerdye — {1}{U} instant, retrace. Change the text of target permanent by
-/// replacing one color word with another (a spell can't be targeted here).
+/// Glamerdye — {1}{U} instant, retrace. Change the text of target spell or
+/// permanent by replacing one color word with another.
 pub fn glamerdye() -> CardDefinition {
     CardDefinition { keywords: vec![Keyword::Retrace], ..spell("Glamerdye", cost(&[generic(1), u()]), true, color_word_swap()) }
 }
@@ -926,7 +915,7 @@ pub fn arisen_gorgon() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature has deathtouch as long as you control a Liliana planeswalker.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Deathtouch,
                 condition: Predicate::SelectorExists(Selector::EachPermanent(
                     R::HasPlaneswalkerType(PlaneswalkerSubtype::Liliana).and(R::ControlledByYou),
@@ -1071,7 +1060,7 @@ pub fn joust() -> CardDefinition {
         false,
         Effect::Seq(vec![
             Effect::If {
-                cond: Predicate::EntityMatches { what: your_creature(), filter: R::HasCreatureType(CreatureType::Knight) },
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::HasCreatureType(CreatureType::Knight) },
                 then: Box::new(Effect::PumpPT {
                     what: Selector::Target(0),
                     power: Value::Const(2),
@@ -1080,7 +1069,7 @@ pub fn joust() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-            Effect::Fight { attacker: Selector::Target(0), defender: theirs },
+            Effect::Fight { attacker: your_creature(), defender: theirs },
         ]),
     )
 }
@@ -1196,7 +1185,7 @@ pub fn doc_ock_sinister_scientist() -> CardDefinition {
             },
             StaticAbility {
                 description: "As long as you control another Villain, Doc Ock has hexproof.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Hexproof,
                     condition: Predicate::SelectorExists(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Villain).and(R::ControlledByYou).and(R::OtherThanSource),
@@ -2059,7 +2048,7 @@ pub fn goma_fada_vanguard() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::GrantKeyword {
             what: target_filtered(
-                R::Creature.and(R::ControlledByOpponent).and(R::PowerAtMostYourCount(std::sync::Arc::new(R::Creature.and(warrior())))),
+                R::Creature.and(R::ControlledByOpponent).and(R::PowerAtMostYourCount(std::sync::Arc::new(warrior()))),
             ),
             keyword: Keyword::CantBlock,
             duration: Duration::EndOfTurn,
@@ -2721,7 +2710,7 @@ pub fn skeletal_swarming() -> CardDefinition {
                 description: "Each Skeleton you control gets +X/+0, where X is the number of other Skeletons you control.",
                 effect: StaticEffect::PumpPTByValue {
                     applies_to: yours.clone(),
-                    power: Value::Diff(std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(yours))), std::sync::Arc::new(Value::ONE)),
+                    power: Value::Diff(std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(skeleton().and(R::ControlledByYou))))), std::sync::Arc::new(Value::ONE)),
                     toughness: Value::ZERO,
                 },
             },
@@ -2769,7 +2758,7 @@ pub fn rosheen_meanderer() -> CardDefinition {
 pub fn rosheen_roaring_prophet() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![etb(Effect::MillThenToHandN { amount: Value::Const(6), filter: R::HasXInCost, take: Value::ONE, otherwise: None })],
+        triggered_abilities: vec![etb(Effect::MillThenToHandN { amount: Value::Const(6), filter: R::HasXInCost, take: Value::ONE, otherwise: None, mandatory: false })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::RevealAnyNumberFromHand {
@@ -3100,7 +3089,7 @@ pub fn something_worth_saving() -> CardDefinition {
         cost(&[generic(1), g()]),
         true,
         Effect::Seq(vec![
-            Effect::MillThenToHandN { amount: Value::Const(4), filter: R::PermanentCard, take: Value::ONE, otherwise: None },
+            Effect::MillThenToHandN { amount: Value::Const(4), filter: R::PermanentCard, take: Value::ONE, otherwise: None, mandatory: false },
             Effect::GainLife { who: Selector::You, amount: Value::ONE },
         ]),
     )
@@ -3351,7 +3340,7 @@ pub fn ojutai_exemplars() -> CardDefinition {
                 Effect::GrantKeyword { what: Selector::This, keyword: Keyword::FirstStrike, duration: Duration::EndOfTurn },
                 Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Lifelink, duration: Duration::EndOfTurn },
             ]),
-            Effect::Seq(vec![Effect::ExileAndReturnToOwner { what: Selector::This }, Effect::Tap { what: Selector::This }]),
+            Effect::ExileAndReturnToOwnerTapped { what: Selector::This },
         ]))],
         ..creature("Ojutai Exemplars", cost(&[generic(2), w(), w()]), vec![CreatureType::Human, CreatureType::Monk], 4, 4)
     }
@@ -3550,11 +3539,16 @@ pub fn elite_inquisitor() -> CardDefinition {
 /// that creature and this creature.
 pub fn loyal_sentry() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![crate::effect::shortcut::blocks(Effect::Seq(vec![
-            Effect::Destroy { what: Selector::BlockedAttacker },
-            Effect::Destroy { what: Selector::This },
-        ]))],
-        ..creature("Loyal Sentry", cost(&[w()]), vec![CreatureType::Human, CreatureType::Soldier], 1, 1)
+        triggered_abilities: vec![crate::effect::shortcut::blocks(Effect::Destroy {
+            what: both(Selector::BlockedAttacker, Selector::This),
+        })],
+        ..creature(
+            "Loyal Sentry",
+            cost(&[w()]),
+            vec![CreatureType::Human, CreatureType::Soldier],
+            1,
+            1,
+        )
     }
 }
 

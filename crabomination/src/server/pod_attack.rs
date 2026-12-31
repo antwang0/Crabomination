@@ -45,7 +45,7 @@ pub(crate) fn spread_face_attacks(
         })
     };
     let (pinned, mut free): (Vec<CardId>, Vec<CardId>) = attackers.into_iter().partition(|&id| {
-        state.battlefield.find_by_id(id).is_some_and(|c| state.is_goaded(c))
+        state.battlefield.find_by_id(id).is_some_and(|c| !state.attacks_elsewhere(c).is_empty())
     });
     free.sort_by_key(|&id| (std::cmp::Reverse(power(id)), id));
     let mut others: Vec<usize> =
@@ -517,6 +517,11 @@ pub(crate) fn drop_unpartnered(state: &GameState, attacks: &mut Vec<Attack>) {
             .is_some_and(|cp| crate::game::combat::attack_partners(cp.keywords()) >= attacks.len())
     }) {
         attacks.remove(i);
+    }
+    if attacks.len() % 2 == 1 && state.attacks_in_even_numbers(state.active_player_idx) {
+        let power = |a: &Attack| state.computed_permanent(a.attacker).map_or(0, |cp| cp.power);
+        let weakest = (0..attacks.len()).min_by_key(|&i| power(&attacks[i])).unwrap_or(0);
+        attacks.remove(weakest);
     }
 }
 

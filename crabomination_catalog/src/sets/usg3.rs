@@ -238,7 +238,7 @@ pub fn veiled_crocodile() -> CardDefinition {
 /// wants {1}{U} an upkeep.
 pub fn veiled_apparition() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(
                 Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
             ),
@@ -261,7 +261,7 @@ pub fn veiled_apparition() -> CardDefinition {
                     duration: Duration::Permanent,
                 },
             ]),
-        }],
+        })],
         ..enchantment("Veiled Apparition", cost(&[generic(1), u()]))
     }
 }
@@ -1091,7 +1091,6 @@ pub fn defensive_formation() -> CardDefinition {
 }
 
 /// Temporal Aperture — {2}. Shuffle up and cast the new top card for free.
-/// The permission rides the card, so moving it off the top doesn't revoke it.
 pub fn temporal_aperture() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
@@ -1099,7 +1098,7 @@ pub fn temporal_aperture() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::ShuffleLibrary { who: PlayerRef::You },
-                Effect::RevealTopCard { who: PlayerRef::You },
+                Effect::RevealTopOfLibrary { who: PlayerRef::You },
                 Effect::GrantMayPlay {
                     what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
                     duration: MayPlayDuration::EndOfThisTurn,

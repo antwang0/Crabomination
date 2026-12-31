@@ -3784,7 +3784,7 @@ fn ominous_seas_counts_every_draw_and_pays_out_at_eight() {
     let seas = g.add_card_to_battlefield(0, catalog::ominous_seas());
     for _ in 0..12 { g.add_card_to_library(0, catalog::island()); }
     let tide = |g: &GameState| g.battlefield_find(seas).unwrap()
-        .counters.get(&CounterType::Tide).copied().unwrap_or(0);
+        .counters.get(&CounterType::Foreshadow).copied().unwrap_or(0);
     let kraken_count = |g: &GameState| g.battlefield.iter()
         .filter(|c| c.definition.name == "Kraken").count();
 

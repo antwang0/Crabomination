@@ -6,7 +6,7 @@
 
 use super::EffectContext;
 use crate::card::SelectionRequirement;
-use crate::effect::{Effect, Predicate, Selector, Value};
+use crate::effect::{Effect, Selector, Value};
 use crate::game::GameState;
 
 /// What a paid sweep compares the payment against.
@@ -26,11 +26,9 @@ pub(super) fn energy_sweep_filter(then: &Effect) -> Option<(&SelectionRequiremen
         Effect::DealDamage { to: Selector::EachPermanent(filter), amount: Value::EnergyPaidThisEffect | Value::XFromCost } => {
             return Some((filter, SweepKind::Damage));
         }
-        Effect::ForEach { selector: Selector::EachPermanent(filter), body } => {
-            if let Effect::If { cond: Predicate::ValueAtMost(Value::ManaValueOf(what), Value::EnergyPaidThisEffect), then, .. } =
-                &**body
-                && matches!(**what, Selector::TriggerSource)
-                && matches!(**then, Effect::Destroy { what: Selector::TriggerSource })
+        Effect::WithX { x: Value::EnergyPaidThisEffect, body } => {
+            if let Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::And(filter, cap)) } = &**body
+                && matches!(**cap, SelectionRequirement::ManaValueAtMostXFromCost)
             {
                 return Some((filter, SweepKind::DestroyManaValue));
             }

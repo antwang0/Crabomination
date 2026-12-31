@@ -4161,7 +4161,7 @@ pub fn ethereal_absolution() -> CardDefinition {
             mana_cost: cost(&[generic(2), w(), b()]),
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(R::InGraveyard.and(R::ControlledByOpponent)),
+                    what: target_filtered(R::InOpponentGraveyard),
                     to: ZoneDest::Exile,
                 },
                 Effect::If {
@@ -4402,7 +4402,7 @@ pub fn mesmerizing_benthid() -> CardDefinition {
 pub fn immolation_shaman() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl)
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl).of_a_permanent()
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     // Not a card cycled or unearthed (ruling); one sacrificed as the cost counts.
@@ -4412,7 +4412,7 @@ pub fn immolation_shaman() -> CardDefinition {
                         .and(R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn)),
                 }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::ONE,
             },
         }],

@@ -4,10 +4,13 @@
 //! remote bot, a crash export and a debug load all play on from a reloaded
 //! `GameState`, so a `#[serde(skip)]` field still live between two actions is
 //! a different game. The played copy is never the reloaded one: a probed run
-//! is the run it always was.
+//! is the run it always was. `CRAB_POD_RELOAD_DUMP=<dir>` writes both results
+//! of the first difference there, to read side by side.
 
 use serde_json::Value;
 
+use crate::decision::DecisionAnswer;
+use crate::game::types::ResumeContext;
 use crate::game::{GameAction, GameState};
 
 thread_local! {
@@ -44,16 +47,29 @@ impl Reloaded {
     }
 
     /// The first few differences between `played` (the live copy, after the
-    /// action) and this copy after the same action.
-    pub(crate) fn differences(mut self, played: &GameState) -> Vec<String> {
-        if let Err(e) = self.state.perform_action(self.action) {
+    /// action) and this copy after the same action, its first `people` seats asked what the played one's were.
+    pub(crate) fn differences(mut self, played: &GameState, people: usize) -> Vec<String> {
+        if let Err(e) = super::person::perform(&mut self.state, self.action, people) {
             return vec![format!("the reloaded copy refuses the action: {e:?}")];
+        }
+        // The played copy may be the bot's own dry run, which takes no further targets without being asked.
+        while played.pending_decision.is_none()
+            && matches!(self.state.pending_decision.as_ref().map(|p| &p.resume), Some(ResumeContext::CastExtraTargetPick { .. }))
+        {
+            if let Err(e) = self.state.submit_decision(DecisionAnswer::DeclineTarget) {
+                return vec![format!("the reloaded copy wants another target: {e:?}")];
+            }
         }
         let (Ok(a), Ok(b)) = (serde_json::to_value(played), serde_json::to_value(&self.state)) else {
             return vec!["the result does not serialize".into()];
         };
         let mut out = Vec::new();
         diff("", &a, &b, &mut out);
+        if let (false, Ok(dir)) = (out.is_empty(), std::env::var("CRAB_POD_RELOAD_DUMP")) {
+            for (name, v) in [("played", &a), ("reloaded", &b)] {
+                let _ = std::fs::write(format!("{dir}/{name}.json"), v.to_string());
+            }
+        }
         if played.rng.position() != self.state.rng.position() {
             out.push("rng position".into());
         }
@@ -117,9 +133,9 @@ mod tests {
         let pass = GameAction::PassPriority;
         let mut played = g.clone();
         played.perform_action(pass.clone()).expect("pass");
-        assert!(Reloaded::of(&g, &pass).expect("reloads").differences(&played).is_empty());
+        assert!(Reloaded::of(&g, &pass).expect("reloads").differences(&played, 0).is_empty());
         played.players[2].life -= 1;
-        let found = Reloaded::of(&g, &pass).expect("reloads").differences(&played);
+        let found = Reloaded::of(&g, &pass).expect("reloads").differences(&played, 0);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with(".players[2].life"), "{found:?}");
     }

@@ -286,7 +286,11 @@ pub fn archfiends_vessel() -> CardDefinition {
         ])),
         else_: Box::new(Effect::Noop),
     });
-    t.event = t.event.with_filter(Predicate::TriggerSourceEnteredFromGraveyard);
+    t.event = t.event.with_filter(Predicate::All(vec![
+        // "From your graveyard", under your control.
+        Predicate::TriggerSourceEnteredFromGraveyard,
+        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OwnedByYou },
+    ]));
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
         triggered_abilities: vec![t],

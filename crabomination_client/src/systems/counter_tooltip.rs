@@ -474,7 +474,7 @@ fn build_tooltip_body(p: &crabomination::net::PermanentView) -> Option<String> {
 
     // Triggered abilities — short event-prefixed labels exposed by the
     // server via `PermanentView.triggered_ability_labels`. Lets players
-    // see "ETB: Draw a card", "Magecraft: Drain 1", "Dies: Mill 2"
+    // see "When this enters: draw a card"
     // without round-tripping through the card-text panel.
     if !p.triggered_ability_labels.is_empty() {
         if !lines.is_empty() {
@@ -718,6 +718,10 @@ fn build_tooltip_body(p: &crabomination::net::PermanentView) -> Option<String> {
     // this creature to; block restrictions and sector-wide effects key on it.
     if let Some(sector) = &p.sector {
         lines.push(format!("({sector} sector)"));
+    }
+    // Unstable — the sprocket a Contraption is on: its crank comes round there.
+    if let Some(sprocket) = p.sprocket {
+        lines.push(format!("(sprocket {sprocket})"));
     }
     // CR 702.112 Renown — its renown trigger has already fired (it became
     // renowned), so it won't add more counters on later combat hits.
@@ -1738,6 +1742,7 @@ pub(crate) mod tests {
             pinned_in_phase: false,
             monstrous: false,
             sector: None,
+            sprocket: None,
             suspected: false,
             renowned: false,
             case_solved: None,
@@ -1761,6 +1766,7 @@ pub(crate) mod tests {
             cant_regenerate: false,
             is_flagbearer: false,
             equippable: false,
+            equip_label: String::new(),
             equip_token_cost: None,
             crew_value: 0,
             marked_lethal: false,
@@ -2101,6 +2107,7 @@ pub(crate) mod tests {
             cost_label: "{T}".into(),
             effect_label: "Draw a card".into(),
             needs_target: false,
+            target_optional: false,
             is_mana: false,
             once_per_turn_used: false,
             spent: false,

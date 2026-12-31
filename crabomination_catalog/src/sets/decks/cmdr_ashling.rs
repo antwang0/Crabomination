@@ -1,6 +1,6 @@
 //! Commander: the cards the **Dance of the Elements** precon (ECC, Ashling,
 //! the Limitless) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_ashling.rs`.
+//! `tests/recent_a/cmdr_ashling.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,
@@ -518,12 +518,15 @@ pub fn slithermuse() -> CardDefinition {
         alternative_cost: Some(evoke(cost(&[generic(3), u()]))),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
-            effect: Effect::Draw {
-                who: Selector::You,
-                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
-                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::MostCardsInHand)),
-                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
-                ))),
+            effect: Effect::ChooseOpponentLedBy {
+                lead: PlayerRef::MostCardsInHand,
+                then: Box::new(Effect::Draw {
+                    who: Selector::You,
+                    amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::HandSizeOf(PlayerRef::ChosenPlayerOfSource)),
+                        std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
+                    ))),
+                }),
             },
         }],
         ..creature("Slithermuse", cost(&[generic(2), u(), u()]), vec![CreatureType::Elemental], 3, 3)

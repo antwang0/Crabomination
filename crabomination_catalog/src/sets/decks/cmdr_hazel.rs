@@ -1,6 +1,6 @@
 //! Commander: the cards the **Squirreled Away** precon (BLC, Hazel of the
 //! Rootbloom) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_hazel.rs`.
+//! `tests/recent_a/cmdr_hazel.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

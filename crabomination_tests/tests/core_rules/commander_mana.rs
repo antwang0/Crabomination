@@ -689,7 +689,7 @@ fn cr_106_6_every_rider_allows_every_payment() {
                 | LandAbilitiesOnly | CreatureOnly | CreatureOnlyFromCreature | MarksCast(_)
                 | CreatureOrEnchantment | CreatureSpellsOrAbilities | CreatureAbilitiesOnly | NoNonartifactSpells | AbilitiesOnly
                 | LessonSpellsOnly | LessonOrShrineSpellsOnly | CommanderSpellsOnly | DevoidSpellsOnly | ForetellOnly | ForetellActionOrInstantSorcery | InstantSorceryUncounterable
-                | EquipmentOnly | ColorlessSpellsOrAbilities | ColorlessSpellsOnly | HighMvOrX | ThreeColorSpells | CumulativeUpkeepOnly | SpellManaValueAtLeast4 | DragonOrOmenSpell
+                | EquipmentOnly | ColorlessSpellsOrAbilities | ColorlessSpellsOnly | HighMvOrX | ThreeColorSpells | CumulativeUpkeepOnly | SpellManaValueAtLeast4 | DragonOrOmenSpell | OmenSpell
                 | EnchantmentSpell | NotGeneric | MulticoloredSpell | ColoredSpellWithoutX
                 | PlaneswalkerSpellsOnly
                 | LegendarySpell | LegendarySpellUncounterable | NoncreatureSpellsOnly
@@ -780,6 +780,7 @@ fn cr_106_6_every_rider_allows_every_payment() {
             CumulativeUpkeepOnly,
             SpellManaValueAtLeast4,
             DragonOrOmenSpell,
+            OmenSpell,
             EnchantmentSpell,
             NotGeneric,
             MulticoloredSpell,

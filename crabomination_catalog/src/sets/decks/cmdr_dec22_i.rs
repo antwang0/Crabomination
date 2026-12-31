@@ -984,7 +984,7 @@ pub fn leapfrog() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![static_ab(
             "This creature has flying as long as you've cast an instant or sorcery spell this turn.",
-            StaticEffect::SelfHasKeywordIf {
+            StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Flying,
                 condition: Predicate::InstantsOrSorceriesCastThisTurnAtLeast {
                     who: PlayerRef::You,
@@ -1968,10 +1968,13 @@ pub fn chainers_torment() -> CardDefinition {
                                 )
                             },
                         ),
-                        Effect::DealDamageFrom {
-                            source: Selector::LastCreatedToken,
-                            to: Selector::You,
-                            amount: Value::XFromCost,
+                        Effect::ForEach {
+                            selector: Selector::LastCreatedToken,
+                            body: Box::new(Effect::DealDamageFrom {
+                                source: Selector::TriggerSource,
+                                to: Selector::You,
+                                amount: Value::XFromCost,
+                            }),
                         },
                     ])),
                 },
@@ -2418,7 +2421,7 @@ pub fn blazethorn_scarecrow() -> CardDefinition {
     let while_you_have = |description, color, keyword| {
         static_ab(
             description,
-            StaticEffect::SelfHasKeywordIf {
+            StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword,
                 condition: Predicate::SelectorExists(each(yours(R::Creature.and(R::HasColor(color))))),
             },

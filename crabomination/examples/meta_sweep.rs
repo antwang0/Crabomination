@@ -19,6 +19,10 @@
 //!   meta_sweep command  ... or a commander from the command zone (CR 903.8)
 //!   meta_sweep flashback, free  ... or from the graveyard with flashback, or
 //!                       without paying its mana cost as an effect resolves
+//!   meta_sweep escaped, plotted  ... or by an escape, or plotted
+//!                       (`WATCHED=1`, for any of these: among permanents that
+//!                       hear, tax and discount what is cast and aimed;
+//!                       `landed`, `minted`: what enters)
 //!   meta_sweep blink    a source that left and came back in response is a new
 //!                       object: the same as one back afterwards (CR 400.7)
 //!   meta_sweep blinksubj  ... so is the permanent that entered
@@ -38,7 +42,28 @@
 //!                       (CR 613.1f)
 //!   meta_sweep landed   cast (X = 0) or played, a permanent enters as one put onto
 //!                       the battlefield does; "if you cast it" differs rightly
+//!   meta_sweep doubled  a keyword printed twice, printed and given, or given
+//!                       twice, is two instances (CR 113.2c; one row an event)
+//!   meta_sweep second   what a static changes that a second copy doesn't change
+//!                       again: leads, where the first found wins
+//!   meta_sweep guised   beside a bestowed, an impending and a reconfigured
+//!                       creature, a card plays as beside three printed so
+//!   meta_sweep unbotted  castable from the hand, and no play of a pod's bot
+//!   meta_sweep shunned   a way of playing it that is offered to a person and never weighed by one
+//!   meta_sweep spurned   a zone a permission opens that a bot with nothing else to do plays nothing from
+//!   meta_sweep hoarded   the one card in hand, castable, that its bot has not cast two rounds of the table later
+//!   meta_sweep sided     whose things a pod's bot aims its casts at
+//!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
+//!                       sacrificed leaves what a destroyed one does
+//!   meta_sweep raised, flickered  ... or from the graveyard, or exiled and back
 //!   meta_sweep minted   a token copy enters and lives as the card does (CR 707.2)
+//!   meta_sweep mimicked  ... and so does a Clone that enters as a copy of it, cast or put there (CR 707.5)
+//!   meta_sweep homecoming  a card returned transformed is one printed as its back that enters (CR 712.14)
+//!   meta_sweep faced     a back, Adventure, Omen or right half cast as itself is a card printed as it alone (CR 712.8b)
+//!   meta_sweep doorway   a permanent treats an arrival alike however it came: put there, cast, a token copy (CR 603.6a, 614.12)
+//!   meta_sweep struck    damage is damage, in combat or by an effect, but for a card that says "combat" (CR 120.2)
+//!   meta_sweep conferred, baked, armed  abilities another permanent gives, or an effect gave, or an Equipment, do what printed ones do (CR 113.1a)
+//!   meta_sweep emblemed, spelled  an emblem's trigger, or one set up for the turn, does what an enchantment's does (CR 114.4, 603.7a)
 //!   meta_sweep recopied  ... and a copy of a copy as a copy of the card does
 //!   meta_sweep touched   ... and nothing done to the original shows on it
 //!   meta_sweep theirs   seat 0's permanent changes nothing for seat 1's own
@@ -57,6 +82,9 @@
 //!   meta_sweep thinned  a seat gone in response counts as one gone before
 //!   meta_sweep vain     an object whose every target left with its seat does
 //!                       nothing (CR 608.2b)
+//!   meta_sweep aimed    a headless seat's one target is on the side it should be:
+//!                       no legal target of the other side leaves it better off
+//!   meta_sweep idle     ... and the ones that show nothing yet, by the side they took
 //!   meta_sweep faded    ... and what it did "this turn" ends though they left
 //!                       (CR 800.4k)
 //!   meta_sweep midway   a seat that leaves in the middle of a combat leaves the
@@ -67,6 +95,10 @@
 //!   meta_sweep nextslot  ... and so are those a person is asked for after the first
 //!   meta_sweep paid     what a person gives up to pay a cost, with something else
 //!                       that would have done, they were asked for (CR 601.2h)
+//!   meta_sweep priced   the printed cost, to the pip, is enough, and one mana less
+//!                       isn't (CR 601.2f)
+//!   meta_sweep lapsed   a turn after a spell or ability what is still in play is
+//!                       what it was, if the text speaks of a turn (CR 514.2)
 //!   meta_sweep singled  with everyone asked and two of everything, what befalls
 //!                       one twin and not the other was a target or a choice
 //!                       (CR 608.2d)
@@ -80,12 +112,119 @@
 //!                       (CR 613.1)
 //!   meta_sweep keyed, abled  ... and so does one whose creatures were given eight
 //!                       keywords, or an activated and a triggered ability
+//!   meta_sweep shifted  to a card that names a creature type, a changeling is one (CR 702.73a)
+//!   meta_sweep animated  an artifact that became a creature is one, as if printed so (CR 205.1b); in a graveyard it isn't
+//!   meta_sweep deeds     what each event changes, a listing for `scripts/audit_same_text.py`
+//!   meta_sweep stilled   ... and one that stopped being a creature is none
+//!   meta_sweep sized, grown, hueless, grounded  ... every creature 5/5, or 4 bigger, or without flying; everything colorless
+//!   meta_sweep turned   a permanent that transformed is one printed as its back (CR 712.8d)
+//!   meta_sweep anew, nextday  what was used or triggered on an earlier turn is there again on this one (CR 602.5b)
+//!   meta_sweep shut     no ability of it can be activated past a Null Rod, a Pithing Needle, split second .. (CR 602.5a)
+//!   meta_sweep fees     what makes activated abilities dearer, or cheaper, is asked of equip, crew and cycling too (CR 118.7)
+//!   meta_sweep barred   whichever way it is cast, a rule about casting is asked: a name forbidden, one spell a turn, {1} more, three at least
+//!   meta_sweep labelled  ... and the price it is offered at is the price it takes (CR 601.2f)
+//!   meta_sweep tagged   ... and so is the price of a permanent's ability (CR 602.2b)
+//!   meta_sweep offered  ... and what the engine takes from a seat is offered to a person (CR 601.2)
+//!   meta_sweep permits  ... the other cards it lets a seat play among them, in any zone (CR 601.3e)
+//!   meta_sweep ways     what is done as a cost, by a state-based action or out of another zone is heard all the same (CR 118.12)
+//!   meta_sweep minus    power below 0 counts as 0 (CR 107.1b)
+//!   meta_sweep snuffed  a triggered ability that was countered did nothing (CR 701.6a)
+//!   meta_sweep nogain, nolife, nocounter, nodraw, onedraw, nograve, caged, uncast,
+//!     alltapped, nosearch, onespell, myturn, nodamage, nosac, lasting, nodiscard,
+//!     notheft, nountap, noland, fromhand, attime, hushed,
+//!     endless, taxed, humbled, angels, factory, agent, hexed,
+//!     barren, ghosts  a rule of the
+//!                       table no card gets round (Leyline of Punishment, Platinum
+//!                       Emperion, Solemnity, ...: CR 101.2); `scripts/lock_rows.py`
+//!                       leaves out the rows the card's text explains
+//!   meta_sweep twotokens, twocounters, twodamage, twolife  ... and one that doubles
+//!                       what happens doubles all of it (CR 614.1)
+//!   meta_sweep whole    with permanents under other players' control, every card is in
+//!                       one place, a zone of its owner's (CR 400.3)
+//!   meta_sweep settled  ... and the state-based actions find nothing more to do
+//!   meta_sweep leak     no seat's view names a card hidden from it
+//!   meta_sweep ally     two against two, a card that speaks of opponents alone does
+//!                       nothing to its controller's teammate (CR 102.3)
+//!   meta_sweep reloaded  a game saved and loaded, with the ability on the stack and
+//!                       again after it, plays on as it would have
+//!   meta_sweep interrupted  ... and with everyone asked, before each answer
+//!   meta_sweep lent     a permanent taken and given back is what it was
+//!   meta_sweep rephased  ... and so is one that phased out and in (CR 702.26d)
+//!   meta_sweep oneless  two of it, one of them gone, are one of it
+//!   meta_sweep ordered  a creature there before it and one after are alike (CR 611.3a)
+//!   meta_sweep echoed   a copy of its ability is the ability once more (CR 707.10)
+//!   meta_sweep annulled  a countered spell did nothing (CR 701.6a)
+//!   meta_sweep traded   a card of seat 1's that set off seat 0's trigger, and is seat 0's before it
+//!                       resolves: "that player" is seat 1 all the same (CR 608.2h)
+//!   meta_sweep cremated, risen  a creature's own "when this dies" though its card was exiled, or raised by
+//!                       seat 1, in response (CR 113.7a)
+//!   meta_sweep unspelled  a trigger off a cast though the spell was countered in response (CR 608.2h)
+//!   meta_sweep vanished  ... or in exile by then
+//!   meta_sweep onloan   a spell of seat 1's that seat 0 casts does what seat 0's own would (CR 109.5)
+//!   meta_sweep siege    an attack on a planeswalker is an attack (CR 508.1)
+//!   meta_sweep denied   `LOCK=nodamage`: what is left of a card where a lock (above) stops a part of it; to be read
+//!   meta_sweep strangers  cards another permanent exiled are nothing to this one (CR 607.2a)
+//!   meta_sweep buried   with everything exiled that would be put into a graveyard, "destroyed", "milled"
+//!                       and "discarded this way" count the same (CR 614.6)
+//!   meta_sweep batched  two die, enter, are discarded .. by one effect as by two in a row, but for "one or more" (CR 603.2c)
+//!   meta_sweep paired   ... or the source and another, whichever is named first (CR 603.6a, 603.10a)
+//!   meta_sweep tokened  what dies is a token: only "nontoken", "token" and "card" care
+//!   meta_sweep orphaned, resold  what it did goes on though the source is exiled, or sold, afterwards (CR 603.7c)
+//!   meta_sweep offturn  an instant or ability on the next seat's turn does what it does on its controller's
+//!   meta_sweep infected  printed with infect, what it damages gets poison or -1/-1 counters: a row lost the source
+//!   meta_sweep warded   creatures with protection from everything take no damage, and are no matter to what doesn't target
+//!   meta_sweep interposed  another's ability resolving above it changes nothing "this way", "that much" or "the exiled card" mean
+//!   meta_sweep rested   a source destroyed in response stays in the graveyard (CR 400.7)
+//!   meta_sweep owed     what an activated ability costs, beside its text (`scripts/owed_rows.py`; CR 602.2b)
+//!   meta_sweep swept    two killed by one check of state-based actions are two destroyed at once (CR 704.3)
+//!   meta_sweep lastbreath  what killed it was heard first: a sorcery that hurts everyone (CR 603.2)
+//!   meta_sweep fallen   ... and combat damage dealt with the damage that killed it (CR 510.2)
+//!   meta_sweep twice    a trigger off an entry, a death, an attack or a land goes on the stack twice under its doubler (CR 603.2d)
+//!   meta_sweep enslaved  its controller's turn is another player's to play, and they are "you" all the same (CR 724)
+//!   meta_sweep merged, beneath  a blank creature mutated under it, or over it, and the pile does what it does (CR 730.2a)
+//!   meta_sweep coined   a permanent spell and its copy do what two casts do, but for "if you cast it" (CR 707.10f)
+//!   meta_sweep flashed  under a Vedalken Orrery, cast on the next seat's turn as on its controller's
+//!   meta_sweep legion   how often it triggers off one attacker, hit or block, and off two at once (`scripts/pair_rows.py`; CR 603.2c)
+//!   meta_sweep apnap    one event's triggers go on the stack in turn order, the active player's first (CR 603.3b)
+//!   meta_sweep wild     whatever legal answers a person gives, the engine takes them, no card is lost, and the questions end
+//!   meta_sweep midcast  kicked, bought back, entwined .. as an effect resolves, a spell does what it does so from the hand (CR 118.8)
+//!   meta_sweep halved   an object one of whose targets left does to the others what it would have (CR 608.2b)
+//!   meta_sweep carried  a play the client offers can be made, whichever targets are named as it asks (CR 601.2; `EV=die`: from the graveyard; `EV=upkeep`: abilities)
+//!   meta_sweep stacked  an ability activated twice, the first still on the stack, is the ability once and once more
+//!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
+//!   meta_sweep lit      what the engine would take, the client offers, and the reverse
+//!   meta_sweep worded   every question reads as one: words, not code, and a choice to make
+//!   meta_sweep told     what the card did, in words: `scripts/told_rows.py` reads it beside the text
+//!                       (`RICH=1`: on a full board, in a turn where much has happened; `EV=worn`: an
+//!                       Aura or Equipment, before and after it is on a 2/2)
+//!   meta_sweep nought   drawing no cards, dealing 0 damage, tapping what is tapped .. is no event (CR 119.8, 120.8, 701.26a)
+//!   meta_sweep yesterday  what was done earlier this turn matters no more than what was done on the last one, but for a card that speaks of the turn
+//!   meta_sweep renamed  by another name a card does the same (CR 201.5)
+//!   meta_sweep richer   everyone 13 life richer: only a card that speaks of life totals cares
+//!   meta_sweep spent    a tapped permanent hears what an untapped one does
+//!   meta_sweep secondcombat  an attack, and anything else, in the turn's second combat phase as in its first (CR 506.1)
+//!   meta_sweep pinned   a counter nobody names on every permanent: only what counts counters cares
+//!   meta_sweep unmoved  every permanent pumped by +0/+0: nothing cares (CR 613.4c)
+//!   meta_sweep declined  what a trigger does though every offer it makes is declined, against never having triggered: to be read
+//!   meta_sweep broke    "if you do" to one who says yes and has nothing to do it with, against never having triggered: to be read
+//!   meta_sweep regenerating  what dies through a regeneration shield (CR 701.19)
+//!   meta_sweep reprinted, restarted  whatever was done to it, a card in its owner's hand, or in a new game, is what is printed (CR 400.7, 728.2)
+//!   meta_sweep fresh, reentered, remanded  ... and nothing it was, was given or did is written on it any more, in a hand, back in play, or as a spell back in hand (CR 400.7)
+//!   meta_sweep newday   every field of the game called ".._this_turn", ".._eot" is empty as the next turn begins (CR 514.2)
+//!   meta_sweep rearranged, renumbered  hands held the other way round, and ids further on, change nothing (CR 402.3)
+//!   meta_sweep designated  it is day, and another seat is the monarch with the initiative: only a card that speaks of them cares
+//!   meta_sweep quickened  a noncreature permanent brought to life does what it did (CR 205.1b)
+//!   meta_sweep overtime  what is in play a turn later, that turn an extra one or after everyone else's ("until your next turn")
+//!   meta_sweep overheard  the same of cards discarded, exiled, milled, taken out of a graveyard and phased out
+//!   meta_sweep witnessed  how many batches a "one or more" watcher hears of what died, left and came, where more than one: to be read (CR 608.2c)
+//!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
-//! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
+//! `[PART=1/4] [EV=end,o-attack] [ASK=1] [TEXTS=1] [FACES=1] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
 //! `+` the second); `DBG=1` prints the stack. A row is a lead, not a bug: a
 //! source that counts itself, sacrifices itself or puts a counter on itself
-//! differs rightly. A minute or two in a debug build.
+//! differs rightly. `ASK=1` seats a person, whose triggers wait for their
+//! targets, where both runs would else be a headless seat's. `TEXTS=1`: only the cards a Commander game words otherwise; `FACES=1`: backs, Adventures and right halves. A minute or two in a debug build.
 
 // `every_simulating_binary_sets_mimalloc` keeps the list whole.
 #[cfg(feature = "mimalloc")]
@@ -97,16 +236,58 @@ use crabomination::catalog;
 use crabomination::decision::{AutoDecider, Decider, Decision, DecisionAnswer, PickValue};
 use crabomination::effect::{Effect, Selector};
 use crabomination::game::effects::EffectContext;
-use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Target, TurnStep};
+use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Target, TriggerPush, TurnStep};
 use crabomination::game::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+#[path = "meta_sweep_parts/twice.rs"]
+mod twice;
 #[path = "meta_sweep_parts/leave.rs"]
 mod leave;
 #[path = "meta_sweep_parts/aim.rs"]
 mod aim;
 #[path = "meta_sweep_parts/printed.rs"]
 mod printed;
+#[path = "meta_sweep_parts/price.rs"]
+mod price;
+#[path = "meta_sweep_parts/locks.rs"]
+mod locks;
+#[path = "meta_sweep_parts/whole.rs"]
+mod whole;
+#[path = "meta_sweep_parts/reload.rs"]
+mod reload;
+#[path = "meta_sweep_parts/undo.rs"]
+mod undo;
+#[path = "meta_sweep_parts/told.rs"]
+mod told;
+#[path = "meta_sweep_parts/subject.rs"]
+mod subject;
+#[path = "meta_sweep_parts/together.rs"]
+mod together;
+#[path = "meta_sweep_parts/wild.rs"]
+mod wild;
+#[path = "meta_sweep_parts/other_ways.rs"]
+mod other_ways;
+#[path = "meta_sweep_parts/partly.rs"]
+mod partly;
+#[path = "meta_sweep_parts/carried.rs"]
+mod carried;
+#[path = "meta_sweep_parts/states.rs"]
+mod states;
+#[path = "meta_sweep_parts/ways.rs"]
+mod ways;
+#[path = "meta_sweep_parts/copies.rs"]
+mod copies;
+#[path = "meta_sweep_parts/nought.rs"]
+mod nought;
+#[path = "meta_sweep_parts/bench_types.rs"]
+mod bench_types;
+#[path = "meta_sweep_parts/earlier.rs"]
+mod earlier;
+#[path = "meta_sweep_parts/arrangements.rs"]
+mod arrangements;
+#[path = "meta_sweep_parts/refusals.rs"]
+mod refusals;
 
 #[derive(Clone)]
 struct Yes;
@@ -157,6 +338,8 @@ fn board_of(n: usize, def: &CardDefinition, rot: usize, on_bf: bool) -> Board {
 }
 
 thread_local! {
+    /// `interrupted`: the game is saved and loaded before each answer.
+    static RELOAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The targets the headless run of `asked` chose, taken as they are asked for.
     static AIMS: std::cell::RefCell<Vec<Target>> = const { std::cell::RefCell::new(Vec::new()) };
     /// Is `OFFERED` kept? (Printing every question is slow.)
@@ -170,8 +353,19 @@ thread_local! {
 /// Answers every open question as the headless seat would.
 fn answer(g: &mut GameState) -> Option<()> {
     for _ in 0..100 {
+        if g.pending_decision.is_none() { return Some(()); }
+        one_answer(g)?;
+    }
+    REFUSED.set(Some(format!("asks without end: {:?}", g.pending_decision.as_ref().map(|p| &p.decision))));
+    None
+}
+
+fn one_answer(g: &mut GameState) -> Option<()> {
+    {
+        if g.pending_decision.is_some() && RELOAD.get() { reload::put_away(g)?; }
         let Some(pd) = &g.pending_decision else { return Some(()) };
         let d = pd.decision.clone();
+        if undo::READING.get() { undo::read(&d); }
         // Whatever shape the question takes, its objects print as `CardId(n)`.
         if SINGLED.get() {
             let asked = format!("{d:?}");
@@ -180,6 +374,7 @@ fn answer(g: &mut GameState) -> Option<()> {
         }
         let aimed = |id: &CardId| AIMS.with_borrow(|a| a.contains(&Target::Permanent(*id)));
         let a = match &d {
+            d if wild::answering() => wild::answer_of(d),
             Decision::ChooseTarget { legal, .. } => {
                 match AIMS.with_borrow_mut(|a| a.iter().position(|t| legal.contains(t)).map(|i| a.remove(i))) {
                     Some(t) => DecisionAnswer::Target(t),
@@ -211,8 +406,7 @@ fn answer(g: &mut GameState) -> Option<()> {
             return None;
         }
     }
-    REFUSED.set(Some(format!("asks without end: {:?}", g.pending_decision.as_ref().map(|p| &p.decision))));
-    None
+    Some(())
 }
 
 /// One priority pass, and the answers around it.
@@ -319,7 +513,9 @@ fn fire(b: &mut Board, ev: &str) -> Option<Option<CardId>> {
                 g.battlefield.iter().find(|c| c.controller == me && c.definition.name == "Serra Angel")?.id
             } else if g.battlefield_find(b.src)?.definition.is_creature() { b.src } else { g.battlefield_find(b.src)?.attached_to? };
             g.step = TurnStep::DeclareAttackers;
-            g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: body, target: AttackTarget::Player(foe) }])).ok()?;
+            let mut all = vec![body];
+            if told::rich() { all.extend(g.battlefield.iter().filter(|c| c.controller == me && c.id != body && !c.tapped && matches!(c.definition.name, "Avian Changeling" | "Universal Automaton")).map(|c| c.id)); }
+            g.perform_action(GameAction::DeclareAttackers(all.into_iter().map(|attacker| Attack { attacker, target: AttackTarget::Player(foe) }).collect())).ok()?;
             if ev == "damage" {
                 if !drain(g) { return None; }
                 for _ in 0..40 { if g.step == TurnStep::CombatDamage || g.step == TurnStep::PostCombatMain { break; } pass(g)?; }
@@ -368,10 +564,17 @@ fn base() -> &'static Board {
     B.get_or_init(|| board(&catalog::grizzly_bears(), 0, false))
 }
 
-/// The shared board plus `def` on seat 0's battlefield.
-fn with(def: &CardDefinition, ev: &str) -> Board {
-    let b = base();
+/// The shared board plus `def`.
+fn with(def: &CardDefinition, ev: &str) -> Board { place(base(), def, ev) }
+
+/// `b` plus `def` on seat 0's battlefield.
+fn place(b: &Board, def: &CardDefinition, ev: &str) -> Board {
     let mut g = b.g.clone();
+    // `ASK=1`: a person sits in seat 0, and is asked.
+    static ASK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ASK.get_or_init(|| std::env::var_os("ASK").is_some()) { g.players[b.me].wants_ui = true; }
+    // `ASK=2`: one who pays by hand too, as at the client.
+    if std::env::var("ASK").is_ok_and(|a| a == "2") { g.players[b.me].manual_mana = true; }
     g.decider = Box::new(Yes);
     if ev == "etb" {
         let src = g.add_card_to_hand(b.me, def.clone());
@@ -772,10 +975,27 @@ fn after(b: &mut Board, ev: &str) -> Option<()> {
     Some(())
 }
 
+/// Permanents that hear, double, tax and grow what enters.
+fn watch_entries(g: &mut GameState, seat: [usize; N]) {
+    use catalog as c;
+    let mine: [Card; 9] = [
+        c::impact_tremors, c::hardened_scales, c::panharmonicon, c::soul_warden, c::tireless_tracker, c::lotus_cobra,
+        c::setessan_champion, c::corpse_knight, c::good_fortune_unicorn,
+    ];
+    let theirs: [Card; 3] = [c::authority_of_the_consuls, c::suture_priest, c::blind_obedience];
+    for (seat, cards) in [(seat[0], &mine[..]), (seat[1], &theirs[..])] {
+        for card in cards {
+            let id = g.add_card_to_battlefield(seat, card());
+            g.clear_sickness(id);
+        }
+    }
+}
+
 /// The card resolves (or is played), or an effect puts it there.
 fn landed(def: &CardDefinition) -> Option<Vec<String>> {
     let run = |cast: bool| {
         let mut b = with(def, "etb");
+        if std::env::var_os("WATCHED").is_some() { watch_entries(&mut b.g, b.seat); }
         for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
         if cast {
             let play = if def.is_land() { GameAction::PlayLand(b.src) } else {
@@ -795,12 +1015,87 @@ fn landed(def: &CardDefinition) -> Option<Vec<String>> {
     diff(run(false)?, run(true)?)
 }
 
+/// Permanents that hear a death, and what the creature had on it.
+fn watch_deaths(g: &mut GameState, seat: [usize; N]) {
+    use catalog as c;
+    let mine: [Card; 7] = [c::blood_artist, c::zulaport_cutthroat, c::grim_haruspex, c::syr_konrad_the_grim, c::pitiless_plunderer, c::the_ozolith, c::fecundity];
+    let theirs: [Card; 2] = [c::blood_artist, c::yahenni_undying_partisan];
+    for (seat, cards) in [(seat[0], &mine[..]), (seat[1], &theirs[..])] {
+        for card in cards {
+            let id = g.add_card_to_battlefield(seat, card());
+            g.clear_sickness(id);
+        }
+    }
+}
+
+/// Destroyed, or dead of damage, of having no toughness left, or sacrificed.
+fn perished(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
+    use crabomination::effect::{Duration, Value};
+    if !def.is_creature() { return None; }
+    let run = |other: bool| {
+        let mut b = with(def, "die");
+        watch_deaths(&mut b.g, b.seat);
+        b.g.battlefield_find_mut(b.src)?.add_counters(CounterType::PlusOnePlusOne, 2);
+        b.g.computed_permanent(b.src)?;
+        let what = || Selector::Target(0);
+        let effect = match how {
+            _ if !other => Effect::Destroy { what: what() },
+            "burnt" => Effect::DealDamage { to: what(), amount: Value::Const(99) },
+            "shrunk" => Effect::PumpPT { what: what(), power: Value::ZERO, toughness: Value::Const(-99), duration: Duration::EndOfTurn },
+            _ => Effect::SacrificeSelected { what: what() },
+        };
+        let e = b.g.resolve_effect(&effect, &EffectContext::for_spell(b.me, Some(Target::Permanent(b.src)), 0, 0)).ok()?;
+        b.g.dispatch_triggers_for_events(&e);
+        let e = b.g.check_state_based_actions();
+        b.g.dispatch_triggers_for_events(&e);
+        if !drain(&mut b.g) { return None; }
+        let mut out = digest(&b.g, &b.seat, &[]);
+        out.push(portrait(&b.g, b.src));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// Put onto the battlefield from the hand, or raised from the graveyard, or exiled and returned.
+fn raised(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
+    let run = |other: bool| {
+        let mut b = with(def, "etb");
+        if std::env::var_os("WATCHED").is_some() { watch_entries(&mut b.g, b.seat); }
+        let ctx = EffectContext::for_spell(b.me, Some(Target::Permanent(b.src)), 0, 0);
+        let this = || Selector::Target(0);
+        if !other {
+            arrive(&mut b.g, b.me, b.src)?;
+        } else {
+            let (i, me) = (b.g.players[b.me].hand.iter().position(|c| c.id == b.src)?, b.me);
+            let card = b.g.players[me].hand.remove(i);
+            let effect = if how == "raised" {
+                b.g.players[me].graveyard.push(card);
+                let to = crabomination::effect::ZoneDest::Battlefield { controller: crabomination::effect::PlayerRef::You, tapped: false };
+                Effect::Move { what: this(), to }
+            } else {
+                b.src = b.g.add_card_to_battlefield(me, def.clone());
+                Effect::ExileAndReturnUnderYourControl { what: this() }
+            };
+            let ctx = EffectContext { targets: vec![Target::Permanent(b.src)], ..ctx };
+            let e = b.g.resolve_effect(&effect, &ctx).ok()?;
+            b.g.dispatch_triggers_for_events(&e);
+            b.g.check_state_based_actions();
+        }
+        if !drain(&mut b.g) { return None; }
+        let mut out = digest(&b.g, &b.seat, &[b.src]);
+        out.push(portrait(&b.g, b.src));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}
+
 /// The card enters, or a token copy of it does; then `ev`.
 fn minted(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     let run = |token: bool| {
         let b = base();
         let mut g = b.g.clone();
         g.decider = Box::new(Yes);
+        if std::env::var_os("WATCHED").is_some() { watch_entries(&mut g, b.seat); }
         let model = g.add_card_to_battlefield(b.me, def.clone());
         let known: Vec<CardId> = g.battlefield.iter().map(|c| c.id).collect();
         let src = if token {
@@ -905,15 +1200,41 @@ fn copied_twice(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>
     }
 }
 
+/// `cast` at the targets a headless seat picks, or at none where the spell names none and the guess is refused.
+fn aimed_or_not(b: &Board, def: &CardDefinition, cast: impl Fn(Option<Target>, Vec<Target>) -> GameAction) -> GameAction {
+    let (target, more) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
+    let mut probe = b.g.clone();
+    if target.is_none() || probe.perform_action(cast(target.clone(), more.clone())).is_ok() { cast(target, more) } else { cast(None, vec![]) }
+}
+
+/// Permanents that hear, tax, and discount what is cast and what it aims at.
+fn watch(b: &mut Board) {
+    use catalog as c;
+    let mine: [Card; 6] = [c::archmage_emeritus, c::gisa_the_hellraiser, c::up_the_beanstalk, c::guttersnipe, c::battlefield_thaumaturge, c::killian_ink_duelist];
+    let theirs: [Card; 5] = [c::terror_of_the_peaks, c::hinata_dawn_crowned, c::thalia_guardian_of_thraben, c::eidolon_of_the_great_revel, c::kopala_warden_of_waves];
+    for (seat, cards) in [(b.seat[0], &mine[..]), (b.seat[1], &theirs[..])] {
+        for card in cards {
+            let id = b.g.add_card_to_battlefield(seat, card());
+            b.g.clear_sickness(id);
+        }
+    }
+}
+
 /// The spell cast from the hand, and from exile by "you may cast that card".
 fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
     if def.is_land() { return None; }
+    // Modes named as it is cast: the plain hand cast names one, an engine's cast what it should.
+    if ["Spree", "Tiered", "ChooseMode", "Escalate"].iter().any(|m| format!("{:?}", def.effect).starts_with(m)) { return None; }
     // An X is 0 without paying, and a permanent has no flashback.
-    if how == "free" && def.cost.has_x() || how == "flashback" && def.is_permanent() { return None; }
+    if matches!(how, "free" | "plotted") && def.cost.has_x() || how == "flashback" && def.is_permanent() { return None; }
     let legend = def.supertypes.contains(&crabomination::card::Supertype::Legendary) && def.is_creature();
     if how == "command" && !legend { return None; }
     let run = |exiled: bool| {
         let mut b = with(def, "etb");
+        if std::env::var_os("WATCHED").is_some() { watch(&mut b); }
+        if how == "escaped" { b.g.add_card_to_battlefield(b.me, catalog::underworld_breach()); }
+        // What the escape exiles, there for it alone.
+        let fuel: Vec<CardId> = if exiled && how == "escaped" { (0..3).map(|_| b.g.add_card_to_graveyard(b.me, catalog::ornithopter())).collect() } else { vec![] };
         if how == "command" {
             // Its owner's commander either way: "if you control your commander".
             b.g.players[b.me].commanders.push(b.src);
@@ -923,8 +1244,8 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
             let card = b.g.players[b.me].hand.remove(i);
             b.g.players[b.me].command.push(card);
             for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
-            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
-            let cast = GameAction::CastFromCommandZone { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2), alternative: false, pitch_card: None };
+            let cast = |target, additional_targets| GameAction::CastFromCommandZone { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2), alternative: false, pitch_card: None };
+            let cast = aimed_or_not(&b, def, cast);
             if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
         } else if exiled && how == "flashback" {
             let ctx = EffectContext::for_spell(b.me, None, 0, 0);
@@ -933,8 +1254,22 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
             b.g.resolve_effect(&Effect::Move { what: what(), to }, &ctx).ok()?;
             b.g.resolve_effect(&Effect::GrantFlashbackThisTurn { what: what() }, &ctx).ok()?;
             for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
-            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
-            let cast = GameAction::CastFlashback { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            let cast = |target, additional_targets| GameAction::CastFlashback { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            let cast = aimed_or_not(&b, def, cast);
+            if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
+        } else if exiled && matches!(how, "escaped" | "plotted") {
+            let ctx = EffectContext::for_spell(b.me, None, 0, 0);
+            let what = || Selector::ExactObjects(vec![b.src]);
+            let to = if how == "plotted" { crabomination::effect::ZoneDest::Exile } else { crabomination::effect::ZoneDest::Graveyard };
+            b.g.resolve_effect(&Effect::Move { what: what(), to }, &ctx).ok()?;
+            for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
+            let (card_id, mode, x_value) = (b.src, None, Some(2));
+            let cast = |target, additional_targets| match how {
+                "plotted" => GameAction::CastPlotted { card_id, target, additional_targets, mode, x_value },
+                _ => GameAction::CastEscape { card_id, exile_cards: fuel.clone(), target, additional_targets, mode, x_value },
+            };
+            if how == "plotted" { b.g.plotted_cards.insert(b.src); }
+            let cast = aimed_or_not(&b, def, cast);
             if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
         } else if exiled && how == "free" {
             let ctx = EffectContext::for_spell(b.me, None, 0, 0);
@@ -967,16 +1302,16 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
             };
             b.g.resolve_effect(&may, &ctx).ok()?;
             for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
-            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
-            let cast = GameAction::CastFromZoneWithoutPaying { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            let cast = |target, additional_targets| GameAction::CastFromZoneWithoutPaying { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            let cast = aimed_or_not(&b, def, cast);
             if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
         } else {
             cast_me(&mut b)?;
         }
         if !drain(&mut b.g) { return None; }
         // The spell itself goes to exile after a flashback, and mana stays.
-        let skip = if how == "flashback" { vec![b.src] } else { vec![] };
-        if how == "free" { for p in &mut b.g.players { p.mana_pool = Default::default(); } }
+        let skip = match how { "flashback" => vec![b.src], "escaped" => fuel, _ => vec![] };
+        if matches!(how, "free" | "plotted") { for p in &mut b.g.players { p.mana_pool = Default::default(); } }
         Some(digest(&b.g, &b.seat, &skip))
     };
     let (hand, there) = (run(false)?, run(true)?);
@@ -1232,32 +1567,227 @@ fn rotated(def: &CardDefinition, ev: &str, rot: usize) -> Option<Vec<String>> {
 }
 
 thread_local! {
+    /// Where the last panic was.
+    static PANICKED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     static EV: Vec<&'static str> = std::env::var("EV").map_or(vec![], |v| v.leak().split(',').collect());
 }
+
+/// The back, flipped, Adventure, Omen, prepared and right halves of `def`, each as a card of its own.
+fn other_faces(def: &CardDefinition) -> Vec<CardDefinition> {
+    let half = |name: &'static str, cost: &crabomination::mana::ManaCost, types: &[crabomination::card::CardType], effect: &Effect| CardDefinition {
+        name,
+        cost: cost.clone(),
+        card_types: types.to_vec(),
+        effect: effect.clone(),
+        ..Default::default()
+    };
+    let mut out: Vec<CardDefinition> = [def.back_face.as_deref(), def.flip_face.as_deref(), def.prepare_spell.as_deref()].into_iter().flatten().cloned().collect();
+    out.extend([&def.adventure, &def.omen].into_iter().flatten().map(|a| half(a.name, &a.cost, &a.card_types, &a.effect)));
+    out.extend(def.split.iter().map(|s| half(def.name, &s.right.cost, &s.right.card_types, &s.right.effect)));
+    out
+}
+
+/// The relations a card without an ability can break too. (One a line: two sessions add to it at once.)
+const EVERY_CARD: &[&str] = &[
+    "doubled",
+    "unbotted",
+    "sided",
+    "shunned",
+    "hoarded",
+    "guised",
+    "second",
+    "abled",
+    "agree",
+    "aimed",
+    "ally",
+    "anew",
+    "animated",
+    "deeds",
+    "stilled",
+    "annulled",
+    "arted",
+    "asked",
+    "astray",
+    "barred",
+    "labelled",
+    "tagged",
+    "offered",
+    "permits",
+    "spurned",
+    "blinktgt",
+    "buried",
+    "carried",
+    "coined",
+    "command",
+    "crowned",
+    "denied",
+    "enslaved",
+    "faded",
+    "fizzle",
+    "fees",
+    "escaped",
+    "flashback",
+    "flashed",
+    "free",
+    "flickered",
+    "plotted",
+    "raised",
+    "burnt",
+    "shrunk",
+    "given",
+    "grounded",
+    "grown",
+    "halved",
+    "hueless",
+    "huge",
+    "idle",
+    "infected",
+    "interposed",
+    "interrupted",
+    "keyed",
+    "landed",
+    "lapsed",
+    "leak",
+    "left",
+    "lit",
+    "midcast",
+    "mimicked",
+    "homecoming",
+    "fresh",
+    "reentered",
+    "remanded",
+    "faced",
+    "minted",
+    "minus",
+    "nextday",
+    "newday",
+    "rearranged",
+    "renumbered",
+    "designated",
+    "quickened",
+    "overtime",
+    "overheard",
+    "witnessed",
+    "nextslot",
+    "offturn",
+    "onloan",
+    "orphaned",
+    "owed",
+    "paid",
+    "person",
+    "pinned",
+    "priced",
+    "recopied",
+    "refused",
+    "regenerating",
+    "reloaded",
+    "reprinted",
+    "restarted",
+    "resold",
+    "renamed",
+    "rested",
+    "returned",
+    "richer",
+    "rot",
+    "settled",
+    "shed",
+    "shifted",
+    "shut",
+    "singled",
+    "sized",
+    "snuffed",
+    "stacked",
+    "strangers",
+    "swamped",
+    "sworn",
+    "textless",
+    "thinned",
+    "tinted",
+    "told",
+    "touched",
+    "turned",
+    "twin",
+    "typed",
+    "unveiled",
+    "vain",
+    "veiled",
+    "warded",
+    "whole",
+    "wild",
+    "ways",
+    "worded",
+    "yesterday",
+    "zone",
+];
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mode = a[1].clone();
     let only = a.get(2).cloned().filter(|s| !s.is_empty());
-    std::panic::set_hook(Box::new(|_| {}));
+    std::panic::set_hook(Box::new(|p| PANICKED.set(p.location().map_or(String::new(), |l| format!("{}:{}", l.file(), l.line())))));
     let defs: Vec<_> = crabomination::catalog::sets::all_factories::all_catalog_card_factories().collect();
+    // `costs`: each activated ability's row as the client shows it (`scripts/cost_rows.py`).
+    if mode == "costs" {
+        for def in defs.iter().map(|f| f()) {
+            for (face, d) in std::iter::once(&def).chain(def.back_face.as_deref()).enumerate() {
+                for (i, a) in d.activated_abilities.iter().enumerate() {
+                    let [cost, gate, effect] = crabomination::server::view::ability_words(a, d);
+                    println!("{}\t{face}.{i}\t{cost}\t{gate}\t{}\t{effect}", def.name, a.condition.as_ref().map_or(String::new(), |c| format!("{c:?}")));
+                }
+                for (i, t) in d.triggered_abilities.iter().enumerate() {
+                    println!("{}\t{face}.t{i}\t{}\t\t{:?}\t", def.name, crabomination::server::view::trigger_text(t), t.event.filter);
+                }
+            }
+        }
+        return;
+    }
     let next = std::sync::atomic::AtomicUsize::new(0);
     let runs = std::sync::atomic::AtomicUsize::new(0);
     // `PART=1/4`: every fourth card, from the second.
     let (part, parts) = std::env::var("PART").ok()
         .and_then(|p| p.split_once('/').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))))
         .unwrap_or((0usize, 1usize));
-    std::thread::scope(|s| { for _ in 0..4 {
+    // `TRACE=1`: what runs, before it runs: the last name is the one that never came back.
+    let trace = std::env::var_os("TRACE").is_some();
+    // `TEXTS=1`: only the cards a Commander game words otherwise (`decks/commander_texts.rs`).
+    let texts = std::env::var_os("TEXTS").is_some();
+    // `FACES=1`: what else is printed on a card (its back, its Adventure, its right half ..), each as a card of its own.
+    let faces = std::env::var_os("FACES").is_some();
+    std::thread::scope(|s| { for _ in 0..if trace { 1 } else { 4 } {
         std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || loop {
             let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let Some(f) = defs.get(i) else { break };
             if i % parts != part { continue; }
             let def = f();
             if only.as_ref().is_some_and(|o| !o.split('|').any(|o| o == def.name)) { continue; }
+            // The boards are Commander games, and so is the card's text.
+            let def = match catalog::commander_text(&def) {
+                Some(text) => text,
+                None if texts => continue,
+                None => def,
+            };
+            for def in if faces { other_faces(&def) } else { vec![def] } {
             // The stand-ins differ at once or not at all: few events, one row a card.
             let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched");
             let evs = match mode.as_str() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
+                "conferred" | "baked" | "armed" => events().into_iter().chain(["gone", "left", "shot", "tapped"]).collect(),
+                "mimicked" => vec!["etb", "self", "gone", "upkeep", "attack", "act0", "die", "cast"],
+                "traded" | "vanished" => subject::DOINGS.to_vec(),
+                "cremated" | "risen" => vec!["die"],
+                "swept" => together::SWEEPS.to_vec(),
+                "lastbreath" => vec!["die"],
+                "batched" => [together::AT_ONCE, together::TWO_OF].concat(),
+                "legion" => vec!["attack", "o-attack", "hit", "o-hit", "blocked", "o-blocked"],
+                "paired" | "tokened" => together::AT_ONCE.to_vec(),
+                "strangers" => events().into_iter().chain(["dying"]).collect(),
+                "ways" => ways::events(),
+                "barred" | "labelled" => carried::ZONES.to_vec(),
+                "tagged" => vec!["upkeep"],
+                "permits" | "spurned" => vec!["upkeep", "etb", "damage", "act0", "act1", "act2"],
+                "shut" | "fees" | "offered" => vec!["upkeep", "etb", "die"],
+                "unspelled" => vec!["x spell", "creature", "artifact"],
+                "fresh" | "reentered" | "remanded" | "reprinted" | "restarted" | "newday" => vec!["etb", "self", "act0", "act1", "attack", "upkeep"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
                 _ => events(),
             };
@@ -1266,13 +1796,14 @@ fn main() {
             for ev in evs {
                 let perm = def.is_permanent();
                 if (ev != "self") && !perm { continue; }
-                if matches!(ev, "attack" | "damage" | "blocked" | "o-blocks") && !def.is_creature() && !def.is_aura() && !def.subtypes.artifact_subtypes.iter().any(|t| format!("{t:?}") == "Equipment") { continue; }
+                if mode != "legion" && matches!(ev, "attack" | "damage" | "blocked" | "o-blocks") && !def.is_creature() && !def.is_aura() && !def.subtypes.artifact_subtypes.iter().any(|t| format!("{t:?}") == "Equipment") { continue; }
                 if mode == "rot" && ev == "etb" { continue; }
                 // An Aura put there outside a resolution asks for its host unheard.
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !EVERY_CARD.contains(&mode.as_str()) && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1286,13 +1817,22 @@ fn main() {
                     "shed" => shed(&def, ev),
                     "blinktgt" => changed(&def, ev, "targets", "blink"),
                     "swiped" | "blank" | "phased" => if ev == "self" { None } else { changed(&def, ev, "source", &mode) },
-                    "zone" | "command" | "flashback" | "free" => if ev == "self" { zone(&def, &mode) } else { None },
+                    "zone" | "command" | "flashback" | "free" | "escaped" | "plotted" => if ev == "self" { zone(&def, &mode) } else { None },
                     "theirs" | "own" => if ev == "etb" { beside(&def, usize::from(mode == "theirs"), "") } else { None },
                     "muted" | "masked" | "gone" => match ev {
                         "etb" => beside(&def, 0, &mode),
                         "self" => beside(&def, 1, &mode),
                         _ => deaf(&def, ev, &mode),
                     },
+                    "burnt" | "shrunk" | "given" => if ev == "etb" { perished(&def, &mode) } else { None },
+                    "raised" | "flickered" => if ev == "etb" { raised(&def, &mode) } else { None },
+                    "doubled" => twice::doubled(&def, ev),
+                    "hoarded" => if ev == if perm { "etb" } else { "self" } { ways::hoarded(&def) } else { None },
+                    "shunned" => if ev == if perm { "etb" } else { "self" } { ways::shunned(&def) } else { None },
+                    "sided" => if ev == if perm { "etb" } else { "self" } { ways::sided(&def) } else { None },
+                    "unbotted" => if ev == if perm { "etb" } else { "self" } { ways::unbotted(&def) } else { None },
+                    "guised" => states::guised(&def, ev),
+                    "second" => if ev == "etb" { twice::second(&def) } else { None },
                     "quit" => leave::quit(&def, ev),
                     "parted" => leave::parted(&def, ev),
                     "returned" => if matches!(ev, "etb" | "self") { None } else { leave::returned(&def, ev) },
@@ -1302,18 +1842,118 @@ fn main() {
                     "crowned" => leave::crowned(&def, ev),
                     "midway" => if matches!(ev, "attack" | "o-attack") { leave::midway(&def, ev) } else { None },
                     "agree" => aim::agree(&def, ev),
+                    "aimed" => aim::aimed(&def, ev),
+                    "idle" => aim::idle(&def, ev),
                     "nextslot" => aim::next_slot(&def, ev),
                     "paid" => aim::paid(&def, ev),
+                    "priced" => price::priced(&def, ev),
+                    "lapsed" => price::lapsed(&def, ev),
                     "singled" => aim::singled(&def, ev),
                     "heard" => if ev == "self" { None } else { aim::heard(&def, ev) },
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
-                    "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" => printed::given(&def, ev, &mode),
+                    "shifted" => bench_types::shifted(&def, ev),
+                    "animated" => bench_types::animated(&def, ev, true),
+                    "deeds" => bench_types::deeds(&def, ev),
+                    "stilled" => bench_types::animated(&def, ev, false),
+                    "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "sized" | "grown" | "hueless" | "grounded" => printed::given(&def, ev, &mode),
+                    "turned" => if ev == "self" { None } else { states::turned(&def, ev) },
+                    "anew" | "nextday" => if matches!(ev, "etb" | "self") { None } else { states::anew(&def, ev, &mode) },
+                    "shut" => states::shut(&def, ev),
+                    "fees" => states::fees(&def, ev),
+                    "ways" => ways::ways(&def, ev),
+                    "minus" => states::minus(&def, ev),
+                    "snuffed" => states::snuffed(&def, ev),
+                    "whole" => whole::whole(&def, ev),
+                    "settled" => whole::settled(&def, ev),
+                    "leak" => whole::leak(&def, ev),
+                    "ally" => whole::ally(&def, ev),
+                    "reloaded" => reload::reloaded(&def, ev),
+                    "interrupted" => reload::interrupted(&def, ev),
+                    "lent" => if matches!(ev, "etb" | "self") { None } else { undo::lent(&def, ev) },
+                    "rephased" => if matches!(ev, "etb" | "self") { None } else { undo::rephased(&def, ev) },
+                    "oneless" => if matches!(ev, "etb" | "self") { None } else { undo::oneless(&def, ev) },
+                    "ordered" => if matches!(ev, "etb" | "self") { None } else { undo::ordered(&def, ev) },
+                    "echoed" => if ev == "self" { None } else { undo::echoed(&def, ev) },
+                    "traded" | "vanished" => subject::traded(&def, ev, &mode),
+                    "onloan" => if ev == "self" { subject::onloan(&def) } else { None },
+                    "siege" => if matches!(ev, "attack" | "o-attack") { subject::siege(&def, ev) } else { None },
+                    "cremated" | "risen" => subject::after_death(&def, &mode),
+                    "unspelled" => subject::unspelled(&def, ev),
+                    "denied" => locks::denied(&def, ev),
+                    "strangers" => subject::strangers(&def, ev),
+                    "batched" => together::batched(&def, ev),
+                    "paired" => together::paired(&def, ev),
+                    "tokened" => together::tokened(&def, ev),
+                    "orphaned" | "resold" => together::orphaned(&def, ev, &mode),
+                    "offturn" => together::offturn(&def, ev),
+                    "infected" => together::infected(&def, ev),
+                    "enslaved" => other_ways::enslaved(&def, ev),
+                    "merged" | "beneath" => other_ways::merged(&def, ev, mode == "beneath"),
+                    "coined" => if ev == "etb" { other_ways::coined(&def) } else { None },
+                    "flashed" => if ev == "etb" { other_ways::flashed(&def) } else { None },
+                    "wild" => wild::wild(&def, ev),
+                    "legion" => together::legion(&def, ev),
+                    "twice" => together::twice(&def, ev),
+                    "fallen" => together::fallen(&def, ev),
+                    "swept" => together::swept(&def, ev),
+                    "lastbreath" => together::last_breath(&def, ev),
+                    "apnap" => together::apnap(&def, ev),
+                    "owed" => together::owed(&def, ev),
+                    "rested" => together::rested(&def, ev),
+                    "interposed" => together::interposed(&def, ev),
+                    "warded" => together::warded(&def, ev),
+                    "midcast" => if ev == "self" { partly::midcast(&def) } else { None },
+                    "carried" => carried::carried(&def, ev),
+                    "barred" => carried::barred(&def, ev),
+                    "labelled" => carried::labelled(&def, ev),
+                    "tagged" => states::tagged(&def, ev),
+                    "offered" => states::offered(&def, ev),
+                    "permits" => states::permits(&def, ev),
+                    "spurned" => states::spurned(&def, ev),
+                    "halved" => partly::halved(&def, ev),
+                    "stacked" => partly::stacked(&def, ev),
+                    "buried" => subject::buried(&def, ev),
+                    "annulled" => if ev == "self" { undo::annulled(&def) } else { None },
+                    "refused" => undo::refused(&def, ev),
+                    "huge" => undo::huge(&def, ev),
+                    "lit" => undo::lit(&def, ev),
+                    "worded" => undo::worded(&def, ev),
+                    "told" => told::told(&def, ev),
+                    m if locks::MODES.contains(&m) => locks::locked(&def, ev, m),
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },
                     "textless" => if matches!(ev, "etb" | "self") { None } else { stands_for(&def, ev, &mode) },
                     "landed" => if ev == "etb" && !def.is_aura() { landed(&def) } else { None },
                     "recopied" | "touched" => if ev == "self" || def.is_aura() { None } else { copied_twice(&def, ev, &mode) },
+                    "nought" => if ev == "upkeep" { nought::nought(&def) } else { None },
+                    "homecoming" => if ev == "etb" { copies::homecoming(&def) } else { None },
+                    "doorway" => if ev == "upkeep" { copies::doorway(&def) } else { None },
+                    "struck" => if ev == "damage" || ev == "attack" && def.is_creature() { copies::struck(&def, ev) } else { None },
+                    "emblemed" | "spelled" => if matches!(ev, "etb" | "self") || ev.starts_with("act") || matches!(ev, "attack" | "damage" | "blocked" | "o-blocks") { None } else { copies::emblemed(&def, ev, &mode) },
+                    "conferred" | "baked" | "armed" => if ev == "self" || ev == "etb" && mode != "conferred" { None } else { copies::conferred(&def, ev, &mode) },
+                    "faced" => if ev == "self" { copies::faced(&def) } else { None },
+                    "mimicked" => copies::mimicked(&def, ev),
+                    "declined" => refusals::declined(&def, ev),
+                    "broke" => refusals::broke(&def, ev),
+                    "regenerating" => refusals::regenerating(&def, ev),
+                    "reprinted" | "restarted" => refusals::reprinted(&def, ev, &mode),
+                    "fresh" | "reentered" | "remanded" => refusals::fresh(&def, ev, &mode),
+                    "newday" => refusals::newday(&def, ev),
+                    "rearranged" => arrangements::rearranged(&def, ev),
+                    "renumbered" => arrangements::renumbered(&def, ev),
+                    "designated" => arrangements::designated(&def, ev),
+                    "quickened" => arrangements::quickened(&def, ev),
+                    "overtime" => arrangements::overtime(&def, ev),
+                    "overheard" => arrangements::overheard(&def, ev),
+                    "witnessed" => arrangements::witnessed(&def, ev),
+                    "yesterday" => earlier::yesterday(&def, ev),
+                    "renamed" => earlier::renamed(&def, ev),
+                    "richer" => earlier::richer(&def, ev),
+                    "spent" => earlier::spent(&def, ev),
+                    "secondcombat" => earlier::second_combat(&def, ev),
+                    "pinned" => earlier::pinned(&def, ev),
+                    "unmoved" => earlier::unmoved(&def, ev),
                     "minted" => if ev == "self" || def.is_aura() { None } else { minted(&def, ev) },
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);
@@ -1325,8 +1965,9 @@ fn main() {
                         println!("{}\t{ev}\t{}", def.name, d.join(" ; "));
                         if once { break; }
                     }
-                    Err(e) => println!("{}\t{ev}\tPANIC {}", def.name, e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()),
+                    Err(e) => println!("{}\t{ev}\tPANIC at {}: {}", def.name, PANICKED.take(), e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()),
                 }
+            }
             }
         }).unwrap();
     } });

@@ -142,7 +142,7 @@ pub fn allied_reinforcements() -> CardDefinition {
     use crate::card::{CreatureType, Subtypes, TokenDefinition};
     use crabomination_base::mana::Color;
     let knight = TokenDefinition {
-        name: "Knight".into(),
+        name: "Knight Ally".into(),
         power: 2,
         toughness: 2,
         card_types: vec![CardType::Creature],

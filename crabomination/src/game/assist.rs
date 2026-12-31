@@ -126,7 +126,9 @@ impl GameState {
             return None;
         }
         let snapshot = self.snapshot_payment_state(seat);
-        let receipt = self.try_pay_with_auto_tap(seat, &crate::mana::cost(&[crate::mana::generic(amount)])).ok()?;
+        // The spell's mana, whoever pays it (CR 702.132a).
+        let kind = self.spell_kind_for(p, card);
+        let receipt = self.try_pay_with_auto_tap_kind(seat, &crate::mana::cost(&[crate::mana::generic(amount)]), false, &kind).ok()?;
         cost.reduce_generic(amount);
         Some(AssistPaid { seat, snapshot, events: receipt.auto_events })
     }

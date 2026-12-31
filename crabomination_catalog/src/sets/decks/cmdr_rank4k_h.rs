@@ -103,16 +103,14 @@ pub fn gideon_the_oathless() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: R::Creature,
                     }),
-                effect: ping(Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
-                    Selector::TriggerSource,
-                )))),
+                effect: ping(Selector::Player(PlayerRef::TriggerEventPlayer)),
             },
             TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::AbilityActivatedWith(ActivationTrait::Loyalty),
                     EventScope::OpponentControl,
                 ),
-                effect: ping(Selector::Player(PlayerRef::Triggerer)),
+                effect: ping(Selector::Player(PlayerRef::TriggerEventPlayer)),
             },
         ],
         ..legend(

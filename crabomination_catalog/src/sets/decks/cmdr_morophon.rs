@@ -1,6 +1,6 @@
 //! Commander: the cards the **Everyone's Invited!** Secret Lair Commander
 //! deck (SLD, Morophon, the Boundless) needed beyond what the catalog had.
-//! Tests in `tests/recent_b/cmdr_morophon.rs`.
+//! Tests in `tests/recent_a/cmdr_morophon.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

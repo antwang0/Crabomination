@@ -87,8 +87,18 @@ impl GameState {
             self.clear_answer_log();
         }
         for opp in accepted {
+            // CR 702.116a — "that player or a planeswalker they control": the controller's choice for each.
+            let mut open = vec![AttackTarget::Player(opp)];
+            open.extend(
+                self.battlefield
+                    .iter()
+                    .filter(|c| optional && c.controller == opp && self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
+                    .map(|c| AttackTarget::Planeswalker(c.id)),
+            );
             for id in self.mint_tokens_exact(def.clone(), ctrl, n, true, events) {
-                if self.put_into_combat_attacking(id, AttackTarget::Player(opp)) && cleanup != AttackingTokenCleanup::None {
+                let names: Vec<String> = open.iter().map(|t| self.attack_target_name(*t)).collect();
+                let i = self.person_picks_option(ctrl, Some(src), "What does the copy attack?", open.len(), || names).unwrap_or(0);
+                if self.put_into_combat_attacking(id, open[i]) && cleanup != AttackingTokenCleanup::None {
                     self.attacking_token_cleanup.push((id, cleanup));
                 }
             }

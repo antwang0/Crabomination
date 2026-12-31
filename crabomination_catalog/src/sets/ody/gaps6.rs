@@ -7,6 +7,7 @@ use crate::card::{
     Predicate, SelectionRequirement as R, Subtypes, Supertype, TokenDefinition, TriggeredAbility,
     Value,
 };
+use crate::effect::shortcut::both;
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest,
     shortcut::{draw, target_any, target_filtered},
@@ -399,9 +400,10 @@ pub fn lithatog() -> CardDefinition {
     }
 }
 
-/// Diligent Farmhand — {G} 1/1 that cashes itself in for a basic.
+/// Diligent Farmhand — {G} 1/1 that cashes itself in for a basic; Muscle Burst counts it from a graveyard.
 pub fn diligent_farmhand() -> CardDefinition {
     CardDefinition {
+        counts_as_named_in_graveyard: Some("Muscle Burst"),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g()]),
             sac_cost: true,
@@ -462,12 +464,30 @@ pub fn decimate() -> CardDefinition {
     sorcery(
         "Decimate",
         cost(&[generic(2), r(), g()]),
-        Effect::Seq(vec![
-            Effect::Destroy { what: Selector::TargetFiltered { slot: 0, filter: R::Artifact } },
-            Effect::Destroy { what: Selector::TargetFiltered { slot: 1, filter: R::Creature } },
-            Effect::Destroy { what: Selector::TargetFiltered { slot: 2, filter: R::Enchantment } },
-            Effect::Destroy { what: Selector::TargetFiltered { slot: 3, filter: R::Land } },
-        ]),
+        Effect::Destroy {
+            what: both(
+                both(
+                    both(
+                        Selector::TargetFiltered {
+                            slot: 0,
+                            filter: R::Artifact,
+                        },
+                        Selector::TargetFiltered {
+                            slot: 1,
+                            filter: R::Creature,
+                        },
+                    ),
+                    Selector::TargetFiltered {
+                        slot: 2,
+                        filter: R::Enchantment,
+                    },
+                ),
+                Selector::TargetFiltered {
+                    slot: 3,
+                    filter: R::Land,
+                },
+            ),
+        },
     )
 }
 

@@ -80,11 +80,12 @@ impl GameState {
             .stack
             .iter()
             .filter(|si| matches!(si, StackItem::Trigger { controller, .. } if *controller == me))
+            .filter(|si| !crate::game::stack_ability::cant_be_copied(si))
             .cloned()
             .collect();
         if !spells.is_empty() {
             self.run_effect(
-                &Effect::CopySpell { what: Selector::ExactObjects(spells), count: crate::effect::Value::ONE },
+                &Effect::CopySpellMayChooseTargets { what: Selector::ExactObjects(spells), count: crate::effect::Value::ONE },
                 ctx,
                 events,
             )?;
@@ -170,6 +171,20 @@ impl GameState {
                 no_mana_cost: false,
                 enters_with_counters: None,
                 remove_keywords: vec![],
+            },
+            ctx,
+            events,
+        )?;
+        // "An Eldrazi creature": instead of its other types and subtypes (Benthic Anomaly's ruling).
+        self.run_effect(
+            &Effect::AmendCopiableValues {
+                what: Selector::LastCreatedToken,
+                name: None,
+                set_creature_types: Some(vec![crate::card::CreatureType::Eldrazi]),
+                add_creature_types: vec![],
+                legendary: false,
+                add_colors: vec![],
+                set_card_types: Some(vec![crate::card::CardType::Creature]),
             },
             ctx,
             events,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Invent Superiority** precon (C16, Breya,
 //! Etherium Shaper) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_breya.rs`.
+//! `tests/recent_a/cmdr_breya.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -377,9 +377,9 @@ pub fn parting_thoughts() -> CardDefinition {
         cost(&[generic(2), b()]),
         CardType::Sorcery,
         Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Creature) },
             Effect::Draw { who: Selector::You, amount: x() },
             Effect::LoseLife { who: Selector::You, amount: x() },
-            Effect::Destroy { what: target_filtered(R::Creature) },
         ]),
     )
 }

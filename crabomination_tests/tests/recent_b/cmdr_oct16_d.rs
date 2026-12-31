@@ -115,7 +115,7 @@ fn phantasmagorian_can_be_countered_by_a_discard_and_recurs() {
         g.add_card_to_hand(1, catalog::lightning_bolt());
     }
     let p = g.add_card_to_hand(0, catalog::phantasmagorian());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false), DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     g.players[0].mana_pool.add(Color::Black, 2);
     g.players[0].mana_pool.add_colorless(5);
     g.perform_action(GameAction::CastSpell { card_id: p, target: None, additional_targets: vec![], mode: None, x_value: None }).expect("cast");

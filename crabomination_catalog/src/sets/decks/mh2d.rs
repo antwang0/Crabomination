@@ -489,7 +489,7 @@ pub fn necromancers_familiar() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
             description: "Hellbent — This creature has lifelink as long as you have no cards in hand.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Lifelink,
                 condition: Predicate::HellbentActive {
                     who: PlayerRef::You,
@@ -569,13 +569,18 @@ pub fn prophetic_titan() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::DeliriumActive {
-                who: PlayerRef::You,
-            },
-            then: Box::new(Effect::Seq(vec![bolt.clone(), dig.clone()])),
-            else_: Box::new(Effect::ChooseMode(vec![bolt, dig])),
-        })],
+        // Delirium is asked as the ability goes on the stack, not as it resolves.
+        triggered_abilities: {
+            let enters = |delirium: Predicate, effect: Effect| TriggeredAbility {
+                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(delirium),
+                effect,
+            };
+            let delirium = Predicate::DeliriumActive { who: PlayerRef::You };
+            vec![
+                enters(delirium.clone(), Effect::Seq(vec![bolt.clone(), dig.clone()])),
+                enters(Predicate::Not(Box::new(delirium)), Effect::ChooseMode(vec![bolt, dig])),
+            ]
+        },
         ..Default::default()
     }
 }
@@ -760,14 +765,14 @@ pub fn scour_the_desert() -> CardDefinition {
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(R::Creature.from_your_graveyard()),
+                to: ZoneDest::Exile,
+            },
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: std::sync::Arc::new(bird),
-            },
-            Effect::Move {
-                what: target_filtered(R::Creature.from_your_graveyard()),
-                to: ZoneDest::Exile,
             },
         ]),
         ..Default::default()

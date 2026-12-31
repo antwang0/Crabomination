@@ -10,7 +10,7 @@ use crabomination::fra_mode::SealedSet;
 use crabomination::net::{
     BotKind, CubeInfo, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, Odds, SeriesInfo, TableSettings,
 };
-use crabomination::variant::Variant;
+use crabomination::variant::{Difficulty, Variant};
 
 use super::own_deck::{OwnDeck, face_of, own_decks};
 use super::{Act, Stage, View, Visit};
@@ -470,7 +470,7 @@ fn cards_rule(pool: CardPool) -> String {
 fn leads(variant: Variant, seats: u8, name: impl Fn(usize) -> Option<String>) -> Vec<(u8, String)> {
     match variant {
         Variant::None | Variant::Planechase => vec![],
-        Variant::Archenemy => {
+        Variant::Archenemy | Variant::Hydra | Variant::Horde | Variant::Xenagos => {
             let seat = |n: u8| (n, name(usize::from(n) - 1).unwrap_or_else(|| format!("Seat {n}")));
             std::iter::once((0, "Anyone".to_string())).chain((1..=seats).map(seat)).collect()
         }
@@ -486,6 +486,9 @@ fn role(settings: TableSettings, slot: usize) -> Option<(String, bool)> {
     let (side, leads) = settings.variant.side(slot, lead)?;
     match settings.variant {
         Variant::Archenemy => leads.then(|| ("Archenemy".into(), true)),
+        Variant::Hydra => leads.then(|| ("Hydra".into(), true)),
+        Variant::Horde => leads.then(|| ("Horde".into(), true)),
+        Variant::Xenagos => leads.then(|| ("Xenagos".into(), true)),
         _ if leads => Some((format!("Emperor {}", side + 1), true)),
         _ => Some((format!("Team {}", side + 1), false)),
     }
@@ -517,6 +520,10 @@ fn rule_switches(
         if rules.variant != Variant::None {
             p.spawn(note(f, rules.variant.about()));
         }
+        if rules.variant.challenge().is_some() {
+            let levels = Difficulty::ALL.map(|d| (d.label().to_string(), d == rules.difficulty, Act::SetDifficulty(d)));
+            ui::choice(p, f, "Difficulty", levels);
+        }
         if let Some((info, me)) = table {
             let seats = seats(info, me);
             let name = |slot: usize| match seats.get(slot)? {
@@ -528,7 +535,11 @@ fn rule_switches(
             };
             let options = leads(rules.variant, info.capacity as u8, name);
             if !options.is_empty() {
-                let label = if rules.variant == Variant::Emperor { "Emperors in seats" } else { "Archenemy" };
+                let label = match rules.variant {
+                    Variant::Emperor => "Emperors in seats",
+                    Variant::Archenemy => "Archenemy",
+                    _ => "Challenge deck",
+                };
                 ui::choice(p, f, label, options.into_iter().map(|(n, label)| (label, n == rules.lead, Act::SetLead(n))));
             }
         }

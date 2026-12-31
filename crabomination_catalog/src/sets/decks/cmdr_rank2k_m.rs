@@ -41,7 +41,11 @@ pub fn hans_eriksson() -> CardDefinition {
                 cond: Predicate::EntityMatches { what: top(), filter: R::Creature },
                 then: Box::new(Effect::Seq(vec![
                     Effect::Move { what: top(), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true } },
-                    Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                    Effect::JoinCombatAttackingPlayer {
+                        what: Selector::LastMoved,
+                        defender: PlayerRef::DefendingPlayer,
+                        or_walker: true,
+                    },
                     Effect::ReflexiveTrigger {
                         body: Box::new(Effect::Fight { attacker: Selector::LastMoved, defender: Selector::This }),
                     },
@@ -62,7 +66,7 @@ pub fn mwonvuli_beast_tracker() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Search {
             who: PlayerRef::You,
             filter: R::Creature.and(
-                kw(Keyword::Deathtouch).or(kw(Keyword::Hexproof)).or(kw(Keyword::Reach)).or(kw(Keyword::Trample)),
+                kw(Keyword::Deathtouch).or(R::HasHexproof).or(kw(Keyword::Reach)).or(kw(Keyword::Trample)),
             ),
             to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
         })],

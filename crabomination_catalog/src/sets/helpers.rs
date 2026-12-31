@@ -668,3 +668,69 @@ pub fn kicked_counters(n: i32) -> Option<(crate::card::CounterType, Value)> {
 pub fn kicked_value(kicked: Predicate, n: i32) -> Value {
     Value::Times(std::sync::Arc::new(Value::Const(n)), std::sync::Arc::new(Value::OneIf(Box::new(kicked))))
 }
+
+/// An enchantment token that cashes itself in for a scry-and-draw.
+pub fn shard_token() -> crate::card::TokenDefinition {
+    crate::card::TokenDefinition {
+        name: "Shard".into(),
+        card_types: vec![CardType::Enchantment],
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[generic(2)]),
+            sac_cost: true,
+            effect: Effect::Seq(vec![
+                Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
+                Effect::Draw { who: Selector::You, amount: Value::ONE },
+            ]),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// "Target player shuffles up to `max` target cards from their graveyard into their library."
+pub fn shuffle_back(max: u8) -> Effect {
+    use crate::effect::{LibraryPosition, Selector, ZoneDest};
+    Effect::Seq(vec![
+        Effect::SlotGroups(vec![
+            Effect::TargetPlayerThen { filter: SelectionRequirement::Player, then: Box::new(Effect::Noop) },
+            Effect::ApplyToTargets {
+                max_targets: max,
+                min_targets: 0,
+                filter: SelectionRequirement::InGraveyard.and(SelectionRequirement::SameGraveyardAsTargetSlot(0)),
+                effect: Box::new(Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: LibraryPosition::Shuffled },
+                }),
+            },
+        ]),
+        Effect::ShuffleLibrary { who: PlayerRef::Target(0) },
+    ])
+}
+
+/// `steps` of the turn's first combat phase, or of the phases before it (CR 506.8d).
+fn before_first_combat_reaches(steps: &[crate::game::types::TurnStep]) -> Predicate {
+    Predicate::All(vec![Predicate::IsFirstCombatPhaseThisTurn, crate::effect::shortcut::cast_in_steps(steps)])
+}
+
+/// "… only before attackers are declared": before the turn's first declare attackers step begins (CR 506.8a).
+pub fn before_attackers() -> Predicate {
+    use crate::game::types::TurnStep::*;
+    before_first_combat_reaches(&[Untap, Upkeep, Draw, PreCombatMain, BeginCombat])
+}
+
+/// "… only during your turn, before attackers are declared."
+pub fn your_turn_before_attackers() -> Predicate {
+    Predicate::All(vec![Predicate::IsTurnOf(PlayerRef::You), before_attackers()])
+}
+
+/// "… only before blockers are declared" (CR 506.8b).
+pub fn before_blockers() -> Predicate {
+    use crate::game::types::TurnStep::*;
+    before_first_combat_reaches(&[Untap, Upkeep, Draw, PreCombatMain, BeginCombat, DeclareAttackers])
+}
+
+/// "… only before the combat damage step", a first-strike one included (CR 510.4).
+pub fn before_combat_damage() -> Predicate {
+    use crate::game::types::TurnStep::*;
+    before_first_combat_reaches(&[Untap, Upkeep, Draw, PreCombatMain, BeginCombat, DeclareAttackers, DeclareBlockers])
+}

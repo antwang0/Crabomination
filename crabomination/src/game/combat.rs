@@ -249,7 +249,7 @@ fn attacker_decl_facts(kws: &[Keyword]) -> AttackerDeclFacts {
 pub(crate) fn attack_static_scan(state: &GameState) -> u32 {
     use crate::effect::StaticEffect as SE;
     let mut m = 0u32;
-    for card in state.battlefield.iter() {
+    for card in state.battlefield.iter().chain(state.command_zone_sources()) {
         for sa in &card.definition.static_abilities {
             // Classify the innermost effect of a gated static (Queen Mother
             // Ramonda's "as long as you're the monarch"); the gate itself is
@@ -348,6 +348,14 @@ pub(crate) fn block_partners(kws: &[Keyword]) -> usize {
 /// `(listener, effect, controller, filter, batch index)` of a "whenever combat damage is dealt to you".
 type DealtCombatDamageListener = (CardId, Effect, usize, Option<crate::effect::Predicate>, Option<usize>);
 
+/// The partner a `CanAttackOnlyIfYouControl` asks for in the same attack, if it asks for one.
+pub(crate) fn attack_partner(kw: &Keyword) -> Option<crate::card::SelectionRequirement> {
+    match kw {
+        Keyword::CanAttackOnlyIfYouControl(req) => req.attack_partner(),
+        _ => None,
+    }
+}
+
 impl GameState {
     /// "Prevent all combat damage … this combat" ends with it (CR 511.3).
     pub(crate) fn end_this_combat_prevention(&mut self) {
@@ -436,11 +444,13 @@ impl GameState {
     /// outside a freeze scope.
     pub(crate) fn combat_participation_cap(&self, blocking: bool) -> Option<u32> {
         use crate::effect::StaticEffect;
-        if !self.battlefield.has_combat_cap_static() {
+        let off_board = self.command_zone_sources().next().is_some();
+        if !off_board && !self.battlefield.has_combat_cap_static() {
             return None;
         }
         self.battlefield
             .iter()
+            .chain(self.command_zone_sources())
             .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match (&sa.effect, blocking) {
                 (StaticEffect::MaxAttackersPerCombat(n), false) => Some(*n),
@@ -560,10 +570,11 @@ impl GameState {
         // first. `false` there is authoritative for every seat.
         self.tapped_block_static_in_scope()
             && self.battlefield.iter().any(|c| {
-                c.controller == controller
-                    && self.live_statics(c)
-                        .iter()
-                        .any(|sa| matches!(sa.effect, StaticEffect::TappedCreaturesCanBlock))
+                self.live_statics(c).iter().any(|sa| match sa.effect {
+                    StaticEffect::TappedCreaturesCanBlock => c.controller == controller,
+                    StaticEffect::EveryTappedCreatureCanBlock => true,
+                    _ => false,
+                })
             })
     }
 
@@ -602,6 +613,16 @@ impl GameState {
             .then_some(self.active_player_idx)
     }
 
+    /// CR 802.4a — a player blocks only for themselves; CR 805.10d — for the
+    /// whole team where turns are shared. Shared life says so too: the bot plans
+    /// a team's attack with the turn as one member's (`team_attack::pick`).
+    #[inline]
+    pub(crate) fn blocks_for(&self, seat: usize, defender: usize) -> bool {
+        seat == defender
+            || self.same_team(seat, defender)
+                && (self.shared_team_turns || self.teams.iter().any(|t| t.shared_life.is_some()))
+    }
+
     /// May `seat` submit the block declaration? Normally any non-active seat
     /// (a defending player declares its own blocks); with a `block_chooser`
     /// set, only that seat.
@@ -610,14 +631,14 @@ impl GameState {
             Some(chooser) => chooser == seat,
             // CR 509.1a — blocks are declared by the defending players: in a
             // duel "not the active player", at three or more seats only the
-            // players being attacked (or their teammates). With nothing
+            // players being attacked (or who block for one). With nothing
             // attacking there is nothing to declare either way.
             None => {
                 !self.on_active_team(seat)
                     && (self.attacking.is_empty()
                         || self.attacking.iter().any(|a| {
                             self.defender_for(a.target)
-                                .is_some_and(|d| self.same_team(seat, d))
+                                .is_some_and(|d| self.blocks_for(seat, d))
                         }))
             }
         }
@@ -659,6 +680,7 @@ impl GameState {
         // right now (bestowed Aura, de-animated Vehicle) — not "summoning sick".
         if !is_creature_now
             || card.detained_by.is_some()
+            || self.challenge_holds_back(card, kws)
             || card.attack_ban == crate::card::AttackBan::Active
             || self.turn.attack_locks.iter().any(|(f, ctrl, except)| {
                 !except.contains(&id) && self.evaluate_requirement_static_on(f, card, *ctrl, None)
@@ -777,7 +799,7 @@ impl GameState {
                 // "Can't attack unless you control a [filter]" (Lovestruck
                 // Beast).
                 Keyword::CanAttackOnlyIfYouControl(req)
-                    if !self.battlefield.iter().any(|c| {
+                    if req.attack_partner().is_none() && !self.battlefield.iter().any(|c| {
                         c.controller == p && self.evaluate_requirement_on_card(req, c, p)
                     }) =>
                 {
@@ -872,7 +894,7 @@ impl GameState {
                 }
                 // CR 508.1a — Chained Throatseeker: this defender is poisoned.
                 Keyword::CantAttackUnlessDefenderPoisoned
-                    if !defender.is_some_and(|d| self.players.get(d).is_some_and(|pl| pl.poison_counters > 0)) =>
+                    if !defender.is_some_and(|d| d < self.players.len() && self.effective_poison(d) > 0) =>
                 {
                     return Some((line!(), GameError::CannotAttack(id)));
                 }
@@ -1287,6 +1309,12 @@ impl GameState {
         self.declare_attackers_as_active(attacks, bands, exert.as_deref())
     }
 
+    /// "You can't attack with an odd number of creatures" (Rule with an Even Hand, a conspiracy).
+    pub(crate) fn attacks_in_even_numbers(&self, seat: usize) -> bool {
+        let even = |sa: &crate::effect::StaticAbility| matches!(sa.effect, crate::effect::StaticEffect::ControllerAttacksInEvenNumbers);
+        self.players[seat].command.iter().any(|c| self.live_statics(c).iter().any(even))
+    }
+
     /// The gates on *when* and by whom an attack is declared.
     fn may_declare_attacks_now(&mut self, first: Option<CardId>) -> Result<(), GameError> {
         if self.step != TurnStep::DeclareAttackers {
@@ -1329,6 +1357,10 @@ impl GameState {
             self.may_declare_attacks_now(attacks.first().map(|a| a.attacker))?;
         }
         let p = self.active_player_idx;
+        // CR 508.1d — "you can't attack with an odd number of creatures" (Rule with an Even Hand).
+        if attacks.len() % 2 == 1 && self.attacks_in_even_numbers(p) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         // CR 603.3b — the declaration's triggers land above this.
         let stack_base = self.stack.len();
         // One battlefield walk for the four static prohibitions; see
@@ -1793,7 +1825,7 @@ impl GameState {
                 let must = must_attack
                     || must_either
                     || (must_if_another && attacks.iter().any(|a| a.attacker != c.id))
-                    || self.is_goaded(c)
+                    || !self.attacks_elsewhere(c).is_empty()
                     || self.must_attack_a_player_this_combat(p, c.id);
                 if !must {
                     continue;
@@ -1832,6 +1864,17 @@ impl GameState {
                         .count()
                         < need
             };
+            // Scarred Puma with nobody of the right kind to go with it.
+            let friendless = |c: &crate::card::CardInstance| {
+                computed_kw(c.id).iter().find_map(attack_partner).is_some_and(|wanted| {
+                    !self.battlefield.iter().any(|o| {
+                        o.controller == p
+                            && o.id != c.id
+                            && self.evaluate_requirement_on_card(&wanted, o, p)
+                            && (able_to_attack(o) || self.attacking.iter().any(|a| a.attacker == o.id))
+                    })
+                })
+            };
             let okk_excused = |c: &crate::card::CardInstance| {
                 computed_kw(c.id).has_kw(&Keyword::CantAttackUnlessGreaterPowerAttacks)
                     && !self.battlefield.iter().any(|o| {
@@ -1845,7 +1888,7 @@ impl GameState {
             };
             if let Some(c) = missing.iter().find(|c| {
                 let capped = all_bound && self.attack_cap_leaves_no_room(p, c, computed_kw(c.id), &attacks, statics);
-                !(alone_excused(c) || (okk_excused(c) || unpartnered(c)) || capped)
+                !(alone_excused(c) || okk_excused(c) || unpartnered(c) || friendless(c) || capped)
             }) {
                 return Err(attack_reject(line!(), GameError::CannotAttack(c.id)));
             }
@@ -1948,6 +1991,15 @@ impl GameState {
                     self.attacker_target_block(p, id, kws, self.defender_for(atk.target))
                 {
                     return Err(attack_reject(line, e));
+                }
+                if let Some(wanted) = kws.iter().find_map(attack_partner)
+                    && !attacks
+                        .iter()
+                        .map(|a| a.attacker)
+                        .chain(self.attacking.iter().map(|a| a.attacker))
+                        .any(|o| o != id && self.battlefield_find(o).is_some_and(|c| self.evaluate_requirement_on_card(&wanted, c, p)))
+                {
+                    return Err(attack_reject(line!(), GameError::CannotAttack(id)));
                 }
                 // CR 508.1a — Okk: needs a strictly bigger partner in the batch
                 // (already-declared attackers count). Batch-dependent, so it
@@ -2262,7 +2314,7 @@ impl GameState {
             }
             if !self.players[p].attacked_with_spacecraft_this_turn
                 && self.battlefield.find_by_id(id).is_some_and(|c| {
-                    c.definition.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Spacecraft)
+                    self.permanent_has_artifact_subtype(c, crate::card::ArtifactSubtype::Spacecraft)
                 })
             {
                 self.players[p].attacked_with_spacecraft_this_turn = true;
@@ -2295,12 +2347,16 @@ impl GameState {
                 .iter()
                 .map(|(s, _)| if *s == id { p } else { self.battlefield_find(*s).map_or(p, |c| c.controller) })
                 .collect();
+            let attack_is_free_of_tapping = self
+                .attacks_dont_tap_while_untapped
+                .iter()
+                .any(|&(q, src)| q == p && self.battlefield_find(src).is_some_and(|c| !c.tapped));
             let card = self
                 .battlefield
                 .iter_mut()
                 .find(|c| c.id == id && c.controller == p)
                 .ok_or(GameError::CardNotOnBattlefield(id))?;
-            if !dfacts.vigilance {
+            if !dfacts.vigilance && !attack_is_free_of_tapping {
                 card.tapped = true;
                 // CR 508.1f — attacking taps the creature; surface a
                 // "becomes tapped" event so Tapped triggers fire (Magda).
@@ -2403,7 +2459,7 @@ impl GameState {
             if decayed {
                 self.attacking_token_cleanup.push((
                     id,
-                    crate::effect::AttackingTokenCleanup::SacrificeAtEndOfCombat,
+                    crate::effect::AttackingTokenCleanup::SacrificeByAtEndOfCombat(p as u8),
                 ));
             }
             // CR 702.86a — Annihilator N as an Attacks trigger, one an instance
@@ -2430,7 +2486,9 @@ impl GameState {
             // ControllerAttackedByOpponent (CR 508.1g listeners): the defender's
             // "when a creature an opponent controls attacks me" permanents
             // (Coveted Jewel). The attacker's controller binds the target slot.
-            if let Some(defender) = self.defender_for(atk.target)
+            // A battle attacked is neither you nor a planeswalker of yours.
+            if !matches!(atk.target, AttackTarget::Battle(_))
+                && let Some(defender) = self.defender_for(atk.target)
                 && defender != p
             {
                 // The planeswalker-only sibling scope fires only when the
@@ -2801,6 +2859,8 @@ impl GameState {
                 .collect()
         };
         for (source, effect, controller, filter, once, subject) in triggers {
+            // An Equipment's own trigger is no ability of the creature.
+            let of_attacker = subject.is_none_or(|s| s == source);
             let subject = subject.map(crate::game::effects::EntityRef::Permanent);
             // CR 603.2 + CR 506.5: evaluate the trigger's optional filter
             // predicate at fire-time, which for Attacks is "after the
@@ -2883,7 +2943,9 @@ impl GameState {
                         converged_value: 0,
                         mana_spent: 0,
                     });
-                    self.push_quest_copy_triggers(&questers, source, controller, true);
+                    if of_attacker {
+                        self.push_quest_copy_triggers(&questers, source, controller, true);
+                    }
                 }
                 continue;
             }
@@ -2908,7 +2970,9 @@ impl GameState {
                         .trigger_source(subject)
                         .build(),
                 );
-                self.push_quest_copy_triggers(&questers, source, controller, false);
+                if of_attacker {
+                    self.push_quest_copy_triggers(&questers, source, controller, false);
+                }
             }
         }
 
@@ -2967,6 +3031,15 @@ impl GameState {
                 }
             };
             self.battlefield.for_each_triggerer_or_all(own_you_attack_grant, visit);
+            // One another permanent lends ("creatures you control have 'whenever you attack ..'", CR 113.1a).
+            let grants = self.trigger_grant_sources();
+            if grants.iter().any(|g| g.ability.event.kind == EventKind::YouAttack) {
+                for c in &self.battlefield {
+                    for t in self.statics_granted_triggers_with(c, &grants).into_iter().filter(|t| listens(t, c.controller)) {
+                        you_attack.push((c.id, c.controller, t.effect, t.event.filter, None));
+                    }
+                }
+            }
             // "Whenever you attack" from the attacking player's graveyard
             // (Persistent Marshstalker's threshold return), behind the
             // zone's lane like the step and combat-damage walks.
@@ -3002,6 +3075,12 @@ impl GameState {
                             you_attack.push((c.id, ap, t.effect.clone(), t.event.filter.clone(), None));
                         }
                     }
+                }
+            }
+            // CR 114.4 / 603.7c — an emblem's, or a "this turn, whenever …" (Basri Ket).
+            for em in &self.players[ap].emblems {
+                for t in em.triggered.iter().filter(|t| listens(t, ap)) {
+                    you_attack.push((em.source.unwrap_or(CardId(0)), ap, t.effect.clone(), t.event.filter.clone(), None));
                 }
             }
             for (src, ctrl, effect, filter, once) in you_attack {
@@ -3129,7 +3208,7 @@ impl GameState {
             None => {
                 let q = self.priority.player_with_priority;
                 (!self.on_active_team(q) && self.may_declare_blocks(q))
-                    .then(|| (0..self.players.len()).filter(|&t| self.same_team(t, q)).collect())
+                    .then(|| (0..self.players.len()).filter(|&t| self.blocks_for(t, q)).collect())
             }
         };
         let for_declarer = |ctl: usize| declarer.as_ref().is_none_or(|team| team.contains(&ctl));
@@ -3144,6 +3223,7 @@ impl GameState {
             let requirement = bound && (g.battlefield.iter().any(|c| c.must_block.is_some())
                 || g.board_keyword_in_scope(&[
                     Keyword::MustBlock,
+                    Keyword::MustBlockEach,
                     Keyword::MustAttackOrBlock,
                     Keyword::MustBeBlocked,
                     Keyword::AllMustBlock,
@@ -3278,9 +3358,8 @@ impl GameState {
                 .find_by_id(blocker_id)
                 .ok_or(GameError::CardNotOnBattlefield(blocker_id))?;
 
-            // CR 509.1a: any creature the defending player (or, in team
-            // formats, a teammate) controls may block.
-            if !self.same_team(blocker.controller, defender_idx) {
+            // CR 509.1a: any creature the defending player controls may block.
+            if !self.blocks_for(blocker.controller, defender_idx) {
                 return Err(block_reject(line!(), GameError::BlockerWrongDefender { blocker: blocker_id }));
             }
 
@@ -3489,7 +3568,7 @@ impl GameState {
                 continue;
             }
             let idle_able_blocker = self.battlefield.iter().any(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.is_blocking(b.id)
                     && (!assignments.iter().any(|(bid, _)| *bid == b.id)
@@ -3521,7 +3600,7 @@ impl GameState {
                     .battlefield
                     .iter()
                     .filter(|b| {
-                        self.same_team(b.controller, defender_idx)
+                        self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
                             && !self.is_blocking(b.id)
                             && (!assignments.iter().any(|(bid, _)| *bid == b.id)
@@ -3554,7 +3633,7 @@ impl GameState {
                 continue;
             }
             let idle_able = self.battlefield.iter().any(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.is_blocking(b.id)
                     && (!assignments.iter().any(|(bid, _)| *bid == b.id)
@@ -3571,8 +3650,14 @@ impl GameState {
         // CR 509.1c — true Lure ("all creatures able to block this do so").
         // Every idle defender creature that *can* legally block such an
         // attacker must be assigned to it in the merged block set.
+        // So must a creature that "blocks each attacking creature if able" (Blaze of Glory).
+        let blocks_each: SmallVec<[CardId; 2]> = if block_requirement {
+            self.battlefield.iter().map(|b| b.id).filter(|&b| kws_of(b).has_kw(&Keyword::MustBlockEach)).collect()
+        } else {
+            SmallVec::new()
+        };
         for (atk, reqs) in self.attacking.iter().zip(atk_reqs.iter()) {
-            if !reqs.all_must_block || !self.block_requirement_binds(atk.attacker) || full(atk.attacker) {
+            if !(reqs.all_must_block || !blocks_each.is_empty()) || !self.block_requirement_binds(atk.attacker) || full(atk.attacker) {
                 continue;
             }
             let Some(defender_idx) = self.defender_for(atk.target) else { continue };
@@ -3580,9 +3665,10 @@ impl GameState {
                 continue;
             }
             let unmet = self.battlefield.iter().any(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
-                    && self.lure_binds(b, atk.attacker)
+                    && (reqs.all_must_block && self.lure_binds(b, atk.attacker)
+                        || blocks_each.contains(&b.id) && self.block_requirement_able(b, atk.attacker))
                     // Able to block it but not assigned to it (here or earlier).
                     && !self.blocks(b.id, atk.attacker)
                     && !assignments.iter().any(|(bid, aid)| *bid == b.id && *aid == atk.attacker)
@@ -3636,7 +3722,7 @@ impl GameState {
                 continue;
             }
             let unmet = self.battlefield.iter().any(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.blocks(b.id, atk.attacker)
                     && !assignments
@@ -3671,7 +3757,7 @@ impl GameState {
             // Could it have blocked any declared attacker?
             let could_block = self.attacking.iter().any(|atk| {
                 self.defender_for(atk.target)
-                    .is_some_and(|d| self.same_team(b.controller, d))
+                    .is_some_and(|d| self.blocks_for(b.controller, d))
                     && self.block_requirement_able(b, atk.attacker)
                     && self.block_requirement_binds(atk.attacker)
                     && !full(atk.attacker)
@@ -3822,7 +3908,7 @@ impl GameState {
             if let Some(b) = self.battlefield_find_mut(blocker_id) {
                 b.blocked_this_turn = true;
             }
-            if !self.blocks_declared_this_turn.contains(&(blocker_id, attacker_id)) {
+            if !self.combat_blocks().contains(&(blocker_id, attacker_id)) {
                 self.blocks_declared_this_turn.push((blocker_id, attacker_id));
             }
             // CR 510.1c — once blocked, the attacker stays blocked for this
@@ -3919,11 +4005,32 @@ impl GameState {
                 g.computed_permanent(id).is_some_and(|c| {
                     c.keywords().has_kw(&Keyword::FirstStrike)
                         || c.keywords().has_kw(&Keyword::DoubleStrike)
+                        || c.keywords().has_kw(&Keyword::TripleStrike)
+                        || c.keywords().has_kw(&Keyword::AlphaStrike) && g.alpha_strikes(id)
                 })
             };
             g.attacking.iter().any(|atk| strikes_first(atk.attacker))
                 || g.block_map.keys().any(|&id| strikes_first(id))
         })
+    }
+
+    /// Alpha strike (Unfinity): `id` strikes first while it blocks, or is blocked by, a creature that comes after it
+    /// alphabetically.
+    fn alpha_strikes(&self, id: CardId) -> bool {
+        let name = |id: CardId| self.battlefield_find(id).map_or(String::new(), |c| c.definition.name.to_lowercase());
+        let foes = self.block_map.get(&id).cloned().unwrap_or_default().into_iter().chain(self.blockers_of(id));
+        let own = name(id);
+        foes.into_iter().any(|foe| own < name(foe))
+    }
+
+    /// Is a creature with last or triple strike in combat? Asked as regular
+    /// damage ends; nothing grants either, so the printed line decides.
+    pub(crate) fn has_last_strikers(&self) -> bool {
+        let last = |id: CardId| {
+            self.battlefield_find(id)
+                .is_some_and(|c| c.definition.keywords.iter().any(|k| matches!(k, Keyword::LastStrike | Keyword::TripleStrike)))
+        };
+        self.attacking.iter().any(|atk| last(atk.attacker)) || self.block_map.keys().any(|&id| last(id))
     }
 
     /// Can any combat participant's computed keywords carry first or double
@@ -3937,7 +4044,7 @@ impl GameState {
     /// [`card_keyword_possible`]: crate::game::GameState::card_keyword_possible
     fn first_strike_possible(&self) -> bool {
         let strikes =
-            |k: &Keyword| matches!(k, Keyword::FirstStrike | Keyword::DoubleStrike);
+            |k: &Keyword| matches!(k, Keyword::FirstStrike | Keyword::DoubleStrike | Keyword::TripleStrike | Keyword::AlphaStrike);
         let printed = |id: CardId| {
             self.battlefield_find(id).is_some_and(|c| {
                 c.definition.keywords.iter().any(strikes)
@@ -4036,20 +4143,31 @@ impl GameState {
         // with first strike or double strike deal combat damage. The same
         // gate applies to attackers (who deals?) and blockers (who strikes
         // back at the attacker?).
-        let fs_or_ds = |_: CardId, kws: &[Keyword]| {
-            kws.has_kw(&Keyword::FirstStrike) || kws.has_kw(&Keyword::DoubleStrike)
+        let strikes_first = |id: CardId, kws: &[Keyword]| {
+            kws.has_kw(&Keyword::FirstStrike)
+                || kws.has_kw(&Keyword::DoubleStrike)
+                || kws.has_kw(&Keyword::TripleStrike)
+                || kws.has_kw(&Keyword::AlphaStrike) && self.alpha_strikes(id)
         };
         // The regular step asks who struck first as this step began (CR 510.4).
         let striking: Vec<CardId> =
-            computed.iter().filter(|c| fs_or_ds(c.id, c.keywords())).map(|c| c.id).collect();
+            computed.iter().filter(|c| strikes_first(c.id, c.keywords())).map(|c| c.id).collect();
+        let first = striking.clone();
+        let fs_or_ds = |id: CardId, _: &[Keyword]| first.contains(&id);
         if self.first_strikers_this_combat != striking {
             self.first_strikers_this_combat = striking;
         }
         let mark = events.len();
-        self.resolve_combat_damage_with_filter(&computed, fs_or_ds, events)?;
+        let held = self.hold_conditional_seals();
+        let dealt = self.resolve_combat_damage_with_filter(&computed, fs_or_ds, events);
+        if held {
+            self.scratch.combat_seals = None;
+        }
+        dealt?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
         self.spend_next_combat_damage(&computed, fs_or_ds);
+        self.drop_spent_one_shots();
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // has been dealt yet; `submit_decision` re-enters this step.
         if self.combat_damage_paused() {
@@ -4080,15 +4198,28 @@ impl GameState {
         // CR 510.4: after a first-strike step, whoever had neither keyword as
         // that step began deals now, plus today's double strikers.
         let struck = self.first_strikers_this_combat.clone();
+        let last_step = self.last_strike_step;
         let regular_or_ds = |id: CardId, kws: &[Keyword]| {
+            if kws.has_kw(&Keyword::TripleStrike) {
+                return true;
+            }
+            if last_step || kws.has_kw(&Keyword::LastStrike) {
+                return last_step && kws.has_kw(&Keyword::LastStrike);
+            }
             kws.has_kw(&Keyword::DoubleStrike)
                 || if struck.is_empty() { !kws.has_kw(&Keyword::FirstStrike) } else { !struck.contains(&id) }
         };
         let mark = events.len();
-        self.resolve_combat_damage_with_filter(&computed, regular_or_ds, events)?;
+        let held = self.hold_conditional_seals();
+        let dealt = self.resolve_combat_damage_with_filter(&computed, regular_or_ds, events);
+        if held {
+            self.scratch.combat_seals = None;
+        }
+        dealt?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
         self.spend_next_combat_damage(&computed, regular_or_ds);
+        self.drop_spent_one_shots();
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.
@@ -4103,6 +4234,11 @@ impl GameState {
         // combat step; `remove_all_from_combat` runs as that step ends.
         events.push(GameEvent::CombatResolved);
         Ok(())
+    }
+
+    /// The `(blocker, attacker)` pairs declared in this combat, or in the last one once it is over.
+    pub(crate) fn combat_blocks(&self) -> &[(CardId, CardId)] {
+        self.blocks_declared_this_turn.get(self.combat_blocks_from..).unwrap_or(&[])
     }
 
     pub(crate) fn clear_attacked_seats_this_combat(&mut self) {
@@ -4143,12 +4279,16 @@ impl GameState {
             self.blocked_attackers.clear();
         }
         clear_cold!(self.first_strikers_this_combat);
+        if self.last_strike_step {
+            self.last_strike_step = false;
+        }
         if !self.deaths.left_while_attacking.is_empty() {
             self.deaths.left_while_attacking.clear();
         }
         if !self.removed_attacks.is_empty() {
             self.removed_attacks.clear();
         }
+        clear_cold!(self.attacks_dont_tap_while_untapped);
         if !self.had_to_attack.is_empty() {
             self.had_to_attack.clear();
         }
@@ -4224,6 +4364,7 @@ impl GameState {
             && self
             .battlefield
             .iter()
+            .chain(self.command_zone_sources())
             .filter(|c| c.controller == d)
             .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c, sa)))
             .filter_map(|(c, sa)| {
@@ -4266,6 +4407,26 @@ impl GameState {
         (0..self.players.len()).filter(|&p| self.player_open_to_attack(seat, p, restriction)).collect()
     }
 
+    /// [`Self::attackable_players_for`]'s planeswalkers, battles (your own
+    /// Siege too, CR 508.4) and creatures of a challenge deck.
+    pub fn attackable_permanents_for(&self, seat: usize) -> Vec<AttackTarget> {
+        if !self.on_active_team(seat) || self.cast_bars_attacks(seat) {
+            return Vec::new();
+        }
+        let restriction = self.attack_left_right_defender();
+        self.battlefield
+            .iter()
+            .filter_map(|c| {
+                if self.computed_has_card_type(c, crate::card::CardType::Battle) {
+                    let open = !self.permanent_cant_be_attacked(c.id)
+                        && c.protected_by.is_some_and(|pr| self.protector_open_to(seat, pr, restriction));
+                    return open.then_some(AttackTarget::Battle(c.id));
+                }
+                self.walker_open_to(seat, c, restriction).then_some(AttackTarget::Planeswalker(c.id))
+            })
+            .collect()
+    }
+
     /// CR 506.2 / 508.1b — `attacker` may be declared at planeswalker
     /// `pw_id` by `p`. One walker for the declaration and the pod bot's
     /// settle pass. `restriction` is [`Self::attack_left_right_defender`].
@@ -4284,7 +4445,7 @@ impl GameState {
     /// walkers the bot's pickers may aim at. Reads the *computed* type, so
     /// Luxior's "isn't a planeswalker" closes it (6-seat pod, seed 808174).
     pub(crate) fn walker_open_to(&self, p: usize, pw: &CardInstance, restriction: Option<Option<usize>>) -> bool {
-        self.computed_has_card_type(pw, crate::card::CardType::Planeswalker)
+        (self.computed_has_card_type(pw, crate::card::CardType::Planeswalker) || self.attackable_creature(pw))
             // CR 506.2 — "can't be attacked" (The Aetherspark while attached
             // to a creature).
             && !self.permanent_cant_be_attacked(pw.id)
@@ -4429,7 +4590,7 @@ impl GameState {
         use crate::effect::StaticEffect as SE;
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| match sa.effect {
-                SE::OpponentsSkipExtraTurns => !self.same_team(c.controller, seat),
+                SE::OpponentsSkipExtraTurns => self.reaches_foe(c.controller, seat),
                 SE::PlayersSkipExtraTurns => true,
                 _ => false,
             })
@@ -4912,7 +5073,9 @@ impl GameState {
     /// Does this attacker's damage go where its controller likes among the defenders: Butcher
     /// Orgg's always, Cunning Giant's while unblocked (CR 509.1h).
     fn divides_freely(&self, attacker: CardId, kws: &[Keyword]) -> bool {
-        kws.has_kw(&Keyword::DividesCombatDamageAmongDefenders)
+        // Blocked, with its blockers gone, it deals none at all (CR 510.1c).
+        (kws.has_kw(&Keyword::DividesCombatDamageAmongDefenders)
+            && !(self.blocked_attackers.contains(&attacker) && self.blockers_of(attacker).is_empty()))
             || (kws.has_kw(&Keyword::AssignsUnblockedDamageToOneDefender)
                 && !self.blocked_attackers.contains(&attacker)
                 && self.blockers_of(attacker).is_empty())
@@ -5095,6 +5258,9 @@ impl GameState {
         // Cover of Winter's X is per creature per damage step.
         if !self.scratch.combat_counter_shield_used.is_empty() {
             self.scratch.combat_counter_shield_used.clear();
+        }
+        if !self.scratch.combat_counter_shed.is_empty() {
+            self.scratch.combat_counter_shed.clear();
         }
         // Weeping Angel's prevented-and-shuffled recipients, moved once every
         // assignment is dealt.
@@ -5436,7 +5602,7 @@ impl GameState {
                     self.push_excess_damage_event(blocker_id, excess, true, events);
                     if dealt > 0 && let Some(b) = self.battlefield_find_mut(blocker_id) {
                         b.dealt_damage_this_turn = true;
-                        b.damage_dealt_to_this_turn += dealt.max(0) as u32;
+                        b.damage_dealt_to_this_turn = b.damage_dealt_to_this_turn.saturating_add(dealt.max(0) as u32);
                         b.damaged_by_this_turn.push(atk.id);
                     }
                     if atk.has_infect || atk.has_wither {
@@ -5574,6 +5740,8 @@ impl GameState {
                             !g.combat_damage_prevented_creatures.contains(&atk.id)
                             // CR 615 — Iroas shields attacking creatures you control.
                             && !g.damage_to_attacker_prevented(atk.id)
+                            // Rescue Retriever shields your other attacking Soldiers.
+                            && !g.attacking_damage_shielded(atk.id)
                             // CR 615 — Emmara shields your creature tokens.
                             && !g.all_damage_to_creature_token_prevented(atk.id)
                             // CR 615 — Rune-Tail's Essence shields all your creatures.
@@ -5671,7 +5839,7 @@ impl GameState {
                         };
                         if let Some(attacker) = self.battlefield_find_mut(hit) {
                             attacker.dealt_damage_this_turn = true;
-                            attacker.damage_dealt_to_this_turn += dmg;
+                            attacker.damage_dealt_to_this_turn = attacker.damage_dealt_to_this_turn.saturating_add(dmg);
                             attacker.damaged_by_this_turn.push(bid);
                             if infect {
                                 if infect_n > 0 {
@@ -5798,6 +5966,7 @@ impl GameState {
             self.scratch.damage_unpreventable_in_effect = false;
         }
 
+        self.push_crown_claims();
         Ok(())
     }
 
@@ -5917,12 +6086,7 @@ impl GameState {
                 && let Some(ctrl) = ctrl
                 && ctrl != seat
             {
-                if self.monarch == Some(seat) {
-                    self.set_monarch(ctrl, events);
-                }
-                if self.initiative == Some(seat) {
-                    self.take_initiative(ctrl, events);
-                }
+                self.claim_by_combat_damage(seat, ctrl, events);
             }
         }
     }
@@ -6070,7 +6234,7 @@ impl GameState {
         // Sekki trades counters for tokens instead of growing (CR 615). The
         // gate is exactly `trade_counters_for_damage`'s own: without the
         // static it returns `false`, and `dealt > 0` is checked above.
-        if sekki && self.trade_counters_for_damage(recipient, dealt as u32, Some(source), events) {
+        if sekki && self.trade_counters_for_damage(recipient, dealt as u32, Some(source), true, events) {
             return 0;
         }
         // Gloom Surgeon — a prevention, so unpreventable damage stands (CR 615.12).
@@ -6196,12 +6360,13 @@ impl GameState {
 
     /// Sekki, Seasons' Guide (CR 615) — prevent `dealt` damage to `recipient`,
     /// remove that many counters, and mint that many tokens. Returns false
-    /// (damage stands) when `recipient` has no such static.
+    /// (damage stands) when `recipient` has no such static, or can't prevent it.
     pub(crate) fn trade_counters_for_damage(
         &mut self,
         recipient: CardId,
         dealt: u32,
         source: Option<CardId>,
+        combat: bool,
         events: &mut Vec<GameEvent>,
     ) -> bool {
         if dealt == 0 {
@@ -6221,12 +6386,16 @@ impl GameState {
             self.sacrifice_group(picks, controller, events);
             return true;
         }
-        if self.prevention_off() {
+        // CR 615.12 — unpreventable damage stands, but the rest of a "prevent
+        // that damage and …" still happens (Bloatfly Swarm's ruling).
+        if self.battlefield_find(recipient).is_none_or(|c| self.live_statics(c).is_empty()) {
             return false;
         }
+        let stops = !self.damage_is_unpreventable_now_for(source, combat);
         // Swans of Bryn Argoll — prevent it; the source's controller draws
         // that many (CR 615.5: a sourceless or vanished source draws none).
-        if self.battlefield_find(recipient).is_some_and(|c| {
+        // "Prevented this way": none when it can't be.
+        if stops && self.battlefield_find(recipient).is_some_and(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|s| matches!(s.effect, crate::effect::StaticEffect::PreventDamageToSelfSourceControllerDraws))
@@ -6256,7 +6425,7 @@ impl GameState {
                 };
                 let ctx = crate::game::effects::EffectContext::for_ability(recipient, controller, None);
                 self.push_reflexive_trigger(&shed, &ctx, crate::game::effects::EntityRef::Permanent(recipient), 0);
-                return true;
+                return stops;
             }
         }
         // Khârn the Betrayer — prevent it, and it changes hands (CR 800.4:
@@ -6272,7 +6441,7 @@ impl GameState {
             if let Some(to) = self.name_opponent(controller, recipient, "Choose the opponent who gains control") {
                 self.layer_control(recipient, to, None);
             }
-            return true;
+            return stops;
         }
         // Bloatfly Swarm — only while a counter remains; each removed counter
         // is a rad counter for every player.
@@ -6295,7 +6464,7 @@ impl GameState {
                 let placer = self.battlefield_find(recipient).map(|c| c.controller);
                 self.give_player_counters(p, crate::game::types::PlayerCounter::Rad, removed, placer, events);
             }
-            return true;
+            return stops;
         }
         let Some((counter, token)) = self.battlefield_find(recipient).and_then(|c| {
             self.live_statics(c).iter().find_map(|s| match &s.effect {
@@ -6325,7 +6494,7 @@ impl GameState {
         }
         let def = crabomination_base::tokens::token_card_arc(&token);
         self.mint_tokens_scaled(def, controller, dealt, false, events);
-        true
+        stops
     }
 
     /// Phytohydra (CR 614) — does `id` replace incoming damage with that many
@@ -6492,7 +6661,12 @@ impl GameState {
         // CR 506.4c — what it attacked is gone, or no longer a planeswalker or battle.
         let still = |id, t| self.battlefield_find(id).is_some_and(|c| self.computed_has_card_type(c, t));
         match target {
-            AttackTarget::Planeswalker(id) if !still(id, crate::card::CardType::Planeswalker) => return 0,
+            AttackTarget::Planeswalker(id)
+                if !still(id, crate::card::CardType::Planeswalker)
+                    && !self.battlefield_find(id).is_some_and(|c| self.attackable_creature(c)) =>
+            {
+                return 0;
+            }
             AttackTarget::Battle(id) if !still(id, crate::card::CardType::Battle) => return 0,
             _ => {}
         }
@@ -6633,11 +6807,7 @@ impl GameState {
                 break;
             }
             let card = self.players[p].library.remove(0);
-            let cid = card.id;
-            if !self.route_to_graveyard(card, events) {
-                self.note_milled(p, cid);
-                events.push(GameEvent::CardMilled { player: p, card_id: cid });
-            }
+            self.mill_card(p, card, events);
         }
     }
 
@@ -6696,15 +6866,15 @@ impl GameState {
                 }
                 // CR 615 — Sokrates's Sokratic Dialogue: prevented, and the
                 // attacker's controller and the player each draw half.
-                if amount > 0
-                    && !self.prevention_off()
-                    && self.turn.combat_damage_becomes_draws.contains(&atk.id)
-                {
-                    events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
+                // Unpreventable, it is dealt, and they draw all the same.
+                if amount > 0 && self.turn.combat_damage_becomes_draws.contains(&atk.id) {
                     let half = (amount / 2) as usize;
                     self.draw_n(atk.controller, half, events);
                     self.draw_n(p, half, events);
-                    return 0;
+                    if !self.prevention_off() {
+                        events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
+                        return 0;
+                    }
                 }
                 // CR 614.1 — combat damage is damage too: The Mindskinner,
                 // Crumbling Sanctuary, Delaying Shield and Nefarious Lich
@@ -6858,22 +7028,12 @@ impl GameState {
                 if let Some(cmdr) = self.commander_card_of(atk.id) {
                     self.record_commander_damage(p, cmdr, amount);
                 }
-                // CR 726 — a creature dealing combat damage to the monarch
-                // makes its controller the new monarch.
-                if amount > 0 && self.monarch == Some(p) {
-                    let ctrl = self.battlefield.find_by_id(atk.id).map(|c| c.controller);
-                    if let Some(ctrl) = ctrl
-                        && ctrl != p {
-                            self.set_monarch(ctrl, events);
-                        }
-                }
-                // CR 727.2 — the same handover for the initiative.
-                if amount > 0 && self.initiative == Some(p) {
-                    let ctrl = self.battlefield.find_by_id(atk.id).map(|c| c.controller);
-                    if let Some(ctrl) = ctrl
-                        && ctrl != p {
-                            self.take_initiative(ctrl, events);
-                        }
+                // CR 725.2 / 726.2 — the crown and the initiative.
+                if amount > 0
+                    && (self.monarch == Some(p) || self.initiative == Some(p))
+                    && let Some(ctrl) = self.battlefield.find_by_id(atk.id).map(|c| c.controller)
+                {
+                    self.claim_by_combat_damage(p, ctrl, events);
                 }
                 // Combat damage to a player never reaches the funnel's own call.
                 self.answer_eye_for_an_eye(p, Some(atk.id), amount, events);
@@ -6902,7 +7062,7 @@ impl GameState {
                     // (`LastDamagerOf`, Vraska the Unseen's +1) has a damager.
                     if amount > 0 {
                         pw.dealt_damage_this_turn = true;
-                        pw.damage_dealt_to_this_turn += amount;
+                        pw.damage_dealt_to_this_turn = pw.damage_dealt_to_this_turn.saturating_add(amount);
                         pw.damaged_by_this_turn.push(atk.id);
                         pw.record_damage_from(atk.id, amount);
                     }
@@ -7154,6 +7314,9 @@ impl GameState {
         if blocker.tapped && !self.tapped_creatures_can_block(blocker.controller) {
             return no(line!());
         }
+        if self.challenge_seat() == Some(blocker.controller) {
+            return no(line!());
+        }
         // CR 701.35 — a detained permanent can't block.
         if blocker.detained_by.is_some() {
             return no(line!());
@@ -7182,7 +7345,7 @@ impl GameState {
             && self.battlefield.iter().any(|c| {
                 self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::OpponentsCantBlockWithEvenMv)
-                }) && !self.same_team(c.controller, owner)
+                }) && self.reaches_foe(c.controller, owner)
             })
         {
             return no(line!());
@@ -7193,7 +7356,7 @@ impl GameState {
             && self.battlefield.iter().any(|c| {
                 self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::OpponentsGoadedCreaturesCantBlock)
-                }) && !self.same_team(c.controller, owner)
+                }) && self.reaches_foe(c.controller, owner)
             })
             && self.is_goaded(blocker)
         {
@@ -7238,7 +7401,7 @@ impl GameState {
                 Keyword::CantBlockIfYouHaveUntappedLand => self
                     .battlefield
                     .iter()
-                    .any(|c| c.controller == owner && c.definition.is_land() && !c.tapped),
+                    .any(|c| c.controller == owner && !c.tapped && self.is_land_now(c)),
                 // Vantress Gargoyle — a thin hand locks the block.
                 Keyword::CantBlockUnlessHandSizeAtLeast(n) => (self.players[owner].hand.len() as u32) < *n,
                 // Deferred: both need a battlefield walk of their own, and
@@ -7496,7 +7659,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && self.block_requirement_able(b, attacker)
             })
             .count();
@@ -7615,11 +7778,22 @@ impl GameState {
                     continue;
                 }
                 for sa in self.live_statics(c) {
+                    // Dáin's tax is gated on an enduring story.
+                    let Some(tax) = self.active_static_where(&sa.effect, c, |e| {
+                        matches!(
+                            e,
+                            crate::effect::StaticEffect::AttackTaxToController { .. }
+                                | crate::effect::StaticEffect::AttackTaxPhyrexianToController { .. }
+                                | crate::effect::StaticEffect::AttackTaxOnYourPlaneswalkers { .. }
+                        )
+                    }) else {
+                        continue;
+                    };
                     if let crate::effect::StaticEffect::AttackTaxToController {
                         amount,
                         protect_planeswalkers,
                         filter,
-                    } = &sa.effect
+                    } = tax
                         && (!at_planeswalker || *protect_planeswalkers)
                         // Elephant Grass — the tax only bites on matching
                         // attackers, and is charged once per such attacker.
@@ -7641,10 +7815,10 @@ impl GameState {
                     }
                     // Norn's Annex — one pip a protected attacker, priced
                     // here as one generic (`attack_phyrexian_pips` pays it).
-                    if matches!(sa.effect, crate::effect::StaticEffect::AttackTaxPhyrexianToController { .. }) {
+                    if matches!(tax, crate::effect::StaticEffect::AttackTaxPhyrexianToController { .. }) {
                         total_tax += 1;
                     }
-                    if let crate::effect::StaticEffect::AttackTaxOnYourPlaneswalkers { amount } = &sa.effect
+                    if let crate::effect::StaticEffect::AttackTaxOnYourPlaneswalkers { amount } = tax
                         && at_planeswalker
                     {
                         let mut ctx = crate::game::effects::EffectContext::for_spell(d, None, 0, 0);
@@ -7836,7 +8010,7 @@ impl GameState {
         };
         // CR 113.10b — a stripped listener hears nothing.
         let stripped = self.stripped_permanents();
-        let visit = |c: &crate::card::CardInstance| {
+        let mut visit = |c: &crate::card::CardInstance| {
             if c.controller != damaged_player || stripped.contains(&c.id) {
                 return;
             }
@@ -7857,7 +8031,9 @@ impl GameState {
                 });
             }
         };
-        self.battlefield.for_each_triggerer_or_all(own_grant, visit);
+        self.battlefield.for_each_triggerer_or_all(own_grant, &mut visit);
+        // A scheme's, from the command zone (I Am Untouchable).
+        self.command_zone_sources().for_each(visit);
         // "Whenever combat damage is dealt to you …, if this card is in your
         // graveyard" (Vengeful Pharaoh): the damaged player's graveyard
         // listens too, behind its own trigger lane (PERF `(-210)`'s word).
@@ -7893,12 +8069,15 @@ impl GameState {
         }
     }
 
-    /// "… or a planeswalker you control" (Vengeful Pharaoh, the one graveyard listener), one trigger with a hit on
-    /// the player in the same step.
+    /// "… or a planeswalker you control" (Vengeful Pharaoh, the one graveyard listener).
     fn fire_planeswalker_dealt_combat_damage(&mut self, planeswalker: CardId, source: CardId, amount: u32) {
         let Some(seat) = self.battlefield_find(planeswalker).map(|c| c.controller) else { return };
         let mut listeners = Vec::new();
         self.graveyard_dealt_combat_damage_listeners(seat, &mut listeners);
+        // Its own batch: you and your planeswalker hit in one step are two triggers (ruling).
+        for l in &mut listeners {
+            l.4 = l.4.map(|i| i + 1_000);
+        }
         self.fire_dealt_combat_damage_listeners(listeners, source, seat, amount);
     }
 
@@ -8340,7 +8519,7 @@ impl GameState {
                 if eq.attached_to != Some(source) {
                     continue;
                 }
-                let Some(bonus) = self.live_bonus(eq) else { continue };
+                let Some(bonus) = self.host_bonus(eq) else { continue };
                 // CR 702.6e — the granted ability fires off the creature, unless
                 // the Equipment opts to fire off itself (Umezawa's Jitte puts the
                 // counters on the Equipment, so `Selector::This` must read it).
@@ -8557,6 +8736,30 @@ impl GameState {
         }
         for (i, trig) in any_player {
             by_kind[i].push(trig);
+        }
+        // CR 901.7 / 114.4 — a face-up plane listens from the command zone
+        // (Undercity Reaches, Paliano), and so does an emblem (Kaito Shizuki).
+        let planes = self.command_zone_sources().map(|c| (c.id, c.controller, &c.definition.triggered_abilities[..]));
+        let emblems = self.players.iter().enumerate().flat_map(|(p, pl)| {
+            pl.emblems.iter().map(move |e| (e.source.unwrap_or(CardId(0)), p, &e.triggered[..]))
+        });
+        for (id, controller, triggers) in planes.chain(emblems) {
+            for (idx, t) in triggers.iter().enumerate() {
+                let hears = match t.event.scope {
+                    crate::effect::EventScope::YourControl => attacker_controller == Some(controller),
+                    crate::effect::EventScope::AnyPlayer => true,
+                    _ => false,
+                };
+                if hears
+                    && let Some(i) = slot(&t.event)
+                    && t.event.dealer_filter.as_ref().is_none_or(|f| {
+                        self.evaluate_requirement_static(f, &Target::Permanent(source), controller, Some(id))
+                    })
+                {
+                    let filter = t.event.filter.clone();
+                    by_kind[i].push((id, t.effect.clone(), controller, filter, true, once_key(Some(idx), t)));
+                }
+            }
         }
 
         // Phase 2: `FromYourGraveyard` triggers in the attacker controller's
@@ -8828,8 +9031,17 @@ impl GameState {
                         && !f.is_player_only()
                         && !matches!(f, crate::card::SelectionRequirement::Any | crate::card::SelectionRequirement::Not(_))
                 });
+                // So is a printed "target player draws a card" (Saltwater
+                // Stalwart): a gift isn't for whom it hit.
+                // "That player" is a bare `Target(0)`, and stays whom it hit (Xyris).
+                let slot0_is_gift = slot0_filter.is_some_and(|f| f.is_player_only())
+                    && view.any_nested(&|e| {
+                        matches!(e, Effect::Draw { who, .. } | Effect::GainLife { who, .. }
+                            if matches!(who, crate::effect::Selector::TargetFiltered { slot: 0, .. }))
+                    });
                 let picked = default_misfits
                     || slot0_is_choice
+                    || slot0_is_gift
                     || (!slot0_accepts_player && (view.prefers_graveyard_target() || slot0_rejects_player));
                 let target = if picked {
                     // Concretize any X-from-cost gate against the damage dealt
@@ -8998,6 +9210,8 @@ impl GameState {
 pub(crate) fn combat_damage_value(cp: &ComputedPermanent) -> i32 {
     if assigns_by_toughness(cp) {
         cp.toughness
+    } else if cp.keywords().has_kw(&Keyword::AssignsCombatDamageByManaValue) {
+        cp.def.cost.cmc() as i32
     } else if cp.power < 0 && cp.keywords().has_kw(&Keyword::AssignsCombatDamageAsThoughPowerPositive) {
         -cp.power
     } else {
@@ -9060,7 +9274,7 @@ impl GameState {
     /// one that has since left (Deepway Navigator).
     fn note_attacker_types(&mut self, id: CardId, p: usize) {
         let Some(c) = self.battlefield_find(id) else { return };
-        let cp = if self.creature_type_change_in_scope() { self.computed_permanent_on(c) } else { None };
+        let cp = if self.creature_types_may_change() { self.computed_permanent_on(c) } else { None };
         // CR 613.1d — a layer-4 "set" overrides changeling's every-type CDA.
         let set = cp.as_ref().is_some_and(|cp| cp.creature_types_set());
         if !set && self.permanent_is_changeling(c) {

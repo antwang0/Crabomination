@@ -202,10 +202,7 @@ pub fn kindle() -> CardDefinition {
 /// cast only before the combat damage step.
 pub fn blood_frenzy() -> CardDefinition {
     CardDefinition {
-        cast_condition: Some(crate::effect::shortcut::cast_in_steps(&{
-            use crate::game::types::TurnStep as T;
-            [T::BeginCombat, T::DeclareAttackers, T::DeclareBlockers]
-        })),
+        cast_condition: Some(crate::sets::before_combat_damage()),
         ..instant(
             "Blood Frenzy",
             cost(&[generic(1), r()]),
@@ -354,6 +351,9 @@ pub fn intuition() -> CardDefinition {
             chosen_to: ZoneDest::Hand(PlayerRef::You),
             rest_to: ZoneDest::Graveyard,
             filter: None,
+            exact: false,
+            any_names: true,
+            unlike: false,
         }),
     )
 }

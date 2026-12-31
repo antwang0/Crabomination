@@ -366,6 +366,7 @@ fn merchant_ship_sinks_without_islands() {
     let mut g = main_phase();
     let ship = g.add_card_to_battlefield(0, catalog::merchant_ship());
     g.check_state_based_actions();
+    drain_stack(&mut g);
     assert!(g.battlefield_find(ship).is_none());
 }
 
@@ -589,6 +590,7 @@ fn drop_of_honey_culls_the_smallest_then_expires() {
     assert!(g.battlefield_find(big).is_some());
     g.destroy_permanent(big, false, &mut Vec::new());
     g.check_state_based_actions();
+    drain_stack(&mut g);
     // Bug fix: a state trigger (CR 603.8), not a check at the next upkeep.
     assert!(g.battlefield_find(drop).is_none(), "no creatures left, so it goes at once");
 }

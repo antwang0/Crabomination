@@ -75,7 +75,8 @@ pub fn temporal_anomaly() -> CardDefinition {
                         filter: R::Permanent,
                         take: Value::ONE,
                         otherwise: None,
-                    },
+mandatory: false,
+},
                     Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: planet },
                 ]),
                 ..Default::default()

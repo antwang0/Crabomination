@@ -7,6 +7,7 @@ use crate::card::{
     SelectionRequirement as R, SplitCard, SplitHalf, StaticAbility, StaticEffect, Subtypes,
     Supertype, TokenDefinition, TriggeredAbility, Value,
 };
+use crate::effect::shortcut::both;
 use crate::effect::{
     DelayedTriggerKind, Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Selector,
     ZoneDest,
@@ -668,14 +669,18 @@ pub fn dead_ringers() -> CardDefinition {
         cost(&[generic(4), b()]),
         Effect::If {
             cond: Predicate::TargetsHaveIdenticalColors(0, 1),
-            then: Box::new(Effect::Seq(vec![
-                Effect::DestroyNoRegen {
-                    what: Selector::TargetFiltered { slot: 0, filter: nonblack() },
-                },
-                Effect::DestroyNoRegen {
-                    what: Selector::TargetFiltered { slot: 1, filter: nonblack().and(R::OtherThanTargetSlot(0)) },
-                },
-            ])),
+            then: Box::new(Effect::DestroyNoRegen {
+                what: both(
+                    Selector::TargetFiltered {
+                        slot: 0,
+                        filter: nonblack(),
+                    },
+                    Selector::TargetFiltered {
+                        slot: 1,
+                        filter: nonblack().and(R::OtherThanTargetSlot(0)),
+                    },
+                ),
+            }),
             else_: Box::new(Effect::Noop),
         },
     )

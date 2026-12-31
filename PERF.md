@@ -61,7 +61,7 @@ CRAB_CAST_CENSUS=1 target/release-fast/bot_ladder --a gang --b gang \
 # Export it for the suite too: every one of the suite's ~19.4 k tests then asserts both
 # nets and the census.
 CRAB_ANSWER_LOG=strict scripts/fresh_seed_sweep.sh "cube all" "890" 400
-CRAB_ANSWER_LOG=strict cargo nextest run --workspace --exclude crabomination_client
+scripts/suite.sh   # sets it
 
 # WHAT A CAPPED GAME WAS DOING. `undecided_by cap N` names the count and stops
 # there, so "which board, which loop" has cost a rebuild every time it has been
@@ -2343,6 +2343,147 @@ reading eight of the 185 found the first three, and reading three of the
 fourteen in one file found the fourth. **Read the file with the most hits
 first: a filter's false positives cluster, because they share a helper.**
 
+## Build time — the effect match cut in 47, measured 2026-12-28
+
+`run_effect_body`, one match of 1,049 arms, is `run_effects_01`..`_47` behind
+`effects/effect_arms.rs::arm_group` (exhaustive: a new `Effect` has to name one).
+
+```text
+touch one arm; cargo build -p crabomination --lib       before             after
+  stable                                          44.6 / 42.8 / 44.7   29.4 / 25.3 / 24.6 s
+  scripts/fast.sh                                 54.0 / 50.2 / 44.0   25.0 / 22.0 / 22.6 s
+debug frame of the match                          1.7 MB (414 pages) a call, nested calls each
+recent_b in one process, 4 threads   user         32.4 / 30.6          29.6 / 28.5 s
+                                     sys          10.6 /  9.2           3.1 /  3.0 s
+                                     wall         12.5 / 10.9           9.0 /  8.8 s
+callgrind Ir, profiling-fast, seed 1   fixed      1,604,474,302        1,603,730,670   -0.05 %
+  (--games 6; sealed 1)                cube       4,885,205,996        4,882,445,899   -0.06 %
+                                       sealed        37,627,323           37,617,378   -0.03 %
+```
+
+Games identical. `profiling-fast` needs `cargo build -j2` in a 15 GB container
+(rustc peaks at 12 GB on the engine; `-j4` was killed): 822 s after, 851 s before.
+
+## Build time — Cranelift refuted, and what turning incremental off costs, measured 2026-12-27
+
+`scripts/fast.sh test -p crabomination_tests --test recent_b --no-run`, four cores, one body edited in
+`game/stack_ability.rs`, one settled run each:
+
+```text
+                              cold / first    engine edit
+LLVM, CARGO_INCREMENTAL=0                     135 s
+Cranelift (nightly), =0       218 s           136 s     recent_b passes 10,214 / 0 on it
+LLVM, incremental             272 s            41 s     target/debug/incremental 5.0 GB
+```
+
+Code generation is not the bottleneck of an engine edit; the front end is. **Leave incremental on while iterating**, and
+clear its directory only when the disk asks for it.
+
+## Suite time — the audit gates' readers of the source, measured 2026-12-28
+
+`structural_audit::every_audit_gate_holds` runs 95 scripts, four at a time; 57 read the catalog's source themselves. CPU
+seconds of those 57, two or three at a time beside a build (so a ratio, not a wall clock); output of each identical:
+
+| | CPU s | slowest |
+| --- | ---: | --- |
+| before | 674 (two cut off at 60) | `each_opponent` 60+, `synthesised_name` 60+, `another_trigger` 40 |
+| after | 213 | `if_you_do` 19, `another_trigger` 13, `attacking_you` 12 |
+
+- A `while` over characters matched the braces of 38,000 factories in 21 scripts: `scripts/rust_blocks.py` (a regex over
+  braces) does. 20-45 % of each.
+- `each_opponent` searched the whole file for each helper a body calls, `synthesised_name` split all of the file before each
+  factory: both once a file now, 30 s -> 5 s each. `any_number_slots`' leading `[^.\n]*` started at every letter: asked first
+  whether the sentence can hit.
+
+## Build time and suite time — the test programs evened out, and the suite in two halves, measured 2026-12-25
+
+**`recent_b` was the last thing to finish in every rebuild.** It had 275 k
+lines, twice the next largest test program, and `recent_a` 35 k. The 202
+oldest of its 472 modules are `recent_a`'s now (160 k and 150 k; `dsk_rooms`
+stays, beside the `cmdr_kit` it uses). A program costs about 4 s and 0.3 s per
+thousand lines, and four build at once, so what a rebuild waits for is the
+largest. The six example programs relink with every engine change too, and
+only CI needs them: `--tests` leaves them out.
+
+```text
+cargo test --workspace --exclude crabomination_client --no-run
+warm, incremental, a real body edit before each; settled runs, four cores
+                                    before        evened out          and --tests
+  edit recent_b/cmdr_dec25_a.rs   20.2 / 21.2 s   9.3 / 10.3 s        9.0 / 8.1 s
+  edit game/combat.rs             72.5 / 72.5 s  62.2 / 64.8 s       54.8 / 54.5 s
+```
+
+**The suite is two halves (`scripts/suite.sh`), and the card tests have a
+process a program rather than a process a test.** `nextest` starts each test in
+its own process, about 20 ms, and 28,000 card tests take a few milliseconds:
+
+```text
+28,000 card tests, built, four cores      nextest 213.6 s     cargo test 24.6 s
+  the same at 1 / 4 / 16 threads          84.8 / 23 / 29.1 s, all pass, strict
+core_rules, 3,600 tests                   nextest 184.7 s     cargo test 161.0 s
+```
+
+`core_rules` stays with nextest: its long tests set its time, and it shares the
+run with the small crates. The process-global fast-path counter that made
+`cargo test` fail in September is gone (`9d5619bd`). ⚠ `answer_log_level` is
+strict by itself only under nextest, so the script exports
+`CRAB_ANSWER_LOG=strict`: moving a test off nextest without that weakens it.
+
+**The engine's own 1,767 tests run at opt-level 1, with the precon sample.**
+They were 1,891 of the suite's 3,400 test-seconds; 104 s on four cores there.
+The precon sample is what that half waits for, and a build is most of the rest.
+
+```text
+CI, the same commit of `main` (`1da1c9500`) before / this branch, one run each
+  rules and cards (engine's tests out)      24.8 min    10.2 min
+  engine and precons (was precons alone)    17.6 min    22.7 min
+  client / builds (libraries kept)          21.4 / 7.3  10.8 / 4.3
+  machine-minutes, all jobs                 71          48
+```
+
+⚠ **The run as a whole ends little sooner (25 -> 23 min): the engine half is
+now the longest job, and its machine decides how long.** The precons-only job
+took 17.6 to 31.2 min in eleven runs that day. Of this one's 22.7, 11 were the
+build and 11 the precon sample, which is CPU-bound on all four cores; the other
+1,767 tests ended 4 minutes in. A third job for them would build the optimized
+engine twice to save about 3.
+
+**No test was lost**: 34,798 + 1 on `main`, 28,318 + 4,714 + 1,768 here, the
+one more being `no_catalog_part_outgrows_its_siblings`. The engine's tests are
+built with the same features and checks as in a workspace build. That build, the
+old suite command, ran out of memory here on this commit: it compiles the
+engine and its unit tests at once, which the two halves never do.
+
+## Build time — `decks4` cut in five, measured 2026-12-25
+
+**One part had taken every new `decks/` file since the split below, and had
+grown from 85 k lines to 371 k**, so an edit to a new card rebuilt four times
+what the split meant it to. It is `decks4`..`decks8` now, cut in the order the
+files were added (94, 92, 88, 77 and 20 k lines, the newest cards in the small
+one), and the four `*_kit.rs` files they share are in the core part.
+`no_catalog_part_outgrows_its_siblings` fails past 125 k lines, and
+`sets/mod.rs` says how to open `decks9`.
+
+Two clones, the old layout at `e201a9c2a` and the new at `160d6f644` (the same
+tree plus this change), a target dir each; four cores, nothing else running;
+stable, incremental on, lld; a real body edit before each build; two warm-up
+edits a side discarded, then ABBA:
+
+```text
+                                                    before          after
+cargo build -p crabomination_catalog
+  edit decks/playtest_c.rs   (now in decks8)        9.3 / 7.7 s     1.3 / 1.4 s
+  edit decks/cmdr_edhrec.rs  (now in decks5)        8.9 / 9.7 s     3.7 / 3.9 s
+cargo test -p crabomination_tests --test recent_b --no-run
+  edit decks/playtest_c.rs                         51.8 / 58.4 s   48.7 / 50.4 s
+cargo build -p crabomination_catalog, cold           141 s           148 s   (one run each)
+```
+
+**The catalog's step is the win; the loop around it is mostly something
+else.** Of the ~50 s from a card edit to its test program, the catalog was 8
+and is 1: the rest is the engine and `recent_b` building against it. **A cold
+build is not faster**: the parts were already keeping four cores busy.
+
 ## Build time — the catalog split into nine part crates, measured 2026-10-02
 
 **The catalog was 745 k lines in one crate, and a one-card edit paid for all
@@ -2560,7 +2701,8 @@ integration binaries**, and its spread does not order by file size either (the
 266-line file was the slowest of the second round).
 
 **So: do not split `effects/mod.rs` (38.2 k lines), `game/mod.rs` (28.6 k) or
-`actions.rs` (18.8 k) for build time.** There may be other reasons to split
+`actions.rs` (18.8 k) by file for build time.** (One giant *function* is another matter: "the
+effect match cut in 47", above.) There may be other reasons to split
 them — reviewability, merge conflicts with a concurrent session — but the
 iteration loop is not one, and a mechanical move of a 34.7 k-line `impl
 GameState` block is not free of risk.

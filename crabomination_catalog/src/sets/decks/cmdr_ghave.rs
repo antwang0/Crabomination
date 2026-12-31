@@ -1,6 +1,6 @@
 //! Commander: the cards the **Counterpunch** precon (CMD, Ghave, Guru of
 //! Spores) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_ghave.rs`.
+//! `tests/recent_a/cmdr_ghave.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

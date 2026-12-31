@@ -1,7 +1,7 @@
 //! OTJ gap batch — Vehicles (Luxurious Locomotive rides the new `crewed_by`
 //! tracker + `Value::SourceCrewerCount`; Mobile Homestead rides the new
 //! `Effect::LookTopMayDeployLand`) + Wylie Duke (becomes-tapped value).
-//! Tests in `recent_b/recent289`.
+//! Tests in `recent_a/recent_283_290`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R,
@@ -64,7 +64,7 @@ pub fn mobile_homestead() -> CardDefinition {
         keywords: vec![Keyword::Crew(2)],
         static_abilities: vec![StaticAbility {
             description: "This Vehicle has haste as long as you control a Mount.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Haste,
                 condition: controls_mount,
             },

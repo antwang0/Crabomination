@@ -835,7 +835,11 @@ pub fn pride_sovereign() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![static_ab(
             "This creature gets +1/+1 for each other Cat you control.",
-            StaticEffect::PumpPTPerOtherOfType { creature_type: CreatureType::Cat, power: 1, toughness: 1 },
+            StaticEffect::PumpSelfByControlledPermanents {
+                filter: R::HasCreatureType(CreatureType::Cat).and(R::OtherThanSource),
+                per_power: 1,
+                per_toughness: 1,
+            },
         )],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
@@ -1659,16 +1663,16 @@ pub fn arcbond() -> CardDefinition {
         "Arcbond",
         cost(&[generic(2), r()]),
         CardType::Instant,
-        Effect::GrantTriggeredAbility {
+        Effect::WheneverDealtDamageThisTurn {
+            by_attacker: false,
             what: target_filtered(R::Creature),
-            trigger: Box::new(enrage(Effect::Seq(vec![
+            body: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::EachPermanent(R::Creature.and(R::OtherThanSource)),
                     amount: Value::TriggerEventAmount,
                 },
                 Effect::DealDamage { to: Selector::Player(PlayerRef::EachPlayer), amount: Value::TriggerEventAmount },
-            ]))),
-            duration: Duration::EndOfTurn,
+            ])),
         },
     )
 }
@@ -2203,7 +2207,7 @@ pub fn sin_prodder() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![at_your(
             TurnStep::Upkeep,
-            Effect::AnyPlayerMayAccept {
+            Effect::Seq(vec![Effect::RevealTopCard { who: PlayerRef::You }, Effect::AnyPlayerMayAccept {
                 who: PlayerRef::EachOpponent,
                 prompt: "Put Sin Prodder's revealed card into its owner's graveyard and take damage equal to its mana value?".into(),
                 accepted: Box::new(Effect::Seq(vec![
@@ -2214,7 +2218,7 @@ pub fn sin_prodder() -> CardDefinition {
                     Effect::Move { what: top(), to: ZoneDest::Graveyard },
                 ])),
                 otherwise: Box::new(Effect::Move { what: top(), to: ZoneDest::Hand(PlayerRef::You) }),
-            },
+            }]),
         )],
         ..creature("Sin Prodder", cost(&[generic(2), r()]), vec![CreatureType::Devil], 3, 2)
     }

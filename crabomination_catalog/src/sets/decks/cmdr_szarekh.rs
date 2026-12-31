@@ -1,6 +1,6 @@
 //! Commander: the cards the **Necron Dynasties** Warhammer 40,000 Commander
 //! deck (40K, Szarekh, the Silent King) needed beyond what the catalog had.
-//! Tests in `tests/recent_b/cmdr_szarekh.rs`.
+//! Tests in `tests/recent_a/cmdr_szarekh.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
@@ -81,7 +81,7 @@ fn vehicle_req() -> R {
 fn enters_from_graveyard(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
-            .with_filter(Predicate::TriggerSourceEnteredFromGraveyard),
+            .with_filter(Predicate::TriggerSourceEnteredStraightFromGraveyard),
         effect,
     }
 }
@@ -145,6 +145,7 @@ pub fn biotransference() -> CardDefinition {
                 having: CardType::Creature,
                 add: CardType::Artifact,
                 nonland: false,
+                spells_only: false,
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
@@ -931,7 +932,7 @@ pub fn triarch_stalker() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
-            effect: Effect::ChooseOpponentThen { then: Box::new(Effect::Noop) },
+            effect: Effect::ChoosePlayerForSource { opponent: true },
         }],
         static_abilities: vec![StaticAbility {
             description: "Creatures attacking the last chosen player have menace.",

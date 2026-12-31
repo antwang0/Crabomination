@@ -1,6 +1,6 @@
 //! Commander: the cards the **Most Wanted** precon (OTC, Olivia, Opulent
 //! Outlaw) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_olivia.rs`.
+//! `tests/recent_a/cmdr_olivia.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

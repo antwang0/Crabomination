@@ -507,7 +507,7 @@ pub fn dragons_fire() -> CardDefinition {
         additional_cast_cost: vec![crate::card::AdditionalCastCost::BeholdPower { filter: dragon(), at_least: 4 }],
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature.or(R::Planeswalker)),
-            amount: Value::Max(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(Value::ChosenForCostPower)),
+            amount: Value::ChosenForCostPowerOr(3),
         },
         ..Default::default()
     }
@@ -1064,7 +1064,10 @@ pub fn dwarven_armorer() -> CardDefinition {
             mana_cost: cost(&[r()]),
             tap_cost: true,
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::ChooseMode(vec![counter(CounterType::PlusZeroPlusOne), counter(CounterType::PlusOnePlusZero)]),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("A +0/+1 counter", counter(CounterType::PlusZeroPlusOne)),
+                ("A +1/+0 counter", counter(CounterType::PlusOnePlusZero)),
+            ]),
             ..Default::default()
         }],
         ..creature("Dwarven Armorer", cost(&[r()]), vec![CreatureType::Dwarf], 0, 2)
@@ -2261,7 +2264,11 @@ pub fn transmutation_font() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::ChooseMode(vec![make(blood_token()), make(clue_token()), make(food_token())]),
+                effect: crate::effect::shortcut::your_choice_of([
+                    ("A Blood token", make(blood_token())),
+                    ("A Clue token", make(clue_token())),
+                    ("A Food token", make(food_token())),
+                ]),
                 ..Default::default()
             },
             ActivatedAbility {
@@ -2982,14 +2989,28 @@ pub fn court_of_vantress() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::MayDo {
                         description: "Have Court of Vantress become a copy of it?".into(),
-                        body: Box::new(Effect::BecomeCopyOf {
-                            what: Selector::This,
-                            source: Selector::Target(0),
-                            extra_creature_types: vec![],
-                            keep_own_triggered: true,
-                            keep_own_activated: false,
-                            keep_name: false,
-                        }),
+                        // It keeps this ability, not the monarch one.
+                        body: Box::new(Effect::Seq(vec![
+                            Effect::BecomeCopyOf {
+                                what: Selector::This,
+                                source: Selector::Target(0),
+                                extra_creature_types: vec![],
+                                keep_own_triggered: false,
+                                keep_own_activated: false,
+                                keep_name: false,
+                            },
+                            Effect::AmendCopy {
+                                what: Selector::This,
+                                keep_activated: vec![],
+                                keep_triggered: vec![1],
+                                pt: None,
+                                keep_name: false,
+                                legendary: false,
+                                keywords: vec![],
+                                card_types: vec![],
+                                creature_types: vec![],
+                            },
+                        ])),
                     }),
                 }),
             }),
@@ -3022,7 +3043,7 @@ pub fn captain_america_first_avenger() -> CardDefinition {
             condition: Some(Predicate::SelectorExists(Selector::EachPermanent(equipment().and(R::AttachedToThisSource)))),
             effect: Effect::DealDamageDivided {
                 total: Value::ExiledForCostManaValue,
-                filter: R::Creature.or(R::Planeswalker).or(R::Player),
+                filter: R::any_target(),
                 max_targets: 3,
                 retaliate_to_source: false,
             },

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Draconic Destruction** starter deck (SCD,
 //! Atarka, World Render) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_atarka.rs`.
+//! `tests/recent_a/cmdr_atarka.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnterMode, EventKind, EventScope,
@@ -484,7 +484,7 @@ pub fn scourge_of_valkas() -> CardDefinition {
             Effect::DealDamageFrom {
                 source: Selector::TriggerSource,
                 to: target_any(),
-                amount: Value::CountOf(std::sync::Arc::new(yours(R::Creature.and(is_dragon())))),
+                amount: Value::CountOf(std::sync::Arc::new(yours(is_dragon()))),
             },
         )],
         activated_abilities: vec![ActivatedAbility {

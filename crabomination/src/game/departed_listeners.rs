@@ -13,7 +13,7 @@
 use super::GameState;
 use super::types::{GameEvent, TriggerCandidate};
 use crate::card::CardId;
-use crate::effect::{EventKind, EventScope};
+use crate::effect::{EventKind, EventScope, exile_from};
 use crate::game::effects::{EffectContext, events};
 
 /// The listener kinds this pass serves: "whenever [a permanent] enters",
@@ -21,8 +21,13 @@ use crate::game::effects::{EffectContext, events};
 /// in `simultaneous_deaths`), "whenever you gain / an opponent loses life",
 /// "whenever a player draws / discards a card", "whenever a counter is put
 /// on" and "whenever a permanent is returned to your hand" (a leaves trigger
-/// that sees its own return — CR 603.10a, Stormfront Riders). Printed
-/// listeners fire only from the walk (`fire_life_gained_watchers` serves
+/// that sees its own return — CR 603.10a, Stormfront Riders), and damage to a
+/// player, tokens made, cards milled, scried, surveilled, discarded or taken
+/// out of a graveyard (Darien hears the Pyroclasm that kills it), or exiled "from
+/// the battlefield" or a graveyard (CR 603.6c, 603.10a: Ketramose, its own exile
+/// too). "Put into a graveyard" or "into exile from anywhere" sees what an
+/// earlier step did, not what leaves beside it (Sefris ruling 2021-09-24;
+/// [`looks_no_further`]). Printed listeners fire only from the walk (`fire_life_gained_watchers` serves
 /// delayed ones).
 fn looks_back(kind: &EventKind) -> bool {
     matches!(
@@ -36,8 +41,33 @@ fn looks_back(kind: &EventKind) -> bool {
             | EventKind::CounterAdded(_)
             | EventKind::AnyCounterAdded
             | EventKind::PermanentReturnedToHand
-    )
+            | EventKind::PlayerDamaged
+            | EventKind::PlayerDealtNoncombatDamage
+            | EventKind::YourInstantOrSorceryDealtDamage
+            | EventKind::YourInstantOrSorceryDealtDamageToPlayer
+            | EventKind::TokenCreated
+            | EventKind::Milled
+            | EventKind::CardMilled
+            | EventKind::Scried
+            | EventKind::Surveilled
+            | EventKind::ScriedOrSurveiled
+            | EventKind::DiscardedOneOrMore
+            | EventKind::OpponentCausedYouToDiscard
+            | EventKind::CardLeftGraveyard
+    ) || matches!(kind, EventKind::CardExiledFrom(_)) || looks_no_further(kind)
 }
+
+/// No leaves-the-battlefield ability, however it reads: it hears nothing of the step it left in.
+fn looks_no_further(kind: &EventKind) -> bool {
+    match kind {
+        EventKind::CardExiled | EventKind::PutIntoGraveyard | EventKind::LandPutIntoGraveyard => true,
+        EventKind::CardExiledFrom(from) => from & LEFT_FOR_EXILE == 0,
+        _ => false,
+    }
+}
+
+/// Where what is exiled leaves from in the players' sight.
+const LEFT_FOR_EXILE: u8 = exile_from::BATTLEFIELD | exile_from::GRAVEYARD;
 
 /// Whether `ev` is an event a [`looks_back`] listener can see.
 fn looked_back_on(ev: &GameEvent) -> bool {
@@ -52,6 +82,17 @@ fn looked_back_on(ev: &GameEvent) -> bool {
             | GameEvent::CounterAdded { .. }
             | GameEvent::KeywordCounterAdded { .. }
             | GameEvent::PermanentReturnedToHand { .. }
+            | GameEvent::DamageDealt { .. }
+            | GameEvent::TokenCreated { .. }
+            | GameEvent::CardMilled { .. }
+            | GameEvent::CardMilledAway { .. }
+            | GameEvent::ScryPerformed { .. }
+            | GameEvent::SurveilPerformed { .. }
+            | GameEvent::DiscardedBatch { .. }
+            | GameEvent::CardLeftGraveyard { .. }
+            | GameEvent::CardExiledFrom { .. }
+            | GameEvent::PermanentExiled { .. }
+            | GameEvent::CardPutIntoGraveyard { .. }
     )
 }
 
@@ -115,7 +156,9 @@ impl GameState {
                         EventScope::SelfSource | EventScope::FromYourGraveyard | EventScope::FromYourGraveyardAnyPlayer
                     )
             };
-            if !snap.definition.triggered_abilities.iter().any(|ta| listens(&ta)) {
+            let lent = self.statics_granted_dying_triggers(snap);
+            let own = self.departed_listeners(snap, &lent);
+            if !own.clone().any(|(_, ta)| listens(&ta)) {
                 continue;
             }
             // Entries before the listener's own (re-)entry in this batch
@@ -124,7 +167,7 @@ impl GameState {
                 .iter()
                 .rposition(|e| matches!(e, GameEvent::PermanentEntered { card_id } if *card_id == listener))
                 .map_or(0, |i| i + 1);
-            for (idx, ta) in snap.definition.triggered_abilities.iter().enumerate() {
+            for (idx, ta) in own {
                 if !listens(&ta) {
                     continue;
                 }
@@ -134,11 +177,17 @@ impl GameState {
                 if ta.event.once_per_turn && self.triggered_once_per_turn_used.contains(&once_key) {
                     continue;
                 }
-                let single = ta.event.once_per_turn || ta.event.once_per_batch;
-                // CR 603.10a — a returned-to-hand listener sees its own return
+                // As the battlefield walk has it: a kind that doesn't fan out
+                // fires once a batch.
+                let single = ta.event.once_per_turn
+                    || ta.event.once_per_batch
+                    || !(ta.event.per_damage_source || events::event_kind_fans_out(&ta.event.kind));
+                // CR 603.10a — a returned-to-hand (or exiled) listener sees its own return
                 // (recorded after the departure itself) and every return of its
                 // resolution step: Evacuation bouncing it ahead of a Bear.
-                let end = if ta.event.kind == EventKind::PermanentReturnedToHand {
+                let end = if looks_no_further(&ta.event.kind) {
+                    events[..dep].iter().rposition(|e| matches!(e, GameEvent::DeathStepEnded)).unwrap_or(start)
+                } else if matches!(ta.event.kind, EventKind::PermanentReturnedToHand | EventKind::CardExiledFrom(_)) {
                     events[dep..]
                         .iter()
                         .position(|e| matches!(e, GameEvent::DeathStepEnded))
@@ -146,20 +195,31 @@ impl GameState {
                 } else {
                     dep
                 };
-                for ev in &events[start..end] {
+                let mut fired: Vec<CardId> = Vec::new();
+                for ev in events.get(start..end).unwrap_or_default() {
                     if !looked_back_on(ev)
                         || matches!(ev, GameEvent::PermanentEntered { card_id } if *card_id == listener)
                         || !events::event_matches_spec(self, ev, &ta.event, snap)
                     {
                         continue;
                     }
-                    let subject = events::event_subject(ev, &ta.event.kind);
-                    let event_amount = self.event_amount_for(ev);
+                    if let Some(n) = ta.event.batch_life_lost_exactly
+                        && let GameEvent::LifeLost { player, .. } = ev
+                        && super::life_events::batch_life_lost(events, *player) != n
+                    {
+                        continue;
+                    }
+                    let subject = self.trigger_subject(ev, &ta.event);
+                    let Some(event_amount) = self.damage_taken_amount_in(&ta.event, ev, events) else { continue };
                     if let Some(filter) = &ta.event.filter {
-                        let ctx = EffectContext::for_intervening_filter(snap.controller, listener, subject, event_amount);
+                        let ctx = EffectContext::for_intervening_filter(snap.controller, listener, subject, event_amount)
+                            .with_event_player(subject, events::trigger_that_player(self, ev));
                         if !self.evaluate_predicate(filter, &ctx) {
                             continue;
                         }
+                    }
+                    if events::subject_already_fired(&mut fired, &ta.event.kind, subject) {
+                        continue;
                     }
                     out.push(TriggerCandidate {
                         source: listener,
@@ -170,7 +230,7 @@ impl GameState {
                         event_amount,
                         triggered_by_leave: crate::game::leave_subject(ev),
                         triggered_by_etb: matches!(ev, GameEvent::PermanentEntered { .. }),
-                        triggered_by_death: matches!(ev, GameEvent::CreatureDied { .. }),
+                        triggered_by_death: super::simultaneous_deaths::is_a_creatures_death(ev, events),
                         triggered_by_attack: false,
                         triggered_by_land_entry: false,
                         triggered_by_face_up: false,
