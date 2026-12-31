@@ -578,7 +578,8 @@ impl GameState {
         }
         for sa in self.live_statics(plane) {
             // "Attacking creatures you control get +1/+0" (Goblin Warchief Avatar): who that is, as it stands.
-            if let StaticEffect::PumpPT { applies_to, power, toughness } = &sa.effect
+            if let Some(StaticEffect::PumpPT { applies_to, power, toughness }) =
+                self.active_static_where(&sa.effect, plane, |e| matches!(e, StaticEffect::PumpPT { .. }))
                 && selector_to_affected(applies_to, plane).is_none()
                 && let Some(ids) = self.eager_static_targets(plane, applies_to)
             {

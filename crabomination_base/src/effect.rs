@@ -14476,6 +14476,7 @@ pub fn static_affects_spell_cost(effect: &StaticEffect) -> bool {
         SE::AdditionalCost { .. }
         | SE::AdditionalCostAfterFirstSpell { .. }
         | SE::AdditionalCostPerEarlierSpell { .. }
+        | SE::OpponentsFirstSpellEachTurnCostsMore { .. }
         | SE::NamedSpellTax { .. }
         | SE::OpponentsNamedSpellTax { .. }
         | SE::EnchantedPlayerNamedSpellTax { .. }

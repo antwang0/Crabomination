@@ -3974,6 +3974,7 @@ impl Effect {
             Effect::GrantKeyword { what, .. }
             | Effect::GrantKeywordThroughControllersNextCombat { what, .. }
             | Effect::GrantKeywords { what, .. }
+            | Effect::GainRandomKeywords { what, .. }
             | Effect::ReplaceColorWord { what, .. }
             | Effect::ReplaceBasicLandType { what, .. }
             | Effect::GrantProtectionFromChosenColor { what, .. }
@@ -6884,6 +6885,7 @@ impl Effect {
                 Effect::GrantKeyword { what, .. }
                 | Effect::GrantKeywordThroughControllersNextCombat { what, .. }
                 | Effect::GrantKeywords { what, .. }
+                | Effect::GainRandomKeywords { what, .. }
                 | Effect::GrantProtectionFromChosenColor { what, .. }
                 | Effect::GrantProtectionFromChosenColorOrColorless { what, .. }
                 | Effect::GrantProtectionFromChosenCardType { what, .. }

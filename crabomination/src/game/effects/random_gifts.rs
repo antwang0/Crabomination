@@ -132,7 +132,7 @@ impl GameState {
         use crate::effect::StaticEffect as S;
         let lent = || {
             self.seat_static_sources(seat)
-                .any(|c| c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, S::ColoredHandCardsPlayAsRandomBasics)))
+                .any(|c| self.live_statics(c).iter().any(|sa| matches!(sa.effect, S::ColoredHandCardsPlayAsRandomBasics)))
         };
         if card.definition.is_land() || !lent() {
             return None;
@@ -164,7 +164,7 @@ impl GameState {
             return 0;
         }
         self.command_static_sources(seat)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c))
             .filter(|sa| matches!(sa.effect, S::YourInstantsAndSorceriesDrawAndDealOneMore))
             .count() as u32
     }
