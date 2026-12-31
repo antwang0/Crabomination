@@ -1744,7 +1744,7 @@ fn compute_permanent_pass(
             Modification::ModifyPtPerOwnColor { power: pp, toughness: pt, multicolored_only } => {
                 // Colors are final at layer 5, before this layer-7 effect.
                 let n = colors.len() as i32;
-                if n >= 1 + i32::from(*multicolored_only) {
+                if n > i32::from(*multicolored_only) {
                     mod_power += pp * n;
                     mod_toughness += pt * n;
                 }

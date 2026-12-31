@@ -214,7 +214,7 @@ Claimed: pod seeds 38000-38099; tests `recent_b::{vanguard_b,reed_{a..c}}`, `cor
 - New: `Value::RandomBetween`, `Effect::{GainRandomKeywords,OfferRandomCopies}`, `OpeningHandEffect::BeginGame`, `R::{WasUnearthed,BlockingYourCreature,WithFewerCountersThanX}`.
 - 🔎 62 tests on subrules `cr_coverage.py --uncited` listed (`reed_{a..c}`). What is left of that list is definitions and turn order.
 - **Gates:** on `fbfd6534`: card programs 32,146 / 0 strict, `core_rules` 4,862 / 0 with the audit gates, `suite.sh engine` 1,816 / 1, two pod checks that didn't know an avatar or a communal deck, fixed and re-run; release-fast typecheck clean.
-  Pods with debug assertions and strict answers, seeds 38000-38099, 2-6 seats, four games a seed: `vanguard` (half of them salted, with persons), `rumble` and `onedeck` (half conceding): 400 games, 0 panics, 0 stalls. Not run: `--bench`, clippy, the client.
+  Pods with debug assertions and strict answers, seeds 38000-38099, 2-6 seats, four games a seed: `vanguard` (half of them salted, with persons), `rumble` and `onedeck` (half conceding): 400 games, 0 panics, 0 stalls. Clippy (client included): nothing in this run's files. Not run: `--bench`, the client's tests.
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-sixty-fourth, `01WRuXc3d6` routine) — the subrules nobody had named, team games first
 
