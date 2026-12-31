@@ -2229,7 +2229,7 @@ struct Check {
     /// The moves played out in each world.
     moves: usize,
     /// No world but the first starts after this.
-    until: Option<std::time::Instant>,
+    until: Option<web_time::Instant>,
     /// Under [`MctsConfig::verify_quick`], what each playout has read.
     quick: Option<std::sync::Mutex<Vec<Option<f64>>>>,
     settled: std::sync::atomic::AtomicBool,
@@ -2238,7 +2238,7 @@ struct Check {
 impl Check {
     fn may_start(&self, job: usize) -> bool {
         !self.settled.load(std::sync::atomic::Ordering::Relaxed)
-            && (job < self.moves || self.until.is_none_or(|t| std::time::Instant::now() < t))
+            && (job < self.moves || self.until.is_none_or(|t| web_time::Instant::now() < t))
     }
 
     fn file(&self, reads: impl Iterator<Item = (usize, Option<f64>)>) {
@@ -3640,7 +3640,7 @@ impl MctsBot {
         let (mut sum, mut n) = (vec![0.0; k], vec![0u32; k]);
         // Out of time no world starts any more, and half a world is no reading.
         let until = (self.cfg.deadline_ms > 0)
-            .then(|| std::time::Instant::now() + std::time::Duration::from_millis(u64::from(ms)));
+            .then(|| web_time::Instant::now() + std::time::Duration::from_millis(u64::from(ms)));
         let quick = (self.cfg.verify_quick && k == 2).then(|| std::sync::Mutex::new(vec![None; jobs.len()]));
         let check = Check { moves: k, until, quick, settled: false.into() };
         let read = judge.arm_rollouts_seeded(state, seat, moves, hold, &jobs, Some(&seeds), Some(&check));
@@ -4757,6 +4757,16 @@ mod tests {
             "four workers spent 32 rollouts between them, not 4 x 32: {visits:?}",
         );
         assert!(visits.iter().all(|&v| v > 1), "every arm was visited past its seed: {visits:?}");
+    }
+
+    /// `std`'s clock panics in a browser, where the client's Hard runs this
+    /// search too. It compiles, and no test runs there, so look for the name.
+    #[test]
+    fn the_search_reads_a_clock_that_a_browser_has() {
+        let clock = concat!("std::time::", "Instant");
+        for (file, source) in [("mcts.rs", include_str!("mcts.rs")), ("bot.rs", include_str!("bot.rs"))] {
+            assert!(!source.contains(clock), "{file} reads {clock}; web_time's is the same clock elsewhere");
+        }
     }
 
     /// `deadline_ms` stops both the serial loop and every root-parallel
