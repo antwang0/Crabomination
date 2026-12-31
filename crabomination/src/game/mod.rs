@@ -15155,6 +15155,8 @@ impl GameState {
     pub(crate) fn pt_reduction_in_scope(&self) -> bool {
         self.continuous_effects.has_family(mod_families::TOUGHNESS_REDUCE)
             || self.battlefield.has_toughness_reducer(card_can_reduce_toughness)
+            // An avatar's or a plane's (Karn's sized artifacts).
+            || self.command_zone_sources().any(card_can_reduce_toughness)
             // An emblem's static (The Capitoline Triad's base 9/9).
             || self.players.iter().any(|p| {
                 p.emblems.iter().any(|em| em.statics.iter().any(|sa| static_effect_reduces_toughness(&sa.effect)))
