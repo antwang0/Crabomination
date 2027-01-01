@@ -71,6 +71,9 @@ struct Note {
     /// Who of the adventure it is against (`crate::adventure`).
     #[serde(default)]
     foe: Option<String>,
+    /// And of which one.
+    #[serde(default)]
+    journey: u64,
     #[serde(default)]
     table_size: usize,
     #[serde(default)]
@@ -136,7 +139,8 @@ impl Note {
             table_size: fields.table_size,
             house: fields.house,
             run: start.and_then(MatchStart::run),
-            foe: start.and_then(MatchStart::foe).map(Into::into),
+            foe: start.and_then(MatchStart::foe).map(|(id, _)| id.into()),
+            journey: start.and_then(MatchStart::foe).map_or(0, |(_, journey)| journey),
             series: world.get_resource::<Series>().map(Series::save),
         }
     }
@@ -188,7 +192,7 @@ impl Note {
                 notes: notes.clone(),
                 others: std::iter::once(seat(other, theirs)).chain(more).collect::<Option<_>>()?,
                 run: self.run,
-                foe: self.foe.as_deref().and_then(crate::adventure::foe_of).map(|foe| foe.id),
+                foe: self.foe.as_deref().and_then(crate::adventure::foe_of).map(|foe| (foe.id, self.journey)),
             })
         });
         MatchStart::new(NetMode::LocalBot, self.format(), brought, drafted)

@@ -274,6 +274,7 @@ pub fn camera_focus_hotkeys(
     binds: Res<crate::keybinds::Keybinds>,
     esc: Res<crate::systems::esc::EscFocus>,
     reactions: Res<crate::systems::reactions::ReactionMenu>,
+    choices: Query<(), With<crate::systems::modal_keys::Numbered>>,
     mut focus: ResMut<CameraFocusSeat>,
 ) {
     let Some(cv) = &view.0 else {
@@ -285,8 +286,8 @@ pub fn camera_focus_hotkeys(
     if focus.0.is_some_and(|s| !table.has(s)) {
         focus.0 = None;
     }
-    // The reactions are on the same digits.
-    if text_input.typing() || reactions.has_keys() {
+    // The reactions are on the same digits, and so are numbered choices.
+    if text_input.typing() || reactions.has_keys() || !choices.is_empty() {
         return;
     }
     const DIGITS: [KeyCode; 6] = [

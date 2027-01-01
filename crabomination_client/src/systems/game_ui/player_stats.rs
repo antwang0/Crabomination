@@ -1577,6 +1577,10 @@ pub fn update_player_stats_chips(
             let left = crate::ui_kit::count(them.deck_size, "scheme");
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Planar, format!("{left} left"));
         }
+        // How much of the Horde is still to come, and when.
+        if let Some(horde) = cv.horde.as_ref().filter(|horde| horde.seat == p.seat) {
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Planar, horde_line(horde));
+        }
         // CR 508.1 / 509.1d — a turn-scoped symmetric combat toll; surface it
         // once, on the active player's row, so neither seat plans a
         // declaration they can't pay for.
@@ -2017,6 +2021,15 @@ pub fn update_opponent_stats_rows(
             });
         }
     });
+}
+
+/// "comes in 2 turns", "2 cards a turn, and tokens".
+pub(super) fn horde_line(horde: &crabomination::net::HordeView) -> String {
+    match horde.comes_in {
+        0 => format!("{} a turn, and tokens", crate::ui_kit::count(horde.next as usize, "card")),
+        1 => "comes next turn".into(),
+        n => format!("comes in {n} turns"),
+    }
 }
 
 #[cfg(test)]

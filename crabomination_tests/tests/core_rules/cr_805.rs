@@ -228,19 +228,39 @@ fn cr_805_4_until_your_next_turn_ends_on_the_teams_turn() {
     assert!(g.battlefield_find(bear).unwrap().goaded_by.is_empty());
 }
 
-/// CR 514.1 — each member discards down to their own maximum hand size.
+/// CR 514.1 — each member discards down to their own maximum hand size. Of two
+/// people only the first was asked, and the second kept nine.
 #[test]
 fn cr_514_1_both_members_discard_at_cleanup() {
-    let mut g = giants();
-    for seat in 0..4 {
-        g.players[seat].hand.clear();
-        for _ in 0..9 {
-            g.add_card_to_hand(seat, catalog::forest());
+    for people in [vec![], vec![0], vec![1], vec![0, 1]] {
+        let mut g = giants();
+        for seat in 0..4 {
+            g.players[seat].hand.clear();
+            for _ in 0..9 {
+                g.add_card_to_hand(seat, catalog::forest());
+            }
         }
+        for &seat in &people {
+            g.players[seat].wants_ui = true;
+        }
+        let turn = g.turn_number;
+        let mut asked = Vec::new();
+        for _ in 0..400 {
+            if g.turn_number != turn {
+                break;
+            }
+            let Some(pending) = &g.pending_decision else {
+                g.perform_action(GameAction::PassPriority).expect("pass");
+                continue;
+            };
+            let seat = pending.acting_player();
+            let cards = g.players[seat].hand.iter().take(2).map(|c| c.id).collect();
+            asked.push(seat);
+            g.submit_decision(DecisionAnswer::Discard(cards)).unwrap();
+        }
+        let hands: Vec<usize> = g.players.iter().map(|p| p.hand.len()).collect();
+        assert_eq!((hands, asked), (vec![7, 7, 9, 9], people));
     }
-    next_turn(&mut g);
-    let hands: Vec<usize> = g.players.iter().map(|p| p.hand.len()).collect();
-    assert_eq!(hands, [7, 7, 9, 9]);
 }
 
 /// CR 502.2a / 732.2a — it stays day while any member of the previous turn's

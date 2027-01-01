@@ -137,6 +137,7 @@ pub fn update_phase_chart(
     view: Res<CurrentView>,
     stops: Option<Res<crate::systems::phase_bar::StopConfig>>,
     ff: Option<Res<FastForward>>,
+    binds: Res<crate::keybinds::Keybinds>,
     mut steps: Query<
         (&PhaseStepLabel, &Children, &mut BackgroundColor, &mut crate::systems::hover_tip::HoverTip),
         Without<PhaseBar>,
@@ -164,7 +165,7 @@ pub fn update_phase_chart(
             StepProgress::Current => turn_colour.with_alpha(0.38),
             _ => Color::NONE,
         }));
-        let says = if watching { step_short_label(step.0).to_string() } else { step_tip(step.0, my_turn, mode, target) };
+        let says = if watching { step_short_label(step.0).to_string() } else { binds.on_this(step_tip(step.0, my_turn, mode, target)) };
         if tip.0 != says {
             tip.0 = says;
         }

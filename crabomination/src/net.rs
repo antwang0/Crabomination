@@ -460,6 +460,10 @@ pub struct LobbyBotInfo {
     /// That player's display name.
     #[serde(default)]
     pub runner_name: Option<String>,
+    /// Who it is, one of [`crate::characters`]. Empty from a server of before
+    /// protocol 13.
+    #[serde(default)]
+    pub name: String,
 }
 
 /// Gamemode a lobby is built around. Mirrors the deck-pool choices the client
@@ -481,6 +485,10 @@ pub enum LobbyFormat {
     /// Each player opens six packs of [`TableSettings::set`] and builds a deck
     /// of them ([`LobbyInfo::draft`]).
     Sealed,
+    /// Each player picks two packs, or is given them ([`crate::jumpstart`]).
+    Jumpstart,
+    /// Basic lands and random creatures ([`crate::momir`]).
+    Momir,
 }
 
 impl LobbyFormat {
@@ -489,6 +497,7 @@ impl LobbyFormat {
     pub fn since(self) -> u32 {
         match self {
             LobbyFormat::Sealed => 6,
+            LobbyFormat::Jumpstart | LobbyFormat::Momir => 13,
             LobbyFormat::Constructed | LobbyFormat::Cube | LobbyFormat::Sos | LobbyFormat::Commander => 0,
         }
     }
@@ -501,6 +510,8 @@ impl LobbyFormat {
             LobbyFormat::Sos => "SoS",
             LobbyFormat::Commander => "Commander",
             LobbyFormat::Sealed => "Sealed",
+            LobbyFormat::Jumpstart => "Jumpstart",
+            LobbyFormat::Momir => "Momir",
         }
     }
 }
@@ -538,7 +549,7 @@ pub struct TableSettings {
     pub draft: bool,
     /// How they draft.
     #[serde(default)]
-    pub style: crate::duel_draft::DraftStyle,
+    pub style: crate::turn_draft::DraftStyle,
     /// Sealed: the set whose packs everyone opens or drafts.
     #[serde(default)]
     pub set: crate::fra_mode::SealedSet,
@@ -559,12 +570,13 @@ pub struct TableSettings {
     /// Constructed: the cards a deck may have.
     #[serde(default)]
     pub cards: CardPool,
-    /// Planechase, Archenemy or Emperor. The last two are for Commander, and
-    /// say how many seats there are.
+    /// Whether there is more to the table than its decks. Some say how many seats
+    /// there are, and some are for Commander alone.
     #[serde(default)]
     pub variant: Variant,
     /// The seat of the archenemy, or of an emperor ([`Variant::side`]), counted
-    /// from 1. `0`: an archenemy who is drawn as the game starts.
+    /// from 1. `0`: an archenemy who is drawn as the game starts. Of a Horde it is
+    /// which army comes ([`crate::horde::Army::ALL`]), counted likewise.
     #[serde(default)]
     pub lead: u8,
     /// Three rounds of duels between its four, six or eight seats, with standings
@@ -588,7 +600,7 @@ impl TableSettings {
     pub fn since(&self) -> u32 {
         let new = self.tournament
             || self.kind != CommanderKind::Commander
-            || self.style != crate::duel_draft::DraftStyle::Booster
+            || self.style != crate::turn_draft::DraftStyle::Booster
             || !self.house.is_plain()
             || matches!(self.set, crate::fra_mode::SealedSet::Printed(_));
         self.variant.since().max(if new { 13 } else { 0 })
@@ -815,10 +827,10 @@ pub struct DraftView {
     /// How long there is for this pick, where there is a timer
     /// ([`TableSettings::move_seconds`]). After that the server picks.
     pub seconds: Option<u32>,
-    /// A draft for two has no packs, but this. The `card` of a
+    /// Where players take turns there are no packs, but this. The `card` of a
     /// [`ClientMsg::DraftPick`] is then the number of what they do.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub duel: Option<crate::duel_draft::DuelView>,
+    pub turns: Option<crate::turn_draft::TurnView>,
 }
 
 impl DraftView {
@@ -864,7 +876,7 @@ pub struct SpectatableInfo {
     pub format: LobbyFormat,
     #[serde(default)]
     pub settings: TableSettings,
-    /// One label per seat, in seat order: a human's display name or "Bot".
+    /// One label per seat, in seat order: a human's display name or a bot's.
     #[serde(default)]
     pub seat_labels: Vec<String>,
     /// Current turn number, for a "turn N" hint in the listing.
@@ -1303,6 +1315,17 @@ pub struct ArchenemyView {
     pub deck_size: usize,
 }
 
+/// The army of a game against one ([`crate::horde`]). Its library is its life.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HordeView {
+    pub seat: usize,
+    pub army: String,
+    /// On which of its turns from now on it comes: 1 is its next one, 0 that it has.
+    pub comes_in: u32,
+    /// How many cards it turns up on its next turn, not counting tokens.
+    pub next: u32,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ClientView {
     pub your_seat: usize,
@@ -1407,6 +1430,11 @@ pub struct ClientView {
     /// without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archenemy: Option<ArchenemyView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub horde: Option<HordeView>,
+    /// The viewer's avatar in a game of Momir, while it can make them a creature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub momir: Option<CardId>,
     /// CR 508.1 / 509.1d — the turn-scoped symmetric combat tolls (War Tax,
     /// War Cadence): {N} per attacker / per blocker the acting player
     /// declares. `0` when no toll is up. Surfaced so the attack/block UI can
@@ -4155,10 +4183,15 @@ pub enum GameEventWire {
 }
 
 /// A bot's name without the deck it ends in: "Bot 2: Kamahl, Heart of Krosa and
-/// Toggo, Goblin Weaponsmith (RG)" is "Bot 2". Anyone else's as it is.
+/// Toggo, Goblin Weaponsmith (RG)" is "Bot 2", and "Pip: Krenko (R)" is "Pip". Anyone else's as it is.
 pub fn without_deck(name: &str) -> &str {
     match name.split_once(": ") {
-        Some((bot, _)) if bot.strip_prefix("Bot ").is_some_and(|n| n.parse::<usize>().is_ok()) => bot,
+        Some((bot, _))
+            if bot.strip_prefix("Bot ").is_some_and(|n| n.parse::<usize>().is_ok())
+                || crate::characters::by_label(bot).is_some() =>
+        {
+            bot
+        }
         _ => name,
     }
 }

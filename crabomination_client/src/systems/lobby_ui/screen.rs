@@ -5,12 +5,13 @@
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
-use crabomination::duel_draft::DraftStyle;
+use crabomination::turn_draft::DraftStyle;
 use crabomination::format::{CardPool, CommanderKind};
 use crabomination::fra_mode::SealedSet;
 use crabomination::net::{
     BotKind, CubeInfo, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, Odds, SeriesInfo, TableSettings,
 };
+use crabomination::horde::Army;
 use crabomination::variant::Variant;
 
 use super::{aside, cup};
@@ -323,7 +324,8 @@ fn matches(p: &mut ChildSpawnerCommands, f: &UiFonts, matches: &[crabomination::
 /// more than a list of matches has room for.
 fn versus(labels: &[String]) -> String {
     let is_bot = |l: &&String| {
-        l.strip_prefix("Bot").is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', ':']))
+        crabomination::characters::by_label(l).is_some()
+            || l.strip_prefix("Bot").is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', ':']))
     };
     let mut sides: Vec<String> = labels.iter().filter(|l| !is_bot(l)).cloned().collect();
     match labels.iter().filter(is_bot).count() {
@@ -425,10 +427,10 @@ fn what(format: LobbyFormat, settings: TableSettings) -> String {
     let TableSettings { set, style, draft, .. } = settings;
     let game = match format {
         LobbyFormat::Sealed if draft => {
-            let style = if style.is_duel() { format!("{} ", style.label()) } else { String::new() };
+            let style = if style.takes_turns() { format!("{} ", style.label()) } else { String::new() };
             format!("{} {style}draft", set.title())
         }
-        _ if draft && style.is_duel() => format!("{title} {} draft", style.label()),
+        _ if draft && style.takes_turns() => format!("{title} {} draft", style.label()),
         _ if settings.tournament || draft => game_of(format, settings),
         LobbyFormat::Sealed => format!("Sealed, {}", set.title()),
         _ => title.into(),
@@ -534,6 +536,10 @@ fn cards_rule(pool: CardPool) -> String {
 fn leads(variant: Variant, seats: u8, name: impl Fn(usize) -> Option<String>) -> Vec<(u8, String)> {
     match variant {
         Variant::None | Variant::Planechase | Variant::Kingdoms => vec![],
+        Variant::Horde => {
+            let armies = Army::ALL.iter().zip(1..).map(|(army, n)| (n, army.label().to_string()));
+            std::iter::once((0, "Any".to_string())).chain(armies).collect()
+        }
         Variant::Archenemy => {
             let seat = |n: u8| (n, name(usize::from(n) - 1).unwrap_or_else(|| format!("Seat {n}")));
             std::iter::once((0, "Anyone".to_string())).chain((1..=seats).map(seat)).collect()
@@ -607,6 +613,7 @@ fn rule_switches(
                     Variant::Emperor => "Emperors in seats",
                     Variant::TwoHeadedGiant if me == 0 => "Your partner",
                     Variant::TwoHeadedGiant => "Partner of seat 1",
+                    Variant::Horde => "Who comes",
                     _ => "Archenemy",
                 };
                 ui::choice(p, f, label, options.into_iter().map(|(n, label)| (label, n == rules.lead, Act::SetLead(n))));
@@ -623,7 +630,7 @@ fn rule_switches(
     if to_set.styles {
         let styles = DraftStyle::ALL.map(|style| (style.label().to_string(), style == rules.style, Act::SetStyle(style)));
         ui::choice(p, f, "How", styles);
-        if rules.style.is_duel() {
+        if rules.style.takes_turns() {
             p.spawn(note(f, rules.style.about()));
         }
     }
@@ -890,7 +897,8 @@ fn seat_rows(
 ) {
     // Whoever leaves a match of a tournament has lost it: the server sees to that.
     let hosting = hosts(info, me) && !cup::duel(info);
-    let own_decks = brings_decks(Some(info.format), new_server);
+    let packs = info.format == LobbyFormat::Jumpstart;
+    let own_decks = brings_decks(Some(info.format), new_server) || packs;
     let mut offered = false;
     for (slot, seat) in seats(info, me).into_iter().enumerate() {
         let ready = ready(info).get(slot).copied();
@@ -907,7 +915,9 @@ fn seat_rows(
                 odds_of(r, f, info, slot);
                 r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(2.0) }).with_children(|c| {
                     c.spawn(text(f, name, 15.0, theme::TEXT_PRIMARY));
-                    if own_decks {
+                    if packs && deck.is_none() {
+                        c.spawn(note(f, "Will be given two packs"));
+                    } else if own_decks {
                         deck_line(c, f, deck, decks);
                     } else if ready == Some(false) && info.series.is_none() {
                         c.spawn(note(f, "Building a deck"));
@@ -920,7 +930,8 @@ fn seat_rows(
                     deck_art(r, deck, decks);
                 }
                 if you && own_decks && Stage::of(info) == Stage::Open {
-                    button(r, f, "Choose Deck", Look::Plain, Act::ChooseDeck(true));
+                    let (label, act) = if packs { ("Pick Packs", Act::ChoosePacks) } else { ("Choose Deck", Act::ChooseDeck(true)) };
+                    button(r, f, label, Look::Plain, act);
                 }
                 if !you {
                     button(r, f, mute_label(muted.is(slot, name)), Look::Quiet, Act::Mute(slot));
@@ -940,7 +951,8 @@ fn seat_rows(
                 }
             }
             Seat::Bot(bot) => {
-                badge(r, f, "Bot", theme::chip_ward(), theme::TEXT_PRIMARY);
+                let initial = bot.name.chars().next().map_or("Bot".into(), String::from);
+                badge(r, f, &initial, theme::chip_ward(), theme::TEXT_PRIMARY);
                 odds_of(r, f, info, slot);
                 bot_seat(r, f, info, bot, me, hosting);
                 role_tag(r, f, info, slot);
@@ -1072,9 +1084,21 @@ fn bot_seat(
         BotKind::Search => ("Search bot", "Quicker"),
         BotKind::Heuristic => ("Simple bot", "Easiest to beat"),
     };
+    let who = crabomination::characters::by_label(&bot.name);
     r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(2.0) }).with_children(|c| {
-        c.spawn(text(f, kind, 15.0, theme::TEXT_PRIMARY));
-        c.spawn(note(f, format!("{skill} · {runs}")));
+        match who {
+            Some(who) => {
+                c.spawn((crate::ui_button::Button, HoverTip::new(format!("{} {}", who.about, who.style.about())))).with_child((
+                    text(f, format!("{}, {}", who.name, who.style.label().to_lowercase()), 15.0, theme::TEXT_PRIMARY),
+                    Pickable::IGNORE,
+                ));
+                c.spawn(note(f, format!("{kind} · {skill} · {runs}")));
+            }
+            None => {
+                c.spawn(text(f, kind, 15.0, theme::TEXT_PRIMARY));
+                c.spawn(note(f, format!("{skill} · {runs}")));
+            }
+        }
         bracket_note(c, f, info, bot.slot);
     });
     let may = host || bot.runner.is_none() || mine;
@@ -1189,6 +1213,9 @@ fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize,
     }
     if rules.variant != Variant::None {
         p.spawn(body(f, format!("{}. {}", rules.variant.label(), rules.variant.about())));
+        if rules.variant == Variant::Horde && let Some(army) = usize::from(rules.lead).checked_sub(1).and_then(|n| Army::ALL.get(n)) {
+            p.spawn(body(f, format!("{}. {}", army.label(), army.about())));
+        }
     }
     if rules.tournament {
         p.spawn(body(f, cup::rule(info.format, rules.draft)));
@@ -1236,10 +1263,16 @@ fn has_variant(format: LobbyFormat, rules: TableSettings, variant: Variant, new:
     let drafts = rules.draft && drafts(format);
     match format {
         LobbyFormat::Commander => true,
-        _ if drafts && rules.style.is_duel() => variant.for_two(),
+        _ if drafts && rules.style.takes_turns() => variant.for_limited() && !drafting(rules.style, variant).is_empty(),
         _ if new || drafts || format == LobbyFormat::Sealed => variant.for_limited(),
         _ => variant.for_two(),
     }
+}
+
+/// How many can draft that way and play that.
+fn drafting(style: DraftStyle, variant: Variant) -> std::ops::RangeInclusive<usize> {
+    let (all, some) = (variant.limited_seats(), style.seats());
+    *all.start().max(some.start())..=*all.end().min(some.end())
 }
 
 /// Whether the decks of `format` can be drafted.
@@ -1256,15 +1289,20 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
     let draft = drafts(format) && link.has_drafts() && (newest || format != LobbyFormat::Sealed);
     let packs = format == LobbyFormat::Sealed;
     // The packs of the others have no such cards.
-    let beyond = matches!(format, LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Cube);
+    let beyond = matches!(format, LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Cube | LobbyFormat::Momir);
+    let momir = format == LobbyFormat::Momir;
     // Of decks that are made at the table.
     let made = draft && rules.draft || packs;
     let new = open && link.has_variants();
     let cup = rules.tournament && !pod;
-    let duel = draft && rules.draft && rules.style.is_duel() && !cup;
-    let sizes = if pod { rules.variant.seats() } else { rules.variant.limited_seats() };
+    let sizes = match pod {
+        true => rules.variant.seats(),
+        false if draft && rules.draft && !cup => drafting(rules.style, rules.variant),
+        false => rules.variant.limited_seats(),
+    };
+    let sizes = (*sizes.start()).max(2)..=*sizes.end();
     // An older server has four at most, but for an Emperor's six.
-    let most = if duel { 2 } else if newest || *sizes.start() > 4 { 6 } else { 4 };
+    let most = if newest || *sizes.start() > 4 { 6 } else { 4 };
     let sizes: Vec<u8> = match cup {
         true => cup::SIZES.to_vec(),
         false => sizes.filter(|n| *n <= most).map(|n| n as u8).collect(),
@@ -1280,7 +1318,7 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
         cube: new && format == LobbyFormat::Cube,
         variants: Variant::ALL.into_iter().filter(|v| new && !cup && link.speaks(v.since()) && has_variant(format, rules, *v, newest)).collect(),
         seats: (open && timer && (pod || made || cup || newest) && sizes.len() > 1).then_some((seats, sizes)),
-        tournament: open && !pod && newest,
+        tournament: open && !pod && !momir && newest,
         packs: open && packs,
         any_set: newest,
         draft: open && draft,
@@ -1288,7 +1326,12 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
         house: open && newest,
         build: made && link.has_deck_limit() && !matches!(stage, Stage::Between | Stage::Event),
         timer,
-        matches: link.has_matches() && !pod && !matches!(stage, Stage::Between | Stage::Event) && (cup || seats == 2),
+        matches: link.has_matches()
+            && !pod
+            && !momir
+            && rules.variant != Variant::Horde
+            && !matches!(stage, Stage::Between | Stage::Event)
+            && (cup || seats == 2),
         beyond: open && beyond && link.has_beyond_ban(),
         late: newest && !cup && !matches!(stage, Stage::Event),
         brackets: open && pod && rules.kind == CommanderKind::Commander && link.has_brackets(),
@@ -1424,11 +1467,19 @@ pub(crate) fn draft_line(lobby: &LobbyState, now: Instant) -> (String, bool) {
 
 /// What to call who the player in seat `me` of two plays against.
 fn opponent(info: &LobbyInfo, me: usize) -> String {
-    match seats(info, me).get(1 - me.min(1)) {
-        Some(Seat::Player { name, .. }) => name.to_string(),
-        Some(Seat::Held(held)) => held.name.clone(),
+    others(info, me).into_iter().next().unwrap_or_else(|| "The bot".into())
+}
+
+/// What the others at the table are called, from who sits after `me`.
+pub(crate) fn others(info: &LobbyInfo, me: usize) -> Vec<String> {
+    let seats = seats(info, me);
+    let name = |after: usize| match &seats[(me + after) % seats.len()] {
+        Seat::Player { name, .. } => name.to_string(),
+        Seat::Held(held) => held.name.clone(),
+        _ if seats.len() > 2 => format!("Bot {after}"),
         _ => "The bot".into(),
-    }
+    };
+    (1..seats.len()).map(name).collect()
 }
 
 pub(super) fn chat_field(r: &mut ChildSpawnerCommands, f: &UiFonts) {
@@ -1932,7 +1983,7 @@ pub(super) mod tests {
             picks: vec![],
             waiting: vec![],
             seconds: None,
-            duel: None,
+            turns: None,
         }
     }
 

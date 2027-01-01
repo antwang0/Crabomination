@@ -18,9 +18,9 @@
 //!   The address to give them is printed.
 //! - `CRAB_BOT=1` — seat each client against the lobby's bot instead of
 //!   pairing two clients.
-//! - `CRAB_FORMAT` — what is played without lobbies: `cube`, `sos`, `commander`
-//!   or `sealed`, with decks dealt or built for both; anything else → the BRG /
-//!   Goryo's demo decks.
+//! - `CRAB_FORMAT` — what is played without lobbies: `cube`, `sos`, `commander`,
+//!   `sealed`, `jumpstart` or `momir`, with decks dealt or built for both;
+//!   anything else → the BRG / Goryo's demo decks.
 //! - `CRAB_PAIRING_TIMEOUT_SECS` — pair mode only: how long an unpaired first
 //!   client waits for an opponent before being dropped (default 300).
 //! - `CRAB_MAX_CONNS` — total connection slots (default 100); a pair-mode match
@@ -803,7 +803,12 @@ mod tests {
         // Commander maps to its own stats bucket (index 3).
         assert_eq!(format_index(Format::Commander), 3);
         assert_eq!(format_label_for_bucket(3), Some("commander"));
-        assert_eq!(format_label_for_bucket(format_index(Format::Sealed)), Some("sealed"));
+        for (at, name) in ["demo", "cube", "sos", "commander", "sealed", "jumpstart", "momir"].into_iter().enumerate() {
+            let format = with_env("CRAB_FORMAT", Some(name), Format::from_env);
+            assert_eq!((format.label(), format_index(format)), (name, at));
+            assert_eq!(format_label_for_bucket(at), Some(name));
+            assert_eq!(Format::from_lobby(format.to_lobby()).label(), name);
+        }
     }
 
     #[test]

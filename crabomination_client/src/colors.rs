@@ -115,7 +115,7 @@ tones! {
     Selected: rgba(0.60, 0.25, 0.25, 0.95), friendly rgba(0.55, 0.40, 0.05, 0.95);
     Scrim: rgba(0.0, 0.0, 0.0, 0.70), contrast rgba(0.0, 0.0, 0.0, 0.88);
     Hud: rgba(0.0, 0.0, 0.0, 0.78), contrast rgba(0.0, 0.0, 0.0, 0.96);
-    Panel: rgba(0.06, 0.06, 0.12, 0.97), contrast rgb(0.02, 0.02, 0.05);
+    Panel: rgb(0.06, 0.06, 0.12), contrast rgb(0.02, 0.02, 0.05);
     /// The faint edge round panels and fields.
     Hairline: rgba(1.0, 1.0, 1.0, 0.08), contrast rgba(1.0, 1.0, 1.0, 0.50);
 

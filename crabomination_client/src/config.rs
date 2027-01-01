@@ -169,6 +169,8 @@ pub struct GameplayConfig {
     /// Display name shown to other players. Empty = seed from the OS
     /// username. Persisted when edited in the menu.
     pub player_name: String,
+    /// What another player at this computer was called (`crate::shared_screen`).
+    pub second_name: String,
     /// The server last typed into the menu's join field, or invited to. Empty =
     /// default.
     pub join_addr: String,
@@ -218,6 +220,9 @@ pub struct GameplayConfig {
     /// Cards look like their full art printing, if they have one
     /// (`crabomination_art::show_full_art`). Default: true.
     pub full_art: bool,
+    /// Cards are in this language, as far as they are printed in it: one of
+    /// `crabomination_art::languages::LANGUAGES`. Default: English.
+    pub card_language: String,
     /// Say what the others did when your turn starts (`systems::recap`).
     /// Default: true.
     pub turn_recap: bool,
@@ -226,6 +231,8 @@ pub struct GameplayConfig {
     pub follow_turn: bool,
     /// The bots may offer you deals (`systems::deals`). Default: true.
     pub bot_deals: bool,
+    /// The bots say what they think of the game (`crabomination::characters`). Default: true.
+    pub bot_talk: bool,
     /// Whole cards on the table, not their art under a large name
     /// (`card::table_face`). Default: false.
     pub whole_cards: bool,
@@ -246,6 +253,7 @@ impl Default for GameplayConfig {
         Self {
             sort_hand: true,
             player_name: String::new(),
+            second_name: String::new(),
             join_addr: String::new(),
             deck_path: String::new(),
             best_of_three: false,
@@ -262,9 +270,11 @@ impl Default for GameplayConfig {
             sound_volume: 0.6,
             win_meter: true,
             full_art: true,
+            card_language: crabomination_art::languages::ENGLISH.into(),
             turn_recap: true,
             follow_turn: true,
             bot_deals: true,
+            bot_talk: true,
             whole_cards: false,
             seen_intro: false,
             lesson_declined: false,

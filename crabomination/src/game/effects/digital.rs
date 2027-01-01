@@ -18,12 +18,42 @@ use crate::game::{GameError, GameEvent, GameState};
 /// Draws allowed before "a random [filter] card" is given up on.
 const RANDOM_CARD_TRIES: usize = 3000;
 
+/// So few cards are looked through for one that fits, rather than drawn from.
+const FEW_CARDS: usize = 500;
+
 /// Every catalog card that could be in a deck.
-fn deck_cards() -> &'static [CardFactory] {
-    static CARDS: OnceLock<Vec<CardFactory>> = OnceLock::new();
+struct DeckCards {
+    all: Vec<CardFactory>,
+    /// By mana value, with which of them are creatures and what they are called.
+    of_value: Vec<Vec<(CardFactory, bool, &'static str)>>,
+}
+
+impl DeckCards {
+    fn of_value(&self, value: u32) -> &[(CardFactory, bool, &'static str)] {
+        self.of_value.get(value as usize).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// Whether there is a creature card of that mana value among `cards`.
+pub(crate) fn has_creature_of(value: u32, cards: crate::momir::RandomCards) -> bool {
+    deck_cards().of_value(value).iter().any(|(_, creature, name)| *creature && cards.has(name))
+}
+
+/// The mana value that a card has to have for `filter`.
+fn exact_value(filter: &SelectionRequirement) -> Option<u32> {
+    match filter {
+        SelectionRequirement::ManaValueExactly(value) => Some(*value),
+        SelectionRequirement::And(a, b) => exact_value(a).or_else(|| exact_value(b)),
+        _ => None,
+    }
+}
+
+fn deck_cards() -> &'static DeckCards {
+    static CARDS: OnceLock<DeckCards> = OnceLock::new();
     CARDS.get_or_init(|| {
         use CardType as T;
-        crate::card_registry::all_known_factories()
+        let mut of_value: Vec<Vec<_>> = Vec::new();
+        let all = crate::card_registry::all_known_factories()
             .into_iter()
             .filter(|f| {
                 let d = f();
@@ -41,11 +71,20 @@ fn deck_cards() -> &'static [CardFactory] {
                             | T::Land
                     )
                 });
-                playable
+                let fits = playable
                     && !crate::catalog::sets::all_factories::is_playtest(d.name)
-                    && !d.ante_only && !d.specialized && d.attraction_lights.is_empty() && (d.is_land() || !d.cost.symbols.is_empty())
+                    && !d.ante_only && !d.specialized && d.attraction_lights.is_empty() && (d.is_land() || !d.cost.symbols.is_empty());
+                if fits {
+                    let value = d.cost.cmc() as usize;
+                    if of_value.len() <= value {
+                        of_value.resize_with(value + 1, Vec::new);
+                    }
+                    of_value[value].push((*f, d.is_creature(), d.name));
+                }
+                fits
             })
-            .collect()
+            .collect();
+        DeckCards { all, of_value }
     })
 }
 
@@ -496,12 +535,21 @@ impl GameState {
         if listed_names(filter, &mut names) {
             return crate::card_registry::lookup_arc_by_name(names.choose(&mut self.rng.draw())?);
         }
-        let all = deck_cards();
-        (0..RANDOM_CARD_TRIES).find_map(|_| {
-            let def = all.choose(&mut self.rng.draw())?();
-            let card = CardInstance::new(CardId(0), def, p);
-            self.evaluate_requirement_on_card(filter, &card, p).then(|| card.definition.arc())
-        })
+        let fits = |f: &CardFactory| {
+            let card = CardInstance::new(CardId(0), f(), p);
+            (self.random_cards.has(card.definition.name) && self.evaluate_requirement_on_card(filter, &card, p))
+                .then(|| card.definition.arc())
+        };
+        if let Some(value) = exact_value(filter) {
+            let all = deck_cards().of_value(value);
+            if all.len() <= FEW_CARDS {
+                let left: Vec<_> = all.iter().filter_map(|(f, ..)| fits(f)).collect();
+                return left.choose(&mut self.rng.draw()).cloned();
+            }
+            return (0..RANDOM_CARD_TRIES).find_map(|_| fits(&all.choose(&mut self.rng.draw())?.0));
+        }
+        let all = &deck_cards().all;
+        (0..RANDOM_CARD_TRIES).find_map(|_| fits(all.choose(&mut self.rng.draw())?))
     }
 
     /// What a duplicate of `id` is: its copiable values with the perpetual

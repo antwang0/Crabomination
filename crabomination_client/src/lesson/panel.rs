@@ -117,7 +117,7 @@ pub fn sync_panel(
         };
         p.spawn(row).with_children(|r| {
             if said.ask == Ask::Next {
-                let label = format!("Next ({})", binds.label(Action::Pass));
+                let label = format!("Next{}", binds.tag(Action::Pass));
                 button(r, f, label, Look::Primary, (LessonButton::Next, StartHere));
             }
             ui::with_node(button(r, f, "Play on without tips", Look::Faint, LessonButton::NoTips), |mut n| {
@@ -262,9 +262,9 @@ pub fn afterword(p: &mut ChildSpawnerCommands, f: &UiFonts, binds: &Keybinds, ki
     };
     let more: Vec<(&str, String)> = match kind {
         Kind::First => vec![
-            ("Stuck?", format!("Hint ({}) shows what the computer would do in your place.", key(Action::Hint))),
+            ("Stuck?", format!("Hint{} shows what the computer would do in your place.", binds.tag(Action::Hint))),
             ("Wrong click?", format!("Undo{} takes back your last move.", binds.tag(Action::TakeBack))),
-            ("All the keys", binds.on_this(format!("{} lists them. Right-click a card for its other uses.", key(Action::ToggleHelp)))),
+            (if binds.fingers() { "All it can do" } else { "All the keys" }, binds.on_this(format!("{} lists them. Right-click a card for its other uses.", key(Action::ToggleHelp)))),
             (
                 "Other games",
                 "They begin by asking if you keep your seven cards. Three lands among them, give or take one, is good."

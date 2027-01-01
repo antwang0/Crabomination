@@ -1192,6 +1192,9 @@ impl GameState {
                         let scheme = g.set_scheme_in_motion(player);
                         events.extend(scheme.map(|card_id| GameEvent::SchemeSetInMotion { player, card_id }));
                     }
+                    if g.horde.is_some() {
+                        g.horde_rises(&mut events);
+                    }
                 });
                 self.fire_step_triggers(TurnStep::PreCombatMain);
                 self.give_priority_to_active();
@@ -6032,8 +6035,8 @@ impl GameState {
         // `Decision::Discard`; other seats dump deterministically from the
         // front. Both go through `discard_card`, so `CardDiscarded` fires
         // (CR 514.3) and Madness (CR 702.35) is honored.
-        // On a shared turn each member does (CR 805.4): a resumed prompt
-        // re-enters here, and a member already at the maximum is skipped.
+        // On a shared turn each member does (CR 805.4); the answer to one's
+        // prompt goes on with those after them (`ResumeContext::CleanupDiscard`).
         for active in self.active_team_members() {
             if self.cleanup_discard_down(active) {
                 return CleanupOutcome::Suspended;
@@ -6043,7 +6046,7 @@ impl GameState {
     }
 
     /// CR 514.1 for one active player; true when a prompting seat was asked.
-    fn cleanup_discard_down(&mut self, active: usize) -> bool {
+    pub(crate) fn cleanup_discard_down(&mut self, active: usize) -> bool {
         // Before the discard: what the table saw the active player hold
         // through their turn (bots' bookkeeping, `CardInstance::hand_evidence`).
         self.note_hand_evidence(active);
@@ -9708,6 +9711,12 @@ impl GameState {
             // life, and leaving there dropped a spell its own cast then
             // pushed. An effect's "loses the game" (above) leaves at once.
             if mid_resolution {
+                continue;
+            }
+            if self.horde_seat() == Some(i) {
+                if self.horde_is_beaten() {
+                    newly_eliminated.push(self.horde_falls());
+                }
                 continue;
             }
             // Phase M: 21-commander-damage SBA (CR 704.6c). Any

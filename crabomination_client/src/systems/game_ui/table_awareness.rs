@@ -151,6 +151,24 @@ pub(super) fn turn_order_entries(
         .collect()
 }
 
+/// The same where partners take their turn together (CR 805): one entry for each team.
+/// Who is out isn't named beside those who aren't.
+fn by_team(entries: Vec<TurnOrderEntry>, partners: impl Fn(usize, usize) -> bool) -> Vec<TurnOrderEntry> {
+    let mut teams: Vec<TurnOrderEntry> = Vec::new();
+    for one in entries {
+        match teams.iter_mut().find(|team| partners(team.seat, one.seat)) {
+            Some(team) if one.eliminated && !team.eliminated => {}
+            Some(team) if team.eliminated && !one.eliminated => *team = one,
+            Some(team) => {
+                team.label = format!("{} & {}", team.label, one.label);
+                team.active |= one.active;
+            }
+            None => teams.push(one),
+        }
+    }
+    teams
+}
+
 /// Plain-text rendering of the turn-order strip (the HUD renders the same
 /// entries as coloured nodes; this is the shape it reads as).
 #[cfg(test)]
@@ -320,6 +338,10 @@ pub(crate) fn team_label(cv: &ClientView, seat: usize) -> Option<String> {
     if let Some(archenemy) = &cv.archenemy {
         return (archenemy.seat == seat).then(|| "Archenemy".to_string());
     }
+    // All the others are against it.
+    if let Some(horde) = &cv.horde {
+        return (horde.seat == seat).then(|| horde.army.clone());
+    }
     // In Kingdoms they have a role, where it is known.
     if cv.players.iter().any(|p| p.role.is_some()) {
         return cv.players.iter().find(|p| p.seat == seat)?.role.map(|role| role.label().to_string());
@@ -471,14 +493,19 @@ pub(super) fn spawn_opponent_summary(
     let shortened = short != p.name;
     let name = if active { format!("▶ {short}") } else { short };
     let chip = spawn_text_chip(row, ui_fonts, name, 13.0, name_bg, name_fg);
-    if shortened {
-        row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip(p.name.clone()));
+    let style = crabomination::characters::style_of(&p.name);
+    if shortened || style.is_some() {
+        let tip = style.map_or_else(|| p.name.clone(), |style| format!("{}\n{}: {}", p.name, style.label(), style.about()));
+        row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip::new(tip));
     }
     if let Some(team) = team_label(cv, p.seat) {
         let chip = spawn_text_chip(row, ui_fonts, team, 12.0, theme::chip_info(), theme::text_body());
         if let Some(role) = p.role {
             row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip::new(role.goal()));
         }
+    }
+    if let Some(horde) = cv.horde.as_ref().filter(|horde| horde.seat == p.seat) {
+        spawn_text_chip(row, ui_fonts, super::player_stats::horde_line(horde), 12.0, theme::chip_info(), theme::text_body());
     }
     let (life_bg, life_fg) = life_badge_style(p.life);
     let readout = super::life_ticker::LifeReadout {
@@ -524,7 +551,8 @@ pub(super) fn spawn_opponent_summary(
     false
 }
 
-/// Spawn the turn-order strip ("▶ You → Bob → Carol → Dave") as a row of
+/// Spawn the turn-order strip ("▶ You → Bob → Carol → Dave", or "▶ You &
+/// Bob → Carol & Dave" for teams) as a row of
 /// seat-coloured names. Pods only — in 1v1 the turn text says it all.
 pub(super) fn spawn_turn_order_strip(
     col: &mut ChildSpawnerCommands,
@@ -537,7 +565,10 @@ pub(super) fn spawn_turn_order_strip(
     }
     let seats: Vec<(usize, String, bool)> =
         cv.players.iter().map(|p| (p.seat, short_name(&p.name), p.eliminated)).collect();
-    let entries = turn_order_entries(&seats, cv.your_seat, cv.active_player, cv.turn_order_reversed);
+    let mut entries = turn_order_entries(&seats, cv.your_seat, cv.active_player, cv.turn_order_reversed);
+    if cv.shared_team_turns {
+        entries = by_team(entries, |a, b| cv.same_team(a, b));
+    }
     col.spawn((
         Node {
             flex_direction: FlexDirection::Row,
@@ -955,6 +986,10 @@ mod tests {
         // Aeon Engine turns the table's order round.
         let reversed = turn_order_entries(&seats, 1, 2, true);
         assert_eq!(turn_order_text(&reversed), "You → Alice → ☠ Dave → ▶ Carol");
+        // A team's turn is one turn.
+        let teams = |entries, of: [usize; 4]| turn_order_text(&by_team(entries, |a, b| of[a] == of[b]));
+        assert_eq!(teams(entries.clone(), [0, 0, 1, 1]), "You & Alice → ▶ Carol");
+        assert_eq!(teams(entries, [0, 1, 1, 0]), "▶ You & Carol → Alice");
     }
 
     #[test]

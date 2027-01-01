@@ -285,6 +285,12 @@ pub trait Bot: Send {
     /// whatever the bot remembers of the branch that is gone — the step it
     /// last acted in, a combat declaration it made. Default: nothing kept.
     fn rewound(&mut self) {}
+
+    /// What it has to say to the table, looked at after each thing that happens
+    /// (`server::in_character`). Default: nothing.
+    fn says(&mut self, _state: &GameState, _seat: usize) -> Option<&'static str> {
+        None
+    }
 }
 
 /// A bot's step, with an optional settled state — the pre-committed result of
@@ -1681,7 +1687,7 @@ pub struct EvalWeights {
     /// Judge the mulligan against the cards the seat will actually **keep**,
     /// and stop force-keeping at two.
     ///
-    /// The engine deals London mulligans (`deal_to_hand(player, 7)` every
+    /// The engine deals London mulligans (a whole starting hand every
     /// time, bottom N on keep), so the hand is always seven cards at the
     /// decision point and the seat keeps the best `7 - N` of them. The
     /// predicate counted lands and early plays over all seven regardless of
@@ -5333,6 +5339,9 @@ impl HeuristicBot {
                 {
                     return Some(BotStep::plain(GameAction::RollPlanarDie));
                 }
+                if let Some(a) = crate::momir::pick(state, seat) {
+                    return Some(BotStep::plain(a));
+                }
                 // CR 702.62a — a no-mana-cost suspend card has no other way in.
                 if state.stack.is_empty()
                     && let Some(a) = super::suspend::pick_suspend_only(state, seat)
@@ -7667,7 +7676,7 @@ fn mode_combinations(n: u8, k: usize, repeats: bool) -> Vec<Vec<u8>> {
 /// Colors a land card could tap for, for mulligan color-screw checks.
 /// Reads basic land types (Plains→W, …) plus `AddMana` effects on its
 /// activated abilities; "any color" payloads yield the full WUBRG set.
-pub(crate) fn land_color_output(card: &CardDefinition) -> crate::mana::ColorSet {
+pub fn land_color_output(card: &CardDefinition) -> crate::mana::ColorSet {
     use crate::card::LandType;
     use crate::mana::{Color, ColorSet};
     let mut set = ColorSet::empty();

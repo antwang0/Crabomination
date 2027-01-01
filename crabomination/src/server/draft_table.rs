@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::card::CardDefinition;
 use crate::cube::{CardFactory, card_def};
 use crate::deck_helper::finish_deck;
-use crate::duel_draft::{DuelDraft, SavedDuel};
+use crate::turn_draft::{TurnDraft, SavedTurns};
 use crate::draft::{DraftPod, DraftPool, PACK_SIZE, POD_SIZE, PickAction, SavedPod, bot_pick, is_free_land};
 use crate::fra_mode::SealedSet;
 use crate::net::{DraftView, LobbyFormat, TableSettings};
@@ -46,7 +46,7 @@ fn pool(format: LobbyFormat, cube: Option<&OwnCube>, set: SealedSet) -> Option<D
         LobbyFormat::Cube => Some(DraftPool::Cube),
         LobbyFormat::Sos => Some(DraftPool::Sos),
         LobbyFormat::Sealed => Some(set.draft_pool()),
-        LobbyFormat::Constructed | LobbyFormat::Commander => None,
+        LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Jumpstart | LobbyFormat::Momir => None,
     }
 }
 
@@ -76,8 +76,8 @@ pub(super) enum TableDraft {
 #[derive(Serialize, Deserialize)]
 pub(super) enum Saved {
     Picking { pod: SavedPod, taking: Vec<Option<usize>> },
-    /// A draft for two.
-    Duel(SavedDuel),
+    /// Its players take turns.
+    Turns(SavedTurns),
     /// Nobody has seen these packs, so others will do.
     Opening,
     Built(SavedDecks),
@@ -91,7 +91,7 @@ impl TableDraft {
         Some(match self {
             Self::Picking(draft) => match &draft.cards {
                 Cards::Pod(pod) => Saved::Picking { pod: pod.save(), taking: draft.taking.clone() },
-                Cards::Duel(duel) => Saved::Duel(duel.save()),
+                Cards::Turns(turns) => Saved::Turns(turns.save()),
             },
             Self::Opening(_) => Saved::Opening,
             Self::Built(built) => Saved::Built(built.save(now, kept)?),
@@ -115,9 +115,9 @@ impl TableDraft {
                 let pod = DraftPod::restore(pool, cards(pool, cube, settings), pod).filter(|_| taking.len() == seats)?;
                 Self::Picking(Picking::of(Cards::Pod(pod), taking.clone(), now))
             }
-            Saved::Duel(duel) => {
-                let duel = DuelDraft::restore(duel).filter(|_| seats == 2)?;
-                Self::Picking(Picking::of(Cards::Duel(duel), vec![None; 2], now))
+            Saved::Turns(turns) => {
+                let turns = TurnDraft::restore(turns).filter(|draft| draft.picks.len() == seats)?;
+                Self::Picking(Picking::of(Cards::Turns(turns), vec![None; seats], now))
             }
             Saved::Opening => Self::Opening(Opening::new(settings.set, seats)),
             Saved::Built(built) => Self::Built(Built::restore(built, now).filter(|b| b.decks.len() == seats)?),
@@ -202,11 +202,11 @@ impl Opening {
 enum Cards {
     /// The packs that go round.
     Pod(DraftPod),
-    /// What the two of them take turns at.
-    Duel(DuelDraft),
+    /// What they take turns at.
+    Turns(TurnDraft),
 }
 
-/// The packs are going round, or two take turns.
+/// The packs are going round, or they take turns.
 pub(super) struct Picking {
     cards: Cards,
     /// Which card of its pack each of the table's seats takes, or what the one
@@ -230,8 +230,9 @@ impl Picking {
     ) -> Option<Self> {
         let pool = pool(format, cube, settings.set)?;
         let from = cards(pool, cube, settings);
-        let cards = match settings.style.is_duel() && seats == 2 {
-            true => Cards::Duel(DuelDraft::new(settings.style, pool, &from, &mut rand::rng())),
+        let style = settings.style;
+        let cards = match style.takes_turns() && style.seats().contains(&seats) {
+            true => Cards::Turns(TurnDraft::new(style, seats, pool, &from, &mut rand::rng())),
             false => Cards::Pod(DraftPod::with_pool(pool, from)),
         };
         Some(Self::of(cards, vec![None; seats], now))
@@ -241,7 +242,7 @@ impl Picking {
         let mut draft = Self { cards, taking, since: now, decks: None };
         let over = match &draft.cards {
             Cards::Pod(pod) => pod.round_over(),
-            Cards::Duel(duel) => duel.turn().is_none(),
+            Cards::Turns(turns) => turns.turn().is_none(),
         };
         if over {
             draft.build();
@@ -254,7 +255,7 @@ impl Picking {
         let picks = |seat| {
             let picks = match &self.cards {
                 Cards::Pod(pod) => pod.picks[self.place(seat)].clone(),
-                Cards::Duel(duel) => duel.picks[seat].clone(),
+                Cards::Turns(turns) => turns.picks[seat].clone(),
             };
             move || suggested(&picks)
         };
@@ -271,7 +272,7 @@ impl Picking {
     fn pick(&self) -> u32 {
         match &self.cards {
             Cards::Pod(pod) => (pod.pack_round - 1) * PACK_SIZE as u32 + pod.pick_in_round,
-            Cards::Duel(duel) => duel.step(),
+            Cards::Turns(turns) => turns.step(),
         }
     }
 
@@ -280,7 +281,7 @@ impl Picking {
         let there = pick == self.pick()
             && match &self.cards {
                 Cards::Pod(pod) => card < pod.pack(self.place(seat)).len(),
-                Cards::Duel(duel) => duel.turn() == Some(seat) && duel.can(card),
+                Cards::Turns(turns) => turns.turn() == Some(seat) && turns.can(card),
             };
         if there {
             self.taking[seat] = Some(card);
@@ -293,7 +294,7 @@ impl Picking {
         self.taking[seat].is_none()
             && match &self.cards {
                 Cards::Pod(pod) => !pod.pack(self.place(seat)).is_empty(),
-                Cards::Duel(duel) => duel.turn() == Some(seat),
+                Cards::Turns(turns) => turns.turn() == Some(seat),
             }
     }
 
@@ -321,12 +322,12 @@ impl Picking {
         self.since = now;
         let pod = match &mut self.cards {
             Cards::Pod(pod) => pod,
-            Cards::Duel(duel) => {
-                if let Some(seat) = duel.turn() {
-                    let choice = taking[seat].filter(|choice| duel.can(*choice)).unwrap_or_else(|| duel.bot_choice());
-                    duel.act(choice);
+            Cards::Turns(turns) => {
+                if let Some(seat) = turns.turn() {
+                    let choice = taking[seat].filter(|choice| turns.can(*choice)).unwrap_or_else(|| turns.bot_choice());
+                    turns.act(choice);
                 }
-                if duel.turn().is_none() {
+                if turns.turn().is_none() {
                     self.build();
                 }
                 return;
@@ -352,16 +353,16 @@ impl Picking {
     /// The draft as `seat` sees it. `waiting`: the seats it is waiting for.
     pub(super) fn view(&self, seat: usize, waiting: Vec<usize>, due: Option<Instant>, now: Instant) -> DraftView {
         let names = |cards: &[CardFactory]| cards.iter().map(|f| card_def(*f).name.to_string()).collect();
-        let (pack, picks, duel) = match &self.cards {
+        let (pack, picks, turns) = match &self.cards {
             Cards::Pod(pod) => (names(pod.pack(self.place(seat))), names(&pod.picks[self.place(seat)]), None),
-            Cards::Duel(duel) => (Vec::new(), names(&duel.picks[seat]), Some(duel.view(seat))),
+            Cards::Turns(turns) => (Vec::new(), names(&turns.picks[seat]), Some(turns.view(seat))),
         };
         DraftView {
             pick: self.pick(),
             pack,
             taking: self.taking[seat],
             picks,
-            duel,
+            turns,
             waiting,
             seconds: due.map(|due| due.saturating_duration_since(now).as_secs_f32().ceil() as u32),
         }
@@ -655,39 +656,43 @@ fn finished(begun: &Deck) -> Deck {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::duel_draft::DraftStyle;
+    use crate::turn_draft::DraftStyle;
 
     fn names(cards: &[std::sync::Arc<crate::card::CardDefinition>]) -> Vec<&'static str> {
         cards.iter().map(|card| card.name).collect()
     }
 
     fn pod(draft: &Picking) -> &DraftPod {
-        let Cards::Pod(pod) = &draft.cards else { panic!("it's a draft for two") };
+        let Cards::Pod(pod) = &draft.cards else { panic!("they take turns") };
         pod
     }
 
-    /// Two players take turns at a Winston or a grid draft of a set's packs, and
-    /// only one is waited for. It is written down and goes on the same.
+    /// Players take turns at a set's packs, and only one is waited for. It is written
+    /// down and goes on the same.
     #[test]
-    fn a_draft_for_two_goes_in_turns() {
-        for style in [DraftStyle::Winston, DraftStyle::Grid] {
+    fn a_draft_goes_in_turns() {
+        let styles = [(DraftStyle::Winston, 2), (DraftStyle::Grid, 2), (DraftStyle::Rochester, 4), (DraftStyle::Rotisserie, 3)];
+        for (style, seats) in styles {
             let set = SealedSet::Printed(crate::boosters::SetCode::new("zen").unwrap());
             let settings = TableSettings { draft: true, style, set, ..Default::default() };
             let now = Instant::now();
-            let mut draft = Picking::new(LobbyFormat::Sealed, None, settings, 2, now).unwrap();
-            let duel = |draft: &Picking, seat| draft.view(seat, Vec::new(), None, now).duel.unwrap();
+            let mut draft = Picking::new(LobbyFormat::Sealed, None, settings, seats, now).unwrap();
+            let turns = |draft: &Picking, seat| draft.view(seat, Vec::new(), None, now).turns.unwrap();
             for n in 1..=12 {
-                let me = [0, 1].into_iter().find(|seat| duel(&draft, *seat).yours).unwrap();
-                assert!(draft.open(me) && !draft.open(1 - me), "{style:?}");
-                draft.take(1 - me, n, 0);
-                assert!(!draft.open(1 - me) && draft.open(me), "it isn't their turn");
-                draft.take(me, n, 0);
+                let me = (0..seats).find(|seat| turns(&draft, *seat).yours).unwrap();
+                let other = (me + 1) % seats;
+                assert!((0..seats).all(|seat| draft.open(seat) == (seat == me)), "{style:?}");
+                assert_eq!(turns(&draft, other).turn, seats - 1, "they sit right before the other");
+                let choice = turns(&draft, me).open.iter().position(|card| !card.is_empty()).unwrap_or(0);
+                draft.take(other, n, choice);
+                assert!(!draft.open(other) && draft.open(me), "it isn't their turn");
+                draft.take(me, n, choice);
                 draft.pass(now);
                 assert_eq!(draft.pick(), n + 1);
             }
             let text = serde_json::to_string(&TableDraft::Picking(draft).save(now, false).unwrap()).unwrap();
             let saved = serde_json::from_str(&text).unwrap();
-            let Some(TableDraft::Picking(mut back)) = TableDraft::restore(&saved, LobbyFormat::Sealed, None, settings, 2, now)
+            let Some(TableDraft::Picking(mut back)) = TableDraft::restore(&saved, LobbyFormat::Sealed, None, settings, seats, now)
             else {
                 panic!("it is lost")
             };

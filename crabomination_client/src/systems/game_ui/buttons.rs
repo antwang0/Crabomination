@@ -110,12 +110,8 @@ pub fn update_attack_button_label(
     mut q: Query<&mut Text, With<AttackButtonLabel>>,
 ) {
     let Ok(mut text) = q.single_mut() else { return };
-    let key = binds.label(crate::keybinds::Action::Attack);
-    let want = if attacking.plan.is_empty() {
-        format!("Attack All ({key})")
-    } else {
-        format!("Confirm Attack ({key})")
-    };
+    let does = if attacking.plan.is_empty() { "Attack All" } else { "Confirm Attack" };
+    let want = format!("{does}{}", binds.tag(crate::keybinds::Action::Attack));
     if text.0 != want {
         text.0 = want;
     }
@@ -169,7 +165,7 @@ pub fn update_pass_button(
     // new idle colour — the button's BG is state-driven, so we maintain
     // hover affordance manually instead of attaching a static `HoverTint`
     // at spawn time (which would fight the swaps).
-    let key = binds.label(crate::keybinds::Action::Pass);
+    let key = binds.tag(crate::keybinds::Action::Pass);
     let does = pass_does(cv, (!blocking.declared).then_some(&blocking.assignments));
     let (new_bg, urgent) = match does {
         _ if !your_priority => (theme::BUTTON_DISABLED_BG, false),
@@ -177,7 +173,7 @@ pub fn update_pass_button(
         "Resolve" | "Block" | "No blocks" => (theme::BUTTON_PRIMARY_BG, false),
         _ => (theme::BUTTON_INFO_BG, false),
     };
-    let new_label = if your_priority { format!("{does} ({key})") } else { "Waiting…".into() };
+    let new_label = if your_priority { format!("{does}{key}") } else { "Waiting…".into() };
     *bg = BackgroundColor(new_bg);
     label.0 = new_label;
     let mut entity = commands.entity(btn_entity);
@@ -410,6 +406,31 @@ pub fn handle_planar_die_keypress(
     let Some(outbox) = &outbox else { return };
     if view.0.as_ref().and_then(|cv| cv.planar.as_ref()).is_some_and(|p| p.can_roll) {
         outbox.submit(GameAction::RollPlanarDie);
+    }
+}
+
+// ── Momir ────────────────────────────────────────────────────────────────────
+
+/// Has the player's avatar make a creature, in a game of Momir. There while it may.
+#[derive(Component)]
+pub struct MomirButton;
+
+pub fn update_momir_button(
+    view: Res<CurrentView>,
+    pressed: Query<&Interaction, (Changed<Interaction>, With<MomirButton>)>,
+    mut buttons: Query<&mut Node, With<MomirButton>>,
+    outbox: Option<Res<NetOutbox>>,
+) {
+    let avatar = view.0.as_ref().and_then(|cv| cv.momir);
+    for mut node in &mut buttons {
+        crate::ui_kit::show(&mut node, avatar.is_some());
+    }
+    if let (Some(card_id), Some(outbox)) = (avatar, outbox)
+        && pressed.iter().any(|i| *i == Interaction::Pressed)
+    {
+        // The game asks for how much.
+        let (target, additional_targets, mode, x_value) = (None, Vec::new(), None, None);
+        outbox.submit(GameAction::ActivateAbility { card_id, ability_index: 0, target, additional_targets, x_value, mode });
     }
 }
 

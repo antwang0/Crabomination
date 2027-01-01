@@ -18,6 +18,8 @@ pub(super) fn pick_command_zone_ability(state: &GameState, seat: usize, w: &Eval
     let candidates: Vec<(crate::card::CardId, usize)> = state.players[seat]
         .command
         .iter()
+        // It is asked for with an X (`momir::pick`).
+        .filter(|c| c.definition.name != crate::momir::AVATAR)
         .flat_map(|c| {
             c.definition
                 .activated_abilities

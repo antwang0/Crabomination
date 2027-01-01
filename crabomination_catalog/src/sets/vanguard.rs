@@ -10,7 +10,7 @@ use crate::effect::{
     Duration, Effect, StaticEffect, EventKind, EventScope, EventSpec, PlayerRef, Selector, Value, ZoneDest,
     shortcut::{draw, target_filtered},
 };
-use crate::mana::{ManaCost, cost, generic};
+use crate::mana::{ManaCost, cost, generic, x};
 use crabomination_base::turn_step::TurnStep;
 
 fn avatar(name: &'static str, hand: i32, life: i32) -> CardDefinition {
@@ -33,6 +33,20 @@ fn upkeep(effect: Effect) -> TriggeredAbility {
 
 fn cz_ability(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
     ActivatedAbility { mana_cost, effect, from_command_zone: true, ..Default::default() }
+}
+
+/// Momir Vig, Simic Visionary Avatar — {X}, discard a card: a random creature of
+/// that mana value, once on each of your turns.
+pub fn momir_vig_simic_visionary_avatar() -> CardDefinition {
+    CardDefinition {
+        activated_abilities: vec![ActivatedAbility {
+            discard_cost: Some((R::Any, 1)),
+            sorcery_speed: true,
+            once_per_turn: true,
+            ..cz_ability(cost(&[x()]), Effect::TokenOfRandomCard { filter: R::Creature.and(R::ManaValueExactlyXFromCost) })
+        }],
+        ..avatar("Momir Vig, Simic Visionary Avatar", 0, 4)
+    }
 }
 
 /// Ashling the Pilgrim Avatar — a repeatable board sweeper for {2} a point.

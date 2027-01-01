@@ -232,12 +232,18 @@ fn give_advice(
         passing: ff.armed(),
     };
     let keys = Keys {
-        pass: binds.label(Action::Pass),
-        attack: binds.label(Action::Attack),
-        end_turn: binds.label(Action::EndTurn),
+        pass: binds.tag(Action::Pass),
+        attack: binds.tag(Action::Attack),
+        end_turn: binds.tag(Action::EndTurn),
     };
     let mut next = coach::advise(run.kind, cv, &hands, &keys, &run.done);
     next.text = binds.on_this(next.text);
+    if let coach::Ask::Card(id) = next.ask
+        && binds.fingers()
+        && cv.players.iter().any(|p| p.seat == cv.your_seat && p.hand.iter().any(|c| c.id() == id))
+    {
+        next.text.push_str(" The first tap lifts a card, the second plays it.");
+    }
     let before = (run.now.clone(), run.learned.len());
     run.learned.extend(Topic::of(run.kind).iter().filter(|topic| topic.shown_by(cv)));
     run.say(next, time.elapsed_secs());
@@ -279,7 +285,7 @@ mod tests {
     use crabomination::server::view::project;
 
     fn keys() -> Keys {
-        Keys { pass: "Space".into(), attack: "A".into(), end_turn: "E".into() }
+        Keys { pass: " (Space)".into(), attack: " (A)".into(), end_turn: " (E)".into() }
     }
 
     fn name_of(cv: &ClientView, id: CardId) -> String {

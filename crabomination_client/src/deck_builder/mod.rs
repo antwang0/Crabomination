@@ -14,6 +14,8 @@
 mod art;
 mod cards;
 mod deck;
+#[cfg(not(target_arch = "wasm32"))]
+mod keep;
 mod net;
 mod query;
 mod screen;
@@ -28,6 +30,9 @@ use bevy::prelude::*;
 use crabomination::bracket::Verdict;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
+use crabomination::opening::HAND;
+#[cfg(not(target_arch = "wasm32"))]
+use crabomination::opening::Opening;
 use crabomination::format::{CardPool, CommanderKind};
 use crabomination::printings::Rarity;
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
@@ -54,10 +59,11 @@ impl Plugin for DeckBuilderPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         app.add_plugins(crate::deck_drop::DeckDropPlugin)
             .init_resource::<trial::Trial>()
-            .add_systems(OnExit(AppState::DeckBuilder), trial::end)
+            .init_resource::<keep::Practice>()
+            .add_systems(OnExit(AppState::DeckBuilder), (trial::end, keep::end))
             .add_systems(
                 Update,
-                (trial::follow, trial::draw)
+                (trial::follow, trial::draw, keep::draw)
                     .chain()
                     .after(screen::draw_over)
                     .run_if(in_state(AppState::DeckBuilder)),
@@ -109,6 +115,8 @@ pub(crate) enum ToBuild {
     Saved(SavedDeck),
     /// A list that isn't saved, such as one that wouldn't import.
     List { name: Option<String>, text: String },
+    /// The one chosen in the menu, to be asked about opening hands of it.
+    Hands,
     /// A new one, from a pool of cards still to be opened.
     Pool,
     /// The one of the pool that is gone on with (`crate::runs`).
@@ -277,7 +285,7 @@ enum Seek {
 #[derive(Clone, PartialEq, Debug)]
 enum Over {
     /// The first so many cards of a shuffled deck.
-    Hand { library: Vec<&'static str>, drawn: usize },
+    Hand { library: Vec<&'static str>, drawn: usize, first: bool },
     /// Leaving, with something unsaved.
     Leaving,
     /// Which set to open a pool of.
@@ -297,8 +305,6 @@ enum Over {
     #[cfg(not(target_arch = "wasm32"))]
     Trial,
 }
-
-const HAND: usize = 7;
 
 #[derive(PartialEq)]
 struct Asked {
@@ -442,7 +448,7 @@ impl Bench {
     }
 
     fn draw_hand(&mut self) {
-        self.over = Some(Over::Hand { library: self.deck.shuffled(), drawn: HAND });
+        self.over = Some(Over::Hand { library: self.deck.shuffled(), drawn: HAND, first: rand::random() });
     }
 }
 
@@ -510,6 +516,11 @@ enum Act {
     Paste,
     Hand,
     DrawCard,
+    /// Of the opening hand: whether to keep it.
+    #[cfg(not(target_arch = "wasm32"))]
+    Keep(bool),
+    #[cfg(not(target_arch = "wasm32"))]
+    PlayItMore,
     Save,
     Play,
     Leave,
@@ -699,21 +710,26 @@ fn load(
         return;
     }
     if matches!(bench.opening, Some(ToBuild::Adventure)) {
-        if let Some(journey) = &adventure.journey {
+        if let Some(journey) = adventure.journey() {
             (bench.name, bench.deck) = (journey.name.clone(), Deck::read(&journey.deck));
         }
         bench.said = "The cards you have are beside the deck, and basic lands are free.".into();
         bench.opening = None;
         return;
     }
-    let (name, saved, list) = match bench.opening.take() {
+    let hands = matches!(bench.opening, Some(ToBuild::Hands));
+    let opening = if hands { Some(crate::dealing::chosen_deck(&fields)) } else { bench.opening.clone() };
+    bench.opening = None;
+    let (name, saved, list) = match opening {
         Some(ToBuild::Saved(deck)) => (deck.name.clone(), Some(deck.name), deck.text),
         Some(ToBuild::List { name, text }) => (name.unwrap_or_default(), None, text),
         Some(ToBuild::Pool) => {
             bench.over = Some(Over::Pool);
             Default::default()
         }
-        Some(ToBuild::New | ToBuild::Sideboard | ToBuild::Run | ToBuild::Adventure) | None => Default::default(),
+        Some(ToBuild::New | ToBuild::Hands | ToBuild::Sideboard | ToBuild::Run | ToBuild::Adventure) | None => {
+            Default::default()
+        }
     };
     let deck = Deck::read(&list);
     // What isn't saved is there to lose from the start.
@@ -723,6 +739,9 @@ fn load(
         bench.seek = Seek::Commander;
     }
     (bench.name, bench.saved, bench.deck) = (name, saved, deck);
+    if hands {
+        bench.draw_hand();
+    }
 }
 
 /// The format to build `deck` for: the menu's, unless it plainly is another's.
@@ -886,6 +905,8 @@ struct Leaving<'w, 's> {
     runs: ResMut<'w, Runs>,
     #[cfg(not(target_arch = "wasm32"))]
     trial: ResMut<'w, trial::Trial>,
+    #[cfg(not(target_arch = "wasm32"))]
+    practice: ResMut<'w, keep::Practice>,
 }
 
 impl Leaving<'_, '_> {
@@ -1118,9 +1139,22 @@ fn do_one(
         Act::Hand if bench.deck.pile(Part::Main).is_empty() => {
             bench.said = "There is nothing to draw yet.".into();
         }
-        Act::Hand => bench.draw_hand(),
+        Act::Hand => {
+            bench.draw_hand();
+            #[cfg(not(target_arch = "wasm32"))]
+            leaving.practice.clear();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        Act::Keep(keep) => {
+            if let Some(Over::Hand { library, first, .. }) = &bench.over {
+                let opening = Opening { hand: library.iter().take(HAND).copied().collect(), first: *first };
+                leaving.practice.answer(keep, opening, &bench.deck.list(), menu);
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        Act::PlayItMore => leaving.practice.go_on(&bench.deck.list(), menu),
         Act::DrawCard => {
-            if let Some(Over::Hand { library, drawn }) = &mut bench.over {
+            if let Some(Over::Hand { library, drawn, .. }) = &mut bench.over {
                 *drawn = (*drawn + 1).min(library.len());
             }
         }
@@ -1174,7 +1208,7 @@ fn keep_run(bench: Res<Bench>, mut runs: ResMut<Runs>, mut adventure: ResMut<Adv
     let Some(kept) = bench.run.filter(|_| bench.is_changed() && bench.opening.is_none()) else { return };
     let list = bench.deck.list();
     let name = Some(bench.name.trim()).filter(|name| !name.is_empty());
-    let id = match (kept, &adventure.journey) {
+    let id = match (kept, adventure.journey()) {
         (Kept::Run(id), _) => id,
         (Kept::Adventure, Some(journey)) => {
             if journey.deck != list || name.is_some_and(|name| journey.name != name) {
@@ -1395,6 +1429,7 @@ mod tests {
                 .init_resource::<Adventure>()
                 .init_resource::<net::Thoughts>()
                 .init_resource::<trial::Trial>()
+                .init_resource::<keep::Practice>()
                 .init_resource::<FieldFocus>()
                 .init_resource::<MenuStatus>()
                 .init_resource::<PendingNetMode>()

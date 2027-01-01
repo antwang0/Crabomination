@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 use crabomination::game::GameState;
-use crabomination::server::Bot;
+use crabomination::server::{Bot, ClientChannel};
 #[cfg(not(target_arch = "wasm32"))]
 use crabomination::server::Resumed;
 #[cfg(not(target_arch = "wasm32"))]
@@ -26,6 +26,9 @@ pub(crate) struct LocalMatch {
     pub(crate) state: GameState,
     /// The player's; all the others are the bots'. `None` to watch.
     pub(crate) seat: Option<usize>,
+    /// Another player's, at the same computer (`crate::shared_screen`).
+    #[serde(default)]
+    pub(crate) second: Option<usize>,
     pub(crate) bots: Bots,
 }
 
@@ -38,9 +41,29 @@ pub(crate) enum Bots {
     Practice(crate::lesson::Kind),
 }
 
+impl LocalMatch {
+    /// The seats that aren't the bots'.
+    fn players(&self) -> Vec<usize> {
+        self.seat.into_iter().chain(self.second).collect()
+    }
+}
+
+/// Have the client at `lines`, those of the match's players or of who watches it.
+fn plug_in(world: &mut World, players: &[usize], mut lines: Vec<ClientChannel>) {
+    let line = match (players, lines.len()) {
+        (&[first, second], 2) => {
+            let other = lines.remove(1);
+            crate::shared_screen::sit(world, [(first, lines.remove(0)), (second, other)])
+        }
+        _ => lines.remove(0),
+    };
+    crate::shared_screen::plug_in(world, line);
+}
+
 impl Bots {
     /// The menu's, for a game that is `limited` or not.
     pub(crate) fn local(state: &GameState, limited: bool, strength: BotStrength) -> Self {
+        let strength = Self::fit_for(state, strength);
         Bots::Local { fra: crabomination::fra_mode::is_fra_game(state), limited, strength }
     }
 
@@ -48,7 +71,14 @@ impl Bots {
     /// played on). Its format isn't known: as for a Hint, only the cards tell.
     pub(crate) fn resumed(state: &GameState, strength: BotStrength) -> Self {
         let fra = crabomination::fra_mode::is_fra_game(state);
-        Bots::Local { fra, limited: fra, strength }
+        Bots::Local { fra, limited: fra, strength: Self::fit_for(state, strength) }
+    }
+
+    /// The search knows neither what a Horde does nor what Momir makes, so there the
+    /// rule-based bot plays.
+    fn fit_for(state: &GameState, strength: BotStrength) -> BotStrength {
+        let odd = state.horde.is_some() || crabomination::momir::is_played(state);
+        if odd && strength == BotStrength::Hard { BotStrength::Medium } else { strength }
     }
 
     /// One of them, at a table for `seats`.
@@ -75,32 +105,27 @@ pub(crate) struct Kept {
 /// Start `game`, with the player at the table.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn start(world: &mut World, game: LocalMatch, kept: Kept) {
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
-    use crabomination::server::{ClientChannel, MatchOptions, SeatOccupant, SnapshotSink, run_match_with, seat_pair};
+    use crabomination::server::{MatchOptions, SeatOccupant, SnapshotSink, run_match_with, seat_pair};
 
-    use crate::net_plugin::{NetInbox, NetOutbox};
-
-    let LocalMatch { state, seat, bots } = game;
+    let players = game.players();
+    let LocalMatch { state, bots, .. } = game;
     crate::scryfall::want_match_art(&state);
-    let (server_seat, ClientChannel { tx, rx }) = seat_pair();
+    let (mut server_seats, lines): (Vec<_>, Vec<_>) = (0..players.len().max(1)).map(|_| seat_pair()).unzip();
     let sink = SnapshotSink::default();
     let seats = state.players.len();
-    let (occupants, watching) = match seat {
-        Some(seat) => {
-            let mut human = Some(server_seat);
-            let sit = |i: usize| match human.take_if(|_| i == seat) {
-                Some(human) => SeatOccupant::Human(human),
-                None => SeatOccupant::Bot(bots.bot(seats)),
-            };
-            ((0..seats).map(sit).collect(), vec![])
-        }
-        None => {
-            let pace = crate::systems::watching::WatchPace::default();
-            let occupants = pace.bots(seats, || bots.bot(seats));
-            world.insert_resource(pace);
-            (occupants, vec![server_seat])
-        }
+    let (occupants, watching) = if players.is_empty() {
+        let pace = crate::systems::watching::WatchPace::default();
+        let occupants = pace.bots(seats, || bots.bot(seats));
+        world.insert_resource(pace);
+        (occupants, server_seats)
+    } else {
+        let sit = |i: usize| match players.contains(&i) {
+            true => SeatOccupant::Human(server_seats.remove(0)),
+            false => SeatOccupant::Bot(bots.bot(seats)),
+        };
+        ((0..seats).map(sit).collect(), vec![])
     };
     let (entry, journal) = kept.journal.unzip();
     let options = MatchOptions {
@@ -116,8 +141,7 @@ pub(crate) fn start(world: &mut World, game: LocalMatch, kept: Kept) {
             entry.close(&outcome);
         }
     });
-    world.insert_resource(NetOutbox::new(tx));
-    world.insert_resource(NetInbox(Mutex::new(rx)));
+    plug_in(world, &players, lines);
     world.insert_resource(crate::menu::LatestSnapshot(sink));
 }
 
@@ -154,9 +178,9 @@ mod tests {
     fn a_match_can_be_told_to_another_program() {
         let state = crabomination::demo::build_demo_state_seeded(7);
         let bots = Bots::local(&state, true, BotStrength::Medium);
-        let said = serde_json::to_string(&LocalMatch { state: state.clone(), seat: Some(0), bots }).unwrap();
+        let said = serde_json::to_string(&LocalMatch { state: state.clone(), seat: Some(0), second: Some(1), bots }).unwrap();
         let game: LocalMatch = serde_json::from_str(&said).unwrap();
-        assert_eq!((game.seat, game.bots), (Some(0), bots));
+        assert_eq!((game.players(), game.bots), (vec![0, 1], bots));
         assert_eq!(serde_json::to_value(&game.state).unwrap(), serde_json::to_value(&state).unwrap());
 
         let all = Bots::Local { fra: true, limited: true, strength: BotStrength::Hard };

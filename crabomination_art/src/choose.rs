@@ -7,8 +7,8 @@ use std::fs;
 use std::path::Path;
 
 use super::{
-    CardImage, LookupError, Printing, Progress, card_back_face_filename, card_filename, printings, scryfall_get_bytes,
-    scryfall_lookup_name,
+    CardImage, LookupError, Printing, Progress, card_back_face_filename, card_filename, languages, printings,
+    scryfall_get_bytes, scryfall_lookup_name,
 };
 
 /// Beside the pictures: a line for each that was chosen, with its file, the
@@ -22,7 +22,7 @@ pub struct Art {
     pub id: String,
     /// `Modern Horizons 2`.
     pub set: String,
-    /// `#123, 2021`.
+    /// `#123, 2021`, and its language if it isn't English.
     pub about: String,
     /// The addresses of its picture, as small as will do to choose by, and as
     /// it is kept: of both sides, if it has two.
@@ -42,7 +42,11 @@ pub struct Found {
 /// The printings of the card named `name`, by the page: the first is 1.
 pub fn arts_of(name: &str, page: usize) -> Result<Found, String> {
     let name = scryfall_lookup_name(name);
-    match printings(&format!("!\"{name}\""), page) {
+    let language = match languages::shown() {
+        languages::ENGLISH => String::new(),
+        code => format!(" (lang:en or lang:{code})"),
+    };
+    match printings(&format!("!\"{name}\"{language}"), page) {
         Ok(found) => {
             let is = |other: &str| other.eq_ignore_ascii_case(name);
             // The search also finds cards that have it as part of theirs, or
@@ -61,7 +65,9 @@ impl Art {
     fn of(printing: Printing) -> Option<Art> {
         let small = printing.small()?;
         let year = printing.released_at.get(..4).unwrap_or_default();
-        let about = format!("#{}, {year}", printing.collector_number);
+        let language = languages::language(&printing.lang);
+        let language = if language.0 == languages::ENGLISH { String::new() } else { format!(", {}", language.1) };
+        let about = format!("#{}, {year}{language}", printing.collector_number);
         let (id, set) = (printing.id.clone(), printing.set_name.clone());
         let images = printing.images();
         Some(Art {
@@ -102,7 +108,7 @@ pub fn choose(assets_dir: &Path, card: Sides, art: Option<&Art>, progress: &Prog
         let bytes = match url {
             Some(url) => fetch(url),
             None if art.is_some() => continue,
-            None => super::download_card_image(&spec, None).map(|(bytes, _)| bytes),
+            None => super::download_card_image(&spec, None, &Vec::new).map(|(bytes, _)| bytes),
         };
         pictures.push((spec.filename(), bytes.map_err(|e| e.to_string())?, url));
     }

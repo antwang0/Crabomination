@@ -37,6 +37,8 @@ struct Did {
     cast: Vec<CardId>,
     /// Of those, the ones that were countered.
     countered: Vec<CardId>,
+    /// Tokens.
+    made: Vec<CardId>,
     lands: Vec<CardId>,
     attacked: Vec<CardId>,
     discarded: Vec<CardId>,
@@ -66,6 +68,8 @@ pub struct Recap {
     ours: Option<Ours>,
     /// It is a turn of ours.
     our_turn: bool,
+    /// The one of our turns it was last told in: a team's begins for each of them.
+    told_in: Option<u32>,
     /// What was told as our last turn began.
     lines: Vec<Line>,
     open: bool,
@@ -74,13 +78,16 @@ pub struct Recap {
 impl Recap {
     /// Take in what has happened, and what `cv` shows after it. It opens as our
     /// turn begins with something to tell, if it `may`.
-    fn follow(&mut self, events: &[GameEventWire], names: &CardNames, cv: &ClientView, may: bool) {
+    pub(crate) fn follow(&mut self, events: &[GameEventWire], names: &CardNames, cv: &ClientView, may: bool) {
         let me = cv.your_seat;
+        // Partners who share their turns do nothing behind our back.
+        let ours = |seat: usize| seat == me || cv.shared_team_turns && cv.same_team(seat, me);
         for event in events {
             match event {
-                GameEventWire::TurnStarted { player, .. }
-                    if *player == me || cv.shared_team_turns && cv.same_team(*player, me) =>
-                {
+                GameEventWire::TurnStarted { player, turn } if ours(*player) => {
+                    if self.told_in.replace(*turn) == Some(*turn) {
+                        continue;
+                    }
                     self.lines = self.told(names, cv);
                     self.did.clear();
                     self.our_turn = true;
@@ -90,7 +97,7 @@ impl Recap {
                     self.our_turn = false;
                     self.open = false;
                 }
-                GameEventWire::SpellCast { player, card_id, .. } if *player != me => {
+                GameEventWire::SpellCast { player, card_id, .. } if !ours(*player) => {
                     self.did.entry(*player).or_default().cast.push(*card_id);
                 }
                 GameEventWire::SpellCountered { card_id, .. } => {
@@ -99,16 +106,21 @@ impl Recap {
                     }
                 }
                 // Down to seven cards at the end of our own turn is no news.
-                GameEventWire::CardDiscarded { player, card_id } if *player != me || !self.our_turn => {
+                GameEventWire::CardDiscarded { player, card_id } if !ours(*player) || *player == me && !self.our_turn => {
                     self.did.entry(*player).or_default().discarded.push(*card_id);
                 }
-                GameEventWire::LandPlayed { player, card_id, played: true } if *player != me => {
+                GameEventWire::LandPlayed { player, card_id, played: true } if !ours(*player) => {
                     self.did.entry(*player).or_default().lands.push(*card_id);
                 }
+                GameEventWire::TokenCreated { card_id } => {
+                    if let Some(p) = cv.battlefield.iter().find(|p| p.id == *card_id && !ours(p.controller)) {
+                        self.did.entry(p.controller).or_default().made.push(*card_id);
+                    }
+                }
                 GameEventWire::AttackerDeclared(id) => {
-                    let Some(p) = cv.battlefield.iter().find(|p| p.id == *id && p.controller != me) else { continue };
+                    let Some(p) = cv.battlefield.iter().find(|p| p.id == *id && !ours(p.controller)) else { continue };
                     // A view from after the combat no longer says at whom.
-                    if p.defending_player.map_or(cv.players.len() == 2, |seat| seat == me) {
+                    if p.defending_player.map_or(cv.players.len() == 2, ours) {
                         self.did.entry(p.controller).or_default().attacked.push(*id);
                     }
                 }
@@ -138,6 +150,7 @@ impl Recap {
             let said = [
                 ("cast", named(&cast)),
                 ("tried to cast", named(&tried)),
+                ("made", named(&did.made)),
                 ("attacked you with", named(&did.attacked)),
                 ("discarded", named(&did.discarded)),
             ];
@@ -167,6 +180,15 @@ impl Recap {
             lines.insert(at, Line { seat: Some(seat), words: "played".into(), cards: named(&did.lands), good: false });
         }
         lines
+    }
+}
+
+#[cfg(test)]
+impl Recap {
+    /// What the open panel says, a line each.
+    pub(crate) fn said(&self) -> Vec<String> {
+        let line = |line: &Line| line.cards.iter().fold(line.words.clone(), |said, (_, name)| format!("{said} {name}"));
+        self.lines.iter().filter(|_| self.open).map(line).collect()
     }
 }
 
@@ -344,6 +366,7 @@ mod tests {
         let angel = on(&mut state, 1, catalog::serra_angel());
         let dragon = on(&mut state, 2, catalog::shivan_dragon());
         let forest = on(&mut state, 1, catalog::forest());
+        let soldier = on(&mut state, 1, catalog::savannah_lions());
         let opt = on(&mut state, 1, catalog::opt());
         let shock = on(&mut state, 0, catalog::shock());
         state.active_player_idx = 0;
@@ -365,6 +388,7 @@ mod tests {
             GameEventWire::SpellCountered { card_id: opt, player: 1 },
             GameEventWire::AttackerDeclared(angel),
             GameEventWire::AttackerDeclared(dragon),
+            GameEventWire::TokenCreated { card_id: soldier },
             GameEventWire::CardDiscarded { player: 0, card_id: shock },
         ];
         // Out of their hands, so nobody has named them yet.
@@ -386,6 +410,7 @@ mod tests {
             [
                 (Some(1), "cast", vec!["Serra Angel"]),
                 (Some(1), "tried to cast", vec!["Opt"]),
+                (Some(1), "made", vec!["Savannah Lions"]),
                 (Some(1), "attacked you with", vec!["Serra Angel"]),
                 (Some(1), "played", vec!["Forest"]),
                 (None, "You lost", vec!["Grizzly Bears"]),
@@ -393,6 +418,10 @@ mod tests {
                 (None, "Your life: 40 → 36", vec![]),
             ]
         );
+
+        // The turn of a team begins for each of them, and is told of once.
+        recap.follow(&[GameEventWire::TurnStarted { player: 0, turn: 5 }], &known, &view(&state), true);
+        assert!(recap.open && recap.lines.len() == 8);
 
         // A round of lands is not worth a word.
         let cleanup = GameEventWire::CardDiscarded { player: 0, card_id: shock };

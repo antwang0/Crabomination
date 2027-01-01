@@ -42,6 +42,26 @@ impl FastForward {
         your_turn && step == TurnStep::PreCombatMain && self.next_turn.is_some_and(|armed_in| armed_in != (turn, step))
     }
 
+    /// Let go of what the game has got to at `cv`. Whether it has just arrived
+    /// where it was to go: that window is held.
+    pub(crate) fn arrives(&mut self, cv: &crabomination::net::ClientView) -> bool {
+        // Click-to-advance: it is there, or went past its step without it
+        // coming (skipped, or never a priority window). Then this is the
+        // first window after it.
+        if self.pass_until == Some(cv.step) || self.pass_until_overshot(cv.turn, cv.step) {
+            self.pass_until = None;
+            return true;
+        }
+        if self.end_turn.is_some_and(|turn| turn != cv.turn) {
+            self.end_turn = None;
+        }
+        let arrived = self.next_turn_arrived(cv.turn, cv.step, cv.has_turn(cv.your_seat));
+        if arrived {
+            self.next_turn = None;
+        }
+        arrived
+    }
+
     /// End Turn (or, if not, Next Turn) pressed. `can_pass` when it is the
     /// player's to pass now: then it always arms, as a press at a stop on
     /// the way means "go on". Otherwise a second press disarms. Whether it
@@ -139,13 +159,6 @@ pub fn auto_advance_p0(
     // during mulligan).
     if cv.pending_decision.is_some() { return; }
     if !cv.you_act() { return; }
-    // Click-to-advance went past its step without it coming (skipped, or
-    // never a priority window): disarm and hold here, the first window
-    // after it.
-    if ff.pass_until_overshot(cv.turn, cv.step) {
-        ff.pass_until = None;
-        return;
-    }
     // "Hold priority" toggle: step through every window manually. Explicit
     // fast-forwards still win (the player asked for them after toggling).
     if ff.manual_priority && !ff.armed() {
@@ -153,6 +166,9 @@ pub fn auto_advance_p0(
     }
 
     let your_seat = cv.your_seat;
+    if ff.arrives(cv) {
+        return;
+    }
 
     // Phase-bar per-step stop override for this kind of turn (yours vs.
     // an opponent's). `Always` holds priority outright (an explicit
@@ -167,19 +183,7 @@ pub fn auto_advance_p0(
         return;
     }
 
-    // Click-to-advance: arrived at the requested step — disarm and hold.
-    if ff.pass_until == Some(cv.step) {
-        ff.pass_until = None;
-        return;
-    }
     let passing_until = ff.pass_until.is_some();
-    if ff.end_turn.is_some_and(|turn| turn != cv.turn) {
-        ff.end_turn = None;
-    }
-    if ff.next_turn_arrived(cv.turn, cv.step, cv.has_turn(your_seat)) {
-        ff.next_turn = None;
-        return;
-    }
 
     // Hold priority on opp's DeclareAttackers when they declared
     // attackers — without this, the auto-pass fires before the viewer
@@ -284,47 +288,7 @@ pub fn auto_advance_p0(
             | TurnStep::EndCombat | TurnStep::End | TurnStep::Cleanup
     );
 
-    // Whether the viewer actually has a legal instant-speed play in *this*
-    // priority window. Every one of these lists is produced by the engine's
-    // `would_accept` dry-run, so it's already priority- and timing-gated:
-    // empty off-priority, and empty when the action isn't legal at the
-    // current step (a sorcery in hand won't appear on the opponent's turn).
-    // A non-empty list therefore means "you could legally act right now" —
-    // e.g. crack a fetch land (an activatable ability) or hold up a
-    // counterspell on the opponent's end step. When that's the case we stop
-    // auto-passing and surface the window so the player gets priority.
-    //
-    // ⚠ Every list here must be checked, and for a long time only the
-    // *hand*-resident ones were. A play the viewer could legally make from
-    // some other zone — a card exiled by Suspend Aggression, an impulse
-    // land, a plotted card, an adventure half, a Spirit Guide's pitch
-    // ability in hand — left `has_instant_play` false, so this function
-    // passed priority for the player and the window closed under them.
-    // Reported as "sometimes I don't get the chance to play instants before
-    // damage is applied": the "sometimes" was whether the only playable
-    // thing happened to be in hand.
-    let has_instant_play = !cv.castable_hand.is_empty()
-        || !cv.back_castable_hand.is_empty()
-        || !cv.prototypable_hand.is_empty()
-        || !cv.prepare_castable.is_empty()
-        || !cv.spliceable_hand.is_empty()
-        || !cv.activatable_permanents.is_empty()
-        || !cv.activatable_loyalty.is_empty()
-        || !cv.kickable_hand.is_empty()
-        || !cv.kicker_option_sets.is_empty()
-        || !cv.buyback_hand.is_empty()
-        // Non-hand zones, same `would_accept` validation as the rest.
-        || !cv.may_play_castable.is_empty()
-        || !cv.may_play_lands.is_empty()
-        || !cv.castable_plotted.is_empty()
-        || !cv.adventure_exile.is_empty()
-        || !cv.hand_activatable.is_empty()
-        // CR 903.8 — a flash commander castable from the command zone.
-        || !cv.castable_command.is_empty()
-        // CR 702.34 — an instant with flashback (or another graveyard cast)
-        // castable right now. Without it the window closed on a Think Twice
-        // in the graveyard.
-        || !cv.castable_graveyard.is_empty();
+    let has_instant_play = has_play(cv);
 
     // Auto-pass a window only when the viewer has nothing to do there —
     // unless they've explicitly asked to fast-forward. End Turn (E) skips
@@ -350,6 +314,50 @@ pub fn auto_advance_p0(
         outbox.submit_auto(GameAction::PassPriority);
         gate.sent_at = Some(now);
     }
+}
+
+/// Whether the viewer actually has a legal instant-speed play in *this*
+/// priority window. Every one of these lists is produced by the engine's
+/// `would_accept` dry-run, so it's already priority- and timing-gated:
+/// empty off-priority, and empty when the action isn't legal at the
+/// current step (a sorcery in hand won't appear on the opponent's turn).
+/// A non-empty list therefore means "you could legally act right now" —
+/// e.g. crack a fetch land (an activatable ability) or hold up a
+/// counterspell on the opponent's end step. When that's the case we stop
+/// auto-passing and surface the window so the player gets priority.
+///
+/// ⚠ Every list here must be checked, and for a long time only the
+/// *hand*-resident ones were. A play the viewer could legally make from
+/// some other zone — a card exiled by Suspend Aggression, an impulse
+/// land, a plotted card, an adventure half, a Spirit Guide's pitch
+/// ability in hand — left `has_instant_play` false, so this function
+/// passed priority for the player and the window closed under them.
+/// Reported as "sometimes I don't get the chance to play instants before
+/// damage is applied": the "sometimes" was whether the only playable
+/// thing happened to be in hand.
+pub(crate) fn has_play(cv: &crabomination::net::ClientView) -> bool {
+    !cv.castable_hand.is_empty()
+        || !cv.back_castable_hand.is_empty()
+        || !cv.prototypable_hand.is_empty()
+        || !cv.prepare_castable.is_empty()
+        || !cv.spliceable_hand.is_empty()
+        || !cv.activatable_permanents.is_empty()
+        || !cv.activatable_loyalty.is_empty()
+        || !cv.kickable_hand.is_empty()
+        || !cv.kicker_option_sets.is_empty()
+        || !cv.buyback_hand.is_empty()
+        // Non-hand zones, same `would_accept` validation as the rest.
+        || !cv.may_play_castable.is_empty()
+        || !cv.may_play_lands.is_empty()
+        || !cv.castable_plotted.is_empty()
+        || !cv.adventure_exile.is_empty()
+        || !cv.hand_activatable.is_empty()
+        // CR 903.8 — a flash commander castable from the command zone.
+        || !cv.castable_command.is_empty()
+        // CR 702.34 — an instant with flashback (or another graveyard cast)
+        // castable right now. Without it the window closed on a Think Twice
+        // in the graveyard.
+        || !cv.castable_graveyard.is_empty()
 }
 
 /// End Turn (E) and Next Turn (N), by key or button. Pressed while it is the

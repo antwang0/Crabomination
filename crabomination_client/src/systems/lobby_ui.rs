@@ -13,19 +13,21 @@ use std::time::Duration;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
-use crabomination::duel_draft::DraftStyle;
+use crabomination::turn_draft::DraftStyle;
 use crabomination::format::{CardPool, CommanderKind};
 use crabomination::fra_mode::SealedSet;
 use crabomination::house::HouseRules;
 use crabomination::invite::{self, JoinTarget};
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo, TableSettings};
 use crabomination::server::lobby::HOLD_SEAT_FOR;
+use crabomination::jumpstart;
 use crabomination::variant::Variant;
 
 use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
 use crate::deck_link::{Got, Incoming, is_link};
 use crate::asides::Asides;
 use crate::house::{HousePanel, HouseSet};
+use crate::packs::{PackPicker, PacksPicked};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, Invitation, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
 use crate::online::{Dial, Reach, Router};
@@ -46,7 +48,7 @@ mod talk;
 use own_deck::OwnDeck;
 use screen::CodeField;
 pub(crate) use aside::{put_aside_button, table_put_aside};
-pub(crate) use screen::{deck_clock, draft_line, sentence};
+pub(crate) use screen::{deck_clock, draft_line, others, sentence};
 pub(crate) use talk::chat_button;
 
 pub struct LobbyUiPlugin;
@@ -741,6 +743,9 @@ enum Act {
     /// Show the sets whose packs there are for Sealed, and make it this one's.
     ChooseSet,
     SetPacks(SealedSet),
+    /// Show the packs of Jumpstart to pick from, and play these, or whichever.
+    ChoosePacks,
+    PlayPacks(Option<[usize; 2]>),
     /// Show the rules of the house, and make them these.
     House,
     SetHouse(HouseRules),
@@ -787,6 +792,8 @@ enum Act {
 struct Panels<'w, 's> {
     sets: ResMut<'w, sets::SetPicker>,
     house: ResMut<'w, HousePanel>,
+    packs: ResMut<'w, PackPicker>,
+    packs_picked: MessageReader<'w, 's, PacksPicked>,
     set_picked: MessageReader<'w, 's, sets::SetPicked>,
     house_set: MessageReader<'w, 's, HouseSet>,
 }
@@ -794,7 +801,8 @@ struct Panels<'w, 's> {
 impl Panels<'_, '_> {
     fn chosen(&mut self) -> Option<Act> {
         let house = self.house_set.read().last().map(|HouseSet(rules)| Act::SetHouse(*rules));
-        self.set_picked.read().last().map(|sets::SetPicked(code)| Act::SetPacks(sets::sealed(*code))).or(house)
+        let packs = self.packs_picked.read().last().map(|PacksPicked(packs)| Act::PlayPacks(*packs));
+        self.set_picked.read().last().map(|sets::SetPicked(code)| Act::SetPacks(sets::sealed(*code))).or(house).or(packs)
     }
 }
 
@@ -859,13 +867,23 @@ fn act(
             return;
         }
         Act::ChooseSet => return panels.sets.open(settings.set.code()),
+        Act::ChoosePacks => {
+            let own = lobby.joined.as_ref().and_then(|(info, me)| screen::own_label(info, *me));
+            return panels.packs.open(own.and_then(jumpstart::by_name));
+        }
+        Act::PlayPacks(packs) => {
+            let list = |packs| (jumpstart::list(packs), jumpstart::name(packs));
+            let (decklist, name) = packs.map(list).unwrap_or_default();
+            ClientMsg::SetLobbyDeck { decklist, name }
+        }
         Act::House => {
             let format = lobby.joined.as_ref().map_or(fields.format.to_lobby_format(), |(info, _)| info.format);
             let commanders = format == LobbyFormat::Commander && settings.kind.commander_damage().is_some();
             return panels.house.open(settings.house, commanders);
         }
-        Act::Create if fields.format.to_lobby_format() == LobbyFormat::Sealed && !link.has_sealed() => {
-            lobby.last_error = Some("this server runs an older version of the game, which has no Sealed".into());
+        Act::Create if !link.speaks(fields.format.to_lobby_format().since()) => {
+            let what = fields.format.to_lobby_format().label();
+            lobby.last_error = Some(format!("this server runs an older version of the game, which has no {what}"));
             return;
         }
         Act::Create => new_game(fields.format, readable(visit.new_table, &link)),
@@ -1102,6 +1120,8 @@ mod tests {
             .init_resource::<ToBuild>()
             .init_resource::<sets::SetPicker>()
             .init_resource::<HousePanel>()
+            .init_resource::<PackPicker>()
+            .add_message::<PacksPicked>()
             .add_message::<sets::SetPicked>()
             .add_message::<HouseSet>()
             .add_message::<FieldEntered>();
@@ -1784,7 +1804,7 @@ mod tests {
             .unwrap();
         let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Sealed));
         until(&mut ann, |w| players(w) == 1);
-        assert!(ann.world().resource::<ServerLink>().has_sealed());
+        assert!(ann.world().resource::<ServerLink>().speaks(LobbyFormat::Sealed.since()));
         press(&mut ann, Act::SetPacks(SealedSet::Fra));
         until(&mut ann, |w| {
             w.resource::<LobbyState>().joined.as_ref().is_some_and(|(info, _)| info.settings.set == SealedSet::Fra)

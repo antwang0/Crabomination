@@ -31,18 +31,26 @@ pub struct ChatInputBar;
 pub struct ChatInputText;
 
 /// Drain relayed chat lines into the game log and the bubbles, but for those
-/// of a muted player.
+/// of a muted player, and of the bots if they are to be quiet.
 pub fn drain_chat_inbox(
     mut inbox: ResMut<ChatInbox>,
     mut log: ResMut<GameLog>,
     mut bubbles: ResMut<Bubbles>,
     muted: Res<Muted>,
+    gameplay: Res<crate::config::GameplayConfig>,
+    link: Res<crate::net_plugin::ServerLink>,
     time: Res<Time>,
 ) {
     if inbox.0.is_empty() {
         return;
     }
-    for (seat, name, text) in inbox.0.drain(..).filter(|(seat, name, _)| !muted.is(*seat, name)) {
+    let a_bot = |seat: usize, name: &str| {
+        seat != SPECTATOR_SEAT && !link.has_player(seat) && crabomination::characters::style_of(name).is_some()
+    };
+    let heard = |(seat, name, _): &(usize, String, String)| {
+        !muted.is(*seat, name) && (gameplay.bot_talk || !a_bot(*seat, name))
+    };
+    for (seat, name, text) in inbox.0.drain(..).filter(heard) {
         if seat == SPECTATOR_SEAT {
             log.push_chat(&format!("{name} (watching)"), &text);
         } else {

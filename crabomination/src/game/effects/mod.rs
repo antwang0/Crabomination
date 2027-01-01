@@ -7,7 +7,7 @@
 //! [`GameEvent`]s.
 
 // Values over a selector's cards (Occult Epiphany, Sudden Salvation).
-mod digital;
+pub(crate) mod digital;
 mod distinct_mv_return;
 mod life_exchange;
 mod life_redistribute;

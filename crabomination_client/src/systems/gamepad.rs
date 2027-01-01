@@ -81,7 +81,7 @@ pub struct PadPointer {
 
 /// What a button of the controller does.
 #[derive(Clone, Debug, PartialEq)]
-enum Does {
+pub(super) enum Does {
     Click(MouseButton),
     /// A key that is read as text too, or by every screen.
     Type(KeyCode, Key),
@@ -144,21 +144,27 @@ impl Wire<'_, '_> {
         used
     }
 
+    /// Somebody else has clicked since [`Self::mark`].
+    pub(super) fn clicked(&mut self) -> bool {
+        let clicks = &mut self.read.1;
+        clicks.read(&self.clicks).count() > 0
+    }
+
     /// What has been written so far is our own.
-    fn mark(&mut self) {
+    pub(super) fn mark(&mut self) {
         let (moves, clicks, keys) = &mut *self.read;
         moves.clear(&self.moved);
         clicks.clear(&self.clicks);
         keys.clear(&self.typed);
     }
 
-    fn point(&mut self, window: Entity, position: Vec2, delta: Option<Vec2>) {
+    pub(super) fn point(&mut self, window: Entity, position: Vec2, delta: Option<Vec2>) {
         let event = CursorMoved { window, position, delta };
         self.moved.write(event.clone());
         self.all.write(event.into());
     }
 
-    fn act(&mut self, window: Entity, does: &Does, down: bool, keys: &mut Vec<(KeyCode, bool)>) {
+    pub(super) fn act(&mut self, window: Entity, does: &Does, down: bool, keys: &mut Vec<(KeyCode, bool)>) {
         let state = if down { ButtonState::Pressed } else { ButtonState::Released };
         match does {
             Does::Click(button) => {
@@ -216,7 +222,7 @@ impl Jump<'_, '_> {
     }
 
     /// The button that a click at `point` would get.
-    fn hit(&self, point: Vec2) -> Option<Entity> {
+    pub(super) fn hit(&self, point: Vec2) -> Option<Entity> {
         let top = self.stack.as_ref()?.uinodes.iter().rev().find(|e| {
             let Ok((node, at, visible, clip, pickable)) = self.nodes.get(**e) else { return false };
             pickable.is_none_or(|p| p.is_hoverable || p.should_block_lower)
@@ -245,7 +251,7 @@ impl Jump<'_, '_> {
     }
 
     /// The list around a button that could be scrolled up or down.
-    fn list_of(&self, button: Option<Entity>, point: Vec2, down: bool) -> Option<Rect> {
+    pub(super) fn list_of(&self, button: Option<Entity>, point: Vec2, down: bool) -> Option<Rect> {
         let room = |(node, at): (&ComputedNode, &UiGlobalTransform)| {
             let left = node.content_size().y - node.size().y;
             let there = if down { left - node.scroll_position.y } else { node.scroll_position.y };
@@ -453,7 +459,7 @@ pub fn play_with_pad(
     wire.mark();
 }
 
-fn scroll(wire: &mut Wire, window: Entity, y: f32) {
+pub(super) fn scroll(wire: &mut Wire, window: Entity, y: f32) {
     let wheel = MouseWheel { unit: MouseScrollUnit::Pixel, x: 0.0, y, window, phase: TouchPhase::Moved };
     wire.wheel.write(wheel);
     wire.all.write(wheel.into());

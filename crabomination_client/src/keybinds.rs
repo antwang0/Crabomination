@@ -182,11 +182,14 @@ pub struct Keybinds {
     keys: HashMap<Action, KeyCode>,
     /// A controller is in the player's hands: what is said names its buttons.
     pad: Option<PadMake>,
+    /// They play with their fingers (`systems::touch`): what is said names what is on the
+    /// screen, and no key.
+    fingers: bool,
 }
 
 impl Default for Keybinds {
     fn default() -> Self {
-        Self { keys: BINDINGS.iter().map(|b| (b.action, b.default)).collect(), pad: None }
+        Self { keys: BINDINGS.iter().map(|b| (b.action, b.default)).collect(), pad: None, fingers: false }
     }
 }
 
@@ -247,6 +250,50 @@ pub fn pad_button(action: Action) -> Option<GamepadButton> {
     })
 }
 
+/// The button on the screen for `action`, for those whom a sentence names.
+fn on_screen(action: Action) -> &'static str {
+    match action {
+        Action::Pass => "Pass",
+        Action::Attack => "Attack",
+        Action::EndTurn => "End Turn",
+        Action::NextTurn => "Next Turn",
+        Action::Hint => "Hint",
+        Action::TakeBack => "Undo",
+        Action::HoldPriority => "Auto-pass",
+        Action::ToggleHelp => "?",
+        _ => "Tap",
+    }
+}
+
+/// What is said of the mouse and of Esc, said of a finger. In this order.
+const ON_TOUCH: &[(&str, &str)] = &[
+    (" (Esc)", ""),
+    (" (Esc cancels)", ""),
+    (" or Esc, or click outside", " outside"),
+    (" · Esc closes", ""),
+    (" Esc closes.", ""),
+    ("Esc closes", ""),
+    ("Esc to close", ""),
+    ("Press Esc", "Tap Cancel"),
+    ("Point at one to read it, and hold Alt", "Tap one to read it, and hold a finger on it"),
+    ("hold Alt", "hold a finger on it"),
+    (" · middle-click for its art", ""),
+    ("ight-click a card", "ap a card with two fingers"),
+    ("Rap ", "Tap "),
+    ("right-click", "two fingers"),
+    ("Right-click", "Two fingers"),
+    ("Click", "Tap"),
+    ("click", "tap"),
+];
+
+/// The help panel's rows for fingers.
+pub const TOUCH_ROWS: &[(&str, &str)] = &[
+    ("Tap", "Play, select, press. A card in your hand: once to read it, again to play it"),
+    ("Drag", "A card onto the table, an attacker to whom it attacks, a list to scroll it"),
+    ("Hold a finger", "The card, large, with its rulings"),
+    ("Two fingers", "A card's other uses"),
+];
+
 /// The help panel's rows for a controller.
 const PAD_ROWS: &[(&[GamepadButton], &str)] = &[
     (&[GamepadButton::South], "Click · play / select / press what is lit"),
@@ -274,8 +321,12 @@ impl Keybinds {
     }
 
     /// What the player presses for `action`, as the overlay and a button's
-    /// label print it: a key, or a button of the controller they hold.
+    /// label print it: a key, or a button of the controller they hold, or the one on the
+    /// screen for a finger.
     pub fn label(&self, action: Action) -> String {
+        if self.fingers {
+            return on_screen(action).into();
+        }
         self.on_pad(action).map_or_else(|| key_label(self.key(action)), str::to_string)
     }
 
@@ -284,9 +335,9 @@ impl Keybinds {
     }
 
     /// [`Self::label`] behind a button's name, " (E)". Nothing for one that
-    /// the controller in hand has no button for: it is clicked.
+    /// the controller in hand has no button for, and for fingers: it is clicked.
     pub fn tag(&self, action: Action) -> String {
-        match self.pad.is_some() && pad_button(action).is_none() {
+        match self.fingers || self.pad.is_some() && pad_button(action).is_none() {
             true => String::new(),
             false => format!(" ({})", self.label(action)),
         }
@@ -301,18 +352,36 @@ impl Keybinds {
         self.pad
     }
 
+    /// The player touches the screen, or goes back to the mouse.
+    pub fn touch(&mut self, fingers: bool) {
+        self.fingers = fingers;
+    }
+
+    pub fn fingers(&self) -> bool {
+        self.fingers
+    }
+
     /// What cancels and closes.
     pub fn esc(&self) -> &'static str {
+        if self.fingers {
+            return "Cancel";
+        }
         self.pad.map_or("Esc", |make| make.name(GamepadButton::East))
     }
 
     /// What is held to see a card large.
     pub fn large_view(&self) -> &'static str {
+        if self.fingers {
+            return "a finger on it";
+        }
         self.pad.map_or("Alt", |make| make.name(GamepadButton::LeftTrigger2))
     }
 
     /// What acts on the card or button that is lit.
     pub fn choose(&self) -> &'static str {
+        if self.fingers {
+            return "Tap";
+        }
         self.pad.map_or("Click / Enter", |make| make.name(GamepadButton::South))
     }
 
@@ -337,6 +406,9 @@ impl Keybinds {
     /// while one is in hand.
     pub fn on_this(&self, words: String) -> String {
         use GamepadButton as B;
+        if self.fingers {
+            return ON_TOUCH.iter().fold(words, |words, (mouse, finger)| words.replace(mouse, finger));
+        }
         let Some(make) = self.pad else { return words };
         let said = [
             ("Esc", B::East),
@@ -667,5 +739,12 @@ mod tests {
         binds.hold(Some(PadMake::PlayStation));
         assert_eq!(binds.on_this(words.into()), "Cross to add · R2 to take out · L3 for its art · hold L2 to read");
         assert_eq!(binds.on_this("Right-click a card. Press Esc.".into()), "R2 on a card. Press Circle.");
+        // Fingers have no keys: what is on the screen is named.
+        binds.hold(None);
+        binds.touch(true);
+        assert_eq!(binds.on_this(words.into()), "Tap to add · two fingers to take out · hold a finger on it to read");
+        assert_eq!(binds.on_this("Right-click a card. Press Esc.".into()), "Tap a card with two fingers. Tap Cancel.");
+        assert_eq!(binds.on_this("Done (Esc)".into()), "Done");
+        assert_eq!((binds.tag(Action::Pass).as_str(), binds.label(Action::EndTurn).as_str()), ("", "End Turn"));
     }
 }

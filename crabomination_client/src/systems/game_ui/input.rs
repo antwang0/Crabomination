@@ -14,6 +14,7 @@ pub struct GameInputResources<'w> {
     pub pickers: Pickers<'w>,
     pub flipped_hand: ResMut<'w, crate::game::FlippedHandCards>,
     pub card_names: ResMut<'w, crate::game::CardNames>,
+    shared: Option<Res<'w, crate::shared_screen::SharedScreen>>,
     pub report: ResMut<'w, crate::systems::report::ReportState>,
     pub debug_console: ResMut<'w, crate::systems::debug_console::DebugConsoleState>,
     pub chat: ResMut<'w, crate::systems::chat::ChatInputState>,
@@ -97,9 +98,12 @@ pub fn handle_game_input(
             card_names.learn(cv);
         }
         check_reveal_wire(&server_events.0, reveal);
-        for line in log_lines(&server_events.0, card_names, view.0.as_ref()) {
-            log.push_line(line);
-        }
+        let both = view.0.as_ref().filter(|_| r.shared.is_some() && !server_events.0.is_empty());
+        let lines = match both.map(|cv| crate::shared_screen::for_both(card_names, cv)) {
+            Some((names, cv)) => log_lines(&server_events.0, &names, Some(&cv)),
+            None => log_lines(&server_events.0, card_names, view.0.as_ref()),
+        };
+        lines.into_iter().for_each(|line| log.push_line(line));
     }
 
     let Some(cv) = &view.0 else { return };

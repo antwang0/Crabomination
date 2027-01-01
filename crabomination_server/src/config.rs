@@ -7,6 +7,7 @@ use std::time::Duration;
 use crabomination::cube::build_cube_state;
 use crabomination::demo::{build_commander_state, build_demo_state};
 use crabomination::game::GameState;
+use crabomination::jumpstart;
 use crabomination::net::LobbyFormat;
 
 /// Match format, read from the environment once at boot.
@@ -17,6 +18,8 @@ pub(crate) enum Format {
     Sos,
     Commander,
     Sealed,
+    Jumpstart,
+    Momir,
 }
 
 impl Format {
@@ -33,11 +36,14 @@ impl Format {
             Some("sos") | Some("strixhaven") => Self::Sos,
             Some("commander") | Some("edh") => Self::Commander,
             Some("sealed") => Self::Sealed,
+            Some("jumpstart") => Self::Jumpstart,
+            Some("momir") => Self::Momir,
             Some("demo") | Some("") | None => Self::Demo,
             Some(_) => {
                 eprintln!(
                     "warning: CRAB_FORMAT={:?} not recognized — \
-                     falling back to demo. Valid: \"demo\" | \"cube\" | \"sos\" | \"commander\" | \"sealed\".",
+                     falling back to demo. Valid: \"demo\" | \"cube\" | \"sos\" | \"commander\" | \"sealed\" | \
+                     \"jumpstart\" | \"momir\".",
                     raw.unwrap_or_default()
                 );
                 Self::Demo
@@ -96,6 +102,11 @@ impl Format {
             Self::Sos => crabomination::sos_mode::build_sos_state(),
             Self::Commander => build_commander_state(),
             Self::Sealed => crabomination::selfplay::build_sealed_state(),
+            Self::Jumpstart => {
+                let deck = || jumpstart::deck(jumpstart::any(&mut rand::rng()));
+                jumpstart::deal(&[deck(), deck()])
+            }
+            Self::Momir => crabomination::momir::deal(2, true),
         }
     }
     pub(crate) fn label(&self) -> &'static str {
@@ -105,6 +116,8 @@ impl Format {
             Self::Sos => "sos",
             Self::Commander => "commander",
             Self::Sealed => "sealed",
+            Self::Jumpstart => "jumpstart",
+            Self::Momir => "momir",
         }
     }
     /// The lobby's format with the same games: which bot plays them.
@@ -115,6 +128,8 @@ impl Format {
             Self::Sos => LobbyFormat::Sos,
             Self::Commander => LobbyFormat::Commander,
             Self::Sealed => LobbyFormat::Sealed,
+            Self::Jumpstart => LobbyFormat::Jumpstart,
+            Self::Momir => LobbyFormat::Momir,
         }
     }
     /// Map a wire `LobbyFormat` onto the local stats bucket. Modern (the
@@ -126,6 +141,8 @@ impl Format {
             LobbyFormat::Sos => Self::Sos,
             LobbyFormat::Commander => Self::Commander,
             LobbyFormat::Sealed => Self::Sealed,
+            LobbyFormat::Jumpstart => Self::Jumpstart,
+            LobbyFormat::Momir => Self::Momir,
         }
     }
 }

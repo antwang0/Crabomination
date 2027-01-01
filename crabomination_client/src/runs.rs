@@ -10,6 +10,7 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use crabomination::characters::{Character, cast};
 use crabomination::cube::CardFactory;
 use crabomination::draft::{DraftNotes, POD_SIZE};
 use crabomination::fra_mode::SealedSet;
@@ -209,11 +210,18 @@ impl Run {
         }
     }
 
-    /// "Bot 3 (WU)". In Sealed nobody knows its colors before it has been met.
+    /// Who an opponent is, for all of the run.
+    fn who(&self, at: usize) -> &'static Character {
+        let cast = cast(self.id);
+        cast[at % cast.len()]
+    }
+
+    /// "Marn (WU)". In Sealed nobody knows their colors before they have been met.
     fn opponent(&self, at: usize) -> String {
+        let name = self.who(at).name;
         match self.opponents.get(at).filter(|o| !o.deck.is_empty()).and_then(Opponent::cards) {
-            Some(deck) => format!("Bot {} ({})", at + 1, letters(colors_of(&[], &deck))),
-            None => format!("Bot {}", at + 1),
+            Some(deck) => format!("{name} ({})", letters(colors_of(&[], &deck))),
+            None => name.into(),
         }
     }
 
@@ -563,7 +571,7 @@ fn draw(
         };
         p.spawn(tiles).with_children(|tiles| {
             for (at, opponent) in run.opponents.iter().enumerate() {
-                opponent_tile(tiles, f, at, opponent, on.opponent == Some(at));
+                opponent_tile(tiles, f, at, (run.who(at), opponent), on.opponent == Some(at));
             }
         });
         let playable = run.playable();
@@ -572,6 +580,8 @@ fn draw(
             let rules = if fields.best_of_three { "Best of three" } else { "One game" };
             let counts = if again { ". The first match counts, and this one is for fun" } else { "" };
             p.spawn(body(f, format!("{rules} against {}{counts}.", run.opponent(opponent))));
+            let who = run.who(opponent);
+            p.spawn(note(f, format!("{} {}", who.about, who.style.about())));
         }
         if let Err(why) = &playable {
             p.spawn(text(f, format!("Your deck can't be played: {why}."), 14.0, theme::ACCENT_ORANGE));
@@ -619,19 +629,23 @@ fn standing(run: &Run) -> String {
     }
 }
 
-fn opponent_tile(p: &mut ChildSpawnerCommands, f: &UiFonts, at: usize, opponent: &Opponent, chosen: bool) {
+fn opponent_tile(
+    p: &mut ChildSpawnerCommands,
+    f: &UiFonts,
+    at: usize,
+    (who, opponent): (&Character, &Opponent),
+    chosen: bool,
+) {
     let deck = opponent.cards().filter(|deck| !deck.is_empty());
     let mut face = deck.map(|deck| DeckFace::of(&[], &deck, Some(colors_of(&[], &deck)))).unwrap_or_default();
     // What is in it is for them to find out.
-    if !opponent.met {
-        face.card = None;
-    }
+    face.card = Some(who.face);
     let mark = opponent.outcome.map(|outcome| match outcome {
         Outcome::Won => "You won",
         Outcome::Lost => "You lost",
         Outcome::Drawn => "Drawn",
     });
-    let mut tile = deck_tile(p, f, TILE, &face, &format!("Bot {}", at + 1), "", mark);
+    let mut tile = deck_tile(p, f, TILE, &face, who.name, "", mark);
     tile.insert(Act::Choose(at));
     if chosen {
         tile.insert(Outline::new(Val::Px(2.0), Val::ZERO, theme::ACCENT_GOLD));
@@ -838,7 +852,7 @@ mod tests {
         let what = "Your Reality Fracture pool";
         assert_eq!(line(&app, id), format!("{what}: your deck is ready, and 7 opponents are waiting."));
         let run = app.world().resource::<Runs>().get(id).unwrap();
-        assert_eq!(run.opponent(0), "Bot 1", "nobody knows its colors yet");
+        assert_eq!(run.opponent(0), run.who(0).name, "nobody knows their colors yet");
 
         play_it(&mut app, id, 0, Some(1));
         assert_eq!(line(&app, id), format!("{what}: you are 0–1, with 6 opponents left."));
@@ -863,7 +877,7 @@ mod tests {
         runs.read();
         let run = runs.get(id).unwrap();
         assert_eq!((run.line(), run.next()), (format!("{what}: you are 4–1–1, with 1 opponent left."), Some(6)));
-        assert!(run.opponent(5).starts_with("Bot 6 ("), "{}", run.opponent(5));
+        assert!(run.opponent(5).starts_with(&format!("{} (", run.who(5).name)), "{}", run.opponent(5));
 
         play_it(&mut app, id, 6, Some(0));
         assert_eq!(line(&app, id), format!("{what} is over: you went 5–1–1."));

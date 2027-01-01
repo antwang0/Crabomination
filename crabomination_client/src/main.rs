@@ -58,6 +58,7 @@ mod menu;
 mod mistakes;
 mod net_plugin;
 mod online;
+mod packs;
 mod players;
 mod render_quality;
 mod replay;
@@ -66,6 +67,7 @@ mod saved_decks;
 mod scryfall;
 mod series;
 mod sets;
+mod shared_screen;
 mod storage;
 #[cfg(target_arch = "wasm32")]
 mod ws_client;
@@ -239,6 +241,7 @@ fn main() {
     #[cfg(not(target_arch = "wasm32"))]
     {
         crabomination_art::show_full_art(cfg.gameplay.full_art);
+        crabomination_art::show_language(&cfg.gameplay.card_language);
         let progress = image_prefetch.clone();
         let dir = asset_dir.clone();
         std::thread::spawn(move || {
@@ -262,6 +265,7 @@ fn main() {
     // done so the menu doesn't show a stuck download bar.
     #[cfg(target_arch = "wasm32")]
     {
+        scryfall::printed::speak(&cfg.gameplay.card_language);
         image_prefetch.finished.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
@@ -409,7 +413,7 @@ fn main() {
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
             (series::SeriesPlugin, runs::RunsPlugin, looks::LooksPlugin),
-            (cubes::CubesPlugin, sets::SetsPlugin, house::HousePlugin, look_back::LookBackPlugin, daily::DailyPlugin),
+            (cubes::CubesPlugin, sets::SetsPlugin, packs::PacksPlugin, house::HousePlugin, shared_screen::SharedScreenPlugin, look_back::LookBackPlugin, daily::DailyPlugin),
             (
                 adventure::AdventurePlugin,
                 boards::BoardsPlugin,
@@ -488,6 +492,7 @@ fn main() {
             systems::shadows::ShadowsPlugin,
             systems::AudioCuesPlugin,
             systems::gamepad::GamepadKeysPlugin,
+            systems::touch::TouchPlugin,
             replay::ReplayPlugin,
             lesson::LessonPlugin,
         ))
@@ -602,12 +607,15 @@ fn main() {
         .insert_resource(systems::match_history::MatchHistory::load())
         .init_resource::<systems::match_history::HistoryOpen>()
         .init_resource::<systems::match_history::HistoryPage>()
+        .init_resource::<systems::numbers::About>()
+        .init_resource::<systems::numbers::Drawn>()
         .add_systems(
             Update,
             (
                 systems::match_history::handle_history_open,
                 systems::match_history::watch_game,
                 systems::match_history::share_game,
+                systems::numbers::choose,
                 systems::match_history::sync_history_panel,
             )
                 .chain()
@@ -635,7 +643,7 @@ fn main() {
             (config::persist_stops, config::persist_animation_speed),
         )
         // Hot-swap freshly downloaded card art over its placeholder.
-        .add_systems(Update, (scryfall::reload_completed_images, scryfall::round_card_corners, deck_tile::show_card_art))
+        .add_systems(Update, (scryfall::reload_completed_images, scryfall::follow_the_language, scryfall::round_card_corners, deck_tile::show_card_art))
         // Audit-mode card picker.
         .add_systems(OnEnter(AppState::Audit), audit::spawn_audit_picker)
         .add_systems(OnExit(AppState::Audit), audit::despawn_audit_picker)
@@ -1112,7 +1120,7 @@ fn main() {
             Update,
             (
                 handle_report_key,
-                (handle_planar_die_keypress, systems::game_ui::update_roll_button).chain(),
+                (handle_planar_die_keypress, systems::game_ui::update_roll_button, systems::game_ui::update_momir_button).chain(),
                 handle_reveal_conspiracy_keypress,
                 (handle_auto_pass_toggle, systems::game_ui::update_turn_buttons),
                 systems::report::write_report,
@@ -1260,7 +1268,7 @@ fn main() {
             Update,
             (
                 systems::match_stats::track_match_stats,
-                systems::match_history::record_finished_match,
+                (systems::numbers::follow_hand, systems::match_history::record_finished_match).chain(),
                 systems::win_swings::record_win_swings,
                 systems::recap::follow_the_others,
                 game::clear_attack_plan_on_step_change,
@@ -1647,11 +1655,25 @@ fn update_hand_zoom_from_window(
 fn update_ui_scale_from_window(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     store: Option<Res<config::ConfigStore>>,
+    fingers: Option<Res<systems::touch::Fingers>>,
+    view: Option<Res<net_plugin::CurrentView>>,
     mut scale: ResMut<UiScale>,
 ) {
     let Ok(window) = windows.single() else { return };
     let percent = store.map_or(0, |s| s.0.graphics.ui_size);
-    let target = theme::ui_scale_for(window.size(), percent);
+    let target = match fingers.filter(|fingers| fingers.in_use) {
+        None => theme::ui_scale_for(window.size(), percent),
+        Some(fingers) => {
+            let view = view.as_ref().and_then(|view| view.0.as_ref());
+            let opponents = view.map_or(0, |cv| cv.players.iter().filter(|p| p.seat != cv.your_seat && !p.eliminated).count());
+            theme::touch_scale_for(window.size(), percent, opponents) * fingers.fit()
+        }
+    };
+    // In steps that a row of any widths adds up exactly in. A row as wide as what is in
+    // it was a hair too narrow for that otherwise, and its last chip went on a line of
+    // its own.
+    let pixels = window.scale_factor();
+    let target = (target * pixels * 64.0).floor() / 64.0 / pixels;
     if (scale.0 - target).abs() > 0.001 {
         scale.0 = target;
     }

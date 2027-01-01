@@ -118,7 +118,7 @@ pub(crate) struct MatchStats {
 pub(crate) const SEAT_BUCKET_COUNT: usize = 4;
 
 /// Bucket count for `format_buckets`, one per `Format`; bump it when adding one.
-pub(crate) const FORMAT_BUCKET_COUNT: usize = 5;
+pub(crate) const FORMAT_BUCKET_COUNT: usize = 7;
 
 /// Bucket index of a `Format` in `MatchStats.format_buckets`. Stable order;
 /// new formats append.
@@ -129,6 +129,8 @@ pub(crate) fn format_index(f: Format) -> usize {
         Format::Sos => 2,
         Format::Commander => 3,
         Format::Sealed => 4,
+        Format::Jumpstart => 5,
+        Format::Momir => 6,
     }
 }
 
@@ -140,6 +142,8 @@ pub(crate) fn format_label_for_bucket(i: usize) -> Option<&'static str> {
         2 => Some(Format::Sos.label()),
         3 => Some(Format::Commander.label()),
         4 => Some(Format::Sealed.label()),
+        5 => Some(Format::Jumpstart.label()),
+        6 => Some(Format::Momir.label()),
         _ => None,
     }
 }

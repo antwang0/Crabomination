@@ -5129,6 +5129,7 @@ impl Effect {
             Effect::Destroy { .. } | Effect::DestroyAndRemember { .. } => {
                 format!("destroy {}", self.target_phrase())
             }
+            Effect::SourceEntersTapped => "it enters tapped".into(),
             // The counter family had no arm at all, so every "counter target
             // spell" mode of a charm rendered blank — and the client's mode
             // picker showed the index ("Mode 1") instead of the text.

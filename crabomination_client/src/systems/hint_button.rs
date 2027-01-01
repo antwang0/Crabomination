@@ -189,7 +189,7 @@ pub fn sync_hint_banner(
     }
 }
 
-/// The Hint button in the action column.
+/// The Hint button in the action column, with ` (key)` behind its name.
 pub fn spawn_hint_button(p: &mut ChildSpawnerCommands, node: Node, tf: &impl Fn(f32) -> TextFont, key: &str) {
     p.spawn((
         node,
@@ -200,7 +200,7 @@ pub fn spawn_hint_button(p: &mut ChildSpawnerCommands, node: Node, tf: &impl Fn(
         crate::systems::hover_tip::HoverTip::new("What the bot would do now if it were you"),
     ))
     .with_children(|b| {
-        b.spawn((Text::new(format!("Hint ({key})")), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+        b.spawn((Text::new(format!("Hint{key}")), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
     });
 }
 

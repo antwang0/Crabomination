@@ -184,6 +184,8 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         block_chooser: state.block_chooser(),
         planar: viewer.and_then(|seat| planar_view(state, seat)),
         archenemy: archenemy_view(state),
+        horde: horde_view(state),
+        momir: viewer.and_then(|seat| crate::momir::can_make(state, seat)),
         max_attackers_per_combat: state.combat_participation_cap(false),
         max_blockers_per_combat: state.combat_participation_cap(true),
         day_night: state.day_night.map(|dn| dn == crate::game::types::DayNight::Day),
@@ -541,6 +543,19 @@ fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView>
 
 fn face_up_card(card: &CardInstance) -> crate::net::FaceUp {
     crate::net::FaceUp { id: card.id, name: card.definition.name.to_string() }
+}
+
+fn horde_view(state: &GameState) -> Option<crate::net::HordeView> {
+    let horde = state.horde.as_ref()?;
+    // It turns its cards up as its main phase begins.
+    let on_turn = state.active_player_idx == horde.seat;
+    let had = on_turn && state.step >= crate::game::types::TurnStep::PreCombatMain;
+    Some(crate::net::HordeView {
+        seat: horde.seat,
+        army: horde.army.label().into(),
+        comes_in: horde.comes_in(on_turn && !had),
+        next: horde.next(had),
+    })
 }
 
 /// CR 904 — the archenemy and their schemes, in a game that has one.
@@ -1124,6 +1139,7 @@ fn whole_hand_shown(state: &GameState, owner_seat: usize, viewer_seat: usize) ->
     state.hand_revealed_by_effect(viewer_seat, owner_seat)
         || state.acting_seat_for(owner_seat) == viewer_seat
         || state.two_heads(owner_seat, viewer_seat)
+        || state.horde.is_some() && state.same_team(owner_seat, viewer_seat)
 }
 
 fn project_hand_card(

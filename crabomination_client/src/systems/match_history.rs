@@ -31,7 +31,7 @@ pub const KEEP: usize = 1000;
 /// Matches the panel lists.
 const SHOWN: usize = 60;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MatchRecord {
     /// Seconds since the Unix epoch when the game ended (0 where the
     /// platform has no clock).
@@ -57,6 +57,15 @@ pub struct MatchRecord {
     /// The best of three it is a game of: which one, of those here.
     #[serde(default)]
     pub series: Option<u32>,
+    /// Whether the player had the first turn.
+    #[serde(default)]
+    pub first: Option<bool>,
+    /// The colors of each opponent's cards, as far as they were seen: "WU".
+    #[serde(default)]
+    pub against: Vec<String>,
+    /// The cards the player drew that aren't lands.
+    #[serde(default)]
+    pub drawn: Vec<String>,
 }
 
 /// The deck the player brought to the match being played.
@@ -259,19 +268,10 @@ pub fn record_of(cv: &crabomination::net::ClientView, format: &str, ended: u64) 
     let ranked = cv.players.len() > 2 && super::eliminated::has_places(cv);
     let place = me.placement.filter(|_| ranked).map(|at| (at as u8, cv.players.len() as u8));
     let format = format.to_string();
-    let deck = String::new();
-    Some(MatchRecord {
-        ended,
-        format,
-        opponents,
-        won,
-        turns: cv.turn,
-        place,
-        replay: None,
-        deck,
-        odds: None,
-        series: None,
-    })
+    // A side that has its turns together goes first together.
+    let first = Some(cv.same_team(cv.starting_player, cv.your_seat));
+    let against = super::numbers::colors_against(cv);
+    Some(MatchRecord { ended, format, opponents, won, turns: cv.turn, place, first, against, ..MatchRecord::default() })
 }
 
 pub(crate) fn now_secs() -> u64 {
@@ -299,6 +299,9 @@ pub fn record_finished_match(
     mut history: ResMut<MatchHistory>,
     played: Option<Res<PlayedDeck>>,
     series: (Option<Res<crate::series::Series>>, Option<Res<crate::net_plugin::ServerLink>>),
+    // Of two at one computer neither is the one it is the history of.
+    shared: Option<Res<crate::shared_screen::SharedScreen>>,
+    drawn: Option<Res<super::numbers::Drawn>>,
     mut recorded: Local<bool>,
 ) {
     if !view.is_changed() {
@@ -311,7 +314,7 @@ pub fn record_finished_match(
         *recorded = false;
         return;
     };
-    let counts = start.is_none_or(|s| s.is_a_game()) && audit.is_none_or(|a| a.0.is_none());
+    let counts = shared.is_none() && start.is_none_or(|s| s.is_a_game()) && audit.is_none_or(|a| a.0.is_none());
     if std::mem::replace(&mut *recorded, true) || !counts {
         // A pod's game that went on without them is over now too.
         if cv.game_over.is_some() {
@@ -331,6 +334,7 @@ pub fn record_finished_match(
         (None, Some(link)) => link.series.map(|s| history.series_of(s.played as usize)),
         (None, None) => None,
     };
+    record.drawn = drawn.map(|drawn| drawn.spells()).unwrap_or_default();
     history.push(record);
     history.save();
 }
@@ -346,6 +350,8 @@ pub enum HistoryPage {
     #[default]
     Matches,
     Decks,
+    /// What they add up to (`systems::numbers`).
+    Numbers,
     /// The replay files in the Downloads folder.
     Files,
 }
@@ -473,7 +479,7 @@ pub fn watch_game(
 pub fn sync_history_panel(
     mut commands: Commands,
     open: Res<HistoryOpen>,
-    page: Res<HistoryPage>,
+    (page, about): (Res<HistoryPage>, Res<super::numbers::About>),
     history: Res<MatchHistory>,
     shelf: Res<Shelf>,
     opening: Res<Opening>,
@@ -481,7 +487,7 @@ pub fn sync_history_panel(
     existing: Query<Entity, With<HistoryPanelRoot>>,
 ) {
     let there = !existing.is_empty();
-    if there == open.0 && !history.is_changed() && !opening.is_changed() && !page.is_changed() {
+    if there == open.0 && !history.is_changed() && !opening.is_changed() && !page.is_changed() && !about.is_changed() {
         return;
     }
     for e in &existing {
@@ -521,12 +527,19 @@ pub fn sync_history_panel(
                 }
             });
             p.spawn(row(6.0)).with_children(|r| {
-                let pages =
-                    [("Matches", HistoryPage::Matches), ("Your Decks", HistoryPage::Decks), ("Replay Files", HistoryPage::Files)];
+                let pages = [
+                    ("Matches", HistoryPage::Matches),
+                    ("Your Decks", HistoryPage::Decks),
+                    ("Your Numbers", HistoryPage::Numbers),
+                    ("Replay Files", HistoryPage::Files),
+                ];
                 for (label, to) in pages.into_iter().filter(|(_, to)| NATIVE || *to != HistoryPage::Files) {
                     pick(r, f, label, None, ToPage(to)).insert(Pick(*page == to));
                 }
             });
+            if *page == HistoryPage::Numbers {
+                super::numbers::decks(p, f, &history, &about);
+            }
             // The rest of the window is the panel's own: its title, the
             // records and the buttons.
             let list = Node { max_height: Val::Vh(48.0), overflow: Overflow::scroll_y(), ..column(4.0) };
@@ -537,6 +550,7 @@ pub fn sync_history_panel(
                     }
                 }
                 HistoryPage::Decks => decks(list, f, &history.by_deck()),
+                HistoryPage::Numbers => super::numbers::page(list, f, &history, &about),
                 HistoryPage::Files => files(list, f, opening.busy()),
             });
             if let Some(shared) = &opening.shared {
@@ -687,11 +701,7 @@ mod tests {
             opponents,
             won,
             turns: 9,
-            place: None,
-            replay: None,
-            deck: String::new(),
-            odds: None,
-            series: None,
+            ..MatchRecord::default()
         }
     }
 

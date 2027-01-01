@@ -15,10 +15,18 @@ pub fn update_hint(
     // skip and proceed; nothing binds P to any of them (it rolls the
     // planar die), and Pass is Space.
     use crate::keybinds::Action as A;
-    let pass = binds.label(A::Pass);
-    let attack = binds.label(A::Attack);
-    let (choose, steps, esc) = (binds.choose(), binds.steps(), binds.esc());
     let Some(cv) = &view.0 else { return };
+    let touch = binds.fingers();
+    // A finger has the button's own words to look for, and no way to go from
+    // card to card.
+    let does = super::buttons::pass_does(cv, (!blocking.declared).then_some(&blocking.assignments));
+    let pass = if touch { does.to_string() } else { binds.label(A::Pass) };
+    let attack = if touch { "Attack All".into() } else { binds.label(A::Attack) };
+    let (choose, esc) = (binds.choose(), binds.esc());
+    let select = if touch { String::new() } else { format!(" {}: select.", binds.steps()) };
+    // The button for it is there while it can be.
+    let cancels = if touch { String::new() } else { format!(" {esc} cancels.") };
+    let resolves = if touch { "Resolve.".to_string() } else { format!("{pass} to let it resolve.") };
     // Nor is there anything for someone watching to do.
     if cv.game_over.is_some() || crate::systems::watching::is_watching(cv) {
         apply_hint(&mut t, String::new(), theme::ACCENT_GOLD, 13.0);
@@ -30,7 +38,7 @@ pub fn update_hint(
         let opponent_legal = legal_targets.enumerated
             && legal_targets.players.iter().any(|s| *s != cv.your_seat);
         let player_tip = if opponent_legal {
-            " To target a player, click their portrait or their hand."
+            if touch { " A player is aimed at by their portrait." } else { " To target a player, click their portrait or their hand." }
         } else {
             ""
         };
@@ -45,7 +53,7 @@ pub fn update_hint(
             } else {
                 legal_targets.description.clone()
             };
-            let skip = if legal_targets.declinable { format!(" {esc} skips it.") } else { String::new() };
+            let skip = if legal_targets.declinable { if touch { " Or skip it.".into() } else { format!(" {esc} skips it.") } } else { String::new() };
             (
                 format!("⚡ {src}: {body}. {choose} on a highlighted target.{player_tip}{skip}"),
                 theme::ACCENT_BLUE,
@@ -53,7 +61,7 @@ pub fn update_hint(
             )
         } else if legal_targets.description.is_empty() {
             (
-                format!("{choose} on a target.{player_tip} {steps}: select. {esc} cancels."),
+                format!("{choose} on a target.{player_tip}{select}{cancels}"),
                 theme::ACCENT_GOLD,
                 13.0_f32,
             )
@@ -62,7 +70,7 @@ pub fn update_hint(
             // player which half of a multi-target spell they are aiming.
             (
                 format!(
-                    "🎯 {}: {}. {choose} on a target.{} {steps}: select. {esc} cancels.",
+                    "🎯 {}: {}. {choose} on a target.{}{select}{cancels}",
                     legal_targets.source_name, legal_targets.description, player_tip,
                 ),
                 theme::ACCENT_GOLD,
@@ -96,7 +104,7 @@ pub fn update_hint(
                     match k.kind {
                         StackItemKind::Trigger => (
                             format!(
-                                "⚡ TRIGGER: {} {}{}. Respond from hand, or {pass} to let it resolve.",
+                                "⚡ TRIGGER: {} {}{}. Respond from hand, or {resolves}",
                                 ctrl, k.name, tgt
                             ),
                             theme::ACCENT_BLUE,
@@ -104,7 +112,7 @@ pub fn update_hint(
                         ),
                         StackItemKind::Spell => (
                             format!(
-                                "↻ {} {} on stack{}. Respond from hand, or {pass} to let it resolve.",
+                                "↻ {} {} on stack{}. Respond from hand, or {resolves}",
                                 ctrl, k.name, tgt
                             ),
                             theme::ACCENT_ORANGE,
@@ -135,9 +143,10 @@ pub fn update_hint(
         && !blocking.declared;
     if viewer_is_defending {
         let msg = if blocking.selected_blocker.is_some() {
-            format!("{choose} on an attacker to assign the block. {esc} cancels.")
+            format!("{choose} on an attacker to assign the block.{cancels}")
         } else {
-            format!("{choose} on a creature to block with it. {steps}: select. {pass} skip.")
+            let skip = if blocking.assignments.is_empty() { "skips" } else { "confirms" };
+            format!("{choose} on a creature to block with it.{select} {pass} {skip}.")
         };
         apply_hint(&mut t, msg, theme::ACCENT_GOLD, 13.0);
         return;
@@ -182,24 +191,32 @@ pub fn update_hint(
             if cv.turn as usize > 2 * cv.players.len() {
                 return apply_hint(&mut t, String::new(), theme::ACCENT_GOLD, 13.0);
             }
+            if touch {
+                let words = "Tap a card to read it, and again to play it. Two fingers: its other uses.";
+                return apply_hint(&mut t, words.into(), theme::ACCENT_GOLD, 13.0);
+            }
             let menu = binds.label(A::AbilityMenu);
             let ways = match binds.pad() {
                 // A right click has them all.
                 Some(make) => format!("{} other uses", make.name(GamepadButton::RightTrigger2)),
                 None => format!("{} flip · {} alt", binds.label(A::Flip), binds.label(A::AltCost)),
             };
-            format!("{choose} to play. {steps}: select. {ways} · {menu} ability. {pass} pass.")
+            format!("{choose} to play.{select} {ways} · {menu} ability. {pass} pass.")
         }
         // Declared once a combat (CR 508.1): what is left is the window after.
         (true, true, TurnStep::DeclareAttackers) if !super::table_awareness::planning_attack(cv) => {
             format!("Your attack is in. {pass} = go on to blocks.")
         }
         (true, true, TurnStep::DeclareAttackers) if attack_all(cv).next().is_none() => {
-            format!("No creature of yours can attack. {pass} to go on.")
+            format!("No creature of yours can attack. {pass} = go on.")
         }
         (true, true, TurnStep::DeclareAttackers) => {
             let of_theirs = |id: &CardId| cv.battlefield.iter().any(|c| c.id == *id && c.controller != your_seat);
             let team = if cv.legal_attackers.iter().any(of_theirs) { " Your team attacks together." } else { "" };
+            if touch {
+                let words = format!("Tap the creatures that attack, then whom they attack. Or Attack All.{team}");
+                return apply_hint(&mut t, words, theme::ACCENT_GOLD, 13.0);
+            }
             format!("{attack} = Attack with all eligible creatures. {pass} = Pass (no attack).{team}")
         }
         // The active player gets priority here only once blocks are in
@@ -207,10 +224,14 @@ pub fn update_hint(
         (true, true, TurnStep::DeclareBlockers) => {
             format!("Blocks are in. {pass} = go on to combat damage.")
         }
+        (true, true, _) if touch => "You have priority: respond, or Pass.".into(),
         (true, true, _) => format!("You have priority. {pass} to pass."),
         // The opponent's turn, but the viewer holds priority: this is the
         // response window, and it is waiting on them.
         (true, false, _) => {
+            if touch {
+                return apply_hint(&mut t, "Your priority: respond, or Pass.".into(), theme::ACCENT_GOLD, 13.0);
+            }
             format!("Your priority — respond, or {pass} to pass.")
         }
         // Someone else is to act: nothing for the viewer to do, and the

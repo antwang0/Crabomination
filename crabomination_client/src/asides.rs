@@ -182,7 +182,7 @@ pub(crate) fn players_of(world: &World) -> Option<Vec<String>> {
     let link = world.resource::<ServerLink>();
     // The server names its bots, and says a while into the game who isn't one.
     let person = |p: &&crabomination::net::PlayerView| {
-        p.seat != cv.your_seat && (link.has_player(p.seat) || !p.name.starts_with("Bot "))
+        p.seat != cv.your_seat && (link.has_player(p.seat) || crabomination::characters::by_label(&p.name).is_none())
     };
     Some(cv.players.iter().filter(person).map(|p| p.name.clone()).collect())
 }

@@ -39534,6 +39534,7 @@ fn owned_card_counts(g: &GameState) -> Vec<Vec<crate::card::CardId>> {
         for part in parts {
             if !part.is_token
                 && !g.is_conjured(part.id)
+                && !g.horde.as_ref().is_some_and(|horde| horde.is_token(part.id))
                 && let Some(slot) = n.get_mut(part.owner)
             {
                 slot.push(part.id);
@@ -39717,6 +39718,9 @@ fn play_pod_game(
 /// [`play_pod_game`] calling `observe` with the state before every round of
 /// seat polls — the table recorder's snapshot hook
 /// (`table_selfplay::record_table_game`). `None` is the plain game.
+///
+/// A `template` whose players are being asked about their opening hands is played
+/// from there, with every library as it is (`crate::opening`).
 pub(crate) fn play_pod_game_observed(
     template: &GameState,
     pilots: &[Pilot],
@@ -39729,6 +39733,7 @@ pub(crate) fn play_pod_game_observed(
     crate::server::bot::set_jitter_seed(Some(seed));
     let mut g = template.clone();
     let mut shuffle = StdRng::seed_from_u64(seed);
+    let (horde, begun) = (g.horde_seat(), g.pending_decision.is_some());
     // `zip`, not `players[seat]`: a caller that hands over more pilots than
     // the template has seats gets the extras ignored rather than a panic.
     for (player, pilot) in g.players.iter_mut().zip(pilots) {
@@ -39741,7 +39746,10 @@ pub(crate) fn play_pod_game_observed(
             Pilot::Mcts(cfg) => cfg.weights.hostile_player_targets,
             Pilot::Uniform => false,
         };
-        player.library.shuffle(&mut shuffle);
+        // The Horde's is in the order it comes in.
+        if horde != Some(player.id.0) && !begun {
+            player.library.shuffle(&mut shuffle);
+        }
         // Only a seat that brought one draws from the stream, so every other
         // pod deals exactly as before.
         if !player.attraction_deck.is_empty() {
@@ -39755,7 +39763,9 @@ pub(crate) fn play_pod_game_observed(
     if let Some(v) = variant::from_env() {
         v.apply(&mut g);
     }
-    g.start_mulligan_phase();
+    if !begun {
+        g.start_mulligan_phase();
+    }
 
     let mut bots: Vec<Box<dyn Bot>> =
         pilots.iter().take(g.players.len()).map(|p| p.build()).collect();
@@ -40134,6 +40144,7 @@ pub(crate) fn play_pod_game_observed(
             if let Some(i) = (0..g.players.len()).find(|&i| {
                 g.players[i].is_alive()
                     && g.effective_life(i) <= 0
+                    && g.horde_seat() != Some(i)
                     && !g.player_cant_lose_game(i)
                     && !g.player_zero_life_waived(i)
             }) {

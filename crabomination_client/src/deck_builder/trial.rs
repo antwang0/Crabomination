@@ -16,7 +16,7 @@ use crate::dealing::Gauntlet;
 use crate::deck_import::import_deck;
 use crate::menu::{MatchFormat, MenuFields};
 use crate::theme::{self, RADIUS_BUTTON, UiFonts};
-use crate::ui_kit::{Look, button, column, count, heading, note, panel, row, text, with_node};
+use crate::ui_kit::{Look, button, column, count, heading, note, panel, percent, row, share_bar, text, with_node};
 
 /// How many games it plays, and so many more each time it is asked to go on.
 const GAMES: u32 = 60;
@@ -42,8 +42,8 @@ struct Shared {
     of: AtomicU32,
     begun: AtomicU32,
     stop: AtomicBool,
-    /// How many threads are at it.
-    busy: AtomicU32,
+    /// They are being played.
+    busy: AtomicBool,
     report: Mutex<Report>,
 }
 
@@ -76,7 +76,7 @@ impl Trial {
             of: AtomicU32::new(GAMES),
             begun: AtomicU32::new(0),
             stop: AtomicBool::new(false),
-            busy: AtomicU32::new(0),
+            busy: AtomicBool::new(false),
             report: Mutex::new(Report::new(seats)),
         };
         let running = Running { list, format, seats, shared: Arc::new(shared) };
@@ -116,47 +116,63 @@ fn hands() -> u32 {
 
 impl Running {
     fn is_busy(&self) -> bool {
-        self.shared.busy.load(Ordering::Relaxed) > 0
+        self.shared.busy.load(Ordering::Relaxed)
     }
 
     fn start(&self, fields: &MenuFields, name: &str) -> Result<(), String> {
         let deck = import_deck(&self.list, self.format).map_err(|why| why.summary.trim_end_matches('.').to_string())?;
         let deck = crate::menu::ImportedDeck { name: name.into(), ..deck };
         let (fields, format, seats, shared) = (fields.clone(), self.format, self.seats, self.shared.clone());
-        shared.busy.store(1, Ordering::Relaxed);
-        let work = move || {
-            // It meets the same decks for as long as it is itself the same.
-            let gauntlet = Gauntlet::new(&fields, format, deck, seats);
-            let play = || {
-                while !shared.stop.load(Ordering::Relaxed) {
-                    let n = shared.begun.fetch_add(1, Ordering::Relaxed);
-                    if n >= shared.of.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    let (state, others) = gauntlet.game(n);
-                    let game = deck_test::play(state, 0, rand::random());
-                    // One that was stopped half way is left out, like the rest of them.
-                    if let Ok(mut report) = shared.report.lock() {
-                        report.add(&others, &game);
-                    }
-                }
-            };
-            std::thread::scope(|scope| {
-                for _ in 1..hands() {
-                    let thread = std::thread::Builder::new().name("deck-test".into()).stack_size(ENGINE_STACK_BYTES);
-                    // With fewer it only takes longer.
-                    let _ = thread.spawn_scoped(scope, play);
-                }
-                play();
-            });
-            shared.busy.store(0, Ordering::Relaxed);
+        shared.busy.store(true, Ordering::Relaxed);
+        let done = shared.clone();
+        let one = move |gauntlet: &Gauntlet| {
+            let n = shared.begun.fetch_add(1, Ordering::Relaxed);
+            if shared.stop.load(Ordering::Relaxed) || n >= shared.of.load(Ordering::Relaxed) {
+                return false;
+            }
+            let (state, others) = gauntlet.game(n);
+            let game = deck_test::play(state, 0, rand::random());
+            if let Ok(mut report) = shared.report.lock() {
+                report.add(&others, &game);
+            }
+            true
         };
-        let thread = std::thread::Builder::new().name("deck-test".into()).stack_size(ENGINE_STACK_BYTES);
-        thread.spawn(work).map(|_| ()).map_err(|why| {
-            self.shared.busy.store(0, Ordering::Relaxed);
-            format!("no thread for it ({why})")
-        })
+        let started = spread(
+            "deck-test",
+            // It meets the same decks for as long as it is itself the same.
+            move || Gauntlet::new(&fields, format, deck, seats),
+            one,
+            move || done.busy.store(false, Ordering::Relaxed),
+        );
+        if started.is_err() {
+            self.shared.busy.store(false, Ordering::Relaxed);
+        }
+        started
     }
+}
+
+/// Have games played in the background, on as many threads as the table can spare: `with`
+/// makes what they all need, and `one` plays the next, until there is none. Then `done`.
+pub(super) fn spread<T: Sync>(
+    name: &'static str,
+    with: impl FnOnce() -> T + Send + 'static,
+    one: impl Fn(&T) -> bool + Send + Sync + 'static,
+    done: impl FnOnce() + Send + 'static,
+) -> Result<(), String> {
+    let thread = move || std::thread::Builder::new().name(name.into()).stack_size(ENGINE_STACK_BYTES);
+    let work = move || {
+        let with = with();
+        let play = || while one(&with) {};
+        std::thread::scope(|scope| {
+            for _ in 1..hands() {
+                // With fewer it only takes longer.
+                let _ = thread().spawn_scoped(scope, play);
+            }
+            play();
+        });
+        done();
+    };
+    thread().spawn(work).map(|_| ()).map_err(|why| format!("no thread for it ({why})"))
 }
 
 // ── On screen ────────────────────────────────────────────────────────────────
@@ -202,10 +218,6 @@ pub(super) fn draw(
     commands.entity(entity).despawn_children().with_children(|p| tell(p, &fonts, &report, (busy, of), same));
 }
 
-fn percent(share: f64) -> String {
-    format!("{:.0}%", share * 100.0)
-}
-
 /// "5 of 13 games, and won 1 of them".
 fn games_and_won(these: Won, all: u32) -> String {
     let won = match these.won {
@@ -214,41 +226,6 @@ fn games_and_won(these: Won, all: u32) -> String {
         n => format!(", and won {n} of them"),
     };
     format!("{} of {all} games{won}", these.of)
-}
-
-/// A bar as long as the share of games won.
-fn bar(p: &mut ChildSpawnerCommands, share: f64, even: f64, width: f32) {
-    let node = Node {
-        width: Val::Px(width),
-        height: Val::Px(8.0),
-        flex_shrink: 0.0,
-        border_radius: BorderRadius::MAX,
-        ..default()
-    };
-    p.spawn((node, BackgroundColor(theme::FIELD_BG))).with_children(|p| {
-        let color = if share >= even { theme::chip_resource() } else { theme::ACCENT_ORANGE };
-        p.spawn((
-            Node {
-                width: Val::Percent(share as f32 * 100.0),
-                height: Val::Percent(100.0),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(color),
-        ));
-        // Where it would end for a deck as good as the others.
-        p.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Percent(even as f32 * 100.0),
-                top: Val::Px(-3.0),
-                width: Val::Px(2.0),
-                height: Val::Px(14.0),
-                ..default()
-            },
-            BackgroundColor(theme::TEXT_PRIMARY),
-        ));
-    });
 }
 
 fn tell(p: &mut ChildSpawnerCommands, f: &UiFonts, report: &Report, (busy, of): (bool, u32), same: bool) {
@@ -266,7 +243,7 @@ fn tell(p: &mut ChildSpawnerCommands, f: &UiFonts, report: &Report, (busy, of): 
         p.spawn(row(14.0)).with_children(|r| {
             r.spawn((text(f, percent(wins.share()), 30.0, theme::ACCENT_GOLD), Node { flex_shrink: 0.0, ..default() }));
             r.spawn(column(5.0)).with_children(|c| {
-                bar(c, wins.share(), even, 300.0);
+                share_bar(c, wins.share(), even, 300.0);
                 let nobody = match report.undecided() {
                     0 => String::new(),
                     n => format!(", and {n} had no winner"),
@@ -286,7 +263,7 @@ fn tell(p: &mut ChildSpawnerCommands, f: &UiFonts, report: &Report, (busy, of): 
             p.spawn(row(10.0)).with_children(|r| {
                 let node = Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, overflow: Overflow::clip(), ..default() };
                 r.spawn(node).with_child((text(f, *name, 14.0, theme::TEXT_PRIMARY), TextLayout::no_wrap()));
-                bar(r, won.share(), even, 120.0);
+                share_bar(r, won.share(), even, 120.0);
                 let node = Node { width: Val::Px(76.0), flex_shrink: 0.0, justify_content: JustifyContent::FlexEnd, ..default() };
                 r.spawn(node).with_child(text(f, format!("{} of {}", won.won, won.of), 14.0, theme::text_body()));
             });

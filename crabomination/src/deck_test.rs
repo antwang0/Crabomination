@@ -134,7 +134,7 @@ pub struct Won {
 }
 
 impl Won {
-    fn add(&mut self, won: bool) {
+    pub fn add(&mut self, won: bool) {
         self.won += u32::from(won);
         self.of += 1;
     }

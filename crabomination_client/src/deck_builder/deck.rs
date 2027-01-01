@@ -430,7 +430,7 @@ pub(super) fn usual(format: MatchFormat) -> (usize, usize) {
         MatchFormat::Commander(CommanderKind::Brawl) => (60, 25),
         MatchFormat::Commander(CommanderKind::Oathbreaker) => (60, 23),
         MatchFormat::Commander(_) => (100, 37),
-        MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => (40, 17),
+        _ => (40, 17),
     }
 }
 

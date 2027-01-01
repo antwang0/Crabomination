@@ -62,6 +62,8 @@ pub enum Heard {
     /// The view is of another moment of the game than the table (a replay
     /// jumped there): only lay it out afresh.
     Moved,
+    /// Another player sits here now (`crate::shared_screen`), at their own seat.
+    Turned,
 }
 
 /// Where the client was at an undo point's mark.
@@ -552,15 +554,18 @@ pub struct RewindResets<'w> {
 }
 
 impl RewindResets<'_> {
-    fn reset(&mut self) {
+    /// `turned`: to another seat, which brought its own fast-forward along.
+    fn reset(&mut self, turned: bool) {
         *self.targeting = Default::default();
         *self.legal_targets = Default::default();
         self.pending_cast.0 = None;
         *self.blocking = Default::default();
         *self.attacking = Default::default();
         // The hold-priority toggle is the player's setting, not the game's.
-        let manual_priority = self.ff.manual_priority;
-        *self.ff = crate::systems::game_ui::FastForward { manual_priority, ..Default::default() };
+        if !turned {
+            let manual_priority = self.ff.manual_priority;
+            *self.ff = crate::systems::game_ui::FastForward { manual_priority, ..Default::default() };
+        }
         // A modal for a decision the rewind took away goes; one the rewind
         // brought back is put up afresh from the view.
         *self.decisions = Default::default();
@@ -596,7 +601,7 @@ pub fn apply_rewinds(
     if takeback.heard.is_empty() {
         return;
     }
-    let mut rewound = false;
+    let (mut rewound, mut turned) = (false, false);
     for heard in std::mem::take(&mut takeback.heard) {
         match heard {
             Heard::Mark(id) => {
@@ -614,6 +619,7 @@ pub fn apply_rewinds(
                 }
             }
             Heard::Moved => rewound = true,
+            Heard::Turned => (rewound, turned) = (true, true),
             Heard::Rewound { by, label, to, saw } => {
                 rewound = true;
                 // The point's mark, and every later one, go with it. A
@@ -651,11 +657,12 @@ pub fn apply_rewinds(
     for e in &cards {
         commands.entity(e).despawn();
     }
-    resets.reset();
+    resets.reset(turned);
     puzzle.p1().close();
     if let Some(outbox) = &outbox {
         outbox.forget_last_cast();
-        hold.0 = Some(outbox.deliberate_count());
+        // Whoever has just sat down hasn't acted here yet.
+        hold.0 = (!turned).then(|| outbox.deliberate_count());
     }
     snap.0 = 3;
     // The visual sync lays the table out on a view change: make sure this

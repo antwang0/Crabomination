@@ -1,10 +1,11 @@
-//! The adventure: a small collection of cards, a road with people to play along it,
-//! and packs to win from them. This is its road ([`PLACES`]) and how far somebody is
-//! on it ([`Journey`]); the client has its page and plays the matches.
+//! The adventure: a small collection of cards, two roads with people to play along them,
+//! and packs to win from them. This is its roads ([`ROADS`]) and whom somebody has beaten
+//! on them ([`Journey`]); the client has its page and plays the matches.
 //!
 //! Who is met has a name, a face (a card's art) and a deck of their own, which is the
 //! same each time: built from so many packs of the place's set, in their colors, with
-//! more of what they like. Farther on they have opened more packs, and play better.
+//! more of what they like. Farther on they have opened more packs, and play better, and
+//! many have a rule of their own ([`Twist`]). Anybody plays anyone at any time.
 
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
@@ -15,7 +16,9 @@ use crate::card::{CardDefinition, CardType, CreatureType, Keyword};
 use crate::cube::{CardFactory, card_def};
 use crate::decklist;
 use crate::draft::{COPY_CAP, basic_land_factory, suggest_basic_split};
+use crate::game::GameState;
 use crate::mana::Color::{self, Black, Blue, Green, Red, White};
+use crate::variant::Variant;
 
 /// What somebody has more of in their deck than others would.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +52,55 @@ pub enum Skill {
     Hard,
 }
 
+/// What is different in a match with somebody.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Twist {
+    /// They begin with these on the table.
+    Begins(&'static [&'static str]),
+    /// So do both, with this one.
+    Both(&'static str),
+    /// They have so many more cards in the first hand.
+    Cards(u32),
+    /// It goes from plane to plane (CR 901).
+    Planes,
+    /// They have schemes (CR 904).
+    Schemes,
+}
+
+impl Twist {
+    /// What it means, of somebody who is called `name`.
+    pub fn rule(self, name: &str) -> String {
+        match self {
+            Twist::Begins(cards) => format!("{name} begins with {} on the table.", cards.join(" and ")),
+            Twist::Both(card) => format!("Each of you begins with {card} on the table."),
+            Twist::Cards(1) => format!("{name} begins with one more card in hand."),
+            Twist::Cards(more) => format!("{name} begins with {more} more cards in hand."),
+            Twist::Planes => "The match goes from plane to plane, and each plane has a rule of its own.".into(),
+            Twist::Schemes => format!("{name} sets a scheme in motion each turn."),
+        }
+    }
+
+    fn set_up(self, game: &mut GameState, seat: usize) {
+        let begin = |game: &mut GameState, seat: usize, name: &str| {
+            if let Some(card) = decklist::find_card(name) {
+                game.add_card_to_battlefield(seat, card());
+            }
+        };
+        match self {
+            Twist::Begins(cards) => cards.iter().for_each(|card| begin(game, seat, card)),
+            Twist::Both(card) => (0..game.players.len()).for_each(|seat| begin(game, seat, card)),
+            Twist::Cards(more) => game.players[seat].starting_hand_bonus += more,
+            Twist::Planes => Variant::Planechase.set_up(game, 0),
+            Twist::Schemes => {
+                use rand::seq::SliceRandom;
+                let mut schemes = crate::catalog::schemes();
+                schemes.shuffle(&mut rand::rng());
+                game.seat_archenemy(seat, schemes);
+            }
+        }
+    }
+}
+
 /// Somebody to play.
 pub struct Foe {
     /// What a saved adventure knows them by.
@@ -67,6 +119,17 @@ pub struct Foe {
     packs: usize,
     pub life: i32,
     pub skill: Skill,
+    pub twists: &'static [Twist],
+}
+
+impl Foe {
+    /// Make `game`, dealt and not begun, one with them at `seat`.
+    pub fn sit_down(&self, game: &mut GameState, seat: usize) {
+        self.twists.iter().for_each(|twist| twist.set_up(game, seat));
+        let theirs = &mut game.players[seat];
+        theirs.look.portrait = self.face.into();
+        (theirs.life, theirs.starting_life, theirs.life_at_turn_start) = (self.life, self.life, self.life);
+    }
 }
 
 pub struct Place {
@@ -74,8 +137,7 @@ pub struct Place {
     pub about: &'static str,
     /// Whose packs are played with and won there.
     set: &'static str,
-    /// The last of them opens the road to the next place, and plays only who has
-    /// beaten the others.
+    /// A match with the last of them is the best of three ([`is_boss`]).
     pub foes: [Foe; 4],
 }
 
@@ -87,7 +149,29 @@ impl Place {
 
 const USUAL_LIFE: i32 = 20;
 
-pub static PLACES: [Place; 5] = [
+/// So many places have a road of their own, one after the other in [`PLACES`].
+pub struct Road {
+    pub name: &'static str,
+    pub about: &'static str,
+    pub places: std::ops::Range<usize>,
+}
+
+pub static ROADS: [Road; 2] = [
+    Road { name: "The Lantern Road", about: "From the farms to the city. Those you meet have better decks the farther you go.", places: 0..5 },
+    Road { name: "The Far Road", about: "Much harder. Everyone there has a rule of their own, and more to win.", places: 5..10 },
+];
+
+/// The road that a place is on.
+pub fn road_of(place: usize) -> usize {
+    ROADS.iter().position(|road| road.places.contains(&place)).unwrap_or(0)
+}
+
+/// Whether that is the last one of a place, who plays the best of three.
+pub fn is_boss((place, at): (usize, usize)) -> bool {
+    at + 1 == PLACES[place].foes.len()
+}
+
+pub static PLACES: [Place; 10] = [
     Place {
         name: "The Road from Benalia",
         about: "Farms, watchtowers, and people with an evening to spare.",
@@ -105,6 +189,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 3,
                 life: USUAL_LIFE,
                 skill: Skill::Easy,
+                twists: &[],
             },
             Foe {
                 id: "tobias",
@@ -118,6 +203,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 3,
                 life: USUAL_LIFE,
                 skill: Skill::Easy,
+                twists: &[],
             },
             Foe {
                 id: "kessa",
@@ -131,6 +217,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 4,
                 life: USUAL_LIFE,
                 skill: Skill::Easy,
+                twists: &[],
             },
             Foe {
                 id: "warden",
@@ -144,6 +231,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 6,
                 life: 25,
                 skill: Skill::Medium,
+                twists: &[Twist::Begins(&["Overgrown Battlement"])],
             },
         ],
     },
@@ -164,6 +252,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 5,
                 life: USUAL_LIFE,
                 skill: Skill::Medium,
+                twists: &[Twist::Cards(1)],
             },
             Foe {
                 id: "anselm",
@@ -177,6 +266,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 5,
                 life: USUAL_LIFE,
                 skill: Skill::Easy,
+                twists: &[],
             },
             Foe {
                 id: "hagar",
@@ -190,6 +280,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 6,
                 life: USUAL_LIFE,
                 skill: Skill::Medium,
+                twists: &[],
             },
             Foe {
                 id: "ilvane",
@@ -203,6 +294,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 10,
                 life: 25,
                 skill: Skill::Medium,
+                twists: &[Twist::Both("Howling Mine")],
             },
         ],
     },
@@ -223,6 +315,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 8,
                 life: USUAL_LIFE,
                 skill: Skill::Medium,
+                twists: &[],
             },
             Foe {
                 id: "falk",
@@ -236,6 +329,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 9,
                 life: USUAL_LIFE,
                 skill: Skill::Medium,
+                twists: &[],
             },
             Foe {
                 id: "ambrose",
@@ -249,6 +343,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 9,
                 life: USUAL_LIFE,
                 skill: Skill::Medium,
+                twists: &[],
             },
             Foe {
                 id: "viorica",
@@ -262,6 +357,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 15,
                 life: 25,
                 skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Blood Artist"])],
             },
         ],
     },
@@ -282,6 +378,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 12,
                 life: USUAL_LIFE,
                 skill: Skill::Medium,
+                twists: &[Twist::Begins(&["Bonesplitter"])],
             },
             Foe {
                 id: "nettle",
@@ -295,6 +392,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 13,
                 life: USUAL_LIFE,
                 skill: Skill::Hard,
+                twists: &[Twist::Both("Heartbeat of Spring")],
             },
             Foe {
                 id: "quill",
@@ -308,6 +406,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 13,
                 life: USUAL_LIFE,
                 skill: Skill::Hard,
+                twists: &[],
             },
             Foe {
                 id: "akoum",
@@ -321,6 +420,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 20,
                 life: 30,
                 skill: Skill::Hard,
+                twists: &[Twist::Both("Concordant Crossroads")],
             },
         ],
     },
@@ -341,6 +441,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 16,
                 life: USUAL_LIFE,
                 skill: Skill::Hard,
+                twists: &[],
             },
             Foe {
                 id: "emi",
@@ -354,6 +455,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 17,
                 life: USUAL_LIFE,
                 skill: Skill::Hard,
+                twists: &[],
             },
             Foe {
                 id: "moriko",
@@ -367,6 +469,7 @@ pub static PLACES: [Place; 5] = [
                 packs: 18,
                 life: USUAL_LIFE,
                 skill: Skill::Hard,
+                twists: &[],
             },
             Foe {
                 id: "lantern",
@@ -380,6 +483,322 @@ pub static PLACES: [Place; 5] = [
                 packs: 30,
                 life: 30,
                 skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Levitation"])],
+            },
+        ],
+    },
+    Place {
+        name: "The Hedge Country",
+        about: "Past the lanterns the stories are true, and they have read about you.",
+        set: "eld",
+        foes: [
+            Foe {
+                id: "thistle",
+                name: "Goody Thistle",
+                face: "Tempting Witch",
+                colors: [Black, Green],
+                likes: Likes::Big,
+                about: "There has been something in the oven since this morning.",
+                beaten: "You'll leave a crumb, at least?",
+                winning: "Delicious.",
+                packs: 24,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Witch's Oven"])],
+            },
+            Foe {
+                id: "halder",
+                name: "Sir Halder the Late",
+                face: "Smitten Swordmaster",
+                colors: [White, Red],
+                likes: Likes::Kin(&[CreatureType::Knight]),
+                about: "Knights, who are very sorry to have kept you waiting.",
+                beaten: "I yield! Also, I am expected elsewhere.",
+                winning: "For once I was on time.",
+                packs: 24,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Cards(1)],
+            },
+            Foe {
+                id: "wisp",
+                name: "Wisp",
+                face: "Hypnotic Sprite",
+                colors: [Blue, Black],
+                likes: Likes::Kin(&[CreatureType::Faerie]),
+                about: "Faeries, and more of everything than is good for anybody.",
+                beaten: "Again! Again! Again!",
+                winning: "You blinked.",
+                packs: 25,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Both("Howling Mine")],
+            },
+            Foe {
+                id: "huntsman",
+                name: "The Huntsman of the Hedge",
+                face: "Yorvo, Lord of Garenbrig",
+                colors: [Red, Green],
+                likes: Likes::Big,
+                about: "Whatever is large and has a skull is on the wall. 30 life.",
+                beaten: "Well shot. I'll keep a place on the wall for this day.",
+                winning: "Hold still for the painter.",
+                packs: 32,
+                life: 30,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Fires of Yavimaya"])],
+            },
+        ],
+    },
+    Place {
+        name: "The River of Souls",
+        about: "There is a ferry. The ferryman would like to see how you play first.",
+        set: "thb",
+        foes: [
+            Foe {
+                id: "ferryman",
+                name: "The Ferryman",
+                face: "Tymaret, Chosen from Death",
+                colors: [Blue, Black],
+                likes: Likes::Spells,
+                about: "Two coins for the crossing, and a little more for every card.",
+                beaten: "Then I row you back. It's been a long time since I did.",
+                winning: "Everyone crosses.",
+                packs: 26,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Underworld Dreams"])],
+            },
+            Foe {
+                id: "leto",
+                name: "Leto of the Vineyard",
+                face: "Gallia of the Endless Dance",
+                colors: [Red, Green],
+                likes: Likes::Small,
+                about: "There is enough for everyone, and then for everyone again.",
+                beaten: "Sit! Eat! You've earned it.",
+                winning: "Did it go to your head?",
+                packs: 26,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Both("Heartbeat of Spring")],
+            },
+            Foe {
+                id: "hespera",
+                name: "Hespera the Oracle",
+                face: "Naiad of Hidden Coves",
+                colors: [White, Blue],
+                likes: Likes::Flying,
+                about: "Has seen this match before.",
+                beaten: "I saw that, too. I had hoped to be wrong.",
+                winning: "As it was told.",
+                packs: 27,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Cards(2)],
+            },
+            Foe {
+                id: "herakt",
+                name: "Herakt the Undefeated",
+                face: "Haktos the Unscarred",
+                colors: [White, Red],
+                likes: Likes::Small,
+                about: "The name is a fact, so far. 35 life.",
+                beaten: "So that's what it's like.",
+                winning: "Undefeated!",
+                packs: 34,
+                life: 35,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Glorious Anthem"])],
+            },
+        ],
+    },
+    Place {
+        name: "The Hall at World's End",
+        about: "The feast lasts until somebody loses.",
+        set: "khm",
+        foes: [
+            Foe {
+                id: "skarn",
+                name: "Skarn Snowbeard",
+                face: "Axgard Cavalry",
+                colors: [White, Red],
+                likes: Likes::Small,
+                about: "Dwarves with axes, and everybody else with an axe.",
+                beaten: "A round for the winner!",
+                winning: "Hah! Hold my mug.",
+                packs: 28,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Honor of the Pure"])],
+            },
+            Foe {
+                id: "ysolde",
+                name: "Ysolde of the Elves",
+                face: "Elderleaf Mentor",
+                colors: [Black, Green],
+                likes: Likes::Kin(&[CreatureType::Elf]),
+                about: "Elves, and what they bring with them.",
+                beaten: "The woods will be quiet about this.",
+                winning: "We were already behind you.",
+                packs: 28,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Elemental Bond"])],
+            },
+            Foe {
+                id: "jarl",
+                name: "The Drowned Jarl",
+                face: "Draugr Necromancer",
+                colors: [Blue, Black],
+                likes: Likes::Kin(&[CreatureType::Zombie]),
+                about: "Was buried with an army, and has woken up with it.",
+                beaten: "Back... to bed.",
+                winning: "The sea gives back.",
+                packs: 29,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Endless Ranks of the Dead"])],
+            },
+            Foe {
+                id: "giantking",
+                name: "The King of the Giants",
+                face: "Quakebringer",
+                colors: [Blue, Red],
+                likes: Likes::Kin(&[CreatureType::Giant]),
+                about: "The hall stands on all the worlds at once, and so does the king. 40 life.",
+                beaten: "HA! The whole hall felt that one. Drink with me!",
+                winning: "Sweep that up, somebody.",
+                packs: 36,
+                life: 40,
+                skill: Skill::Hard,
+                twists: &[Twist::Planes],
+            },
+        ],
+    },
+    Place {
+        name: "The City at War",
+        about: "You came through these gates once. There are no gates now.",
+        set: "war",
+        foes: [
+            Foe {
+                id: "zeph",
+                name: "Corporal Zeph",
+                face: "Tenth District Legionnaire",
+                colors: [White, Red],
+                likes: Likes::Small,
+                about: "Was told to hold this street, and does.",
+                beaten: "Retreat! In good order, please.",
+                winning: "The street is held.",
+                packs: 30,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Cards(1)],
+            },
+            Foe {
+                id: "mira",
+                name: "Mira Quickhand",
+                face: "Law-Rune Enforcer",
+                colors: [White, Blue],
+                likes: Likes::Flying,
+                about: "Has closed the bridges. Crossing costs extra.",
+                beaten: "All right, all right. Pass.",
+                winning: "Papers, please.",
+                packs: 30,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Ghostly Prison"])],
+            },
+            Foe {
+                id: "hilda",
+                name: "Moss Hilda",
+                face: "Kraul Stinger",
+                colors: [Black, Green],
+                likes: Likes::Big,
+                about: "Moss Hagar's sister, and has heard about you.",
+                beaten: "Hagar said that you'd do that.",
+                winning: "That was for Hagar.",
+                packs: 31,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Awakening Zone"])],
+            },
+            Foe {
+                id: "general",
+                name: "The Dread General",
+                face: "Dreadhorde Butcher",
+                colors: [Black, Red],
+                likes: Likes::Kin(&[CreatureType::Zombie]),
+                about: "Has a plan for every turn, and an army for every plan. 40 life.",
+                beaten: "This was not in the plan.",
+                winning: "All according to plan.",
+                packs: 38,
+                life: 40,
+                skill: Skill::Hard,
+                twists: &[Twist::Schemes],
+            },
+        ],
+    },
+    Place {
+        name: "The Machine Below",
+        about: "The road ends here. So has everybody who took it.",
+        set: "one",
+        foes: [
+            Foe {
+                id: "cog",
+                name: "Cog",
+                face: "Myr Convert",
+                colors: [White, Blue],
+                likes: Likes::Kin(&[CreatureType::Myr]),
+                about: "Runs very well, thank you.",
+                beaten: "Error. Error. Well played.",
+                winning: "Task complete.",
+                packs: 34,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Sol Ring"])],
+            },
+            Foe {
+                id: "needle",
+                name: "Sister Needle",
+                face: "Flensing Raptor",
+                colors: [White, Black],
+                likes: Likes::Small,
+                about: "Would like to improve you.",
+                beaten: "You are... already perfect?",
+                winning: "Hold still. This makes you better.",
+                packs: 34,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Phyrexian Arena"])],
+            },
+            Foe {
+                id: "rust",
+                name: "The Rust Choir",
+                face: "Chimney Rabble",
+                colors: [Red, Green],
+                likes: Likes::Big,
+                about: "Every one of them that arrives is heard.",
+                beaten: "The song ends.",
+                winning: "Louder!",
+                packs: 35,
+                life: USUAL_LIFE,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Warstorm Surge"])],
+            },
+            Foe {
+                id: "engine",
+                name: "The Engine",
+                face: "Graaz, Unstoppable Juggernaut",
+                colors: [Black, Green],
+                likes: Likes::Big,
+                about: "The hardest match there is. 40 life, a machine that is already running, and a full hand.",
+                beaten: "It stops. Listen: you can hear the road again.",
+                winning: "It doesn't stop.",
+                packs: 45,
+                life: 40,
+                skill: Skill::Hard,
+                twists: &[Twist::Begins(&["Sol Ring"]), Twist::Cards(2)],
             },
         ],
     },
@@ -478,6 +897,9 @@ pub struct Journey {
     opened: u32,
     pub won: u32,
     pub lost: u32,
+    /// Where the last match was.
+    #[serde(default)]
+    last: usize,
 }
 
 /// A card out of a pack.
@@ -501,7 +923,7 @@ impl Journey {
         draw(&set.common, 26);
         draw(&set.uncommon, 8);
         draw(&set.rare, 1);
-        let mut journey = Journey { seed, name: name.into(), deck: String::new(), beaten: Vec::new(), packs: Vec::new(), opened: 0, won: 0, lost: 0 };
+        let mut journey = Journey { seed, name: name.into(), deck: String::new(), beaten: Vec::new(), packs: Vec::new(), opened: 0, won: 0, lost: 0, last: 0 };
         let main = deck_of(&cards, colors, None);
         for card in &main {
             if let Some(at) = cards.iter().position(|one| card_def(*one).name == card_def(*card).name) {
@@ -510,6 +932,16 @@ impl Journey {
         }
         journey.deck = decklist::as_text(&main, &cards);
         journey
+    }
+
+    /// What tells it from another one.
+    pub fn id(&self) -> u64 {
+        self.seed
+    }
+
+    /// How many people there are on both roads, and how many of them they have beaten.
+    pub fn progress(&self) -> (usize, usize) {
+        ((0..PLACES.len()).map(|place| self.beaten_in(place)).sum(), PLACES.iter().map(|place| place.foes.len()).sum())
     }
 
     pub fn has_beaten(&self, foe: &Foe) -> bool {
@@ -521,24 +953,16 @@ impl Journey {
         PLACES[place].foes.iter().filter(|foe| self.has_beaten(foe)).count()
     }
 
-    pub fn is_reached(&self, place: usize) -> bool {
-        place == 0 || self.has_beaten(PLACES[place - 1].foes.last().expect("a place has foes"))
+    /// Who comes next: at the place of the last match, or the first one that has
+    /// somebody whom they haven't beaten.
+    pub fn next(&self) -> (usize, usize) {
+        let left = |place: usize| Some((place, PLACES[place].foes.iter().position(|foe| !self.has_beaten(foe))?));
+        std::iter::once(self.last).chain(0..PLACES.len()).filter(|place| *place < PLACES.len()).find_map(left).unwrap_or((self.last, 0))
     }
 
-    /// Whether that one plays them. The last one of a place wants to see that the
-    /// others were beaten.
-    pub fn is_met(&self, (place, at): (usize, usize)) -> bool {
-        let foes = &PLACES[place].foes;
-        self.is_reached(place) && (at + 1 < foes.len() || foes[..at].iter().all(|foe| self.has_beaten(foe)))
-    }
-
-    /// The farthest place they have reached.
-    pub fn place(&self) -> usize {
-        (0..PLACES.len()).rev().find(|place| self.is_reached(*place)).unwrap_or(0)
-    }
-
-    pub fn is_over(&self) -> bool {
-        PLACES.iter().flat_map(|place| &place.foes).all(|foe| self.has_beaten(foe))
+    /// Whether they have beaten everybody on that road.
+    pub fn is_over(&self, road: usize) -> bool {
+        PLACES[ROADS[road].places.clone()].iter().flat_map(|place| &place.foes).all(|foe| self.has_beaten(foe))
     }
 
     /// Their deck, which is the same each time.
@@ -563,15 +987,17 @@ impl Journey {
 
     /// Beating that one brings so many packs. The first time it is more.
     pub fn prize(&self, at: (usize, usize)) -> usize {
-        match (self.has_beaten(foe(at)), at.1 + 1 == PLACES[at.0].foes.len()) {
+        let far = road_of(at.0);
+        match (self.has_beaten(foe(at)), is_boss(at)) {
             (true, _) => 1,
-            (false, false) => 2,
-            (false, true) => 4,
+            (false, false) => 2 + far,
+            (false, true) => 4 + 2 * far,
         }
     }
 
     /// They have beaten that one, or have lost to them.
     pub fn played(&mut self, at: (usize, usize), won: bool) {
+        self.last = at.0;
         if !won {
             self.lost += 1;
             return;
@@ -631,7 +1057,44 @@ mod tests {
                 assert!(deck.iter().filter(|card| !card_def(**card).is_land()).all(|card| is_in(card_def(*card), foe.colors)));
                 let liked = deck.iter().filter(|card| foe.likes.has(card_def(**card))).count();
                 assert!(liked >= 6, "{} has {liked} of what they like: {:?}", foe.name, names(&deck));
+                assert!(at < 5 || !foe.twists.is_empty(), "everyone on the far road has a rule");
             }
+        }
+    }
+
+    /// A match with each of them has their life, their face and their rules.
+    #[test]
+    fn everyone_brings_their_own_rules() {
+        for (at, foe) in PLACES.iter().enumerate().flat_map(|(at, place)| place.foes.iter().map(move |foe| (at, foe))) {
+            let mut game = crate::game::two_player_game();
+            for _ in 0..2 * 40 {
+                (0..2).for_each(|seat| _ = game.add_card_to_library(seat, crate::catalog::forest()));
+            }
+            foe.sit_down(&mut game, 1);
+            let lives = [0, 1].map(|seat| game.effective_life(seat));
+            assert_eq!((lives, game.players[1].look.portrait.as_str()), ([20, foe.life], foe.face), "{}", foe.name);
+            let on_table = |game: &GameState, seat: usize| -> Vec<&'static str> {
+                game.battlefield.iter().filter(|card| card.controller == seat).map(|card| card.definition.name).collect()
+            };
+            let hand = |game: &GameState, seat: usize| game.starting_hand_size(seat) as usize;
+            let mut theirs: Vec<&str> = Vec::new();
+            let (mut mine, mut cards) = (Vec::new(), 7);
+            for twist in foe.twists {
+                assert!(twist.rule(foe.name).ends_with('.'));
+                match twist {
+                    Twist::Begins(names) => theirs.extend(*names),
+                    Twist::Both(name) => [&mut theirs, &mut mine].into_iter().for_each(|side| side.push(*name)),
+                    Twist::Cards(more) => cards += *more as usize,
+                    Twist::Planes => assert_eq!(game.face_up_planes().len(), 1),
+                    Twist::Schemes => assert!(game.archenemy == Some(1) && game.players[1].scheme_deck.len() > 10 && !game.same_team(0, 1)),
+                }
+            }
+            assert_eq!((on_table(&game, 1), on_table(&game, 0)), (theirs, mine), "{} at {at}", foe.name);
+            assert_eq!((hand(&game, 1), hand(&game, 0)), (cards, 7), "{}", foe.name);
+            let kept: GameState = serde_json::from_str(&serde_json::to_string(&game).unwrap()).unwrap();
+            assert_eq!(hand(&kept, 1), cards);
+            game.start_mulligan_phase();
+            assert_eq!([0, 1].map(|seat| game.players[seat].hand.len()), [7, cards], "{}", foe.name);
         }
     }
 
@@ -645,7 +1108,7 @@ mod tests {
             assert!(deck.main.iter().chain(&deck.sideboard).all(|card| card_def(*card).is_land() || is_in(card_def(*card), *colors)), "{name}");
         }
         let mut journey = Journey::begin(2, 3);
-        assert_eq!((journey.collection(), journey.is_met((0, 2)), journey.is_met((0, 3)), journey.is_met((1, 0))), (35, true, false, false));
+        assert_eq!((journey.collection(), journey.next(), journey.prize((0, 3)), journey.prize((9, 3))), (35, (0, 0), 4, 6));
         journey.played((0, 0), false);
         assert_eq!((journey.lost, journey.packs.len()), (1, 0));
         journey.played((0, 0), true);
@@ -656,12 +1119,18 @@ mod tests {
         assert_eq!((set, found.len(), journey.collection(), journey.packs.len()), (PLACES[0].set(), 15, 50, 1));
         let second = journey.clone().open_pack().unwrap().1;
         assert_ne!(names(&found.iter().map(|one| one.card).collect::<Vec<_>>()), names(&second.iter().map(|one| one.card).collect::<Vec<_>>()));
-        for place in 0..PLACES.len() {
-            assert!(journey.is_reached(place) && !journey.is_met((place, 3)) && !journey.is_over());
-            (0..4).for_each(|at| journey.played((place, at), true));
-            assert_eq!(journey.place(), (place + 1).min(PLACES.len() - 1));
+        // Anywhere, in any order: it goes on where the last match was.
+        journey.played((7, 3), true);
+        assert_eq!((journey.next(), journey.packs.len()), ((7, 0), 7));
+        for road in 0..ROADS.len() {
+            assert!(!journey.is_over(road));
+            for place in ROADS[road].places.clone() {
+                assert_eq!(road_of(place), road);
+                (0..4).for_each(|at| journey.played((place, at), true));
+            }
+            assert!(journey.is_over(road));
         }
-        assert!(journey.is_over());
+        assert_eq!(journey.next(), (9, 0));
         let kept: Journey = serde_json::from_str(&serde_json::to_string(&journey).unwrap()).unwrap();
         assert_eq!(kept, journey);
     }

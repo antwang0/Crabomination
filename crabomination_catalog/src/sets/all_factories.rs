@@ -37178,6 +37178,7 @@ static USG3: &[Factory] = &[
     super::usg3::diabolic_servitude,
 ];
 static VANGUARD: &[Factory] = &[
+    super::vanguard::momir_vig_simic_visionary_avatar,
     super::vanguard::ashling_the_pilgrim_avatar,
     super::vanguard::barrin,
     super::vanguard::crovax,

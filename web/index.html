@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- A finger on the game is the game's, not the page's (`touch.js`). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
+    <!-- From the Home Screen it fills the whole of it. -->
+    <link rel="manifest" href="app.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <title>Crabomination</title>
     <link rel="icon" href="icon.ico" />
     <style>
@@ -20,7 +26,50 @@
             display: block;
             width: 100vw !important;
             height: 100vh !important;
+            /* Without the browser's own bars, which come and go on a phone. */
+            height: 100dvh !important;
             outline: none;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        #sideways {
+            display: none;
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            align-items: center;
+            justify-content: center;
+            background: #0b0b10;
+            color: #cfc9b8;
+            font: 20px system-ui, sans-serif;
+        }
+        @media (orientation: portrait) and (max-width: 640px) and (pointer: coarse) {
+            #sideways {
+                display: flex;
+            }
+        }
+        /* What a phone's keyboard writes in: over the game's own field, which
+           the keyboard may cover. */
+        #keys {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1;
+            box-sizing: border-box;
+            width: 100%;
+            padding: 12px 16px;
+            border: 0;
+            border-bottom: 2px solid #c9a227;
+            background: #17171f;
+            color: #f2ecd9;
+            /* A smaller one has an iPhone zoom in. */
+            font: 18px system-ui, sans-serif;
+        }
+        #keys[hidden] {
+            display: none;
         }
         #loading {
             position: absolute;
@@ -55,6 +104,9 @@
             <a href="LICENSES.txt">these libraries and fonts</a>.
         </p>
     </div>
+    <div id="sideways">Turn your phone on its side to play.</div>
+    <input id="keys" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" hidden />
+    <script src="touch.js"></script>
     <script type="module">
         const loading = document.getElementById("loading");
         const says = document.getElementById("says");

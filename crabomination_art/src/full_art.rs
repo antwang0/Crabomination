@@ -2,9 +2,10 @@
 //! player chooses another ([`super::choose`]). `scripts/full_art.py` writes
 //! the list, which says what counts.
 //!
-//! The player can have the usual frames instead ([`super::show_full_art`]).
-//! The pictures of those cards then change places with the ones of the other
-//! kind, which are kept, so going back and forth fetches each of them once.
+//! The player can have the usual frames instead ([`super::show_full_art`]), or
+//! cards in another language ([`super::show_language`]). The pictures then
+//! change places with the ones of the other kind, which are kept, so going
+//! back and forth fetches each of them once.
 
 use std::collections::HashMap;
 use std::fs;
@@ -12,13 +13,38 @@ use std::path::Path;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::languages::{self, ENGLISH};
 use super::{CardImage, scryfall_lookup_name};
 
 /// Whether cards look like their full art printing.
 static SHOWN: AtomicBool = AtomicBool::new(true);
 
-pub(super) fn shown() -> bool {
+fn shown() -> bool {
     SHOWN.load(Ordering::Relaxed)
+}
+
+/// Held by a test that turns the switches, or minds how they are.
+#[cfg(test)]
+pub(super) static SWITCHES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// What the pictures are to look like.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Look {
+    pub(super) full: bool,
+    /// One of [`languages::LANGUAGES`].
+    pub(super) language: &'static str,
+}
+
+pub(super) fn look() -> Look {
+    Look { full: shown(), language: languages::shown() }
+}
+
+impl Look {
+    /// Where pictures like this are kept while others are shown.
+    fn kept(self) -> String {
+        let kind = if self.full { "full_art" } else { "usual" };
+        if self.language == ENGLISH { kind.into() } else { format!("{kind}_{}", self.language) }
+    }
 }
 
 /// Whether that changes with `on`.
@@ -28,18 +54,32 @@ pub(super) fn show(on: bool) -> bool {
 
 /// Beside the pictures, when they are of the usual frames.
 const USUAL_MARKER: &str = ".usual_frames";
-/// Where the pictures of the kind that isn't shown are kept.
-const KEPT_USUAL: &str = "usual";
-const KEPT_FULL: &str = "full_art";
+/// Beside them, when they aren't in English: what language they are in.
+const LANGUAGE_MARKER: &str = ".language";
 
-/// Which kind of pictures `cards_dir` has, for whoever has no setting to go by.
-pub(super) fn is_shown_in(cards_dir: &Path) -> bool {
-    !cards_dir.join(USUAL_MARKER).exists()
+/// What the pictures in `cards_dir` look like.
+pub(super) fn look_of(cards_dir: &Path) -> Look {
+    let language = fs::read_to_string(cards_dir.join(LANGUAGE_MARKER)).unwrap_or_default();
+    Look { full: !cards_dir.join(USUAL_MARKER).exists(), language: languages::language(language.trim()).0 }
+}
+
+/// Write down that they look like `look`.
+fn mark(cards_dir: &Path, look: Look) -> std::io::Result<()> {
+    let note = |marker: &str, text: Option<String>| {
+        let marker = cards_dir.join(marker);
+        match text {
+            Some(text) => fs::write(marker, text),
+            None if marker.exists() => fs::remove_file(marker),
+            None => Ok(()),
+        }
+    };
+    note(USUAL_MARKER, (!look.full).then(|| "These are pictures of the usual frames.\n".into()))?;
+    note(LANGUAGE_MARKER, (look.language != ENGLISH).then(|| look.language.into()))
 }
 
 /// Bring the pictures in `cards_dir` in line with what is shown: those of
-/// `specs` that come in two kinds change places, but for the ones the player
-/// has chosen, and any that `keep` says are of the right kind as they are.
+/// `specs` that come in two kinds change places, but for any that `keep` says
+/// are of the right kind as they are: those the player has chosen.
 /// Returns the files that changed and are there, and those there are no
 /// pictures of now.
 pub(super) fn settle<'a>(
@@ -48,22 +88,28 @@ pub(super) fn settle<'a>(
     keep: impl Fn(&CardImage) -> bool,
 ) -> (Vec<String>, Vec<String>) {
     let (mut there, mut gone) = (Vec::new(), Vec::new());
-    let full = shown();
-    if is_shown_in(cards_dir) == full {
+    let (were, look) = (look_of(cards_dir), look());
+    if were == look {
         return (there, gone);
     }
-    let (away, back) = if full { (KEPT_USUAL, KEPT_FULL) } else { (KEPT_FULL, KEPT_USUAL) };
-    let marker = cards_dir.join(USUAL_MARKER);
-    let marked = if full { fs::remove_file(&marker) } else { fs::write(&marker, "These are pictures of the usual frames.\n") };
-    if let Err(e) = marked.and_then(|()| fs::create_dir_all(cards_dir.join(away))) {
+    let (away, back) = (cards_dir.join(were.kept()), cards_dir.join(look.kept()));
+    if let Err(e) = mark(cards_dir, look).and_then(|()| fs::create_dir_all(&away)) {
         eprintln!("the card pictures stay as they are: {}: {e}", cards_dir.display());
         return (there, gone);
     }
-    for spec in specs.filter(|spec| address(spec).is_some() && !keep(spec)) {
+    // In English most cards have one kind of picture. In another language nothing says
+    // which do.
+    let in_english = were.language == ENGLISH && look.language == ENGLISH;
+    for spec in specs.filter(|spec| (!in_english || address(spec).is_some()) && !keep(spec)) {
         let file = spec.filename();
-        let at = cards_dir.join(&file);
-        let had = fs::rename(&at, cards_dir.join(away).join(&file)).is_ok();
-        if fs::rename(cards_dir.join(back).join(&file), &at).is_ok() {
+        // What a token's picture shows goes with it.
+        let bring = |file: &str, from: &Path, to: &Path| fs::rename(from.join(file), to.join(file)).is_ok();
+        let face = matches!(spec, CardImage::Token { .. }).then(|| format!("{file}.face"));
+        let had = bring(&file, cards_dir, &away);
+        face.iter().for_each(|face| _ = bring(face, cards_dir, &away));
+        let is_back = bring(&file, &back, cards_dir);
+        face.iter().for_each(|face| _ = bring(face, &back, cards_dir));
+        if is_back {
             there.push(file);
         } else if had {
             gone.push(file);
@@ -107,10 +153,10 @@ mod tests {
     use super::*;
 
     /// The two kinds of a picture change places, and one that was chosen, or
-    /// comes in one kind only, stays. A test of its own process would do for
-    /// the switch; this one puts it back.
+    /// comes in one kind only, stays.
     #[test]
     fn pictures_change_places_and_back() {
+        let _switches = SWITCHES.lock();
         let cards = std::env::temp_dir().join(format!("crab-usual-{}", std::process::id()));
         let _ = fs::remove_dir_all(&cards);
         fs::create_dir_all(&cards).unwrap();
@@ -127,7 +173,7 @@ mod tests {
         assert!(url(&ring).is_none());
         assert_eq!(settle(), (vec![], vec![ring.filename()]));
         assert_eq!(specs.map(read), ["", "full", "full"]);
-        assert!(!is_shown_in(&cards));
+        assert!(!look_of(&cards).full);
         fs::write(cards.join(ring.filename()), "usual").unwrap();
 
         assert!(show(true));
@@ -137,11 +183,34 @@ mod tests {
         assert_eq!(settle(), (vec![ring.filename()], vec![]));
         assert_eq!(read(&ring), "usual");
         show(true);
+        settle();
+
+        // In another language, any card has another picture. A token takes along what it
+        // shows.
+        let treasure = CardImage::Token { name: "Treasure" };
+        let face = cards.join("treasure.jpg.face");
+        fs::write(cards.join(treasure.filename()), "english").unwrap();
+        fs::write(&face, "golden").unwrap();
+        let specs = [&ring, &bolt, &bears, &treasure];
+        let settle = || super::settle(&cards, specs.into_iter(), |spec| spec.filename() == bolt.filename());
+        assert!(languages::speak("de") && !languages::speak("de"));
+        assert_eq!(settle(), (vec![], vec![ring.filename(), bears.filename(), treasure.filename()]));
+        assert_eq!(look_of(&cards), Look { full: true, language: "de" });
+        assert_eq!((read(&bolt).as_str(), face.exists()), ("full", false));
+        fs::write(cards.join(bears.filename()), "Bären").unwrap();
+        languages::speak("en");
+        assert_eq!(settle(), (vec![ring.filename(), bears.filename(), treasure.filename()], vec![]));
+        assert_eq!((read(&bears).as_str(), face.exists()), ("full", true));
+        languages::speak("de");
+        settle();
+        assert_eq!(read(&bears), "Bären");
+        languages::speak("en");
         let _ = fs::remove_dir_all(&cards);
     }
 
     #[test]
     fn a_full_art_printing_is_found_by_the_name_of_its_card() {
+        let _switches = SWITCHES.lock();
         let ids = PRINTINGS.values().map(|(id, _)| id);
         assert!(PRINTINGS.len() > 6000 && ids.clone().all(|id| id.len() == 36 && id.is_ascii()));
         let bolt = url(&CardImage::Front("Lightning Bolt")).unwrap();

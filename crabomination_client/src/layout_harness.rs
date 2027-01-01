@@ -113,6 +113,8 @@ pub struct HarnessArgs {
     /// `--color-blind`, `--high-contrast`: those colors for this run
     /// (`crate::colors`).
     pub color_blind: bool,
+    /// `--touch`: the mouse is a finger, to try `systems::touch` without a touch screen.
+    pub touch: bool,
     pub high_contrast: bool,
     /// `--your-look`: "Your Look" is open on the menu.
     pub your_look: bool,
@@ -250,6 +252,7 @@ impl HarnessArgs {
             join: value("--join"),
             ui_size: value("--ui-size").and_then(|v| v.parse().ok()),
             color_blind: args.iter().any(|a| a == "--color-blind"),
+            touch: args.iter().any(|a| a == "--touch"),
             high_contrast: args.iter().any(|a| a == "--high-contrast"),
             zoom_card: value("--zoom-card"),
             demo_damage: args.iter().any(|a| a == "--demo-damage"),
@@ -668,6 +671,7 @@ pub fn watch_or_look_back_for_screenshot(
         *page = match shown.as_str() {
             "decks" => HistoryPage::Decks,
             "files" => HistoryPage::Files,
+            "numbers" => HistoryPage::Numbers,
             _ => HistoryPage::Matches,
         };
     }

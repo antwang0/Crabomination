@@ -524,6 +524,10 @@ fn help_columns(binds: &crate::keybinds::Keybinds, replay: bool) -> [Vec<(&'stat
     };
     let sections: Vec<_> =
         Section::ALL.into_iter().filter(applies).map(|s| (s.title(), help_rows(binds, s))).collect();
+    if binds.fingers() {
+        let rows = crate::keybinds::TOUCH_ROWS.iter().map(|(what, does)| (what.to_string(), does.to_string()));
+        return [vec![("Fingers", rows.collect())], Vec::new()];
+    }
     if let Some(make) = binds.pad() {
         let mut rows = crate::keybinds::pad_rows(make);
         let more = rows.split_off(rows.len().div_ceil(2));
@@ -623,7 +627,13 @@ pub(crate) fn spawn_shortcut_help(
             ))
             .with_children(|panel| {
                 panel.spawn((
-                    Text::new(if pad.is_some() { "Controller" } else { "Keyboard Shortcuts" }),
+                    Text::new(if binds.fingers() {
+                        "Playing by Touch"
+                    } else if pad.is_some() {
+                        "Controller"
+                    } else {
+                        "Keyboard Shortcuts"
+                    }),
                     ui_fonts.title(22.0),
                     TextColor(theme::ACCENT_GOLD),
                 ));
@@ -764,6 +774,9 @@ pub(crate) fn spawn_shortcut_help(
                         }
                     });
 
+                if binds.fingers() {
+                    return;
+                }
                 panel.spawn((
                     Text::new(format!("Press {}, or {} to close", if pad.is_some() { binds.label(Action::ToggleHelp) } else { "F1, ?".into() }, binds.esc())),
                     tf(12.0),
@@ -923,6 +936,8 @@ pub fn peek_popup(
 #[derive(Component)]
 pub struct HoverCardPreview {
     path: String,
+    /// The notes are beside the art: under it they went off a low window.
+    beside: bool,
     /// The info lines under the art. Live ones (commander damage dealt)
     /// change while the same card stays hovered.
     info: Vec<(String, bool)>,
@@ -1498,7 +1513,13 @@ fn place_hover_preview(
 
     // The window in the UI px the preview is laid out in.
     let win = Vec2::new(window.width(), window.height()) / ui_scale.0;
-    let (x, y) = preview_beside(target, win, width, height, HOVER_PREVIEW_MARGIN);
+    let beside = match &shown {
+        Some((_, _, marker, _)) if same && marker.beside => true,
+        _ => height + HOVER_PREVIEW_MARGIN > win.y,
+    };
+    let same = same && shown.as_ref().is_some_and(|(_, _, marker, _)| marker.beside == beside);
+    let (whole, height) = if beside { (width + HOVER_PREVIEW_WIDTH, height.min(win.y)) } else { (width, height) };
+    let (x, y) = preview_beside(target, win, whole, height, HOVER_PREVIEW_MARGIN);
 
     if let Some((entity, mut node, ..)) = shown {
         if node.left != Val::Px(x) || node.top != Val::Px(y) {
@@ -1520,12 +1541,13 @@ fn place_hover_preview(
             position_type: PositionType::Absolute,
             left: Val::Px(x),
             top: Val::Px(y),
-            width: Val::Px(width),
-            flex_direction: FlexDirection::Column,
+            width: Val::Px(whole),
+            flex_direction: if beside { FlexDirection::Row } else { FlexDirection::Column },
+            align_items: AlignItems::FlexStart,
             ..default()
         },
         Pickable::IGNORE,
-        HoverCardPreview { path: path.clone(), info: info.clone(), now: now.clone() },
+        HoverCardPreview { path: path.clone(), beside, info: info.clone(), now: now.clone() },
         crate::systems::game_ui::InGameRoot,
         // Over a decision modal, whose cards preview too.
         GlobalZIndex(theme::layer::HOVER_PREVIEW),
@@ -1543,7 +1565,7 @@ fn place_hover_preview(
             let size = (HOVER_PREVIEW_WIDTH, HOVER_PREVIEW_HEIGHT, 2.0);
             spawn_card_image(col, texture, frame, size, sideways, BorderColor::all(theme::ACCENT_GOLD));
             let panel = Node {
-                width: Val::Px(width),
+                width: Val::Px(if beside { HOVER_PREVIEW_WIDTH } else { width }),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(Val::Px(8.0)),
                 row_gap: Val::Px(3.0),

@@ -17,14 +17,17 @@ duels and four-player Commander pods, and bots trained by self-play.
   scripts and about 30,000 tests, and about 3,700 invented Strixhaven-style
   ones, which have no oracle text to be checked against.
 - **Formats:** Modern, a Modern-style Cube, Draft and Sealed with the packs of any
-  set there is enough of, against bots or online with friends, and Commander for 2 to
-  6 players, with Brawl, Oathbreaker, Pauper Commander and Kingdoms.
+  set there is enough of, Jumpstart and Momir, against bots or online with friends, and
+  Commander for 2 to 6 players, with Brawl, Oathbreaker, Pauper Commander and Kingdoms.
+  Or all of you against a Horde.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
   decision modals, a game log, undo/take-back, four guided games (menu →
-  Learn to Play), an adventure, puzzles (your own mistakes among them), a deck
-  builder, and a portrait, playmat and card backs of your choice. Settings has color blind
+  Learn to Play), two at one computer, an adventure, puzzles (your own mistakes among
+  them), a deck builder, and a portrait, playmat and card backs of your choice. Cards can
+  be shown in eleven languages. Settings has color blind
   friendly colors, high contrast, UI size and reduced motion.
-  It runs natively or [in the browser](web/README.md) (WebAssembly), against bots too.
+  It runs natively or [in the browser](web/README.md) (WebAssembly), against bots too,
+  and there it can be played by touch.
 - **Multiplayer:** lobbies hosted from the client or by a standalone server,
   joined from the local network or by invite. Bots fill empty seats, and a
   player whose connection drops gets their seat back.
@@ -94,8 +97,18 @@ joining games.
   Vintage, Pauper, or any card there is.
 - **Variant** adds planes with rules of their own (**Planechase**), one player
   against all the others (**Archenemy**), two teams of two that take their turns
-  together (**Two-Headed Giant**), two teams of three (**Emperor**), or secret roles
-  (**Kingdoms**, below).
+  together (**Two-Headed Giant**), two teams of three (**Emperor**), secret roles
+  (**Kingdoms**, below), or an army that plays by itself (**Horde**, below).
+- **Jumpstart**: pick two of thirty small packs, each with a theme and its own lands,
+  and play with both of them shuffled together.
+- **Momir**: nobody brings a deck. You have basic lands, and once in each of your turns
+  you can discard a card and pay any amount of mana for a random creature of that cost.
+- **You and a Friend**: two of you take turns at one computer, against each other or
+  together. Between turns the table is covered until the one whose turn it is says so.
+  Partners may see each other's hands, so nothing is covered then.
+- **Bots** have names, faces and things to say, and play in one of three ways: the
+  reckless attack whenever they can, the careful keep enough at home to block with, and
+  the vengeful go for whoever hurt them last. **Mute** works on them too.
 - **Players**: 60-card decks and drafted ones are for 2 to 6 too, each against all
   the others.
 - **Commander** comes in four kinds: the usual one, **Brawl** (60 cards; 25 life for
@@ -114,7 +127,9 @@ joining games.
 - **Draft** and **Sealed** open the packs of any set that the game has enough cards
   of, with as many of each rarity as the real ones. A draft can also be one for two:
   in **Winston** you look through three piles that grow until someone takes them, in
-  **Grid** you take a row or a column of nine cards in turn.
+  **Grid** you take a row or a column of nine cards in turn. And for two to four, in
+  **Rochester** the packs are opened one at a time for all to see, and you take cards
+  from each in turn; in **Rotisserie** all the cards lie open from the start.
 - **Look Back**, after a draft, goes through it pick by pick: what was in the pack,
   what you took, what a bot would have, and which cards came around again.
 - **Daily Draft** has the same set and packs for everyone on the same day. Once your
@@ -131,12 +146,28 @@ win once the others are out, the **Bandits** win when the King falls, and the
 Whoever is out shows their role. Bots play their own role, and go by who has
 been after the King.
 
+### Horde
+
+One to four of you, together, against an army: Zombies, Goblins, Vampires, Beasts or
+Eldrazi. You take your turns at the same time and share your life. The army waits for
+three turns (four, if you're alone), then turns up cards from its library every turn
+until one is no token, and everything it has attacks. Later more come at once. It has
+no life: what you deal it comes off its library. Empty that and clear its side of the
+table to win. It can be played with any decks: constructed, Commander, drafted, or two
+Jumpstart packs; and with bots at your side, a friend at the same computer, or online.
+
 ### Adventure
 
-**Adventure** begins with a small deck and five places on a road, each with a set of
-its own and four people to beat. They have names, faces, decks they like to play, and
-better cards the further you get. A win brings packs of the place's set for your
-collection, and the deck is yours to change between matches. It is kept as you go.
+**Adventure** begins with a small deck and two roads, each with five places that have a
+set of their own and four people to beat. They have names, faces, decks they like to
+play, and better cards the further you get. A win brings packs of the place's set for
+your collection, and the deck is yours to change between matches.
+
+- Nothing is locked: play anyone at any time.
+- The last one of each place plays a best-of-three match.
+- On the **Far Road** everyone has a rule of their own, such as a card they begin with
+  on the table, and it is much harder.
+- You can have several adventures, each with its own collection. They are kept as you go.
 
 ### Puzzles
 
@@ -155,6 +186,18 @@ more kinds are your own:
   replay, begins with the board you're looking at.
 
 <br clear="right">
+
+## Your decks
+
+- **Keep or Mulligan?**, in the deck builder under a sample hand: say what you would do
+  with it, and the computer plays that hand and a new one many times each and shows how
+  often either wins.
+- **Your Numbers**, in **History**: how often each of your decks wins, going first and
+  going second, against which colors and decks, and which cards you drew in the games
+  you won.
+- **Language of the cards**, in the settings, shows your cards in German, French,
+  Spanish, Italian, Portuguese, Japanese, Korean, Russian or Chinese, where they were
+  printed in it. The game itself stays English.
 
 ## Playing with others
 
@@ -189,7 +232,7 @@ more kinds are your own:
   same.
 - **Draft** (your cube, the game's, or any set) has 2 to 6 of you draft first, from
   the same packs, with bots in the other places of a pod of eight, or two of you
-  Winston or Grid style. Everyone picks
+  Winston or Grid style, or up to four Rochester or Rotisserie style. Everyone picks
   at the same time, then builds a deck in the deck builder, and the game starts
   when you're all ready. Afterwards you can play the same decks again, change
   them, or have a new draft.

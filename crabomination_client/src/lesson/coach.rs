@@ -379,11 +379,11 @@ impl<'a> Table<'a> {
     /// The pass button, by what it says now.
     pub fn pass(&self) -> String {
         let blocks = (!self.hands.blocks_in).then_some(&self.hands.blocks[..]);
-        format!("{} ({})", crate::systems::game_ui::pass_does(self.cv, blocks), self.keys.pass)
+        format!("{}{}", crate::systems::game_ui::pass_does(self.cv, blocks), self.keys.pass)
     }
 
     pub fn end_turn(&self) -> String {
-        format!("End Turn ({})", self.keys.end_turn)
+        format!("End Turn{}", self.keys.end_turn)
     }
 }
 
@@ -711,7 +711,7 @@ pub(super) fn attack_with(t: &Table, who: Vec<&PermanentView>) -> Advice {
     match missing {
         // With nobody picked, the button sends everyone who can.
         Some(_) if picked.is_empty() && !t.new_to("attack-confirm") && send.len() == t.cv.legal_attackers.len() => {
-            advice("attack-all", "Attack", format!("Everyone goes: press Attack All ({key})."), Ask::Attack)
+            advice("attack-all", "Attack", format!("Everyone goes: press Attack All{key}."), Ask::Attack)
         }
         Some(c) if t.new_to("attack-pick") => {
             let text = format!("Click {}. An arrow shows whom it attacks.", c.name);
@@ -725,10 +725,10 @@ pub(super) fn attack_with(t: &Table, who: Vec<&PermanentView>) -> Advice {
             let text = if t.new_to("attack-confirm") {
                 format!(
                     "Attacking taps a creature, so it can't block on the Bot's next turn.\n\n\
-                     Press Confirm Attack ({key})."
+                     Press Confirm Attack{key}."
                 )
             } else {
-                format!("Press Confirm Attack ({key}).")
+                format!("Press Confirm Attack{key}.")
             };
             advice("attack-confirm", "Send them", text, Ask::Attack)
         }

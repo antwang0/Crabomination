@@ -787,7 +787,7 @@ fn encode_stack(s: &mut EncodedState, g: &GameState, seat: usize, vocab: &Vocab)
 
 /// Who controls a stack item: the caster of a spell, the controller of a
 /// trigger.
-pub(super) fn stack_item_controller(item: &crate::game::types::StackItem) -> usize {
+pub(crate) fn stack_item_controller(item: &crate::game::types::StackItem) -> usize {
     use crate::game::types::StackItem;
     match item {
         StackItem::Spell { caster, .. } => *caster,

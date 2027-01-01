@@ -1185,7 +1185,7 @@ pub(super) fn draw_over(
             OverRoot(over.clone()),
         ))
         .with_children(|p| match over {
-            Over::Hand { library, drawn } => sample_hand(p, &fonts, &assets, library, *drawn),
+            Over::Hand { library, drawn, first } => sample_hand(p, &fonts, &assets, (library, *drawn), *first),
             Over::Leaving => match &bench.between {
                 Some(Between { online: true, .. }) => leaving_changes(p, &fonts),
                 Some(_) => leaving_match(p, &fonts),
@@ -1202,13 +1202,21 @@ pub(super) fn draw_over(
         });
 }
 
-fn sample_hand(p: &mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, library: &[&'static str], drawn: usize) {
+fn sample_hand(
+    p: &mut ChildSpawnerCommands,
+    f: &UiFonts,
+    assets: &AssetServer,
+    (library, drawn): (&[&'static str], usize),
+    first: bool,
+) {
     let is_land = |name: &&&str| cards::ready().and_then(|c| c.get(name)).is_some_and(|c| c.is(Kind::Land));
     let lands = library.iter().take(drawn).filter(is_land).count();
     let expected = library.iter().filter(is_land).count() as f32 * drawn as f32 / library.len().max(1) as f32;
     let title = if drawn <= HAND { "Opening hand".into() } else { format!("Opening hand and {}", count(drawn - HAND, "draw")) };
     let mut dealt = panel(p, f, &title, |p| {
-        p.spawn(note(f, format!("{}. This deck has {expected:.1} here on average.", count(lands, "land"))));
+        let who = if first { "You go first" } else { "Someone else goes first" };
+        let lands = count(lands, "land");
+        p.spawn(note(f, format!("{who}. {lands}, and this deck has {expected:.1} here on average.")));
         p.spawn((
             Node {
                 flex_wrap: FlexWrap::Wrap,
@@ -1230,6 +1238,9 @@ fn sample_hand(p: &mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, 
                 .with_children(|card| picture(card, f, assets, name));
             }
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        super::keep::spawn(p);
+        #[cfg(target_arch = "wasm32")]
         p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
             button(r, f, "New Hand", Look::Primary, Act::Hand);
             button(r, f, "Draw a Card", Look::Plain, Act::DrawCard);

@@ -768,6 +768,14 @@ fn sovereigns_realm_shrinks_the_grip_and_fixes_basics() {
     g.seat_conspiracy(0, catalog::sovereigns_realm(), None);
     assert_eq!(g.starting_hand_size(0), 5, "five cards, not seven");
     assert_eq!(g.starting_hand_size(1), 7, "the other seat is unaffected");
+    // CR 103.4 and 103.5: the hand that is dealt, and each new one, is of that size.
+    (0..2 * 20).for_each(|n| _ = g.add_card_to_library(n % 2, catalog::forest()));
+    let mut dealt = g.clone();
+    let hands = |g: &GameState| [0, 1].map(|seat| g.players[seat].hand.len());
+    dealt.start_mulligan_phase();
+    assert_eq!(hands(&dealt), [5, 7]);
+    dealt.submit_decision(DecisionAnswer::TakeMulligan).unwrap();
+    assert_eq!(hands(&dealt), [5, 7]);
     let forest = g.move_card_to_battlefield_for_test(0, catalog::forest());
     let abilities = g.granted_abilities_for(forest);
     assert!(!abilities.is_empty(), "the Forest picked up an any-color tap ability");

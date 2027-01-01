@@ -45,6 +45,39 @@ pub fn reload_completed_images(
     }
 }
 
+/// Bevy system: the cards are in the language that is set, once the player has stopped
+/// going through them.
+pub fn follow_the_language(
+    store: bevy::prelude::Res<crate::config::ConfigStore>,
+    time: bevy::prelude::Res<bevy::prelude::Time<bevy::prelude::Real>>,
+    #[cfg(target_arch = "wasm32")] asset_server: bevy::prelude::Res<bevy::asset::AssetServer>,
+    #[cfg(target_arch = "wasm32")] images: bevy::prelude::Res<bevy::asset::Assets<bevy::image::Image>>,
+    mut said: bevy::prelude::Local<Option<(String, f32)>>,
+) {
+    let language = &store.0.gameplay.card_language;
+    let now = time.elapsed_secs();
+    match &mut *said {
+        // `main` has it from the start.
+        None => *said = Some((language.clone(), f32::INFINITY)),
+        Some((last, since)) if last != language => (*last, *since) = (language.clone(), now),
+        Some((_, since)) if now - *since > 0.8 => {
+            *since = f32::INFINITY;
+            #[cfg(not(target_arch = "wasm32"))]
+            crabomination_art::show_language(language);
+            #[cfg(target_arch = "wasm32")]
+            {
+                printed::speak(language);
+                for id in images.ids() {
+                    if let Some(path) = asset_server.get_path(id).filter(|path| path.path().starts_with("cards")) {
+                        asset_server.reload(path);
+                    }
+                }
+            }
+        }
+        Some(_) => {}
+    }
+}
+
 /// Round the corners of every card picture on the screen as the card's are: a
 /// picture is square, and white outside of them.
 pub fn round_card_corners(
@@ -230,6 +263,128 @@ fn links() -> &'static crabomination_art::links::Links {
     &LINKS
 }
 
+/// Cards in another language (`crabomination_art::languages`), in a browser: it asks
+/// Scryfall about those that are wanted, some at once, and shows the pictures from there.
+#[cfg(target_arch = "wasm32")]
+pub mod printed {
+    use std::collections::HashMap;
+    use std::path::Path;
+    use std::sync::Mutex;
+
+    use async_lock::Mutex as Turn;
+    use bevy::asset::io::{AssetReader, AssetReaderError, wasm::HttpWasmAssetReader};
+    use crabomination_art::languages::{self, ENGLISH, Sides};
+    use crabomination_art::links::PICTURES;
+
+    /// Which pictures are wanted, and what Scryfall has said of them.
+    struct Known {
+        language: &'static str,
+        /// The card each file is of: its name is what Scryfall knows it by.
+        names: Option<HashMap<String, String>>,
+        waiting: Vec<String>,
+        said: Option<HashMap<String, Option<Sides>>>,
+    }
+
+    static KNOWN: Mutex<Known> = Mutex::new(Known { language: ENGLISH, names: None, waiting: Vec::new(), said: None });
+
+    /// Held by whoever asks for all that are waiting.
+    static ASKS: Turn<()> = Turn::new(());
+
+    fn known<T>(of: impl FnOnce(&mut Known) -> T) -> T {
+        of(&mut KNOWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    pub fn speak(code: &str) {
+        let language = languages::language(code).0;
+        known(|known| (known.language, known.said) = (language, None));
+    }
+
+    pub fn note(file: &str, name: &str) {
+        known(|known| {
+            let names = known.names.get_or_insert_default();
+            if !names.contains_key(file) {
+                names.insert(file.into(), name.into());
+            }
+        });
+    }
+
+    /// Where on [`PICTURES`] the picture of `file` is in the language that is set, if it is
+    /// printed in it.
+    pub(super) async fn picture(file: &str) -> Option<String> {
+        let name = known(|known| {
+            let name = known.names.as_ref()?.get(file).filter(|_| known.language != ENGLISH)?.clone();
+            if !known.waiting.contains(&name) {
+                known.waiting.push(name.clone());
+            }
+            Some(name)
+        })?;
+        let turn = ASKS.lock().await;
+        if known(|known| !known.said.as_ref().is_some_and(|said| said.contains_key(&name))) {
+            // More are wanted in the same breath. And Scryfall wants no more than two
+            // questions a second.
+            sleep(300).await;
+            ask(&name).await;
+        }
+        drop(turn);
+        let sides = known(|known| known.said.as_ref()?.get(&name)?.clone())?;
+        let url = if file.ends_with("_back.jpg") { sides.back } else { sides.front }?;
+        Some(url.strip_prefix(PICTURES)?.trim_start_matches('/').to_string())
+    }
+
+    async fn ask(name: &str) {
+        let (language, names) = known(|known| {
+            let said = known.said.get_or_insert_default();
+            let mut names = std::mem::take(&mut known.waiting);
+            names.retain(|other| other != name && !said.contains_key(other));
+            names.insert(0, name.into());
+            let fit = languages::that_fit(&names.iter().map(String::as_str).collect::<Vec<_>>());
+            known.waiting = names.split_off(fit);
+            (known.language, names)
+        });
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut found: Vec<Option<Sides>> = vec![None; names.len()];
+        for full_art in [true, false] {
+            let Some(question) = languages::question(language, full_art, &names) else { continue };
+            let Some((host, path)) = question.split_once("/cards/") else { continue };
+            // Nothing is found of cards that aren't printed in it, or the line is down.
+            let json = get(&format!("{host}/cards"), path).await.unwrap_or_default();
+            for (have, more) in found.iter_mut().zip(languages::answer(&json, &names).unwrap_or_default()) {
+                if have.is_none() {
+                    *have = more;
+                }
+            }
+            sleep(500).await;
+        }
+        known(|known| {
+            if known.language == language {
+                let names = names.iter().map(|name| name.to_string());
+                known.said.get_or_insert_default().extend(names.zip(found));
+            }
+        });
+    }
+
+    /// What is at `path` on `host`.
+    pub(super) async fn get(host: &str, path: &str) -> Option<Vec<u8>> {
+        let read = async {
+            let mut bytes = Vec::new();
+            let there = HttpWasmAssetReader::new(host.to_string());
+            let mut file = AssetReader::read(&there, Path::new(path)).await?;
+            bevy::asset::AsyncReadExt::read_to_end(&mut file, &mut bytes).await?;
+            Ok::<_, AssetReaderError>(bytes)
+        };
+        read.await.ok()
+    }
+
+    async fn sleep(ms: i32) {
+        let promise = js_sys::Promise::new(&mut |done, _| {
+            if let Some(window) = web_sys::window() {
+                let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&done, ms);
+            }
+        });
+        let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+    }
+}
+
 impl CardPlaceholderReader {
     /// The file at `path`, or nothing where there is none.
     async fn bytes_of(&self, path: &Path) -> Vec<u8> {
@@ -247,15 +402,19 @@ impl CardPlaceholderReader {
     async fn open<'a>(&'a self, path: &'a Path) -> Result<Box<dyn Reader + 'a>, AssetReaderError> {
         #[cfg(target_arch = "wasm32")]
         if path.starts_with("cards")
-            && let Some(there) = path.file_name().and_then(|file| links().path(file.to_str()?))
+            && let Some(file) = path.file_name().and_then(|file| file.to_str())
         {
-            let elsewhere = bevy::asset::io::wasm::HttpWasmAssetReader::new(crabomination_art::links::PICTURES);
-            let mut bytes = Vec::new();
-            // Whatever is wrong there, the card is still drawn with its name.
-            let missing = || AssetReaderError::NotFound(path.to_path_buf());
-            let mut file = AssetReader::read(&elsewhere, Path::new(&there)).await.map_err(|_| missing())?;
-            bevy::asset::AsyncReadExt::read_to_end(&mut file, &mut bytes).await.map_err(|_| missing())?;
-            return Ok(Box::new(VecReader::new(bytes)));
+            use crabomination_art::links::PICTURES;
+            if let Some(there) = printed::picture(file).await
+                && let Some(bytes) = printed::get(PICTURES, &there).await
+            {
+                return Ok(Box::new(VecReader::new(bytes)));
+            }
+            if let Some(there) = links().path(file) {
+                // Whatever is wrong there, the card is still drawn with its name.
+                let bytes = printed::get(PICTURES, &there).await;
+                return Ok(Box::new(VecReader::new(bytes.ok_or_else(|| AssetReaderError::NotFound(path.to_path_buf()))?)));
+            }
         }
         self.inner.read(path).await
     }
@@ -382,7 +541,15 @@ fn is_back_face(name: &str) -> bool {
 /// look in the catalog (the first one indexes every card, too long a wait
 /// for the menu's opening frame).
 pub fn card_front_asset_path(name: &str) -> String {
+    if name == crabomination::horde::NAME {
+        // Nobody printed it.
+        let does = ["Its creatures have haste and must attack", "Damage to it takes cards off its library"];
+        let face = crate::card::proxy::ProxyFace { type_line: "Everybody's Opponent".into(), keywords: does.map(Into::into).into(), ..crate::card::proxy::ProxyFace::named(name) };
+        return crate::card::proxy::proxy_asset_path(&face);
+    }
     let file = card_filename(name);
+    #[cfg(target_arch = "wasm32")]
+    printed::note(&file, name);
     note_image_requested(file.clone());
     format!("cards/{file}")
 }
@@ -390,6 +557,8 @@ pub fn card_front_asset_path(name: &str) -> String {
 /// Asset path for an MDFC back-face image.
 pub fn card_back_face_asset_path(name: &str) -> String {
     let file = card_back_face_filename(name);
+    #[cfg(target_arch = "wasm32")]
+    printed::note(&file, name);
     note_image_requested(file.clone());
     format!("cards/{file}")
 }

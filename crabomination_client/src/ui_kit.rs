@@ -608,6 +608,46 @@ fn draw_fields(
     }
 }
 
+/// "58%".
+pub(crate) fn percent(share: f64) -> String {
+    format!("{:.0}%", share * 100.0)
+}
+
+/// A bar as long as the share of games won, with a mark at the share that is `even`.
+pub(crate) fn share_bar(p: &mut ChildSpawnerCommands, share: f64, even: f64, width: f32) {
+    let node = Node {
+        width: Val::Px(width),
+        height: Val::Px(8.0),
+        flex_shrink: 0.0,
+        border_radius: BorderRadius::MAX,
+        ..default()
+    };
+    p.spawn((node, BackgroundColor(theme::FIELD_BG))).with_children(|p| {
+        let color = if share >= even { theme::chip_resource() } else { theme::ACCENT_ORANGE };
+        p.spawn((
+            Node {
+                width: Val::Percent(share as f32 * 100.0),
+                height: Val::Percent(100.0),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(color),
+        ));
+        // Where it would end for a deck as good as the others.
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(even as f32 * 100.0),
+                top: Val::Px(-3.0),
+                width: Val::Px(2.0),
+                height: Val::Px(14.0),
+                ..default()
+            },
+            BackgroundColor(theme::TEXT_PRIMARY),
+        ));
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

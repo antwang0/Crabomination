@@ -55,6 +55,22 @@ impl ModalFocus {
 #[derive(Component)]
 pub struct StartHere;
 
+/// The number on a button: its key presses it.
+#[derive(Component)]
+pub struct Numbered(pub usize);
+
+const DIGITS: [KeyCode; 9] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
+];
+
 /// The modal roots keyboard focus walks.
 pub type ModalRoots = Or<(
     With<crate::systems::decision_ui::DecisionModal>,
@@ -134,7 +150,7 @@ pub fn modal_keyboard_nav(
     reactions: Query<Entity, With<ReactionPanel>>,
     children: Query<&Children>,
     buttons: Query<&Node, With<Button>>,
-    start: Query<(), With<StartHere>>,
+    (start, numbered): (Query<(), With<StartHere>>, Query<&Numbered>),
     hand: Query<(Entity, &GameCardId, &HandCard)>,
     mut interactions: Query<&mut Interaction>,
     mut focus: ResMut<ModalFocus>,
@@ -190,9 +206,12 @@ pub fn modal_keyboard_nav(
     } else {
         None
     };
+    let number = DIGITS.iter().position(|key| keyboard.just_pressed(*key)).map(|at| at + 1);
+    let said = number.and_then(|n| list.iter().copied().find(|e| numbered.get(*e).is_ok_and(|on| on.0 == n)));
     let stale = focus.focused.is_none_or(|f| !list.contains(&f));
     let put = focus.put.take().filter(|e| list.contains(e));
     let next = match (delta, stale) {
+        _ if said.is_some() => said,
         _ if put.is_some() => put,
         (None, true) if focus.keep_place => list.get(focus.at.min(list.len() - 1)).copied(),
         (Some(d), _) => step(&list, focus.focused.filter(|_| !stale), d),
@@ -220,7 +239,8 @@ pub fn modal_keyboard_nav(
     focus.at = next.and_then(|n| list.iter().position(|e| *e == n)).unwrap_or(0);
     let space_presses = on_top.is_some() || menus.is_empty();
     if (keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
-        || (space_presses && keyboard.just_pressed(KeyCode::Space)))
+        || (space_presses && keyboard.just_pressed(KeyCode::Space))
+        || said.is_some())
         && let Some(f) = focus.focused
         && let Ok(mut i) = interactions.get_mut(f)
     {
@@ -306,6 +326,23 @@ mod tests {
         tap(&mut app, KeyCode::ArrowLeft);
         assert_eq!(app.world().resource::<ModalFocus>().focused, Some(fanned[1]), "left of the first button is the hand");
         assert_eq!(app.world().resource::<KeyboardCursor>().selection, Some(KbSelection::Hand(hand[0])));
+    }
+
+    /// "2. it enters tapped" is what 2 chooses.
+    #[test]
+    fn a_number_presses_the_button_it_is_on() {
+        let (mut app, _, buttons) = modal_app(None);
+        for (at, button) in buttons.iter().enumerate() {
+            app.world_mut().entity_mut(*button).insert(Numbered(at + 1));
+        }
+        app.update();
+        let pressed = |app: &App| buttons.map(|b| *app.world().get::<Interaction>(b).unwrap() == Interaction::Pressed);
+        tap(&mut app, KeyCode::Digit3);
+        assert_eq!(pressed(&app), [false, false]);
+        tap(&mut app, KeyCode::Digit2);
+        assert_eq!(pressed(&app), [false, true]);
+        app.update();
+        assert_eq!(pressed(&app), [false, false], "once");
     }
 
     /// An app with one modal of two buttons under a click-blocking root, and

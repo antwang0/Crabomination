@@ -151,6 +151,7 @@ pub struct EscSurfaceStates<'w, 's> {
     modal_cast: Res<'w, crate::game::PendingModalCast>,
     view: Res<'w, crate::net_plugin::CurrentView>,
     targeting: Res<'w, crate::game::TargetingState>,
+    legal_targets: Res<'w, crate::game::LegalTargets>,
     blocking: Res<'w, crate::game::BlockingState>,
     attacking: Res<'w, crate::game::AttackingState>,
     cursor: Res<'w, crate::systems::kb_cursor::KeyboardCursor>,
@@ -158,6 +159,11 @@ pub struct EscSurfaceStates<'w, 's> {
 }
 
 impl EscSurfaceStates<'_, '_> {
+    /// Whether what Esc would do now is to choose no target (CR 601.2c).
+    pub(crate) fn skips(&self) -> bool {
+        self.targeting.pending_decision_target && self.topmost() == Some(EscSurface::Targeting)
+    }
+
     /// The topmost open surface, walking [`EscSurface`] in declaration
     /// order.
     pub(crate) fn topmost(&self) -> Option<EscSurface> {
@@ -167,8 +173,10 @@ impl EscSurfaceStates<'_, '_> {
         // cancelled — the engine is blocked waiting for an answer — so it
         // must not claim the press either, or Esc would go dead instead of
         // falling through to whatever else is open. `handle_game_input`
-        // prints the explanation; this just declines to own the key.
-        let targeting_cancellable = self.targeting.active && !self.targeting.pending_decision_target;
+        // prints the explanation; this just declines to own the key. An
+        // optional one is skipped with it.
+        let targeting_cancellable =
+            self.targeting.active && (!self.targeting.pending_decision_target || self.legal_targets.declinable);
 
         let any_picker = self.alt_cast.pending.is_some()
             || self.helper_tap.pending.is_some()
@@ -235,6 +243,7 @@ pub fn compute_esc_focus(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
 
     /// Every surface there is, closed.
     pub(crate) fn add_surfaces(app: &mut App) {
@@ -255,6 +264,7 @@ pub(crate) mod tests {
             .init_resource::<crate::game::PendingModalCast>()
             .init_resource::<crate::net_plugin::CurrentView>()
             .init_resource::<crate::game::TargetingState>()
+            .init_resource::<crate::game::LegalTargets>()
             .init_resource::<crate::game::BlockingState>()
             .init_resource::<crate::game::AttackingState>()
             .init_resource::<crate::systems::kb_cursor::KeyboardCursor>()
@@ -274,6 +284,22 @@ pub(crate) mod tests {
         assert!(!f.owns(EscSurface::CursorSelection));
         assert!(!f.owns(EscSurface::PauseMenu));
         assert!(!f.unclaimed(), "an owned press is not spare");
+    }
+
+    /// "Up to one target": Esc skips it, as its prompt says, where it opened the menu.
+    /// A target that has to be chosen leaves the press alone.
+    #[test]
+    fn a_target_the_game_asks_for_is_skipped_only_if_it_may_be() {
+        let mut app = App::new();
+        add_surfaces(&mut app);
+        app.world_mut().resource_mut::<crate::game::TargetingState>().active = true;
+        app.world_mut().resource_mut::<crate::game::TargetingState>().pending_decision_target = true;
+        let mut asked = |declinable: bool| {
+            app.world_mut().resource_mut::<crate::game::LegalTargets>().declinable = declinable;
+            app.world_mut().run_system_once(|open: EscSurfaceStates| (open.topmost(), open.skips())).unwrap()
+        };
+        assert_eq!(asked(false), (None, false));
+        assert_eq!(asked(true), (Some(EscSurface::Targeting), true));
     }
 
     #[test]

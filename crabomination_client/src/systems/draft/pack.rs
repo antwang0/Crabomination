@@ -99,7 +99,7 @@ pub(super) fn header(root: &mut ChildSpawnerCommands, f: &UiFonts, session: &Dra
     };
     root.spawn((node, BackgroundColor(theme::PANEL_BG_RAISED), Pickable::IGNORE)).with_children(|h| {
         h.spawn((Node { min_width: Val::ZERO, overflow: Overflow::clip(), ..row(16.0) }, Pickable::IGNORE)).with_children(|r| {
-            let title = if session.duel.is_some() || session.user_pack().is_empty() {
+            let title = if session.turns.is_some() || session.user_pack().is_empty() {
                 session.plan.title()
             } else {
                 format!("Pack {}/{PACKS_PER_SEAT}, {}", session.pod.pack_round, session.pick_label())
@@ -111,7 +111,7 @@ pub(super) fn header(root: &mut ChildSpawnerCommands, f: &UiFonts, session: &Dra
             }
         });
         h.spawn((Node { flex_shrink: 0.0, ..row(4.0) }, Pickable::IGNORE)).with_children(|r| {
-            if session.duel.is_some() {
+            if session.turns.as_ref().is_some_and(|turns| !super::turns::takes_cards(turns.style())) {
                 crate::systems::lobby_ui::chat_button(r, f);
                 crate::systems::lobby_ui::put_aside_button(r, f);
                 spawn_leave_button(r, f, session);
@@ -214,9 +214,10 @@ pub(super) fn picks_panel(body: &mut ChildSpawnerCommands, f: &UiFonts, session:
         });
         curve(p, f, &stats);
         if picks.is_empty() {
-            p.spawn(note(f, match session.duel {
-                Some(_) => "What you take is listed here.",
-                None => "What you pick is listed here. Click a card of the pack, and then again to pick it.",
+            let by_the_pile = session.turns.as_ref().is_some_and(|turns| !super::turns::takes_cards(turns.style()));
+            p.spawn(note(f, match by_the_pile {
+                true => "What you take is listed here.",
+                false => "What you pick is listed here. Click a card of the pack, and then again to pick it.",
             }));
             return;
         }
@@ -625,7 +626,7 @@ fn spawn_draft_matters_bar(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn spawn_pack_card_tile(
+pub(super) fn spawn_pack_card_tile(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
     ui_fonts: &UiFonts,

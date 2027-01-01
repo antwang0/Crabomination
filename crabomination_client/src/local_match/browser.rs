@@ -3,7 +3,7 @@
 //!
 //! The worker is this same program. It has no window, and plays the match it
 //! was started with ([`play`]) instead of opening the game. What the two say to
-//! each other is what a server and its client would, in JSON.
+//! each other is what a server and its client would, in JSON, with whose line it is on.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -21,13 +21,13 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{DedicatedWorkerGlobalScope, MessageEvent, Worker, WorkerOptions, WorkerType};
 
 use super::{Bots, LocalMatch, nets};
-use crate::net_plugin::{NetInbox, NetOutbox};
 use crate::systems::watching::{AHEAD, WatchPace};
 
 /// What the page tells the worker once the match has begun.
 #[derive(Serialize, Deserialize)]
 enum Word {
-    Say(Box<ClientMsg>),
+    /// One of the players here, from 0.
+    Say(usize, Box<ClientMsg>),
     /// So many more things may happen before those who watch have seen the
     /// last ones.
     Ahead(u32),
@@ -38,7 +38,8 @@ enum Word {
 /// The worker a match is played in. It stops when this is dropped.
 pub(crate) struct MatchWorker {
     worker: Worker,
-    out_rx: mpsc::Receiver<ClientMsg>,
+    /// What each player here says.
+    out_rx: Vec<mpsc::Receiver<ClientMsg>>,
     /// How much was heard from it.
     heard: Rc<Cell<u32>>,
     /// The match is over, or broke.
@@ -63,21 +64,27 @@ pub(crate) fn start(world: &mut World, game: LocalMatch) {
     if game.seat.is_none() {
         world.insert_resource(WatchPace::default());
     }
-    let (tx, out_rx) = mpsc::channel();
-    let (in_tx, rx) = mpsc::channel();
+    let players = game.players();
+    let mut lines = Vec::new();
+    let (mut out_rx, mut in_tx) = (Vec::new(), Vec::new());
+    for _ in 0..players.len().max(1) {
+        let ((tx, out), (into, rx)) = (mpsc::channel(), mpsc::channel());
+        lines.push(ClientChannel { tx, rx });
+        out_rx.push(out);
+        in_tx.push(into);
+    }
     match engage(&game, out_rx, in_tx) {
         Ok(worker) => world.insert_non_send(worker),
         // The match ends as it begins, and the screen says so.
         Err(e) => error!("no worker to play the match in: {e:?}"),
     }
-    world.insert_resource(NetOutbox::new(tx));
-    world.insert_resource(NetInbox(std::sync::Mutex::new(rx)));
+    super::plug_in(world, &players, lines);
 }
 
 fn engage(
     game: &LocalMatch,
-    out_rx: mpsc::Receiver<ClientMsg>,
-    in_tx: mpsc::Sender<ServerMsg>,
+    out_rx: Vec<mpsc::Receiver<ClientMsg>>,
+    in_tx: Vec<mpsc::Sender<ServerMsg>>,
 ) -> Result<MatchWorker, JsValue> {
     let said = serde_json::to_string(game).map_err(|e| e.to_string())?;
     let options = WorkerOptions::new();
@@ -92,11 +99,13 @@ fn engage(
                 over.set(true);
                 return;
             };
-            match serde_json::from_str::<ServerMsg>(&text) {
-                Ok(msg) => {
+            match serde_json::from_str::<(usize, ServerMsg)>(&text) {
+                Ok((to, msg)) => {
                     crate::systems::attention::heard(&msg);
                     heard.set(heard.get() + 1);
-                    let _ = in_tx.send(msg);
+                    if let Some(line) = in_tx.get(to) {
+                        let _ = line.send(msg);
+                    }
                 }
                 Err(e) => error!("the match said something strange: {e}"),
             }
@@ -132,8 +141,10 @@ pub(crate) fn pump_match(world: &mut World) {
             let _ = playing.worker.post_message(&said.into());
         }
     };
-    while let Ok(msg) = playing.out_rx.try_recv() {
-        tell(&Word::Say(Box::new(msg)));
+    for (from, line) in playing.out_rx.iter().enumerate() {
+        while let Ok(msg) = line.try_recv() {
+            tell(&Word::Say(from, Box::new(msg)));
+        }
     }
     if let Some(left) = pace {
         // Again after each thing heard, though the number be the same: the
@@ -153,8 +164,8 @@ pub(crate) fn pump_match(world: &mut World) {
 /// The match, and when it goes on.
 struct Table {
     game: Option<SteppedMatch>,
-    tx: mpsc::Sender<ClientMsg>,
-    rx: mpsc::Receiver<ServerMsg>,
+    /// Of each player at the page, or of who watches there.
+    lines: Vec<ClientChannel>,
     /// [`Word::Ahead`], if it is watched.
     ahead: Option<u32>,
     /// It is as far ahead as it may be.
@@ -183,18 +194,20 @@ pub(crate) fn play() {
         }
     }
     let said = given("game").as_string().unwrap_or_default();
-    let LocalMatch { state, seat, bots } = serde_json::from_str(&said).expect("the page describes a match");
+    let game: LocalMatch = serde_json::from_str(&said).expect("the page describes a match");
+    let players = game.players();
+    let LocalMatch { state, bots, .. } = game;
 
-    let (server_seat, ClientChannel { tx, rx }) = seat_pair();
+    let (mut server_seats, lines): (Vec<_>, Vec<_>) = (0..players.len().max(1)).map(|_| seat_pair()).unzip();
     let seats = state.players.len();
-    let mut human = Some(server_seat);
-    let sit = |i: usize| match human.take_if(|_| Some(i) == seat) {
-        Some(human) => SeatOccupant::Human(human),
-        None => SeatOccupant::Bot(bots.bot(seats)),
+    let sit = |i: usize| match players.contains(&i) {
+        true => SeatOccupant::Human(server_seats.remove(0)),
+        false => SeatOccupant::Bot(bots.bot(seats)),
     };
     let occupants = (0..seats).map(sit).collect();
     let options = MatchOptions { chess_clock: state.house.clock(), ..Default::default() };
-    let game = SteppedMatch::new(state, occupants, human.into_iter().collect(), options);
+    // Whoever has no seat watches.
+    let game = SteppedMatch::new(state, occupants, server_seats, options);
 
     let table: Rc<RefCell<Option<Table>>> = Rc::default();
     let wake = {
@@ -219,8 +232,8 @@ pub(crate) fn play() {
         Bots::Practice(_) => crate::lesson::table::PAUSE,
         Bots::Local { .. } => Duration::ZERO,
     };
-    let ahead = seat.is_none().then_some(AHEAD);
-    let mut new = Table { game: Some(game), tx, rx, ahead, held: false, pace, timer: None, moves: false, wake };
+    let ahead = players.is_empty().then_some(AHEAD);
+    let mut new = Table { game: Some(game), lines, ahead, held: false, pace, timer: None, moves: false, wake };
     new.go_on();
     *table.borrow_mut() = Some(new);
     scope().set_onmessage(Some(hear.as_ref().unchecked_ref()));
@@ -233,8 +246,10 @@ impl Table {
         // While something is still to come, it is heard along with that.
         let mut now = false;
         match word {
-            Word::Say(msg) => {
-                let _ = self.tx.send(*msg);
+            Word::Say(from, msg) => {
+                if let Some(line) = self.lines.get(from) {
+                    let _ = line.tx.send(*msg);
+                }
                 now = !self.held && !(self.moves && self.timer.is_some());
             }
             Word::Ahead(left) => {
@@ -256,10 +271,12 @@ impl Table {
         let Some(game) = &mut self.game else { return };
         let step = game.step();
         let mut shows = false;
-        while let Ok(msg) = self.rx.try_recv() {
-            shows |= matches!(&msg, ServerMsg::Update { events, .. } if events.iter().any(worth_seeing));
-            if let Ok(said) = serde_json::to_string(&msg) {
-                let _ = scope().post_message(&said.into());
+        for (to, line) in self.lines.iter().enumerate() {
+            while let Ok(msg) = line.rx.try_recv() {
+                shows |= matches!(&msg, ServerMsg::Update { events, .. } if events.iter().any(worth_seeing));
+                if let Ok(said) = serde_json::to_string(&(to, &msg)) {
+                    let _ = scope().post_message(&said.into());
+                }
             }
         }
         self.moves = matches!(step, Step::Moved);

@@ -41,7 +41,6 @@
 // types it shares with the native path would otherwise warn as dead.
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::fmt::Write;
 #[cfg(not(target_arch = "wasm32"))]
 use std::fs;
@@ -60,6 +59,7 @@ pub mod choose;
 #[cfg(target_arch = "wasm32")]
 #[path = "choose_browser.rs"]
 pub mod choose;
+pub mod languages;
 pub mod links;
 pub mod rulings;
 #[cfg(not(target_arch = "wasm32"))]
@@ -422,15 +422,29 @@ pub fn note_definition_wanted(def: &crabomination_base::card::CardDefinition) {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn show_full_art(on: bool) {
     if full_art::show(on) {
-        let (queue, ready) = &*REQUESTS;
-        if let Ok(mut queue) = queue.lock() {
-            queue.urgent.push_front(OTHER_FRAMES.into());
-            ready.notify_one();
-        }
+        look_otherwise();
     }
 }
 
-/// In the queue in a filename's place: [`show_full_art`] has changed.
+/// Have cards be in this language, one of [`languages::LANGUAGES`], as far as they are
+/// printed in it. As with [`show_full_art`].
+#[cfg(not(target_arch = "wasm32"))]
+pub fn show_language(code: &str) {
+    if languages::speak(code) {
+        look_otherwise();
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn look_otherwise() {
+    let (queue, ready) = &*REQUESTS;
+    if let Ok(mut queue) = queue.lock() {
+        queue.urgent.push_front(OTHER_FRAMES.into());
+        ready.notify_one();
+    }
+}
+
+/// In the queue in a filename's place: [`full_art::look`] has changed.
 #[cfg(not(target_arch = "wasm32"))]
 const OTHER_FRAMES: &str = "";
 
@@ -528,10 +542,11 @@ pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress
                 }
                 progress.total.fetch_add(1, Ordering::Relaxed);
                 loop {
-                    let full = full_art::shown();
-                    fetch_one(spec, bulk.get().and_then(Option::as_ref), &cards_dir, progress, &manifest);
+                    let look = full_art::look();
+                    let others = || queued_requests().iter().filter_map(&needed).collect();
+                    fetch_one(spec, bulk.get().and_then(Option::as_ref), &others, &cards_dir, progress, &manifest);
                     // The switch was turned meanwhile: it is the wrong one.
-                    if full_art::shown() == full {
+                    if full_art::look() == look {
                         break;
                     }
                 }
@@ -548,14 +563,15 @@ fn queued_requests() -> Vec<String> {
     queue.urgent.iter().chain(&queue.background).cloned().collect()
 }
 
-/// Download `spec` into `cards_dir` and announce it through
+/// Download `spec` into `cards_dir`, with `others` to follow, and announce it through
 /// `progress.completed`. Returns whether it was saved; a definitive miss is
 /// negative-cached in [`UNAVAILABLE_MANIFEST`] (`manifest` serializes its
 /// writers).
 #[cfg(not(target_arch = "wasm32"))]
-fn fetch_one(
+fn fetch_one<'a>(
     spec: &CardImage,
     bulk: Option<&BulkIndex>,
+    others: &dyn Fn() -> Vec<&'a CardImage>,
     cards_dir: &Path,
     progress: &Progress,
     manifest: &std::sync::Mutex<()>,
@@ -563,7 +579,7 @@ fn fetch_one(
     let path = cards_dir.join(spec.filename());
     let image = match choose::fetch_chosen(cards_dir, spec) {
         Some(bytes) => Ok((bytes, None)),
-        None => download_card_image(spec, bulk),
+        None => download_card_image(spec, bulk, others),
     };
     match image {
         Ok((bytes, face)) => match write_whole(&path, &bytes) {
@@ -631,7 +647,9 @@ pub fn ensure_card_images_with_progress(
 
     convert_png_art(&cards_dir, progress);
     // More of what is there.
-    full_art::show(full_art::is_shown_in(&cards_dir));
+    let look = full_art::look_of(&cards_dir);
+    full_art::show(look.full);
+    languages::speak(look.language);
 
     // Negative cache: card names Scryfall has already told us it can't serve
     // (404 / 422). Loaded from `cards/.unavailable.txt` so a doomed card
@@ -688,8 +706,11 @@ pub fn ensure_card_images_with_progress(
     thread::scope(|scope| {
         for _ in 0..DOWNLOAD_WORKERS {
             scope.spawn(|| {
-                while let Some(spec) = pending.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let saved = fetch_one(spec, bulk.as_ref(), &cards_dir, progress, &manifest);
+                loop {
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(spec) = pending.get(at) else { break };
+                    let others = || pending[at..].iter().take(100).copied().collect();
+                    let saved = fetch_one(spec, bulk.as_ref(), &others, &cards_dir, progress, &manifest);
                     if saved { &fetched } else { &failed }.fetch_add(1, Ordering::Relaxed);
                     progress.done.fetch_add(1, Ordering::Relaxed);
                 }
@@ -865,7 +886,6 @@ fn sanitize_name(name: &str) -> String {
 /// `(bNNN)` suffix is deliberately left alone, since those cards aren't on
 /// Scryfall and stripping could make one accidentally resolve to a real
 /// card's art.
-#[cfg(not(target_arch = "wasm32"))]
 fn scryfall_lookup_name(name: &str) -> &str {
     const FORMAT_SUFFIXES: &[&str] = &[
         " (Modern)",
@@ -913,7 +933,6 @@ struct BulkIndex {
 }
 
 /// Where a printing's images are: its one image, or one a face.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, PartialEq)]
 struct Images {
     whole: Option<String>,
@@ -939,11 +958,12 @@ impl Images {
 
 /// A printing of a card or token, as Scryfall describes it: what is read of
 /// it.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(serde::Deserialize)]
 struct Printing {
     name: String,
     layout: String,
+    #[serde(default)]
+    lang: String,
     #[serde(default)]
     id: String,
     #[serde(default)]
@@ -984,14 +1004,12 @@ struct Printing {
     toughness: String,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(serde::Deserialize)]
 struct PrintedFace {
     name: String,
     image_uris: Option<ImageUris>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(serde::Deserialize)]
 struct ImageUris {
     large: Option<String>,
@@ -999,7 +1017,6 @@ struct ImageUris {
     png: Option<String>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Printing {
     fn is_beyond(&self) -> bool {
         self.promo_types.iter().any(|t| t == "universesbeyond") || self.security_stamp.as_deref() == Some("triangle")
@@ -1101,7 +1118,18 @@ fn looked_up(spec: &CardImage) -> bool {
 /// The image's bytes, and for a token the [`TokenArtFace`] of the printing
 /// they show (saved beside it, [`token_face_path`]).
 #[cfg(not(target_arch = "wasm32"))]
-fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Vec<u8>, Option<TokenArtFace>), LookupError> {
+fn download_card_image<'a>(
+    spec: &CardImage,
+    bulk: Option<&BulkIndex>,
+    others: &dyn Fn() -> Vec<&'a CardImage>,
+) -> Result<(Vec<u8>, Option<TokenArtFace>), LookupError> {
+    if let Some((url, face)) = languages::find(spec, others)? {
+        match scryfall_get_bytes(&url) {
+            Ok(bytes) => return Ok((as_jpeg(bytes).map_err(LookupError::Other)?, face)),
+            Err(LookupError::NotFound | LookupError::Unavailable) => {}
+            Err(e) => return Err(e),
+        }
+    }
     if let Some(url) = full_art::url(spec) {
         match scryfall_get_bytes(&url) {
             Ok(bytes) => return Ok((as_jpeg(bytes).map_err(LookupError::Other)?, None)),
@@ -1128,7 +1156,7 @@ fn find_picture(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(String, O
 #[cfg(not(target_arch = "wasm32"))]
 fn look_up(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(String, Option<TokenArtFace>), LookupError> {
     let name = match spec {
-        CardImage::Token { name } => return find_token(name).map(|(url, face)| (url, Some(face))),
+        CardImage::Token { name } => return find_token(name, None).map(|(url, face)| (url, Some(face))),
         CardImage::Front(name) | CardImage::MdfcBack { front: name, .. } => scryfall_lookup_name(name),
     };
     let mut images = match bulk.and_then(|b| b.images(spec)).filter(|images| images.url(spec).is_some()) {
@@ -1199,8 +1227,9 @@ fn own_printing(printings: Vec<Printing>, name: &str) -> Option<Printing> {
 ///    [`purge_type_matched_token_art`].
 /// 2. Its image is `image_uris.large` (or `normal`, then `png`, as fallbacks).
 #[cfg(not(target_arch = "wasm32"))]
-fn find_token(token_name: &str) -> Result<(String, TokenArtFace), LookupError> {
-    let token = token_printing(printings(&format!("is:token !\"{token_name}\""), 1)?.data, token_name).ok_or(LookupError::Unavailable)?;
+fn find_token(token_name: &str, language: Option<&str>) -> Result<(String, TokenArtFace), LookupError> {
+    let language = language.map(|code| format!("lang:{code} ")).unwrap_or_default();
+    let token = token_printing(printings(&format!("{language}is:token !\"{token_name}\""), 1)?.data, token_name).ok_or(LookupError::Unavailable)?;
     let face = TokenArtFace {
         colors: token.colors.concat(),
         power: token.power.clone(),
@@ -1498,7 +1527,6 @@ fn hold_api_requests(wait: Duration) {
 
 /// Percent-encode a card name for use in a Scryfall URL query parameter.
 /// Spaces become `+`; all non-ASCII and reserved ASCII characters are encoded.
-#[cfg(not(target_arch = "wasm32"))]
 fn urlenccode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for byte in s.bytes() {
@@ -1866,6 +1894,7 @@ mod tests {
     /// world's or aren't the full art ones, and kept until there is a new one.
     #[test]
     fn art_from_before_is_replaced_where_there_is_better() {
+        let _switches = full_art::SWITCHES.lock();
         let cards = std::env::temp_dir().join(format!("crab-art-before-{}", std::process::id()));
         let _ = fs::remove_dir_all(&cards);
         fs::create_dir_all(&cards).unwrap();

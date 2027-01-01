@@ -531,6 +531,45 @@ stand-in.
 - 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
 
+## Eleven more, and nothing locked (2027-01-01) — shipped, with residuals
+
+"Do all except for achievements, I don't want anything blocked by unlocks." Still protocol 13, which no release speaks yet.
+
+1. **Horde** ✅ (`horde.rs`): the last seat is an army whose library is its life. Those against it are one team with shared
+   turns and life (CR 805), one to four of them, bots among them if there are seats left. `HordeView` tells when it comes
+   and with how much. `Size::against` is fitted so that the Hard bot wins about every other game.
+2. **Jumpstart** ✅ (`jumpstart.rs`, client `packs.rs`): thirty themes of twenty cards, six to a color.
+3. **Momir** ✅ (`momir.rs`): the avatar is a vanguard card. A house that bans Universes Beyond has it out of the random
+   creatures too (`RandomCards`).
+4. **Rochester and Rotisserie** ✅ (`turn_draft.rs`, with Winston and Grid): for two to four, against bots or online.
+5. **Two at one computer** ✅ (client `shared_screen.rs`): two seats of one match in one client. Each has their own recap and
+   fast-forward; a cover goes over the table between them, unless they are partners.
+6. **A bigger Adventure** ✅ (`adventure.rs`): a second road, rules of their own (`Twist`), a best of three with the last one
+   of each place, several adventures. Every place is open from the start, on both roads.
+7. **Bots with character** ✅ (`characters.rs`, `server/in_character.rs`): who a bot is comes from its seat's name, so it is the
+   same after a reload, at another server, and in the next game. A style changes how it attacks, never how well it plays
+   the rest: `bot_ladder` and the actors have no characters.
+8. **Keep or Mulligan?** ✅ (`opening.rs`, client `deck_builder/keep.rs`): both answers are played out against decks about as
+   good, for two with sixty games each, for four with 24.
+9. **Your Numbers** ✅ (client `systems/numbers.rs`): a page of History, from the games kept there. What was in the hand or on
+   the table at some time of a game counts as drawn.
+10. **Touch** ✅ (client `systems/touch.rs`, `web/touch.js`): a finger is the mouse, so every screen has it. `--touch` makes the
+    mouse a finger, to try it on a computer.
+11. **Cards in your language** ✅ (`crabomination_art/src/languages.rs`, setting `card_language`): the pictures, and a card's own
+    name where one is written beside it. Scryfall has them; where it has no printing in the language, it is the English one.
+
+Fixed on the way:
+- The hand drawn to begin with, and after a mulligan, is of the size the cards say (Sovereign's Realm, a planeswalker's or
+  a vanguard's), not always seven.
+- In a team's shared turn, everyone discards down at cleanup (CR 805, 514.1); only the first did, if a person was asked.
+- `1`, `2` and so on press the numbered answers of a prompt, where they moved the camera.
+
+Open:
+- Never tried on a real phone or tablet, nor in Safari.
+- A tournament has no Horde or other variant.
+- Two at one computer are two: a third can't join them there, and the two can't sit at a table online.
+- Names in the log, in lists and in the deck builder stay English in any language, and so does rules text beside a card.
+
 ## Twelve things to play (2026-12-31) — shipped, with residuals
 
 "Let's add a few more features first." Still protocol 13, which no release speaks yet.
@@ -540,7 +579,7 @@ stand-in.
    whatever the set's were. Against bots and at a table online.
 2. **Look back at your draft** ✅ (`look_back.rs`): every pick with its pack, what was taken, what the bot would have, and what
    came around again. From the draft's page, its deck screen, and the deck builder at a table online.
-3. **Drafts for two** ✅ (`duel_draft.rs`, client `systems/draft/duel.rs`): Winston and Grid, against a bot or online.
+3. **Drafts for two** ✅ (`turn_draft.rs`, client `systems/draft/turns.rs`): Winston and Grid, against a bot or online.
 4. **Daily Draft** ✅ (`daily.rs` in both crates): the date alone makes the set and the packs. A report is a code; whoever reads
    it drafts the same packs again to see the picks. Nothing goes over a server.
 5. **Adventure** ✅ (`adventure.rs` in both crates): five places of four, each with a face, a color pair, a taste in cards and a
@@ -564,7 +603,6 @@ Open:
   had of those is named as it is taken over.
 - What a game's record is judged by is a sample of games played on, so a small mistake can be missed or a close choice be
   called one: only what cost a good part of the chances is kept.
-- An adventure's match is a single game, and there is one adventure at a time.
 - A set the catalog has too little of isn't in the list of sets.
 
 ## Sessions to come back to (2026-12-30) — shipped, with residuals

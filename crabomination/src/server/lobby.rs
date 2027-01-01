@@ -29,12 +29,14 @@ use web_time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::bracket;
+use crate::characters::{self, Character};
 use crate::deck_odds::{self, duel_score};
-use crate::duel_draft::DraftStyle;
+use crate::turn_draft::DraftStyle;
 use crate::format::CommanderKind;
 use crate::fra_mode::SealedSet;
 use crate::game::GameState;
 use crate::is_universes_beyond;
+use crate::jumpstart;
 use crate::look::Look;
 use crate::net::{
     BotKind, ClientMsg, CubeInfo, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, Odds, SeatBracket,
@@ -172,6 +174,8 @@ pub fn build_bot(kind: BotKind, state: &GameState, format: LobbyFormat) -> Box<d
 /// [`build_bot`] with an explicit [`SearchBudget`]: a client volunteering a
 /// seat (`bot_runner`) passes its own machine's.
 pub fn build_bot_with(kind: BotKind, state: &GameState, format: LobbyFormat, budget: SearchBudget) -> Box<dyn super::Bot> {
+    // The search knows neither what a Horde does nor what Momir makes.
+    let kind = if state.horde.is_some() || format == LobbyFormat::Momir { BotKind::Heuristic } else { kind };
     bot_for(kind, state.players.len(), crate::fra_mode::is_fra_game(state), format, budget)
 }
 
@@ -335,6 +339,8 @@ enum Stock {
     Sixty(Vec<&'static StockDeck>),
     /// By seat, one power-balanced field.
     Pod(Vec<StockPod>),
+    /// By seat, two packs of Jumpstart.
+    Packs(Vec<[usize; 2]>),
 }
 
 /// A deck with commanders for a seat whose player brings none.
@@ -362,17 +368,18 @@ impl StockPod {
 }
 
 impl Stock {
-    /// The Commander deck of `seat`.
-    fn pod(&self, seat: usize) -> Option<&StockPod> {
+    fn sixty(&self, seat: usize) -> Option<&'static StockDeck> {
         match self {
-            Stock::Pod(field) => field.get(seat),
+            Stock::Sixty(decks) => decks.get(seat).copied(),
             _ => None,
         }
     }
 
-    fn sixty(&self, seat: usize) -> Option<&'static StockDeck> {
+    /// What everyone may know the deck of `seat` as.
+    fn name(&self, seat: usize) -> Option<Cow<'_, str>> {
         match self {
-            Stock::Sixty(decks) => decks.get(seat).copied(),
+            Stock::Pod(field) => field.get(seat).map(|deck| Cow::Borrowed(&*deck.name)),
+            Stock::Packs(packs) => packs.get(seat).map(|two| jumpstart::name(*two).into()),
             _ => None,
         }
     }
@@ -404,6 +411,10 @@ fn build_lobby_state(format: LobbyFormat, cube: Option<&OwnCube>, settings: Tabl
         }
         LobbyFormat::Cube => (crate::cube::build_cube_state_for(seats), Stock::Dealt),
         LobbyFormat::Sos => (crate::sos_mode::build_sos_state_for(seats), Stock::Dealt),
+        LobbyFormat::Momir => (crate::momir::deal(seats, !settings.no_universes_beyond), Stock::Dealt),
+        LobbyFormat::Jumpstart => {
+            (undealt(seats), Stock::Packs((0..seats).map(|_| jumpstart::any(&mut rand::rng())).collect()))
+        }
         LobbyFormat::Commander if settings.kind != CommanderKind::Commander => {
             let mut rng = rand::rng();
             let mut deal = || loop {
@@ -498,6 +509,8 @@ struct LobbyDeck {
     /// The commander name(s), " + "-joined, which everyone in the lobby sees;
     /// or what its player calls it, which only they do.
     label: String,
+    /// The two of Jumpstart that it is.
+    packs: Option<[usize; 2]>,
 }
 
 impl LobbyDeck {
@@ -510,7 +523,7 @@ impl LobbyDeck {
                 let errs: Vec<String> = own.iter().map(|e| e.to_string()).chain(generic.iter().map(|e| e.to_string())).collect();
                 return Some(crate::format::error_summary(&errs, 3));
             }
-        } else {
+        } else if self.packs.is_none() {
             let [main, sideboard] = [&self.main, &self.side].map(|cards| cards.iter().map(|f| f()).collect());
             let deck = crate::format::Deck { main, sideboard, ..Default::default() };
             if let Err(mut errs) = crate::format::validate_full_deck(&deck, settings.cards.format()) {
@@ -547,7 +560,7 @@ const THEIR_OWN_DECK: &str = "Their own deck";
 /// doesn't: any problem with the list, in brief. No list is a stock deck.
 /// `name`: what the player calls it.
 fn read_deck(format: LobbyFormat, settings: TableSettings, text: &str, name: &str) -> Result<Option<LobbyDeck>, String> {
-    if !matches!(format, LobbyFormat::Commander | LobbyFormat::Constructed) {
+    if !matches!(format, LobbyFormat::Commander | LobbyFormat::Constructed | LobbyFormat::Jumpstart) {
         return Err(format!("a {} game deals everyone's decks: there's no bringing your own", format.label()));
     }
     if text.len() > MAX_DECKLIST_BYTES {
@@ -567,10 +580,14 @@ fn read_deck(format: LobbyFormat, settings: TableSettings, text: &str, name: &st
     let deck = if format == LobbyFormat::Commander {
         let list = parsed.command_list(settings.kind).map_err(|errs| crate::format::error_summary(&errs, 3))?;
         let label = list.commanders.iter().map(|f| f().name).collect::<Vec<_>>().join(" + ");
-        LobbyDeck { commanders: list.commanders, main: list.main, side: Vec::new(), label }
+        LobbyDeck { commanders: list.commanders, main: list.main, side: Vec::new(), label, packs: None }
+    } else if format == LobbyFormat::Jumpstart {
+        let packs = jumpstart::packs_of(&parsed.main).ok_or("a deck of Jumpstart is two of its packs, as they are")?;
+        let (main, label) = (parsed.main, jumpstart::name(packs));
+        LobbyDeck { commanders: Vec::new(), main, side: Vec::new(), label, packs: Some(packs) }
     } else {
         let label = super::sanitize_name(name, 40).unwrap_or_else(|| "your own deck".into());
-        LobbyDeck { commanders: Vec::new(), main: parsed.main, side: parsed.sideboard, label }
+        LobbyDeck { commanders: Vec::new(), main: parsed.main, side: parsed.sideboard, label, packs: None }
     };
     match deck.banned(settings) {
         Some(why) => Err(why),
@@ -759,6 +776,13 @@ impl Lobby {
             })
             .collect()
     }
+    /// Who a bot in a seat is. A table's code tells, so that it is the same one for
+    /// as long as there is the table, wherever that is kept.
+    fn bot_at(&self, seat: usize) -> &'static Character {
+        let cast = characters::cast(self.code.bytes().fold(0, |seed, byte| seed.wrapping_mul(31).wrapping_add(byte.into())));
+        cast[seat % cast.len()]
+    }
+
     /// The lobby as `to` gets to see it: `None` for someone not in it.
     fn info(&self, policy: BotPolicy, looks: &HashMap<ConnId, Look>, to: Option<ConnId>) -> LobbyInfo {
         let member_names = self.member_names();
@@ -778,6 +802,7 @@ impl Lobby {
                         Slot::Human { name, .. } => Some(name.clone()),
                         _ => None,
                     }),
+                    name: self.bot_at(slot).name.into(),
                 }),
                 _ => None,
             })
@@ -792,7 +817,7 @@ impl Lobby {
             })
             .collect();
         let deck_label = |conn: ConnId, deck: &LobbyDeck| {
-            let public = self.format == LobbyFormat::Commander || to == Some(conn);
+            let public = matches!(self.format, LobbyFormat::Commander | LobbyFormat::Jumpstart) || to == Some(conn);
             if public { deck.label.clone() } else { THEIR_OWN_DECK.into() }
         };
         let host_name = member_names.first().cloned().unwrap_or_default();
@@ -956,6 +981,7 @@ impl Lobby {
             (Some(d), _) => Some(duel_score(d.main.iter().map(def))),
             (None, Stock::Pod(field)) => field.get(seat).map(|d| pod(&d.commanders, &d.main)),
             (None, Stock::Sixty(decks)) => decks.get(seat).map(|d| duel_score(d.main.iter().map(def))),
+            (None, Stock::Packs(packs)) => packs.get(seat).map(|two| duel_score(jumpstart::deck(*two).iter().map(def))),
             (None, Stock::Dealt) => {
                 Some(duel_score(self.state.players.get(seat)?.library.iter().map(|c| &**c.definition)))
             }
@@ -1074,6 +1100,13 @@ impl Lobby {
                 let mains: Vec<series::Cards> = self.brought().zip(decks).map(main).collect();
                 crate::draft::deal_limited(mains.iter().map(Vec::as_slice))
             }
+            Stock::Packs(packs) => {
+                let main = |(own, packs): (Option<&LobbyDeck>, &[usize; 2])| {
+                    own.map_or_else(|| jumpstart::deck(*packs), |deck| deck.main.clone())
+                };
+                let mains: Vec<_> = self.brought().zip(packs).map(main).collect();
+                jumpstart::deal(&mains)
+            }
             Stock::Pod(field) => {
                 let seats: Vec<crate::pod::SeatDeck<'_>> = self
                     .brought()
@@ -1100,12 +1133,11 @@ fn libraries(state: &GameState) -> Vec<series::Cards> {
     state.players.iter().map(cards).collect()
 }
 
-/// Each seat's in-game name: a human's display name, and "Bot N" for a
-/// bot — with its deck in a Commander pod ("Bot 1: Sigarda (GW)", the local
-/// pod's labels), where a bot seat always plays the lobby's field deck for
+/// Each seat's in-game name: a human's display name, and a bot's
+/// ([`Lobby::bot_at`]) — with its deck in a Commander pod ("Marn: Sigarda (GW)", the
+/// local pod's labels), where a bot seat always plays the lobby's field deck for
 /// that seat (`Lobby::take_state`, `Lobby::stock`).
 fn seat_names(lobby: &Lobby) -> Vec<String> {
-    let mut bots = 0;
     lobby
         .seats
         .iter()
@@ -1114,11 +1146,8 @@ fn seat_names(lobby: &Lobby) -> Vec<String> {
             Slot::Human { name, .. } => name.clone(),
             // Starting gave the held ones to bots.
             Slot::Bot { .. } | Slot::Held { .. } => {
-                bots += 1;
-                match lobby.stock.pod(i) {
-                    Some(deck) => format!("Bot {bots}: {}", deck.name),
-                    None => format!("Bot {bots}"),
-                }
+                let name = lobby.bot_at(i).name;
+                lobby.stock.name(i).map_or_else(|| name.into(), |deck| format!("{name}: {deck}"))
             }
         })
         .collect()
@@ -1142,7 +1171,7 @@ pub struct StartMatch {
     pub settings: TableSettings,
     pub state: GameState,
     pub seats: Vec<SeatSpec>,
-    /// One label per seat, in seat order: a human's display name or "Bot".
+    /// One label per seat, in seat order: a human's display name or a bot's.
     /// Surfaced to spectators in [`crate::net::SpectatableInfo`].
     pub seat_labels: Vec<String>,
     /// Who may run bots: a remote bot whose runner drops falls back to its
@@ -1621,14 +1650,23 @@ impl LobbyManager {
         let commander = format == LobbyFormat::Commander;
         let kind = if commander { asked.kind } else { CommanderKind::default() };
         let style = if draft { asked.style } else { DraftStyle::default() };
-        let tournament = asked.tournament && !commander;
+        let momir = format == LobbyFormat::Momir;
+        let tournament = asked.tournament && !commander && !momir;
         let fits = !tournament && (commander || asked.variant.for_limited());
-        let variant = if fits && (!style.is_duel() || asked.variant.for_two()) { asked.variant } else { Variant::None };
+        let limited = |variant: Variant| {
+            let (all, drafting) = (variant.limited_seats(), style.seats());
+            *all.start().max(drafting.start())..=*all.end().min(drafting.end())
+        };
+        // Some take more, or fewer, than can draft that way.
+        let fits = fits && (!style.takes_turns() || !limited(asked.variant).is_empty());
+        let variant = if fits { asked.variant } else { Variant::None };
         let sizes = match commander {
             true => variant.seats(),
-            false if style.is_duel() => 2..=2,
+            false if style.takes_turns() => limited(variant),
             false => variant.limited_seats(),
         };
+        // Whoever is on their own against a Horde needs no table for it.
+        let sizes = (*sizes.start()).max(2)..=*sizes.end();
         let usual = if commander { USUAL_POD.clamp(*sizes.start(), *sizes.end()) } else { *sizes.start() };
         let seats = match asked.seats.into() {
             // There are no other sizes, so the next one up.
@@ -1640,10 +1678,13 @@ impl LobbyManager {
             0 => usize::from(had).clamp(*sizes.start(), *sizes.end()),
             n => n.clamp(*sizes.start(), *sizes.end()),
         } as u8;
+        // More than can draft that way are in a pod.
+        let style = if style.seats().contains(&seats.into()) { style } else { DraftStyle::default() };
         let lead = match variant {
             Variant::Archenemy if asked.lead <= seats => asked.lead,
             Variant::Emperor => asked.lead.clamp(1, seats),
             Variant::TwoHeadedGiant => asked.lead.clamp(2, seats),
+            Variant::Horde if usize::from(asked.lead) <= variant.leads(0) => asked.lead,
             _ => 0,
         };
         // Under ten seconds nobody could read a card.
@@ -1651,7 +1692,8 @@ impl LobbyManager {
             0 => self.move_seconds,
             n => n.clamp(10, 3600),
         };
-        let best_of_three = asked.best_of_three && (tournament || !commander && seats == 2);
+        let duel = seats == 2 && !commander && !momir && variant != Variant::Horde;
+        let best_of_three = asked.best_of_three && (tournament || duel);
         let set = match asked.set {
             _ if !sealed => Default::default(),
             SealedSet::Printed(code) if crate::boosters::of(code).is_none() => Default::default(),
@@ -1663,7 +1705,7 @@ impl LobbyManager {
         let cards = if format == LobbyFormat::Constructed { asked.cards } else { Default::default() };
         // The other packs have none.
         let no_universes_beyond = asked.no_universes_beyond
-            && matches!(format, LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Cube);
+            && matches!(format, LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Cube | LobbyFormat::Momir);
         let max_bracket = match asked.max_bracket {
             _ if kind != CommanderKind::Commander || !commander => 0,
             1 => 2,
@@ -2828,7 +2870,7 @@ impl LobbyManager {
             self.conns.remove(&m);
             self.conn_cmd_times.remove(&m);
         }
-        let seats: Vec<SeatSpec> = lobby
+        let mut seats: Vec<SeatSpec> = lobby
             .seats
             .iter()
             .map(|s| match s {
@@ -2840,7 +2882,7 @@ impl LobbyManager {
             })
             .collect();
         let mut table = Table { kept: false, ..lobby.table() };
-        let seat_labels = seat_names(&lobby);
+        let mut seat_labels = seat_names(&lobby);
         let (format, settings) = (lobby.format, lobby.settings);
         let built = match lobby.draft.take() {
             Some(TableDraft::Built(built)) => Some(built.into_next_game()),
@@ -2868,10 +2910,15 @@ impl LobbyManager {
         };
         // Not before the match has put its decks by: the planes aren't theirs.
         let lead = match usize::from(settings.lead) {
-            0 => rand::RngExt::random_range(&mut rand::rng(), 0..state.players.len()),
-            seat => seat - 1,
+            0 => rand::RngExt::random_range(&mut rand::rng(), 0..settings.variant.leads(state.players.len())),
+            lead => lead - 1,
         };
         settings.variant.set_up(&mut state, lead);
+        // The Horde is nobody's at the table.
+        for player in &state.players[seats.len()..] {
+            seats.push(SeatSpec::Bot(BotKind::Heuristic));
+            seat_labels.push(player.name.clone());
+        }
         settings.house.set_up(&mut state);
         table.draft = built.map(TableDraft::Built);
         // The dealt state names its seats "Player N" (`demo::deal_pod`); the
@@ -2880,10 +2927,13 @@ impl LobbyManager {
             p.name = name.clone();
         }
         for (p, seat) in state.players.iter_mut().zip(&seats) {
-            if let SeatSpec::Human(conn) = seat
-                && let Some(look) = self.conn_look.remove(conn)
-            {
-                p.look = look;
+            match seat {
+                SeatSpec::Human(conn) => {
+                    if let Some(look) = self.conn_look.remove(conn) {
+                        p.look = look;
+                    }
+                }
+                _ => characters::dress(p),
             }
         }
         let keep_tokens = lobby.duel_of.is_some();
@@ -4380,12 +4430,14 @@ mod tests {
         let start = m.handle(ConnId(1), ClientMsg::StartLobby).start.expect("host start");
         let names: Vec<&str> = start.state.players.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names[0], "Alice");
-        // Each bot is named for its deck ("Bot N: <deck>"), and the dealt
+        // Each bot is someone else, with their face, and named for its deck too
+        // ("Marn: <deck>"), and the dealt
         // commanders are that deck's — the field is power-balanced and
         // random now, so the name is checked against what was dealt.
-        for (seat, bot) in [(1, 1), (2, 2), (3, 3)] {
-            let prefix = format!("Bot {bot}: ");
-            let deck_name = names[seat].strip_prefix(prefix.as_str()).expect("a bot names its deck");
+        for seat in 1..4 {
+            let (bot, deck_name) = names[seat].split_once(": ").expect("a bot names its deck");
+            assert_eq!(start.state.players[seat].look.portrait, characters::by_label(names[seat]).expect("someone").face);
+            assert!(names[..seat].iter().all(|other| !other.starts_with(bot)), "{names:?}");
             let deck = crate::pod::target_decks().into_iter().find(|d| d.name == deck_name).expect("a stock deck");
             let dealt: Vec<&str> = start.state.players[seat].command.iter().map(|c| c.definition.name).collect();
             let named: Vec<&str> = deck.commanders.iter().map(|f| f().name).collect();
@@ -4882,6 +4934,19 @@ mod tests {
             assert_eq!(settings.variant, Variant::Planechase);
             assert_eq!(state.face_up_planes().len(), 1, "{format:?}");
         }
+        // The Horde sits at the end, and nobody at the table is it.
+        for (lead, seats, commander) in [(2, 1, false), (9, 3, true)] {
+            let settings = TableSettings { lead, seats, best_of_three: true, ..of(Variant::Horde) };
+            let format = if commander { LobbyFormat::Commander } else { LobbyFormat::Jumpstart };
+            let info = create(&mut m, 1, format, settings);
+            assert_eq!((info.capacity, info.settings.best_of_three), (usize::from(seats).max(2), false));
+            let start = m.handle(ConnId(1), ClientMsg::StartLobby).start.expect("bots fill the seats");
+            m.register(ConnId(1));
+            let horde = start.state.horde.as_ref().unwrap();
+            assert!(lead > 5 || horde.army == crate::horde::Army::Goblins);
+            assert_eq!((horde.seat, start.seats.len(), start.table.seats.len()), (info.capacity, info.capacity + 1, info.capacity));
+            assert_eq!(start.seat_labels.last().unwrap(), "The Horde");
+        }
         for variant in [Variant::Archenemy, Variant::Emperor] {
             assert_eq!(game(&mut m, LobbyFormat::Constructed, of(variant)).0.variant, Variant::None);
         }
@@ -4909,6 +4974,29 @@ mod tests {
         create(&mut m, 1, LobbyFormat::Commander, of(Variant::Emperor));
         let info = info_for(&m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings: of(Variant::None) }), ConnId(1));
         assert_eq!((info.capacity, info.settings.seats), (6, 6));
+    }
+
+    /// Two packs make a deck of Jumpstart, which everyone may know; Momir takes none.
+    #[test]
+    fn packs_are_picked_and_momir_needs_no_deck() {
+        let mut m = LobbyManager::new();
+        m.register(ConnId(1));
+        let deck = |decklist: String| ClientMsg::SetLobbyDeck { decklist, name: "Mine".into() };
+        create(&mut m, 1, LobbyFormat::Jumpstart, TableSettings::default());
+        assert!(refused(&m.handle(ConnId(1), deck("40 Mountain".into()))));
+        let info = info_for(&m.handle(ConnId(1), deck(jumpstart::list([0, 18]))), ConnId(1));
+        assert_eq!(info.member_decks, [Some("Angels and Goblins".to_string())]);
+        let start = m.handle(ConnId(1), ClientMsg::StartLobby).start.unwrap();
+        assert!(characters::by_label(&start.seat_labels[1]).is_some() && start.seat_labels[1].contains(" and "));
+        let cards = |seat: usize| start.state.players[seat].library.iter().map(|c| c.definition.name).collect::<Vec<_>>();
+        assert!(cards(0).contains(&"Serra Angel") && cards(0).contains(&"Goblin Chieftain") && cards(1).len() == 40);
+
+        m.register(ConnId(1));
+        let info = create(&mut m, 1, LobbyFormat::Momir, TableSettings { best_of_three: true, seats: 3, ..Default::default() });
+        assert!(info.capacity == 3 && !info.settings.best_of_three);
+        assert!(refused(&m.handle(ConnId(1), deck("60 Mountain".into()))));
+        let start = m.handle(ConnId(1), ClientMsg::StartLobby).start.unwrap();
+        assert!(start.state.players.iter().all(|p| p.command.len() == 1 && p.library.len() == 60));
     }
 
     /// The other games with commanders are dealt their own decks and life, the
@@ -6014,7 +6102,7 @@ mod tests {
 
         // And starting works as ever.
         let start = m.handle(ConnId(11), ClientMsg::StartLobby).start.expect("host start");
-        assert_eq!(start.seat_labels.iter().filter(|l| l.starts_with("Bot")).count(), 1);
+        assert_eq!(start.seat_labels.iter().filter(|l| characters::by_label(l).is_some()).count(), 1);
     }
 
     /// Nobody has to wait for a player who doesn't come back, or gets into a
@@ -6430,7 +6518,7 @@ mod tests {
             find(c, &mut |m| matches!(m, ServerMsg::View(v) if v.players[1].name == "Bob" && v.players[1].look == his));
         };
         named(&c2);
-        find(&c1, &mut |m| matches!(m, ServerMsg::Notice { text } if text == "Bob takes over for Bot 1"));
+        find(&c1, &mut |m| matches!(m, ServerMsg::Notice { text } if text.starts_with("Bob takes over for ")));
         named(&c1);
 
         // Nobody else can, by its code either.

@@ -37,14 +37,14 @@ pub enum ChoiceLook {
 
 /// Spawn a button under `parent` that answers `key`'s decision with
 /// `answer`. A cost in `label` draws as mana pips.
-fn spawn_choice(
-    parent: &mut ChildSpawnerCommands,
+fn spawn_choice<'a>(
+    parent: &'a mut ChildSpawnerCommands,
     ui_fonts: &UiFonts,
     key: &DecisionKey,
     label: &str,
     answer: DecisionAnswer,
     look: ChoiceLook,
-) {
+) -> EntityCommands<'a> {
     let (bg, text) = match look {
         ChoiceLook::Primary => (theme::BUTTON_PRIMARY_BG, theme::TEXT_PRIMARY),
         ChoiceLook::Info => (theme::BUTTON_INFO_BG, theme::TEXT_PRIMARY),
@@ -52,22 +52,22 @@ fn spawn_choice(
         ChoiceLook::Quiet => (theme::BUTTON_TERTIARY_BG, theme::text_secondary()),
         ChoiceLook::Paint(bg, text) => (bg, text),
     };
-    parent
-        .spawn((
-            Button,
-            Node {
-                padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
-                border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            BackgroundColor(bg),
-            HoverTint::new(bg),
-            DecisionChoice { key: key.clone(), answer },
-        ))
-        .with_children(|b| {
-            crate::mana_text::spawn_text(b, ui_fonts, label, 14.0, text).insert(Pickable::IGNORE);
-        });
+    let mut button = parent.spawn((
+        Button,
+        Node {
+            padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
+            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(bg),
+        HoverTint::new(bg),
+        DecisionChoice { key: key.clone(), answer },
+    ));
+    button.with_children(|b| {
+        crate::mana_text::spawn_text(b, ui_fonts, label, 14.0, text).insert(Pickable::IGNORE);
+    });
+    button
 }
 
 /// A column of choices under a title, stretched to the panel's width.
@@ -174,7 +174,8 @@ pub(super) fn spawn_choose_trigger_mode_modal(
         title(p, ui_fonts, &format!("{heading} — choose one"));
         column(p, |c| {
             for idx in 0..num_modes {
-                spawn_choice(c, ui_fonts, key, &mode_label(idx, mode_texts), DecisionAnswer::Mode(idx), ChoiceLook::Primary);
+                spawn_choice(c, ui_fonts, key, &mode_label(idx, mode_texts), DecisionAnswer::Mode(idx), ChoiceLook::Primary)
+                    .insert(Numbered(idx + 1));
             }
         });
     });
@@ -315,7 +316,9 @@ pub(super) fn spawn_learn_modal(
                 }
             });
         }
-        column(p, |c| spawn_choice(c, ui_fonts, key, "Decline", learn(LearnChoice::Decline), ChoiceLook::Quiet));
+        column(p, |c| {
+            spawn_choice(c, ui_fonts, key, "Decline", learn(LearnChoice::Decline), ChoiceLook::Quiet);
+        });
     });
 }
 

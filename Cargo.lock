@@ -2679,6 +2679,7 @@ name = "crabomination_client"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "async-lock",
  "bevy",
  "crabomination",
  "crabomination_art",
@@ -2696,6 +2697,7 @@ dependencies = [
  "toml",
  "ureq",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "wayland-client",
  "web-sys",
  "winit",
@@ -2729,6 +2731,7 @@ version = "0.1.0"
 dependencies = [
  "crabomination",
  "mimalloc",
+ "rand 0.10.5",
  "serde_json",
 ]
 

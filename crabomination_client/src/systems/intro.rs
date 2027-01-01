@@ -62,6 +62,20 @@ pub fn tips(binds: &Keybinds) -> Vec<(String, String)> {
     ]
 }
 
+/// The tips for whoever plays with the fingers (`systems::touch`), who has no keys.
+fn touch_tips() -> Vec<(String, String)> {
+    [
+        ("Play a card", "Tap it to read it, and tap it again to play it, or drag it onto the table. Your playable cards glow green."),
+        ("Read a card", "Hold a finger on it for a big view. Two fingers together show its other ways to cast."),
+        ("Pass", "Next Turn and End Turn are by your hand. Tap a step under the turn (top left) to choose where the game stops for you."),
+        ("Attack", "In combat, tap your creatures, then the player or planeswalker they attack. Or drag them there."),
+        ("Stuck?", "Hint asks what the bot would do for you. Undo takes back your last action."),
+        ("Everything else", "Menu (top left) has Settings, with larger buttons if these are too small."),
+    ]
+    .map(|(title, body)| (title.into(), body.into()))
+    .into()
+}
+
 /// Show the panel on the first view of a first played game.
 pub fn show_intro_once(
     mut commands: Commands,
@@ -72,6 +86,7 @@ pub fn show_intro_once(
     existing: Query<(), With<IntroPanel>>,
     harness: Res<crate::layout_harness::HarnessArgs>,
     lesson: Res<crate::lesson::Lesson>,
+    fingers: Res<crate::systems::touch::Fingers>,
     mut shown: Local<bool>,
 ) {
     // A harness screenshot is of the board, not of the welcome.
@@ -123,7 +138,7 @@ pub fn show_intro_once(
             ))
             .with_children(|p| {
                 p.spawn((Text::new("Welcome to Crabomination"), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
-                for (title, body) in tips(&binds) {
+                for (title, body) in if fingers.in_use { touch_tips() } else { tips(&binds) } {
                     p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(2.0), ..default() }).with_children(|t| {
                         t.spawn((Text::new(title), tf(15.0), TextColor(theme::ACCENT_BLUE)));
                         t.spawn((Text::new(body), tf(13.0), TextColor(theme::text_body())));

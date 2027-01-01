@@ -360,6 +360,16 @@ pub fn ui_scale_for(logical: Vec2, percent: u16) -> f32 {
     wanted.min((logical / MIN_UI_VIEWPORT).min_element())
 }
 
+/// [`ui_scale_for`] on a small touch screen, held in the hand: everything as large as the
+/// table's own signs have room for, with this many `opponents`' lines above them. What
+/// needs more than that is made to fit while it is open (`systems::touch::fit_the_screen`),
+/// and the other screens scroll.
+pub fn touch_scale_for(logical: Vec2, percent: u16, opponents: usize) -> f32 {
+    let room = Vec2::new(960.0, 440.0 + 65.0 * opponents.saturating_sub(1) as f32).min(MIN_UI_VIEWPORT);
+    let wanted = if percent == 0 { 1.0 } else { f32::from(percent) / 100.0 };
+    wanted.min((logical / room).min_element()).max(ui_scale_for(logical, percent))
+}
+
 /// The world point `world`, seen through the main camera, as the `Val::Px`
 /// position of a UI node over it. `UiScale` multiplies every `Val::Px`, so a
 /// node placed at a viewport position — projected, or the cursor's —

@@ -9,8 +9,9 @@
 #                           # that may not be handed out (`pages.yml` does it)
 #
 # Output layout (web/dist/):
-#   index.html, icon.ico
+#   index.html, icon.ico, icon.png
 #   match.js                        a match against bots, in a worker
+#   touch.js, app.webmanifest       for phones and tablets
 #   crabomination_client.js         wasm-bindgen glue
 #   crabomination_client_bg.wasm    the game; for a site .wasm.zst, and
 #                                   unpack.wasm, which undoes that
@@ -63,7 +64,7 @@ mkdir -p $DIST
 rm -f $DIST/*.wasm $DIST/*.wasm.zst
 wasm-bindgen --target web --no-typescript --out-dir $DIST \
     "target/wasm32-unknown-unknown/$PROFILE/crabomination_client.wasm"
-cp web/index.html web/match.js packaging/icon.ico $DIST/
+cp web/{index.html,match.js,touch.js,app.webmanifest} packaging/icon.{ico,png} $DIST/
 
 if [[ -n $SITE ]]; then
     echo "==> what goes with it"

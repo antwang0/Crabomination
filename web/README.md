@@ -55,7 +55,27 @@ the quick gate for wasm-only code (`#[cfg(target_arch = "wasm32")]`
 branches never compile in a native check).
 
 Tried in Chrome and in Firefox 162 (2026-12-30), whole Commander games included;
-not in Safari, nor on a phone.
+not in Safari.
+
+## Phones and tablets
+
+The page can be played with the fingers (`crabomination_client/src/systems/touch.rs`):
+
+| | |
+|---|---|
+| Tap | Point and click. The first tap on a card in your hand lifts it to be read, the second plays it. |
+| Drag | Play a card, attack someone, or scroll a list |
+| Hold | See the card large |
+| Two fingers | The right button: a card's other ways to be played |
+
+It takes the whole screen on the first tap, and turns to landscape where the browser
+allows that (`touch.js`). The phone's keyboard comes up over whatever is written in.
+`app.webmanifest` is what "Add to Home Screen" makes an app of. The same gestures work
+on a touch screen in the native client.
+
+Tried in Chrome with a phone's size, density and touches simulated (2026-12-31), never
+on a real one. It needs WebGL 2 and, as on a computer, a good deal of memory: the
+program is 284 MB unpacked.
 
 ## Card art
 

@@ -187,6 +187,7 @@ impl LobbyManager {
                     self.conn_cmd_times.remove(&conn);
                 }
                 Slot::Bot { .. } | Slot::Held { .. } => {
+                    characters::dress(player);
                     let kind = match s {
                         Slot::Bot { kind, .. } if policy.server => *kind,
                         _ => BotKind::Heuristic,

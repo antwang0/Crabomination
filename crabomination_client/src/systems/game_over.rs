@@ -107,7 +107,7 @@ pub fn sync_game_over_modal(
     series: Option<Res<crate::series::Series>>,
     lesson: Res<crate::lesson::Lesson>,
     (binds, puzzle): (Res<crate::keybinds::Keybinds>, Res<crate::systems::puzzles::PuzzleRun>),
-    (run, foe): (crate::runs::Here, crate::adventure::Here),
+    (run, foe, shared): (crate::runs::Here, crate::adventure::Here, Option<Res<crate::shared_screen::SharedScreen>>),
     #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] (start, snapshot): StartedAs,
     mut commands: Commands,
 ) {
@@ -132,7 +132,7 @@ pub fn sync_game_over_modal(
     }
     let Some(cv) = view.0.as_ref() else { return };
     let standing = crate::series::before_this_game(series.as_deref(), &link).map(|before| before.after(winner));
-    let (title, subtitle_color, border_color) = outcome_line(cv, winner);
+    let (title, subtitle_color, border_color) = outcome_line(cv, winner, shared.is_some());
     // Build a one-line summary of every seat's final life total —
     // surfaced as a sub-subtitle so the player sees "how close" the
     // result was. Format: "You: 1 life — Opp: -3 life" (your seat
@@ -491,8 +491,9 @@ pub fn sync_game_over_modal(
 }
 
 /// The result in words, the colour it is said in, and the modal's frame: the
-/// viewer's own win or loss, or only who won, to someone who was watching.
-fn outcome_line(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (String, Color, Color) {
+/// viewer's own win or loss, or only who won, to someone who was watching or where
+/// `both_sides` look at it.
+fn outcome_line(cv: &crabomination::net::ClientView, winner: Option<usize>, both_sides: bool) -> (String, Color, Color) {
     let Some(seat) = winner else {
         return ("Draw.".to_string(), theme::ACCENT_GOLD, theme::ACCENT_GOLD);
     };
@@ -506,7 +507,7 @@ fn outcome_line(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (
             format!("{} and {} win.", several.join(", "), short_name(&last.name))
         }
     };
-    if crate::systems::watching::is_watching(cv) {
+    if both_sides || crate::systems::watching::is_watching(cv) {
         (won, theme::ACCENT_GOLD, theme::ACCENT_GOLD)
     } else if cv.same_team(seat, cv.your_seat) {
         // CR 810.8a — a teammate's win is yours.
@@ -806,11 +807,11 @@ mod tests {
         let state = crabomination::demo::build_demo_state_seeded(7);
         let mut cv = crabomination::server::view::project(&state, 0);
         let name = cv.players[1].name.clone();
-        assert!(outcome_line(&cv, Some(0)).0.starts_with("Victory!"));
-        assert_eq!(outcome_line(&cv, Some(1)).0, format!("Defeat. {name} wins."));
+        assert!(outcome_line(&cv, Some(0), false).0.starts_with("Victory!"));
+        assert_eq!(outcome_line(&cv, Some(1), false).0, format!("Defeat. {name} wins."));
         cv.your_seat = crabomination::net::SPECTATOR_SEAT;
-        assert_eq!(outcome_line(&cv, Some(1)), (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD));
-        assert_eq!(outcome_line(&cv, None).0, "Draw.");
+        assert_eq!(outcome_line(&cv, Some(1), false), (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD));
+        assert_eq!(outcome_line(&cv, None, false).0, "Draw.");
 
         // A teammate's win is the viewer's too (CR 810.8a).
         let pod = crabomination::demo::build_commander_state_seeded(7);
@@ -822,8 +823,8 @@ mod tests {
             p.name = name.into();
             p.placement = Some(if p.team == 0 { 3 } else { 1 });
         }
-        assert_eq!(outcome_line(&cv, Some(1)).0, "Victory! Ann and Bob win.");
-        assert_eq!(outcome_line(&cv, Some(2)).0, "Defeat. Bot 1 and Bot 2 win.");
+        assert_eq!(outcome_line(&cv, Some(1), false).0, "Victory! Ann and Bob win.");
+        assert_eq!(outcome_line(&cv, Some(2), false).0, "Defeat. Bot 1 and Bot 2 win.");
         // "You finished 3rd of 4" is no way to say so.
         assert_eq!(crate::systems::eliminated::placing_line(&cv), None);
         assert!(pod_standings(&cv)[0].0.starts_with("Bot 1: Krark (R) — "));

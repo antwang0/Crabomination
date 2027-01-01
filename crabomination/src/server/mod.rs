@@ -167,6 +167,7 @@ mod upkeep_recursion;
 mod graveyard_to_top;
 mod regrowth_sink;
 mod put_from_hand;
+mod in_character;
 mod land_ramp;
 mod loyalty_crew;
 mod untap_ramp;
@@ -914,7 +915,7 @@ async fn play(
                     b.push_seat_flags(p);
                 }
                 seat_tx.push(None);
-                bots.push(Some(b));
+                bots.push(Some(in_character::in_character(b, &state.players[i].name)));
             }
             SeatOccupant::RemoteBot(b) => {
                 if let Some(p) = state.players.get_mut(i) {
@@ -922,7 +923,7 @@ async fn play(
                 }
                 remote[i] = Some(b.handle());
                 seat_tx.push(None);
-                bots.push(Some(Box::new(b)));
+                bots.push(Some(in_character::in_character(Box::new(b), &state.players[i].name)));
             }
         }
     }
@@ -1060,7 +1061,7 @@ async fn play(
             )
             .await
         {
-            broadcast_match_over(&state, seat_tx, spectator_tx);
+            broadcast_match_over(&state, &mut bots, seat_tx, spectator_tx);
             return capture_outcome(&state);
         }
         // A bot that plays for someone leaves nobody waiting: not on a choice
@@ -1076,7 +1077,7 @@ async fn play(
                 last_progress_at = Instant::now();
                 publish_snapshot(&state, &snapshot_sink);
                 if state.is_game_over() {
-                    broadcast_match_over(&state, seat_tx, spectator_tx);
+                    broadcast_match_over(&state, &mut bots, seat_tx, spectator_tx);
                     return capture_outcome(&state);
                 }
                 continue;
@@ -1157,7 +1158,7 @@ async fn play(
             }
             if let Some(seat) = chairs.time_up(now) {
                 if concede_dropped_seat(&mut state, seat, "didn't reconnect", seat_tx, spectator_tx) {
-                    broadcast_match_over(&state, seat_tx, spectator_tx);
+                    broadcast_match_over(&state, &mut bots, seat_tx, spectator_tx);
                     return capture_outcome(&state);
                 }
                 publish_snapshot(&state, &snapshot_sink);
@@ -1295,7 +1296,7 @@ async fn play(
                     let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
                     broadcast_update(&state, &wire, seat_tx, spectator_tx);
                     if state.is_game_over() {
-                        broadcast_match_over(&state, seat_tx, spectator_tx);
+                        broadcast_match_over(&state, &mut bots, seat_tx, spectator_tx);
                         return capture_outcome(&state);
                     }
                     continue;
@@ -1385,7 +1386,7 @@ async fn play(
                             publish_snapshot(&state, &snapshot_sink);
                         }
                         if state.is_game_over() {
-                            broadcast_match_over(&state, seat_tx, spectator_tx);
+                            broadcast_match_over(&state, &mut bots, seat_tx, spectator_tx);
                             return capture_outcome(&state);
                         }
                         continue;
@@ -1470,7 +1471,7 @@ async fn play(
                         );
                     } else if in_game && connected_humans > 0 {
                         if concede_dropped_seat(&mut state, seat, "disconnected", seat_tx, spectator_tx) {
-                            broadcast_match_over(&state, seat_tx, spectator_tx);
+                            broadcast_match_over(&state, &mut bots, seat_tx, spectator_tx);
                             return capture_outcome(&state);
                         }
                         publish_snapshot(&state, &snapshot_sink);
@@ -1702,7 +1703,7 @@ async fn play(
                     publish_snapshot(&state, &snapshot_sink);
                 }
                 if state.is_game_over() {
-                    broadcast_match_over(&state, seat_tx, spectator_tx);
+                    broadcast_match_over(&state, &mut bots, seat_tx, spectator_tx);
                     return capture_outcome(&state);
                 }
             }
@@ -2144,10 +2145,11 @@ async fn drive_bots(
 ) -> bool {
     let mut budget: usize = BOT_TICK_BUDGET;
     let mut budget_turn = state.turn_number;
+    let_bots_talk(state, bots, seat_tx, spectator_tx);
     loop {
         let mut any_acted = false;
-        for (seat, slot) in bots.iter_mut().enumerate() {
-            let Some(bot) = slot.as_mut() else { continue };
+        for seat in 0..bots.len() {
+            let Some(bot) = bots[seat].as_mut() else { continue };
             // The same position gets the same reply: a take-back can't
             // fish for a better one (`undo::pin_bot`).
             let pinned = undo::pin_bot(state, seat);
@@ -2179,6 +2181,7 @@ async fn drive_bots(
                 if state.is_game_over() {
                     return true;
                 }
+                let_bots_talk(state, bots, seat_tx, spectator_tx);
                 any_acted = true;
                 steps::breathe().await;
             }
@@ -2274,18 +2277,29 @@ fn report_deadlock(state: &GameState, elapsed: Duration) -> ! {
     );
 }
 
-fn broadcast_match_over(
+/// Whatever the bots have to say about what just happened (`in_character`).
+fn let_bots_talk(
     state: &GameState,
+    bots: &mut [Option<Box<dyn Bot>>],
     seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
     spectator_tx: &[mpsc::Sender<ServerMsg>],
 ) {
-    let winner = state.game_over.unwrap_or(None);
-    for tx in seat_tx.iter().flatten() {
-        let _ = tx.send(ServerMsg::MatchOver { winner });
+    for (seat, bot) in bots.iter_mut().enumerate() {
+        if let Some(text) = bot.as_mut().and_then(|bot| bot.says(state, seat)) {
+            let name = state.players[seat].name.clone();
+            send_to_all(ServerMsg::Chat { seat, name, text: text.into() }, seat_tx, spectator_tx);
+        }
     }
-    for tx in spectator_tx {
-        let _ = tx.send(ServerMsg::MatchOver { winner });
-    }
+}
+
+fn broadcast_match_over(
+    state: &GameState,
+    bots: &mut [Option<Box<dyn Bot>>],
+    seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
+    spectator_tx: &[mpsc::Sender<ServerMsg>],
+) {
+    let_bots_talk(state, bots, seat_tx, spectator_tx);
+    send_to_all(ServerMsg::MatchOver { winner: state.game_over.unwrap_or(None) }, seat_tx, spectator_tx);
 }
 
 /// A line of table news (a seat dropped, came back) for every human seat and

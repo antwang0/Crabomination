@@ -166,6 +166,10 @@ pub struct LoyaltyCopyGrant {
 /// theirs on `is_empty()`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PlayerCold {
+    /// So many more cards in the first hand than usual, by the match's own rules
+    /// (`crate::adventure::Twist::Cards`).
+    #[serde(default)]
+    pub starting_hand_bonus: u32,
     /// Spells cast this game from outside the starting deck: conjured, or
     /// another player's (`Value::SpellsCastFromOutsideDeck`).
     #[serde(default)]

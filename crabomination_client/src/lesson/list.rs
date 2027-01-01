@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use super::Kind;
 use crate::colors::Tone;
+use crate::deck_builder::ToBuild;
 use crate::menu::{AppState, MatchFormat, NetMode, PendingNetMode};
 use crate::theme::{self, HoverTint, UiFonts};
 use crate::ui_button::{Button, Interaction};
@@ -63,6 +64,8 @@ pub enum ListButton {
     Open,
     Close,
     Take(Kind),
+    /// Opening hands of the player's own deck, and whether to keep them.
+    Hands,
 }
 
 #[derive(Component)]
@@ -78,6 +81,7 @@ fn press_list(
     mut open: ResMut<LessonsOpen>,
     mut pending: ResMut<PendingNetMode>,
     mut next_state: ResMut<NextState<AppState>>,
+    mut to_build: ResMut<ToBuild>,
 ) {
     let pressed = buttons.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, button)| *button);
     let close = open.0 && keyboard.just_pressed(KeyCode::Escape);
@@ -87,6 +91,11 @@ fn press_list(
         Some(ListButton::Take(kind)) => {
             open.0 = false;
             take(kind, &mut pending, &mut next_state);
+        }
+        Some(ListButton::Hands) => {
+            open.0 = false;
+            *to_build = ToBuild::Hands;
+            next_state.set(AppState::DeckBuilder);
         }
         None => {}
     }
@@ -158,6 +167,18 @@ fn sync_list(
                     lesson_row(list, f, i + 1, kind, taken.has(kind), next == Some(kind));
                 }
             });
+            // Bots play in the background there, which a browser has no thread for.
+            if cfg!(not(target_arch = "wasm32")) {
+                let row = Node { flex_shrink: 0.0, align_items: AlignItems::Center, ..ui::row(14.0) };
+                p.spawn(row).with_children(|r| {
+                    r.spawn(Node { flex_grow: 1.0, flex_shrink: 1.0, ..column(2.0) }).with_children(|c| {
+                        c.spawn(text(f, "Keep or mulligan?", 16.0, theme::TEXT_PRIMARY));
+                        let about = "Opening hands of your own deck. Bots play each on both ways, and tell which wins more.";
+                        c.spawn(note(f, about));
+                    });
+                    button(r, f, "Practise", Look::Plain, ListButton::Hands);
+                });
+            }
             let foot = Node { justify_content: JustifyContent::Center, flex_shrink: 0.0, ..default() };
             p.spawn(foot).with_children(|r| {
                 button(r, f, "Close (Esc)", Look::Plain, ListButton::Close);

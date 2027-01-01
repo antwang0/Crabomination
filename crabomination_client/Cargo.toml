@@ -94,6 +94,9 @@ wayland-client = { version = "0.31", default-features = false, features = ["syst
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
 js-sys = "0.3"
+wasm-bindgen-futures = "0.4"
+# One question to Scryfall at a time (`scryfall::printed`).
+async-lock = "3.5"
 web-sys = { version = "0.3", features = [
     "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "ErrorEvent",
     "Window", "Document", "Storage", "Location",

@@ -1134,7 +1134,7 @@ fn modal_modes_render_nonempty_short_text() {
 /// NameOpponentCastLock previously rendered blank in the client modal).
 #[test]
 fn new_modal_cards_render_nonempty_mode_text() {
-    use crabomination::effect::Effect;
+    use crabomination::effect::{Effect, Selector, Value};
     for card in [catalog::mercurial_transformation(), catalog::academic_probation()] {
         let Effect::ChooseMode(modes) = &card.effect else {
             panic!("{} should be a ChooseMode", card.name);
@@ -1144,6 +1144,9 @@ fn new_modal_cards_render_nonempty_mode_text() {
                 "{} mode rendered empty: {m:?}", card.name);
         }
     }
+    // What a shockland asks as it enters (CR 614.12).
+    let shock = [Effect::LoseLife { who: Selector::You, amount: Value::Const(2) }, Effect::SourceEntersTapped];
+    assert_eq!(shock.map(|m| m.effect_short_text()), ["lose 2 life", "it enters tapped"]);
 }
 
 #[test]

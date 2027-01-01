@@ -1,17 +1,18 @@
-//! The adventure ([`AppState::Adventure`]): a small collection of cards, the road with
-//! the people who are met along it (`crabomination::adventure`), and the packs that
-//! beating them brings. It is saved as it goes.
+//! The adventure ([`AppState::Adventure`]): a small collection of cards, the roads with
+//! the people who are met along them (`crabomination::adventure`), and the packs that
+//! beating them brings. It is saved as it goes, and there can be several of them.
 //!
-//! A match is one against a bot like any other, with the opponent's deck, face, life
-//! and strength in place of what the menu has. How it went is written down before the
-//! end screen comes up, which leads back to the road.
+//! A match is one against a bot like any other, with the opponent's deck, face, life,
+//! rules and strength in place of what the menu has. How it went is written down before
+//! the end screen comes up, which leads back to the road.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use crabomination::adventure::{self, Foe, Journey, PLACES, STARTS, Skill};
+use crabomination::adventure::{self, Foe, Journey, PLACES, ROADS, STARTS, Skill, Twist, is_boss, road_of};
 use crabomination::boosters::{self, SetCode};
 use crabomination::cube::card_def;
 use crabomination::mana::ColorSet;
+use serde::{Deserialize, Serialize};
 
 use crate::deck_builder::ToBuild;
 use crate::deck_import::import_deck;
@@ -21,18 +22,29 @@ use crate::net_plugin::CurrentView;
 use crate::systems::modal_keys::StartHere;
 use crate::theme::{self, UiFonts};
 use crate::ui_button::Interaction;
-use crate::ui_kit::{Look, body, button, card, column, count, heading, note, row, text, with_node};
+use crate::series::Series;
+use crate::ui_kit::{Look, body, button, card as ui_card, column, count, heading, note, row, text, with_node};
 
-/// Where it is kept (`crate::storage`).
-const KEY: &str = "adventure";
+/// Where they are kept (`crate::storage`).
+const KEY: &str = "adventures";
+/// Where the only one was, before there could be more.
+const OLD_KEY: &str = "adventure";
 
 /// What its games are played as.
 pub(crate) const FORMAT: MatchFormat = MatchFormat::Sealed;
 
+/// All that were begun, and which of them it is.
+#[derive(Default, Serialize, Deserialize)]
+struct Shelf {
+    all: Vec<Journey>,
+    now: usize,
+}
+
 #[derive(Resource, Default)]
 pub(crate) struct Adventure {
-    /// `None` before one was begun.
-    pub(crate) journey: Option<Journey>,
+    shelf: Shelf,
+    /// Another one is to be picked, or begun.
+    choosing: bool,
     /// Which place is looked at, and who there.
     place: usize,
     foe: usize,
@@ -59,29 +71,53 @@ struct Card {
 
 impl Adventure {
     fn read(&mut self) {
-        self.journey = crate::storage::load_json(KEY).or(self.journey.take());
+        if let Some(shelf) = crate::storage::load_json(KEY) {
+            self.shelf = shelf;
+        } else if let Some(only) = crate::storage::load_json::<Journey>(OLD_KEY).filter(|_| self.shelf.all.is_empty()) {
+            self.shelf.all.push(only);
+        }
     }
 
-    /// Change it, and write it down.
-    pub(crate) fn change(&mut self, change: impl FnOnce(&mut Journey)) {
-        let Some(journey) = &mut self.journey else { return };
-        change(journey);
-        if let Ok(json) = serde_json::to_string(journey) {
+    fn write(&self) {
+        if let Ok(json) = serde_json::to_string(&self.shelf) {
             crate::storage::save(KEY, &json);
         }
     }
 
+    /// The one that goes on. `None` before one was begun.
+    pub(crate) fn journey(&self) -> Option<&Journey> {
+        self.shelf.all.get(self.shelf.now)
+    }
+
+    /// Change it, and write it down.
+    pub(crate) fn change(&mut self, change: impl FnOnce(&mut Journey)) {
+        let Some(journey) = self.shelf.all.get_mut(self.shelf.now) else { return };
+        change(journey);
+        self.write();
+    }
+
+    /// Go on with the one that a match is of.
+    fn turn_to(&mut self, id: u64) {
+        self.read();
+        if let Some(at) = self.shelf.all.iter().position(|journey| journey.id() == id) {
+            self.shelf.now = at;
+        }
+    }
+
     fn begin(&mut self, journey: Journey) {
-        *self = Adventure { journey: Some(journey), ..default() };
-        self.change(|_| ());
+        let mut shelf = std::mem::take(&mut self.shelf);
+        shelf.now = shelf.all.len();
+        shelf.all.push(journey);
+        *self = Adventure { shelf, ..default() };
+        self.write();
         self.look_ahead();
     }
 
-    /// Show the farthest place, and who is to be played next there.
+    /// Show who is to be played next, and where.
     fn look_ahead(&mut self) {
-        let Some(journey) = &self.journey else { return };
-        self.place = journey.place();
-        self.foe = PLACES[self.place].foes.iter().position(|foe| !journey.has_beaten(foe)).unwrap_or(0);
+        if let Some(journey) = self.journey() {
+            (self.place, self.foe) = journey.next();
+        }
     }
 
     fn open_pack(&mut self) {
@@ -99,10 +135,7 @@ impl Adventure {
 
     /// The decks for a match with that one, or why there can't be one.
     fn meet(&self, at: (usize, usize)) -> Result<DraftedDecks, String> {
-        let journey = self.journey.as_ref().ok_or("there is no adventure")?;
-        if !journey.is_met(at) {
-            return Err("nobody plays you there yet".into());
-        }
+        let journey = self.journey().ok_or("there is no adventure")?;
         let yours = playable(journey)?;
         let foe = adventure::foe(at);
         let seat = DraftedSeat { label: foe.name.into(), deck: journey.deck_of(at), notes: default() };
@@ -113,7 +146,7 @@ impl Adventure {
             notes: default(),
             others: vec![seat],
             run: None,
-            foe: Some(foe.id),
+            foe: Some((foe.id, journey.id())),
         })
     }
 }
@@ -135,13 +168,6 @@ pub(crate) fn foe_of(id: &str) -> Option<&'static Foe> {
     adventure::find(id).map(adventure::foe)
 }
 
-/// The rest of what makes a game one with `foe`: their face and their life.
-pub(crate) fn seat(foe: &Foe, state: &mut crabomination::game::GameState) {
-    let theirs = &mut state.players[1];
-    theirs.look.portrait = foe.face.into();
-    (theirs.life, theirs.starting_life, theirs.life_at_turn_start) = (foe.life, foe.life, foe.life);
-}
-
 // ── While a match of it is played ────────────────────────────────────────────
 
 /// The match on the table is with this one.
@@ -154,11 +180,11 @@ pub(crate) struct AtFoe {
 
 /// The match on the table has just been started, or gone on with.
 pub(crate) fn sit_down(world: &mut World) {
-    let id = world.get_resource::<MatchStart>().and_then(MatchStart::foe);
-    match id.and_then(adventure::find) {
-        Some(at) => {
+    let foe = world.get_resource::<MatchStart>().and_then(MatchStart::foe);
+    match foe.and_then(|(id, journey)| Some((adventure::find(id)?, journey))) {
+        Some((at, journey)) => {
             if let Some(mut adventure) = world.get_resource_mut::<Adventure>() {
-                adventure.read();
+                adventure.turn_to(journey);
             }
             world.insert_resource(AtFoe { at, before: None });
         }
@@ -167,12 +193,21 @@ pub(crate) fn sit_down(world: &mut World) {
 }
 
 /// Before the end screen, which tells what it brought. A draw is nobody's.
-pub(crate) fn follow_match(view: Res<CurrentView>, at: Option<ResMut<AtFoe>>, mut adventure: ResMut<Adventure>) {
+pub(crate) fn follow_match(
+    view: Res<CurrentView>,
+    series: Option<Res<Series>>,
+    at: Option<ResMut<AtFoe>>,
+    mut adventure: ResMut<Adventure>,
+) {
     let (Some(mut at), Some(cv)) = (at, view.0.as_ref().filter(|cv| !cv.read_only)) else { return };
-    let won = cv.game_over.flatten().map(|winner| cv.same_team(winner, cv.your_seat));
+    let winner = match &series {
+        Some(series) => series.winner(),
+        None => cv.game_over.flatten(),
+    };
+    let won = winner.map(|winner| cv.same_team(winner, cv.your_seat));
     match won {
         Some(won) if at.before.is_none() => {
-            at.before = adventure.journey.clone();
+            at.before = adventure.journey().cloned();
             let with = at.at;
             adventure.change(|journey| journey.played(with, won));
         }
@@ -216,16 +251,14 @@ pub(crate) fn go_on(p: &mut ChildSpawnerCommands, f: &UiFonts, here: &Here, winn
         p.spawn(text(f, format!("“{said}”"), 16.0, theme::ACCENT_GOLD));
         p.spawn(note(f, foe.name));
     });
-    let packs = adventure.journey.as_ref().map_or(0, |journey| journey.packs.len());
+    let packs = adventure.journey().map_or(0, |journey| journey.packs.len());
     if winner == Some(true) {
         let was_new = at.before.as_ref().is_some_and(|before| !before.has_beaten(foe));
         let won = at.before.as_ref().map_or(0, |before| before.prize(at.at));
         p.spawn(body(f, format!("You won {}.", count(won, "pack"))));
-        let boss = at.at.1 + 1 == PLACES[at.at.0].foes.len();
-        match PLACES.get(at.at.0 + 1) {
-            Some(next) if was_new && boss => _ = p.spawn(body(f, format!("The way to {} is open.", next.name))),
-            None if was_new && boss => _ = p.spawn(body(f, "You have come to the end of the road, and won.")),
-            _ => {}
+        let road = road_of(at.at.0);
+        if was_new && adventure.journey().is_some_and(|journey| journey.is_over(road)) {
+            p.spawn(body(f, format!("That was everybody on {}. What a road!", ROADS[road].name)));
         }
     }
     p.spawn(row(14.0)).with_children(|r| {
@@ -259,13 +292,19 @@ struct Page;
 enum Act {
     /// Set out with one of the [`STARTS`].
     Begin(usize),
+    /// Go on with another one.
+    TurnTo(usize),
+    /// See them all.
+    Others,
+    /// Back from there.
+    Road,
     Place(usize),
     Foe(usize),
     Play,
     ChangeDeck,
     OpenPack,
     ClosePack,
-    StartOver,
+    GiveUp,
     ToMenu,
 }
 
@@ -290,8 +329,8 @@ fn open(buttons: Query<&Interaction, (Changed<Interaction>, With<AdventureButton
 }
 
 fn enter(mut adventure: ResMut<Adventure>) {
-    let (journey, opening) = (adventure.journey.take(), adventure.opening);
-    *adventure = Adventure { journey, ..default() };
+    let (shelf, opening) = (std::mem::take(&mut adventure.shelf), adventure.opening);
+    *adventure = Adventure { shelf, ..default() };
     adventure.read();
     adventure.look_ahead();
     if opening {
@@ -313,15 +352,27 @@ fn press(
     mut next: ResMut<NextState<AppState>>,
 ) {
     let act = pressed.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, act)| *act);
-    let back = if adventure.pack.is_some() { Act::ClosePack } else { Act::ToMenu };
+    let back = match () {
+        _ if adventure.pack.is_some() => Act::ClosePack,
+        _ if adventure.choosing => Act::Road,
+        _ => Act::ToMenu,
+    };
     let Some(act) = act.or_else(|| keys.just_pressed(KeyCode::Escape).then_some(back)) else { return };
     adventure.said.clear();
-    adventure.warned &= act == Act::StartOver;
+    adventure.warned &= act == Act::GiveUp;
     match act {
         Act::Begin(start) => adventure.begin(Journey::begin(start, rand::random())),
+        Act::TurnTo(at) => {
+            adventure.shelf.now = at;
+            adventure.choosing = false;
+            adventure.write();
+            adventure.look_ahead();
+        }
+        Act::Others => adventure.choosing = true,
+        Act::Road => adventure.choosing = false,
         Act::Place(place) => {
             let next = |journey: &Journey| PLACES[place].foes.iter().position(|foe| !journey.has_beaten(foe));
-            adventure.foe = adventure.journey.as_ref().and_then(next).unwrap_or(0);
+            adventure.foe = adventure.journey().and_then(next).unwrap_or(0);
             adventure.place = place;
         }
         Act::Foe(foe) => adventure.foe = foe,
@@ -339,10 +390,20 @@ fn press(
         }
         Act::OpenPack => adventure.open_pack(),
         Act::ClosePack => adventure.pack = None,
-        Act::StartOver if adventure.warned => *adventure = Adventure::default(),
-        Act::StartOver => {
+        Act::GiveUp if adventure.warned => {
+            let at = adventure.shelf.now;
+            if at < adventure.shelf.all.len() {
+                adventure.shelf.all.remove(at);
+            }
+            adventure.shelf.now = 0;
+            adventure.choosing = !adventure.shelf.all.is_empty();
+            adventure.warned = false;
+            adventure.write();
+            adventure.look_ahead();
+        }
+        Act::GiveUp => {
             adventure.warned = true;
-            adventure.said = "Your cards and all you have won are gone after that. Press Start Over again to begin anew.".into();
+            adventure.said = "This adventure, with its cards and all you have won, is gone after that. Press Delete once more.".into();
         }
         Act::ToMenu => next.set(AppState::Menu),
     }
@@ -374,10 +435,10 @@ fn draw(
     let root = commands.spawn((root, BackgroundColor(theme::panel_bg()), bevy::ui_widgets::ScrollArea, Page)).id();
     commands.entity(root).with_children(|p| {
         p.spawn(Node { margin: UiRect::top(Val::Auto), ..default() });
-        match (&adventure.journey, &adventure.pack) {
-            (None, _) => setting_out(p, f),
+        match (adventure.journey(), &adventure.pack) {
             (Some(journey), Some(pack)) => opened(p, f, &assets, journey, pack),
-            (Some(journey), None) => road(p, f, &adventure, journey),
+            (Some(journey), None) if !adventure.choosing => road(p, f, &assets, &adventure, journey),
+            _ => setting_out(p, f, &adventure.shelf.all),
         }
         p.spawn(Node { margin: UiRect::bottom(Val::Auto), ..default() });
     });
@@ -395,16 +456,31 @@ fn wrapped(gap: f32) -> Node {
     }
 }
 
-/// Before the first step: which deck to begin with.
-fn setting_out(p: &mut ChildSpawnerCommands, f: &UiFonts) {
+/// The card on the tile of a deck to begin with, as [`STARTS`].
+const FACES: [&str; 5] = ["Serra Angel", "Icy Manipulator", "Skizzik", "Grow from the Ashes", "Llanowar Elves"];
+
+/// The adventures there are, and which deck to begin another one with.
+fn setting_out(p: &mut ChildSpawnerCommands, f: &UiFonts, all: &[Journey]) {
     p.spawn(heading(f, "Adventure", 30.0));
-    let about = "Set out with a small deck, play the people you meet, and win packs from them. What you open is yours to build with. \
-                 Farther along the road they have better decks, and play better.";
-    p.spawn((body(f, about), TextLayout::justify(Justify::Center), Node { max_width: Val::Px(720.0), ..default() }));
-    p.spawn(text(f, "What would you like to begin with?", 18.0, theme::TEXT_PRIMARY));
+    if all.is_empty() {
+        let about = "Set out with a small deck, play the people you meet, and win packs from them. What you open is yours to build with. \
+                     There are two roads, and every place on them is open from the start: farther along they have better decks, and play better.";
+        p.spawn((body(f, about), TextLayout::justify(Justify::Center), Node { max_width: Val::Px(720.0), ..default() }));
+        p.spawn(text(f, "What would you like to begin with?", 18.0, theme::TEXT_PRIMARY));
+    } else {
+        p.spawn(text(f, "Go on with", 18.0, theme::TEXT_PRIMARY));
+        p.spawn(Node { max_width: Val::Px(1120.0), ..wrapped(12.0) }).with_children(|tiles| {
+            for (at, journey) in all.iter().enumerate() {
+                let (beaten, of) = journey.progress();
+                let last = &PLACES[journey.next().0];
+                let face = DeckFace { card: Some(last.foes[3].face), colors: None };
+                let stands = format!("{beaten} of {of} beaten");
+                deck_tile(tiles, f, TILE, &face, &journey.name, &stands, None).insert(Act::TurnTo(at));
+            }
+        });
+        p.spawn(text(f, "Or set out again with", 18.0, theme::TEXT_PRIMARY));
+    }
     p.spawn(Node { max_width: Val::Px(1120.0), ..wrapped(12.0) }).with_children(|tiles| {
-        const FACES: [&str; 5] =
-            ["Serra Angel", "Icy Manipulator", "Skizzik", "Grow from the Ashes", "Llanowar Elves"];
         for (at, ((name, colors, about), card)) in STARTS.iter().zip(FACES).enumerate() {
             let face = DeckFace { card: Some(card), colors: Some(colors.iter().copied().collect::<ColorSet>()) };
             tiles.spawn(Node { width: Val::Px(TILE), ..column(6.0) }).with_children(|c| {
@@ -413,24 +489,47 @@ fn setting_out(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             });
         }
     });
-    button(p, f, "Back to Menu", Look::Quiet, Act::ToMenu);
+    p.spawn(row(12.0)).with_children(|r| {
+        if !all.is_empty() {
+            button(r, f, "Back to the Road", Look::Plain, Act::Road);
+        }
+        button(r, f, "Back to Menu", Look::Quiet, Act::ToMenu);
+    });
 }
 
-fn road(p: &mut ChildSpawnerCommands, f: &UiFonts, adventure: &Adventure, journey: &Journey) {
+/// The cards that somebody has on the table from the start.
+fn begins_with(foe: &Foe) -> impl Iterator<Item = &'static str> {
+    foe.twists.iter().flat_map(|twist| match twist {
+        Twist::Begins(cards) => cards.to_vec(),
+        Twist::Both(card) => vec![*card],
+        _ => vec![],
+    })
+}
+
+fn road(p: &mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, adventure: &Adventure, journey: &Journey) {
     let place = &PLACES[adventure.place];
+    let on = road_of(adventure.place);
+    // How many are beaten, of how many.
+    let how = |places: std::ops::Range<usize>| {
+        let of: usize = PLACES[places.clone()].iter().map(|place| place.foes.len()).sum();
+        let beaten: usize = places.map(|at| journey.beaten_in(at)).sum();
+        if beaten == of { "All beaten ✓".to_string() } else { format!("{beaten} of {of} beaten") }
+    };
+    let choice = |p: &mut ChildSpawnerCommands, name: &str, places: std::ops::Range<usize>, chosen: bool| {
+        p.spawn(Node { align_items: AlignItems::Center, ..column(3.0) }).with_children(|c| {
+            let at = places.start;
+            button(c, f, name, if chosen { Look::Primary } else { Look::Quiet }, Act::Place(at));
+            c.spawn(note(f, how(places)));
+        });
+    };
+    p.spawn(wrapped(10.0)).with_children(|r| {
+        for (at, road) in ROADS.iter().enumerate() {
+            choice(r, road.name, road.places.clone(), at == on);
+        }
+    });
     p.spawn(wrapped(6.0)).with_children(|r| {
-        for (at, one) in PLACES.iter().enumerate() {
-            let (beaten, of) = (journey.beaten_in(at), one.foes.len());
-            let how = match () {
-                _ if !journey.is_reached(at) => "Not there yet".into(),
-                _ if beaten == of => "All beaten ✓".to_string(),
-                _ => format!("{beaten} of {of} beaten"),
-            };
-            let look = if at == adventure.place { Look::Primary } else { Look::Quiet };
-            r.spawn(Node { align_items: AlignItems::Center, ..column(3.0) }).with_children(|c| {
-                button(c, f, one.name, look, Act::Place(at));
-                c.spawn(note(f, how));
-            });
+        for at in ROADS[on].places.clone() {
+            choice(r, PLACES[at].name, at..at + 1, at == adventure.place);
         }
     });
     p.spawn(heading(f, place.name, 28.0));
@@ -438,11 +537,7 @@ fn road(p: &mut ChildSpawnerCommands, f: &UiFonts, adventure: &Adventure, journe
     p.spawn(wrapped(12.0)).with_children(|tiles| {
         for (at, foe) in place.foes.iter().enumerate() {
             let face = DeckFace { card: Some(foe.face), colors: Some(foe.colors.iter().copied().collect::<ColorSet>()) };
-            let mark = match () {
-                _ if journey.has_beaten(foe) => Some("Beaten"),
-                _ if !journey.is_met((adventure.place, at)) => Some("Not yet"),
-                _ => None,
-            };
+            let mark = journey.has_beaten(foe).then_some("Beaten");
             let mut tile = deck_tile(tiles, f, TILE, &face, foe.name, &format!("{} life", foe.life), mark);
             tile.insert(Act::Foe(at));
             if at == adventure.foe {
@@ -452,35 +547,44 @@ fn road(p: &mut ChildSpawnerCommands, f: &UiFonts, adventure: &Adventure, journe
     });
     let here = (adventure.place, adventure.foe);
     let foe = adventure::foe(here);
-    let (met, able) = (journey.is_met(here), playable(journey));
+    let able = playable(journey);
     let prize = count(journey.prize(here), "pack");
-    let line = match () {
-        _ if !journey.is_reached(adventure.place) => format!("{} waits at the end of the road before this one.", PLACES[adventure.place - 1].foes[3].name),
-        _ if !met => format!("{} plays whoever has beaten the others here.", foe.name),
-        _ if journey.has_beaten(foe) => format!("Beating {} again brings another {}.", foe.name, "pack"),
-        _ => format!("Beating {} brings {prize}.", foe.name),
+    let mut line = match journey.has_beaten(foe) {
+        true => format!("Beating {} again brings another pack.", foe.name),
+        false => format!("Beating {} brings {prize}.", foe.name),
     };
-    p.spawn(Node { align_items: AlignItems::Center, min_height: Val::Px(44.0), ..column(4.0) }).with_children(|c| {
-        c.spawn(text(f, foe.about, 16.0, theme::TEXT_PRIMARY));
-        c.spawn(body(f, line));
+    if is_boss(here) {
+        line = format!("The best of three games. {line}");
+    }
+    p.spawn(Node { align_items: AlignItems::Center, min_height: Val::Px(74.0), ..row(16.0) }).with_children(|r| {
+        for card in begins_with(foe) {
+            ui_card(r, f, assets, card, 74.0);
+        }
+        r.spawn(Node { align_items: AlignItems::Center, ..column(4.0) }).with_children(|c| {
+            c.spawn(text(f, foe.about, 16.0, theme::TEXT_PRIMARY));
+            for twist in foe.twists {
+                c.spawn(text(f, twist.rule(foe.name), 15.0, theme::ACCENT_GOLD));
+            }
+            c.spawn(body(f, line));
+        });
     });
-    if met && let Err(why) = &able {
+    if let Err(why) = &able {
         p.spawn(text(f, format!("Your deck can't be played: {why}."), 14.0, theme::ACCENT_ORANGE));
     }
     p.spawn(wrapped(12.0)).with_children(|r| {
         if !journey.packs.is_empty() {
-            let look = if met { Look::Primary } else { Look::Main };
-            button(r, f, format!("Open a Pack ({})", journey.packs.len()), look, Act::OpenPack);
+            button(r, f, format!("Open a Pack ({})", journey.packs.len()), Look::Primary, Act::OpenPack);
         }
-        if met && able.is_ok() {
+        if able.is_ok() {
             button(r, f, "Play", Look::Main, Act::Play);
         }
         button(r, f, "Change Your Deck", Look::Plain, Act::ChangeDeck);
+        button(r, f, "Other Adventures", Look::Plain, Act::Others);
         button(r, f, "Back to Menu", Look::Quiet, Act::ToMenu);
-        button(r, f, "Start Over", Look::Quiet, Act::StartOver);
+        button(r, f, "Delete", Look::Quiet, Act::GiveUp);
     });
-    let mut stands = format!("{} won, {} lost. You have {}.", journey.won, journey.lost, count(journey.collection(), "card"));
-    if journey.is_over() {
+    let mut stands = format!("{}: {} won, {} lost. You have {}.", journey.name, journey.won, journey.lost, count(journey.collection(), "card"));
+    if (0..ROADS.len()).all(|road| journey.is_over(road)) {
         stands = format!("You have beaten them all! {stands}");
     }
     if adventure.said.is_empty() {
@@ -499,7 +603,7 @@ fn opened(p: &mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, journ
     p.spawn(body(f, if new == 0 { "You had them all before.".into() } else { format!("{new} of them are new to you.") }));
     p.spawn(Node { max_width: Val::Px(8.0 * (CARD_W + 8.0)), ..wrapped(8.0) }).with_children(|grid| {
         for Card { name, rare, new } in &pack.cards {
-            let mut card = card(grid, f, assets, name, CARD_W);
+            let mut card = ui_card(grid, f, assets, name, CARD_W);
             if *rare {
                 card.insert(Outline::new(Val::Px(2.0), Val::ZERO, theme::ACCENT_GOLD));
             }
@@ -555,19 +659,24 @@ mod tests {
         // On this thread, whose storage is the test's.
         app.edit_schedule(Update, |s| _ = s.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new()));
         app.world_mut().run_system_cached(enter).unwrap();
-        assert!(app.world().resource::<Adventure>().journey.is_none());
+        let now = |app: &App| app.world().resource::<Adventure>().journey().cloned();
+        assert!(now(&app).is_none());
         at(&mut app, Act::Begin(1));
-        at(&mut app, Act::Foe(3));
-        at(&mut app, Act::Play);
-        assert!(app.world().resource::<Adventure>().said.contains("nobody plays you there yet"));
+        // Anybody can be played right away, the last one on the far road, too.
+        let journey = now(&app).unwrap();
+        for place in 0..PLACES.len() {
+            for foe in 0..4 {
+                assert!(app.world().resource::<Adventure>().meet((place, foe)).is_ok());
+            }
+        }
         at(&mut app, Act::Foe(1));
         at(&mut app, Act::Play);
         let decks = app.world().resource::<DraftedDecks>().clone();
-        assert_eq!((decks.foe, decks.others[0].label.as_str(), decks.others[0].deck.len()), (Some("tobias"), "Old Tobias", 40));
+        assert_eq!((decks.foe, decks.others[0].label.as_str(), decks.others[0].deck.len()), (Some(("tobias", journey.id())), "Old Tobias", 40));
         assert!(app.world().resource::<PendingNetMode>().0.is_some());
 
         let mut dealt = crate::dealing::deal_drafted(decks.clone(), "Ann");
-        seat(foe_of("tobias").unwrap(), &mut dealt.state);
+        foe_of("tobias").unwrap().sit_down(&mut dealt.state, 1);
         assert_eq!(dealt.state.players[1].look.portrait, "Academy Journeymage");
         app.insert_resource(MatchStart::new(NetMode::LocalBot, FORMAT, None, Some(decks)));
         sit_down(app.world_mut());
@@ -576,7 +685,7 @@ mod tests {
             view.game_over = winner;
             app.insert_resource(CurrentView(Some(view)));
             app.world_mut().run_system_cached(follow_match).unwrap();
-            let journey = app.world().resource::<Adventure>().journey.clone().unwrap();
+            let journey = now(app).unwrap();
             (journey.won, journey.lost, journey.packs.len())
         };
         assert_eq!(see(&mut app, None), (0, 0, 0));
@@ -589,18 +698,60 @@ mod tests {
 
         at(&mut app, Act::OpenPack);
         let adventure = app.world().resource::<Adventure>();
-        assert_eq!((adventure.pack.as_ref().unwrap().cards.len(), adventure.journey.as_ref().unwrap().collection()), (15, 50));
+        assert_eq!((adventure.pack.as_ref().unwrap().cards.len(), adventure.journey().unwrap().collection()), (15, 50));
         app.insert_resource(Adventure::default());
         app.world_mut().run_system_cached(enter).unwrap();
         let adventure = app.world().resource::<Adventure>();
-        let journey = adventure.journey.as_ref().unwrap();
+        let journey = adventure.journey().unwrap();
         assert_eq!((journey.packs.len(), journey.beaten_in(0), adventure.foe), (1, 1, 0));
 
-        at(&mut app, Act::StartOver);
+        // Another one, and back to the first. What a match brings goes to the one it is of.
+        let first = journey.id();
+        at(&mut app, Act::Others);
+        at(&mut app, Act::Begin(3));
+        assert_eq!(app.world().resource::<Adventure>().shelf.all.len(), 2);
+        assert_ne!(now(&app).unwrap().id(), first);
+        sit_down(app.world_mut());
+        assert_eq!(see(&mut app, Some(Some(0))), (2, 1, 2));
+        assert_eq!(now(&app).unwrap().id(), first);
+
+        at(&mut app, Act::GiveUp);
         at(&mut app, Act::Foe(0));
-        at(&mut app, Act::StartOver);
-        assert!(app.world().resource::<Adventure>().journey.is_some(), "it takes two presses in a row");
-        at(&mut app, Act::StartOver);
-        assert!(app.world().resource::<Adventure>().journey.is_none());
+        at(&mut app, Act::GiveUp);
+        assert_eq!(app.world().resource::<Adventure>().shelf.all.len(), 2, "it takes two presses in a row");
+        at(&mut app, Act::GiveUp);
+        let left = now(&app).unwrap();
+        assert!(app.world().resource::<Adventure>().shelf.all.len() == 1 && left.id() != first);
+
+        // The only one there could be before is there still.
+        crate::storage::remove(KEY);
+        crate::storage::save(OLD_KEY, &serde_json::to_string(&left).unwrap());
+        app.insert_resource(Adventure::default());
+        app.world_mut().run_system_cached(enter).unwrap();
+        assert_eq!(now(&app), Some(left));
+    }
+
+    /// A match with the last one of a place goes to who wins two games.
+    #[test]
+    fn a_boss_is_beaten_in_the_best_of_three() {
+        let mut app = App::new();
+        app.init_resource::<Adventure>().init_resource::<CurrentView>();
+        app.world_mut().resource_mut::<Adventure>().begin(Journey::begin(0, 5));
+        let decks = app.world().resource::<Adventure>().meet((0, 3)).unwrap();
+        let dealt = crate::dealing::deal_drafted(decks.clone(), "Ann");
+        app.insert_resource(MatchStart::new(NetMode::LocalBot, FORMAT, None, Some(decks)));
+        app.insert_resource(Series::new(FORMAT, &dealt.state, &dealt.sides));
+        for (winner, brings) in [(0, 0), (1, 0), (0, 4)] {
+            sit_down(app.world_mut());
+            let mut view = crabomination::server::view::project(&dealt.state, 0);
+            view.game_over = Some(Some(winner));
+            app.insert_resource(CurrentView(Some(view)));
+            app.world_mut().run_system_cached(crate::series::follow_game).unwrap();
+            app.world_mut().run_system_cached(follow_match).unwrap();
+            assert_eq!(app.world().resource::<Adventure>().journey().unwrap().packs.len(), brings);
+            if brings == 0 {
+                app.world_mut().resource_mut::<Series>().next_game();
+            }
+        }
     }
 }

@@ -1,0 +1,10 @@
+{
+    "name": "Crabomination",
+    "short_name": "Crabomination",
+    "start_url": ".",
+    "display": "fullscreen",
+    "orientation": "landscape",
+    "background_color": "#0b0b10",
+    "theme_color": "#0b0b10",
+    "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}

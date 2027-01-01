@@ -24964,7 +24964,7 @@ impl GameState {
                 picks
             } else if candidates.len() > count && self.players[p].manual_mana {
                 let source_name = self
-                    .battlefield_find(card_id)
+                    .find_card_anywhere(card_id)
                     .map(|c| c.definition.name.to_string())
                     .unwrap_or_default();
                 let (named, from) = if ability.exile_other_any_graveyard {
@@ -25330,7 +25330,7 @@ impl GameState {
                 return Ok(());
             } else if count == 1 && candidates.len() > 1 && self.players[p].manual_mana {
                 let source_name = self
-                    .battlefield_find(card_id)
+                    .find_card_anywhere(card_id)
                     .map(|c| c.definition.name.to_string())
                     .unwrap_or_default();
                 self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
@@ -25458,7 +25458,7 @@ impl GameState {
                 }
                 None if !chooseable.is_empty() && self.players[p].manual_mana => {
                     let source_name = self
-                        .battlefield_find(card_id)
+                        .find_card_anywhere(card_id)
                         .map(|c| c.definition.name.to_string())
                         .unwrap_or_default();
                     let named: Vec<(CardId, String)> = chooseable
@@ -25591,7 +25591,7 @@ impl GameState {
                 }
             } else if candidates.len() > 1 && self.players[p].manual_mana {
                 let source_name = self
-                    .battlefield_find(card_id)
+                    .find_card_anywhere(card_id)
                     .map(|c| c.definition.name.to_string())
                     .unwrap_or_default();
                 self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
@@ -25869,7 +25869,7 @@ impl GameState {
                         picks.retain(|(c, _)| chosen.contains(c));
                     } else if picks.len() > count && self.players[p].manual_mana {
                         let source_name = self
-                            .battlefield_find(card_id)
+                            .find_card_anywhere(card_id)
                             .map(|c| c.definition.name.to_string())
                             .unwrap_or_default();
                         let noun = if count == 1 { "a card" } else { "cards" };
@@ -25987,7 +25987,7 @@ impl GameState {
                     Some(id) => Some(id),
                     None if cands.len() > 1 && self.players[p].manual_mana => {
                         let source_name = self
-                            .battlefield_find(card_id)
+                            .find_card_anywhere(card_id)
                             .map(|c| c.definition.name.to_string())
                             .unwrap_or_default();
                         self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {

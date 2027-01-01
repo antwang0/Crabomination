@@ -12,13 +12,16 @@ use crabomination::format::{CardPool, CommanderKind};
 use crabomination::game::GameState;
 use crabomination::mana::ColorSet;
 use crabomination::pod::{SeatDeck, target_decks};
+use crabomination::horde::Army;
 use crabomination::house::HouseRules;
+use crabomination::jumpstart;
 use crabomination::series::{Cards, seat_sideboard};
 use crabomination::stock_decks::STOCK_DECKS;
 use crabomination::variant::Variant;
 use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
 
+use crate::deck_builder::ToBuild;
 use crate::deck_tile::{DeckFace, colors_of};
 use crate::menu::{DraftedDecks, ImportedDeck, MatchFormat, MenuFields};
 use crate::saved_decks::{self, DeckName, SavedDeck};
@@ -40,7 +43,7 @@ impl DeckKind {
         match format {
             MatchFormat::Commander(kind) => Some(DeckKind::Pod(kind)),
             MatchFormat::Constructed(pool) => Some(DeckKind::Sixty(pool)),
-            MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => None,
+            MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed | MatchFormat::Jumpstart | MatchFormat::Momir => None,
         }
     }
 
@@ -282,7 +285,8 @@ impl MenuFields {
     /// How many can play a game of `format`.
     pub(crate) fn sizes_in(&self, format: MatchFormat) -> std::ops::RangeInclusive<usize> {
         let variant = self.variant_in(format);
-        if format.is_commander() { variant.seats() } else { variant.limited_seats() }
+        let sizes = if format.is_commander() { variant.seats() } else { variant.limited_seats() };
+        (*sizes.start()).max(1 + usize::from(self.two_here))..=*sizes.end()
     }
 
     /// How many play a game of `format`.
@@ -290,6 +294,17 @@ impl MenuFields {
         let sizes = self.sizes_in(format);
         let asked = if format.is_commander() { self.pod_size } else { self.table_size };
         asked.clamp(*sizes.start(), *sizes.end())
+    }
+
+    /// How many bots are at a game of `format`. A Horde needs nobody.
+    pub(crate) fn bots_in(&self, format: MatchFormat) -> usize {
+        self.seats_in(format) - 1 - usize::from(self.two_here)
+    }
+
+    /// Whether a game of `format` can be played as the best of three.
+    pub(crate) fn can_be_a_match(&self, format: MatchFormat) -> bool {
+        let duel = !format.is_commander() && format != MatchFormat::Momir && self.seats_in(format) == 2;
+        duel && self.variant_in(format) != Variant::Horde && !self.two_here
     }
 
     /// Whether commanders have damage of their own in the format that is picked.
@@ -317,6 +332,10 @@ impl MenuFields {
         }
         let mut rng = rand::rng();
         let lead = match self.lead {
+            _ if variant == Variant::Horde => match self.army {
+                Some(army) => Army::ALL.iter().position(|a| *a == army).unwrap_or(0),
+                None => rng.random_range(0..Army::ALL.len()),
+            },
             // Your partner is the one beside you.
             _ if variant == Variant::TwoHeadedGiant => 1,
             // In Emperor they are the one beside you.
@@ -381,8 +400,21 @@ pub(crate) fn deal(fields: &MenuFields, format: MatchFormat, yours: Option<Impor
             }
             Dealt::of(state, deck.name, vec![arcs(&deck.side), Cards::new()])
         }
+        (None, MatchFormat::Jumpstart) => {
+            let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+            let mut packs: Vec<_> = (0..seats).map(|_| jumpstart::any(&mut rng)).collect();
+            packs[0] = fields.packs.unwrap_or(packs[0]);
+            let decks: Vec<_> = packs.iter().map(|two| jumpstart::deck(*two)).collect();
+            let mut state = jumpstart::deal(&decks);
+            name_seats(&mut state, player, "Bot");
+            for (p, two) in state.players.iter_mut().zip(&packs).skip(usize::from(player.is_some())) {
+                p.name = format!("{}: {}", p.name, jumpstart::name(*two));
+            }
+            Dealt::of(state, jumpstart::name(packs[0]), Vec::new())
+        }
         (None, _) => {
             let mut state = match (format, fields.own_cube()) {
+                (MatchFormat::Momir, _) => crabomination::momir::deal(seats, true),
                 (MatchFormat::Cube, Some(cube)) => cube.deal(seats),
                 (MatchFormat::Cube, None) => crabomination::cube::build_cube_state_for(seats),
                 (MatchFormat::Sos, _) => crabomination::sos_mode::build_sos_state_for(seats),
@@ -530,6 +562,25 @@ fn resolve(kind: DeckKind, choices: &[DeckChoice], near: Option<f32>, seed: u64)
             })
         })
         .collect()
+}
+
+/// The deck the player would sit down with, for the deck builder: the one they chose in
+/// the menu, or any. A format that deals its decks gets one of sixty cards.
+pub(crate) fn chosen_deck(fields: &MenuFields) -> ToBuild {
+    let kind = DeckKind::of(fields.format).unwrap_or(DeckKind::Sixty(fields.pool));
+    let choice = fields.decks(kind).0[0].at(kind);
+    if let DeckChoice::Saved(name) = &choice
+        && let Some(deck) = saved_decks::find(name)
+    {
+        return ToBuild::Saved(deck);
+    }
+    let Some(deck) = resolve(kind, &[choice], None, rand::random()).pop() else { return ToBuild::New };
+    let part = |title: &str, cards: &[CardFactory]| {
+        let lines = cards.iter().map(|card| format!("1 {}\n", card_def(*card).name));
+        if cards.is_empty() { String::new() } else { format!("{title}\n{}\n", lines.collect::<String>()) }
+    };
+    let text = [("Commander", &deck.commanders), ("Deck", &deck.main), ("Sideboard", &deck.side)];
+    ToBuild::List { name: Some(deck.name), text: text.map(|(title, cards)| part(title, cards)).concat() }
 }
 
 /// The decks for a table of `seats`: `yours` or the one chosen for seat 0, and

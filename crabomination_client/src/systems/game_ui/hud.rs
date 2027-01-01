@@ -312,7 +312,7 @@ fn corner_button(p: &mut ChildSpawnerCommands, font: TextFont, sign: &str, marke
 pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res<crate::keybinds::Keybinds>) {
     let tf = |size: f32| ui_fonts.tf(size);
     // Button labels name the key each action is on now (`crate::keybinds`).
-    let key = |a: crate::keybinds::Action| binds.label(a);
+    let key = |a: crate::keybinds::Action| binds.tag(a);
     use crate::keybinds::Action as A;
 
     // Top-left: whose turn it is and where in it, the steps as a strip under
@@ -347,8 +347,8 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     TurnInfoText,
                     Pickable::IGNORE,
                 ));
-                corner_button(line, tf(12.0), "?", HelpButton, format!("Keys and what the signs mean ({})", key(A::ToggleHelp)));
-                corner_button(line, tf(12.0), "Menu", MenuButton, "Settings, surrender, leave (Esc)".into());
+                corner_button(line, tf(12.0), "?", HelpButton, format!("{}hat the signs mean{}", if binds.fingers() { "W" } else { "Keys and w" }, key(A::ToggleHelp)));
+                corner_button(line, tf(12.0), "Menu", MenuButton, binds.on_this("Settings, surrender, leave (Esc)".into()));
             });
             super::phase::spawn_step_strip(p, &ui_fonts);
         });
@@ -595,6 +595,8 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                         .with_child(caption("Skip".into(), 13.0));
 
                     // Planechase, while the die may be rolled (`update_roll_button`).
+                    p.spawn((hidden.clone(), BackgroundColor(go), HoverTint::new(go), Button, super::buttons::MomirButton))
+                        .with_child(caption("Make a Creature".into(), 14.0));
                     p.spawn((hidden, BackgroundColor(go), HoverTint::new(go), Button, super::buttons::RollButton))
                         .with_child((crate::mana_text::mana_text("", 13.0, theme::TEXT_PRIMARY), super::buttons::RollLabel));
 
@@ -608,12 +610,12 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                         Button,
                         AttackAllButton,
                     ))
-                    .with_child((caption(format!("Attack All ({})", key(A::Attack)), 16.0), AttackButtonLabel));
+                    .with_child((caption(format!("Attack All{}", key(A::Attack)), 16.0), AttackButtonLabel));
 
                     // The one button for whatever the game waits for: pass,
                     // resolve, no blocks (`update_pass_button`).
                     p.spawn((action_node(42.0), BackgroundColor(theme::BUTTON_INFO_BG), Button, PassPriorityButton))
-                        .with_child((caption(format!("Pass ({})", key(A::Pass)), 17.0), PassButtonLabel));
+                        .with_child((caption(format!("Pass{}", key(A::Pass)), 17.0), PassButtonLabel));
 
                     // Both pass many times over, and so are smaller and look
                     // different from the one that passes once.
@@ -628,7 +630,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                             EndTurnButton,
                             HoverTip::new("Pass the rest of this turn. Stops when an opponent casts a spell"),
                         ))
-                        .with_child((caption(format!("End Turn ({})", key(A::EndTurn)), 13.0), TurnButtonLabel::EndTurn));
+                        .with_child((caption(format!("End Turn{}", key(A::EndTurn)), 13.0), TurnButtonLabel::EndTurn));
                         r.spawn((
                             half(30.0),
                             BackgroundColor(plain),
@@ -637,7 +639,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                             NextTurnButton,
                             HoverTip::new("Pass until your next main phase, spells and all. Stops only when you can block"),
                         ))
-                        .with_child((caption(format!("Next Turn ({})", key(A::NextTurn)), 13.0), TurnButtonLabel::NextTurn));
+                        .with_child((caption(format!("Next Turn{}", key(A::NextTurn)), 13.0), TurnButtonLabel::NextTurn));
                     });
                     p.spawn(row).with_children(|r| {
                         r.spawn((
@@ -648,10 +650,25 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                             AutoPassButton,
                             HoverTip::new("On: the game passes for you where you have nothing to do. Off: it waits for you at every step"),
                         ))
-                        .with_child((caption(format!("Auto-pass: On ({})", key(A::HoldPriority)), 12.0), AutoPassButtonLabel));
+                        .with_child((caption(format!("Auto-pass: On{}", key(A::HoldPriority)), 12.0), AutoPassButtonLabel));
                         // What the bot would do for you (`systems::hint_button`).
                         crate::systems::hint_button::spawn_hint_button(r, action_node(26.0), &tf, &key(A::Hint));
+                        // Without its key there is room for it here, and a
+                        // phone has none for the line below.
+                        if binds.fingers() {
+                            r.spawn((
+                                action_node(26.0),
+                                BackgroundColor(plain),
+                                HoverTint::new(plain),
+                                Button,
+                                crate::systems::takeback::UndoButton,
+                            ))
+                            .with_child((caption("Undo".into(), 12.0), crate::systems::takeback::UndoButtonLabel));
+                        }
                     });
+                    if binds.fingers() {
+                        return;
+                    }
 
                     // Take back the latest action (`systems::takeback`); the
                     // caption names it, and both grey out with nothing to.

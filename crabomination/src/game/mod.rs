@@ -2717,6 +2717,13 @@ pub struct ColdState {
     /// combat damage to the King.
     #[serde(default)]
     pub kingdom: Option<crate::kingdoms::Kingdom>,
+    /// The Horde that everyone plays against. Cold: written before the game, and
+    /// once in each of its turns.
+    #[serde(default)]
+    pub horde: Option<crate::horde::Horde>,
+    /// What "a random card" is one of. Written before the game.
+    #[serde(default)]
+    pub random_cards: crate::momir::RandomCards,
 }
 
 impl crate::cow::CowRelease for ColdState {}
@@ -7573,6 +7580,12 @@ impl GameState {
         if delta == 0 || self.players.get(seat).is_some_and(|p| !p.is_alive()) {
             return self.effective_life(seat);
         }
+        if self.horde_seat() == Some(seat) {
+            if delta < 0 {
+                self.wound_horde(delta.unsigned_abs());
+            }
+            return self.effective_life(seat);
+        }
         // Each helper below walks the battlefield's statics for one life-arithmetic
         // `StaticEffect` on every life change, finding nothing on almost every
         // board, so each reads the `LANE_LIFE_STATIC` lane first (PERF `(-262)`).
@@ -7733,6 +7746,9 @@ impl GameState {
     /// `players[seat].life` directly. Does not bump
     /// `life_gained_this_turn` (set-to-N isn't a "gain").
     pub fn set_life(&mut self, seat: usize, new_total: i32) {
+        if self.horde_seat() == Some(seat) {
+            return;
+        }
         if let Some(t) = self.teams.iter().position(|t| t.shared_life.is_some() && t.members.contains(&seat)) {
             self.set_team_life(t, new_total);
             return;
@@ -9194,6 +9210,11 @@ impl GameState {
     ) -> u32 {
         // CR 800.4a — as `adjust_life`: a seat that has left the game gets nothing.
         if self.players.get(seat).is_some_and(|p| !p.is_alive()) || self.player_counters_locked(seat) {
+            return 0;
+        }
+        // The Horde has nothing to poison, but it hurts all the same.
+        if self.horde_seat() == Some(seat) {
+            self.wound_horde(base);
             return 0;
         }
         let mut n = self.scaled_player_counter_count(seat, base);
@@ -23477,6 +23498,10 @@ impl GameState {
         if self.library_tops_revealed.contains(&p) {
             retain_cold!(self.library_tops_revealed, |s| *s != p);
         }
+        // The Horde draws nothing.
+        if self.horde_seat() == Some(p) {
+            return DrawOutcome::Skipped;
+        }
         // CR 121.2b — a per-turn draw cap applies to *individual* card draws,
         // so it gates every draw source, not just `Effect::Draw`'s count.
         if self.draw_cap_for(p).is_some_and(|cap| self.players[p].cards_drawn_this_turn >= cap) {
@@ -30435,18 +30460,18 @@ impl GameState {
         Ok(events)
     }
 
-    /// Begin the pre-game London-mulligan phase. Deals 7 cards to each player
+    /// Begin the pre-game London-mulligan phase. Deals each player a starting hand
     /// and sets `pending_decision` for seat 0's opening-hand choice.
     /// Call this after constructing the `GameState` and before the first turn.
     pub fn start_mulligan_phase(&mut self) {
         let n = self.players.len();
-        for i in 0..n {
+        for i in (0..n).filter(|seat| self.horde_seat() != Some(*seat)).collect::<Vec<_>>() {
             // CR 103.4 / Backup Plan — one extra seven-card hand per source;
             // all but one are shuffled back before mulligans, so the seat keeps
             // the best of them. The engine keeps the first hand it likes: the
             // one with the most lands, then the most cards it could cast.
             let extra = self.extra_opening_hands_for(i);
-            self.deal_to_hand(i, 7);
+            self.deal_to_hand(i, self.starting_hand_size(i) as usize);
             for _ in 0..extra {
                 let kept = std::mem::take(&mut *self.players[i].hand);
                 self.deal_to_hand(i, 7);
@@ -30476,7 +30501,7 @@ impl GameState {
                 _ => None,
             })
             .sum();
-        7u32.saturating_sub(cut)
+        (7 + self.players[seat].starting_hand_bonus).saturating_sub(cut)
     }
 
     /// CR 103.4 — extra opening hands granted by cards outside the game
@@ -30875,7 +30900,8 @@ impl GameState {
                 match answer {
                     DecisionAnswer::TakeMulligan => {
                         self.shuffle_hand_to_library(player);
-                        self.deal_to_hand(player, 7);
+                        // CR 103.5 — a new hand of as many cards as the first.
+                        self.deal_to_hand(player, self.starting_hand_size(player) as usize);
                         self.set_mulligan_decision(player, mulligans_taken + 1, next_player);
                         return Ok(vec![]);
                     }
@@ -30939,7 +30965,7 @@ impl GameState {
                         return Ok(vec![]);
                     }
                     DecisionAnswer::SerumPowder(powder_id) => {
-                        // Serum Powder: exile the whole hand (the powder with it) and draw seven.
+                        // Serum Powder: exile the whole hand (the powder with it) and draw that many.
                         // Doesn't bump `mulligans_taken` — it is separate from the London ladder,
                         // so powders stack without shrinking the hand. Rejected if the named card
                         // isn't in hand or lacks the `MulliganHelper` flag.
@@ -30955,10 +30981,11 @@ impl GameState {
                         }
                         let exiled: Vec<crate::card::CardInstance> =
                             std::mem::take(&mut *self.players[player].hand);
+                        let count = exiled.len();
                         for card in exiled {
                             self.exile.push(card);
                         }
-                        self.deal_to_hand(player, 7);
+                        self.deal_to_hand(player, count);
                         self.set_mulligan_decision(player, mulligans_taken, next_player);
                         return Ok(vec![]);
                     }
@@ -31145,6 +31172,12 @@ impl GameState {
                     let excess = (self.players[player].hand.len() - max) as u32;
                     self.set_cleanup_discard_decision(player, excess);
                     return Ok(evs);
+                }
+                // On a shared turn the team's others are yet to (CR 805.4).
+                for member in self.active_team_members().into_iter().skip_while(|member| *member != player).skip(1) {
+                    if self.cleanup_discard_down(member) {
+                        return Ok(evs);
+                    }
                 }
                 return match self.finish_cleanup(&mut evs) {
                     crate::game::stack::CleanupOutcome::TurnOver => self.advance_step(evs),
@@ -31551,7 +31584,7 @@ impl GameState {
         // CR 800.4a — a seat that left during the mulligans takes no turn at
         // them (a 4-seat fuzzed pod handed a departed seat its mulligan).
         while let Some(p) = next_player
-            && !self.players.get(p).is_some_and(|q| q.is_alive())
+            && (!self.players.get(p).is_some_and(|q| q.is_alive()) || self.horde_seat() == Some(p))
         {
             next_player = (p + 1 < self.players.len()).then_some(p + 1);
         }

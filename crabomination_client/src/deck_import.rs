@@ -86,7 +86,7 @@ pub(crate) fn rules(format: MatchFormat) -> crabomination::format::Format {
         MatchFormat::Constructed(pool) => pool.format(),
         MatchFormat::Commander(kind) => kind.format(),
         // Cube / SoS pools and sealed lists play limited-style 40-card rules.
-        MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => Format::Draft,
+        _ => Format::Draft,
     }
 }
 

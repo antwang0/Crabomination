@@ -294,7 +294,7 @@ fn spawn_footer(panel: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, pick: &Car
 /// The banner over the 3-D hand: the cards are clicked where they are.
 fn spawn_hand_banner(commands: &mut Commands, ui_fonts: &UiFonts, pick: &CardPick, cancellable: bool) {
     // Pass-through: the hand stays clickable around the panel.
-    let panel = spawn_modal_panel(commands, 320.0);
+    let panel = spawn_panel_over_hand(commands, 320.0);
     commands.entity(panel).with_children(|p| {
         p.spawn((Text::new(pick.prompt.clone()), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY)));
         p.spawn((Text::new("Click the cards in your hand, or move to one with the arrows and press Enter."), ui_fonts.tf(13.0), TextColor(theme::text_secondary())));

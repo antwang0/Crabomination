@@ -5,6 +5,7 @@
 //! is empty and no modal is shown.
 
 use bevy::prelude::*;
+use crate::systems::modal_keys::Numbered;
 use crate::ui_button::{Button, Interaction};
 
 use crabomination::{
@@ -636,8 +637,12 @@ pub fn spawn_decision_ui(
             spawn_choose_trigger_mode_modal(&mut commands, &ui_fonts, &key, &title, *num_modes, mode_texts);
             state.spawned_for = Some(key);
         }
-        DecisionWire::ChooseAmount { prompt, max, .. } => {
-            state.amount = 0;
+        DecisionWire::ChooseAmount { prompt, max, source } => {
+            // Momir makes the dearest creature you can pay for, unless you say otherwise.
+            let momir = |c: &crabomination::net::HandCardView| {
+                matches!(c, crabomination::net::HandCardView::Known(k) if k.id == *source && k.name == crabomination::momir::AVATAR)
+            };
+            state.amount = if cv.players.iter().flat_map(|p| &p.command).any(momir) { *max } else { 0 };
             state.spawned_for = Some(key);
             let cancellable = cv.pending_decision.as_ref().is_some_and(|pd| pd.cancellable);
             spawn_choose_amount_modal(
@@ -1609,6 +1614,7 @@ pub fn spawn_mode_pick_ui(
                 BackgroundColor(theme::BUTTON_PRIMARY_BG),
                 HoverTint::new(theme::BUTTON_PRIMARY_BG),
                 ModalCastButton(idx),
+                Numbered(idx + 1),
             ))
             .with_children(|b| {
                 b.spawn((
@@ -1808,6 +1814,16 @@ pub struct CreatureTypePickButton(pub crabomination::card::CreatureType);
 /// Shared scaffold: full-screen centering root + column panel, returning the
 /// panel entity for the caller to fill.
 fn spawn_modal_panel(commands: &mut Commands, min_width: f32) -> Entity {
+    spawn_modal_panel_in(commands, min_width, Node { height: Val::Percent(100.0), align_items: AlignItems::Center, ..default() })
+}
+
+/// The same for a panel about cards of the hand: it ends above the large picture of
+/// the one that is pointed at, whose width would be over its buttons.
+fn spawn_panel_over_hand(commands: &mut Commands, min_width: f32) -> Entity {
+    spawn_modal_panel_in(commands, min_width, Node { height: Val::Percent(44.0), align_items: AlignItems::FlexEnd, ..default() })
+}
+
+fn spawn_modal_panel_in(commands: &mut Commands, min_width: f32, root: Node) -> Entity {
     let root = commands
         .spawn((
             Node {
@@ -1815,10 +1831,8 @@ fn spawn_modal_panel(commands: &mut Commands, min_width: f32) -> Entity {
                 left: Val::Px(0.0),
                 top: Val::Px(0.0),
                 width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                ..default()
+                ..root
             },
             bevy::picking::Pickable::IGNORE,
             DecisionModal,
@@ -1870,27 +1884,27 @@ fn spawn_cancel_button(panel: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) {
         });
 }
 
-fn spawn_confirm_button(panel: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) {
-    panel
-        .spawn((
-            Button,
-            Node {
-                padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
-                border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                ..default()
-            },
-            BackgroundColor(theme::BUTTON_PRIMARY_BG),
-            HoverTint::new(theme::BUTTON_PRIMARY_BG),
-            DecisionConfirmButton,
-        ))
-        .with_children(|b| {
-            b.spawn((
-                Text::new("Confirm"),
-                ui_fonts.tf(18.0),
-                TextColor(theme::TEXT_PRIMARY),
-                bevy::picking::Pickable::IGNORE,
-            ));
-        });
+fn spawn_confirm_button<'a>(panel: &'a mut ChildSpawnerCommands, ui_fonts: &UiFonts) -> EntityCommands<'a> {
+    let mut button = panel.spawn((
+        Button,
+        Node {
+            padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
+            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+            ..default()
+        },
+        BackgroundColor(theme::BUTTON_PRIMARY_BG),
+        HoverTint::new(theme::BUTTON_PRIMARY_BG),
+        DecisionConfirmButton,
+    ));
+    button.with_children(|b| {
+        b.spawn((
+            Text::new("Confirm"),
+            ui_fonts.tf(18.0),
+            TextColor(theme::TEXT_PRIMARY),
+            bevy::picking::Pickable::IGNORE,
+        ));
+    });
+    button
 }
 
 fn spawn_choose_modes_modal(
@@ -1930,6 +1944,7 @@ fn spawn_choose_modes_modal(
                 },
                 BackgroundColor(bg),
                 ChooseModesToggle(idx),
+                Numbered(idx as usize + 1),
             ))
             .with_children(|b| {
                 crate::mana_text::spawn_text(b, ui_fonts, &label, 14.0, theme::TEXT_PRIMARY)
@@ -1999,7 +2014,11 @@ fn spawn_choose_amount_modal(
                 });
             }
         });
-        spawn_confirm_button(p, ui_fonts);
+        let mut confirm = spawn_confirm_button(p, ui_fonts);
+        if value > 0 {
+            // It is set to what is most often wanted.
+            confirm.insert(crate::systems::modal_keys::StartHere);
+        }
         if cancellable {
             spawn_cancel_button(p, ui_fonts);
         }

@@ -352,10 +352,10 @@ fn attack(t: &Table) -> Advice {
     let text = if t.new_to("attack-pod") {
         format!(
             "Attacking taps a creature, and three others play before it can block again. You can afford that here.\n\n\
-             Press Confirm Attack ({key})."
+             Press Confirm Attack{key}."
         )
     } else {
-        format!("Press Confirm Attack ({key}).")
+        format!("Press Confirm Attack{key}.")
     };
     advice("attack-pod", "Send them", text, Ask::Attack)
 }

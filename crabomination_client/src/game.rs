@@ -98,8 +98,9 @@ impl GameLog {
         self.append(text, color, false, false, None, LogTopic::Other);
     }
 
-    /// What someone at the table said.
+    /// What someone at the table said. A bot's name is without its deck here.
     pub fn push_chat(&mut self, name: &str, said: &str) {
+        let name = crabomination::net::without_deck(name);
         self.append(format!("💬 {name}: {said}"), theme::TEXT_INFO, false, false, None, LogTopic::Chat);
     }
 
@@ -642,12 +643,12 @@ pub struct CardNames {
 }
 
 impl CardNames {
-    /// Take in every card `cv` names: hands, battlefield, graveyards, spells
+    /// Take in every card `cv` names: hands, command zones, battlefield, graveyards, spells
     /// on the stack, planes and schemes. An opponent's face-down hand stays anonymous.
     pub fn learn(&mut self, cv: &crabomination::net::ClientView) {
         use crabomination::net::{HandCardView, StackItemKind, StackItemView};
         for player in &cv.players {
-            for h in &player.hand {
+            for h in player.hand.iter().chain(&player.command) {
                 if let HandCardView::Known(k) = h {
                     self.by_id.insert(k.id, k.name.clone());
                 }
