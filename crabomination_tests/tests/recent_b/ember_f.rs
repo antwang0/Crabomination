@@ -336,3 +336,27 @@ fn an_edict_finds_a_creature() {
         }
     }
 }
+
+/// So is a graveyard exiled, a board put to sleep: whoever has one.
+#[test]
+fn a_bog_finds_a_graveyard() {
+    for def in [catalog::tormods_crypt as Card, catalog::nihil_spellbomb, catalog::remorseful_cleric] {
+        for rich in [1, 2, 3] {
+            let mut g = pod(4);
+            bury(&mut g, rich, catalog::grizzly_bears());
+            let card = def();
+            let hate = card.activated_abilities.iter().find(|a| a.sac_cost).expect("its ability");
+            assert_eq!(g.auto_target_for_effect(&hate.effect, 0), Some(face(rich)), "{}", card.name);
+        }
+    }
+    for def in [catalog::sleep as Card] {
+        for rich in [1, 2, 3] {
+            let mut g = pod(4);
+            ready(&mut g, rich, catalog::grizzly_bears());
+            let card = def();
+            if let Some(t) = g.auto_target_for_effect(&card.effect, 0) {
+                assert_eq!(t, face(rich), "{}", card.name);
+            }
+        }
+    }
+}

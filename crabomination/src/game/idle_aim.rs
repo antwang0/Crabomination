@@ -2,7 +2,7 @@
 //! ("gains flying" on what flies, "tap" on what is tapped, "destroy" on what is
 //! indestructible). Pods; a duel keeps the picks its nets were trained on.
 
-use crate::card::{CardInstance, CounterType, Keyword};
+use crate::card::{CardInstance, CounterType, Keyword, Zone};
 use crate::effect::{Effect, PlayerRef, Predicate, Selector};
 use crate::game::GameState;
 use crate::game::types::Target;
@@ -40,6 +40,20 @@ impl GameState {
             .unwrap_or(opp)
     }
 
+    /// Whether `q` has any of the `ControlledBy` / `CardsInZone` a slot-0 player's `what` names. A hidden card may be anything.
+    fn owns_any_of(&self, what: &Selector, q: usize) -> bool {
+        match what {
+            Selector::ControlledBy { filter, .. } => {
+                self.battlefield.iter().any(|c| c.controller == q && self.evaluate_requirement_static_on(filter, c, q, None))
+            }
+            Selector::CardsInZone { zone: Zone::Graveyard, filter, .. } => {
+                self.players[q].graveyard.iter().any(|c| self.evaluate_requirement_on_card(filter, c, q))
+            }
+            Selector::CardsInZone { zone: Zone::Hand, .. } => !self.players[q].hand.is_empty(),
+            _ => true,
+        }
+    }
+
     /// Whether all `eff` does to its first target would be nothing to player `q`. `None`: `eff` says nothing of it.
     fn idle_on_player(&self, eff: &Effect, q: usize) -> Option<bool> {
         match eff {
@@ -52,6 +66,14 @@ impl GameState {
                 Some(self.players[q].hand.is_empty())
             }
             Effect::Mill { who, .. } | Effect::MillHalf { who, .. } if is_player_zero(who) => Some(self.players[q].library.is_empty()),
+            Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), .. } => Some(self.players[q].graveyard.is_empty()),
+            // "… all creatures target player controls", "… all cards from target player's graveyard".
+            Effect::Tap { what } | Effect::Destroy { what } | Effect::DestroyNoRegen { what } | Effect::Exile { what } | Effect::SkipNextUntap { what }
+            | Effect::Move { what, .. } | Effect::PumpPT { what, .. } | Effect::DealDamage { to: what, .. }
+                if matches!(what, Selector::ControlledBy { who: PlayerRef::Target(0), .. } | Selector::CardsInZone { who: PlayerRef::Target(0), .. }) =>
+            {
+                Some(!self.owns_any_of(what, q))
+            }
             // Life lost, damage, poison: nobody is past those.
             Effect::LoseLife { who, .. } | Effect::DealDamage { to: who, .. } if is_player_zero(who) => Some(false),
             e if e.requires_target() => Some(false),
