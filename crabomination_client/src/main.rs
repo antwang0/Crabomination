@@ -153,6 +153,8 @@ struct GroundPlane;
 pub struct MainCamera;
 
 fn main() {
+    #[cfg(not(target_arch = "wasm32"))]
+    deep_threads();
     #[cfg(target_arch = "wasm32")]
     {
         crabomination::set_up();
@@ -321,8 +323,6 @@ fn main() {
     let placeholder_font = std::sync::Arc::new(scryfall::load_placeholder_font(&asset_dir));
     let mut default_reader_factory = AssetSource::get_default_reader(asset_dir_str);
 
-    #[cfg(not(target_arch = "wasm32"))]
-    deep_threads();
     App::new()
         .register_asset_source(
             AssetSourceId::Default,
@@ -1438,21 +1438,16 @@ const CARD_MIP_BIAS: f32 = -0.5;
 const KEY_LIGHT_DEPTH_BIAS: f32 = 0.005;
 const KEY_LIGHT_NORMAL_BIAS: f32 = 0.4;
 
-/// Starts the threads that systems run on with stacks as deep as a match's has: some of
-/// them read whole cards, whose effects go deep. Bevy, which would take the two megabytes
-/// that are usual, leaves those be that are there; there are as many as it would start.
+/// Gives every thread a stack as deep as a match's has. Some systems read whole cards, whose
+/// effects go deep, and Bevy lets any thread run them that is waiting for something: the one
+/// that draws, too, which has no setting of its own. Two megabytes are usual.
+///
+/// To be called before there is a second thread. Cargo does the same (`.cargo/config.toml`);
+/// for the first thread on Windows, `build.rs` does.
 #[cfg(not(target_arch = "wasm32"))]
 fn deep_threads() {
-    use bevy::tasks::{AsyncComputeTaskPool, ComputeTaskPool, TaskPool, TaskPoolBuilder, available_parallelism};
-    let pool = |threads: usize, name: &str| -> TaskPool {
-        let builder = TaskPoolBuilder::new().num_threads(threads).thread_name(name.into());
-        builder.stack_size(crabomination::server::ENGINE_STACK_BYTES).build()
-    };
-    let cores = available_parallelism();
-    // A quarter each for files and for what takes long.
-    let quarter = ((cores as f32 / 4.0).round() as usize).clamp(1, 4);
-    AsyncComputeTaskPool::get_or_init(|| pool(quarter, "Async Compute Task Pool"));
-    ComputeTaskPool::get_or_init(|| pool(cores.saturating_sub(2 * quarter).max(1), "Compute Task Pool"));
+    // SAFETY: nothing else runs yet that could read the environment.
+    unsafe { std::env::set_var("RUST_MIN_STACK", crabomination::server::ENGINE_STACK_BYTES.to_string()) };
 }
 
 fn setup(

@@ -236,6 +236,9 @@ pub fn generate_card_mipmaps(
         jobs.retain(|j| j.id != *id);
         jobs.push(MipJob { id: *id, task });
     }
+    // Nobody shows it any more (a pack that has been passed on): dropping its
+    // task cancels it, and the pictures that are shown get their turn.
+    jobs.retain(|j| images.contains(j.id));
     jobs.retain_mut(|job| {
         let Some((packed, levels)) =
             bevy::tasks::block_on(bevy::tasks::futures_lite::future::poll_once(&mut job.task))

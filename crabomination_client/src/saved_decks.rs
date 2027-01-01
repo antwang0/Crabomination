@@ -23,7 +23,9 @@ use crabomination::format::CommanderKind;
 
 use crate::deck_builder::ToBuild;
 use crate::deck_import::{ImportReport, import_deck};
-use crate::deck_versions::{self, VERSIONS};
+use crate::deck_versions;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::deck_versions::VERSIONS;
 use crate::deck_tile::{DeckFace, colors_of, deck_tile};
 use crate::menu::{AppState, ImportedDeck, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode};
 use crate::theme::{

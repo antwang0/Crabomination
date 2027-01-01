@@ -151,6 +151,10 @@ fn in_view(node: &ComputedNode, at: &UiGlobalTransform, clip: Option<&Calculated
 }
 
 /// Give every [`CardArt`] in view its picture.
+///
+/// A picture stays for a moment after the last node that showed it. A screen
+/// that is built anew (a draft, after each pick) would otherwise let go of all
+/// of them and read them from their files again.
 #[allow(clippy::type_complexity)]
 pub(crate) fn show_card_art(
     mut commands: Commands,
@@ -158,8 +162,13 @@ pub(crate) fn show_card_art(
         (Entity, &mut CardArt, &ComputedNode, &UiGlobalTransform, Option<&CalculatedClip>),
         Without<ImageNode>,
     >,
+    shown: Query<&ImageNode, With<CardArt>>,
+    mut lately: Local<[Vec<Handle<Image>>; 3]>,
     pictures: Pictures,
 ) {
+    lately.rotate_right(1);
+    lately[0].clear();
+    lately[0].extend(shown.iter().map(|node| node.image.clone()));
     for (entity, mut art, node, at, clip) in &mut arts {
         if in_view(node, at, clip)
             && let Some(Shown { image, art, .. }) = pictures.get(&mut art.0)
@@ -286,6 +295,31 @@ mod tests {
         }
         assert_eq!(DeckFace::default().symbols(), "");
         assert_eq!(DeckFace { colors: Some(ColorSet::empty()), ..default() }.symbols(), "{C}");
+    }
+
+    #[test]
+    fn a_screen_built_anew_keeps_its_pictures() {
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default(), bevy::time::TimePlugin));
+        app.init_asset::<Image>().insert_resource(CardArtDir(std::path::PathBuf::new()));
+        app.add_systems(Update, show_card_art);
+        let image = app.world_mut().resource_mut::<Assets<Image>>().add(Image::default());
+        let id = image.id();
+        let bolt = || CardArt::of("Lightning Bolt");
+        let node = app.world_mut().spawn((bolt(), ImageNode { image: image.clone(), ..default() })).id();
+        drop(image);
+        app.update();
+        let there = |app: &App| app.world().resource::<Assets<Image>>().contains(id);
+
+        // The new screen has no picture until its nodes have been laid out.
+        app.world_mut().despawn(node);
+        app.update();
+        app.update();
+        assert!(there(&app), "gone before the new screen could ask for it");
+        for _ in 0..3 {
+            app.update();
+        }
+        assert!(!there(&app), "nobody shows it any more");
     }
 
     #[test]

@@ -181,7 +181,7 @@ fn sync(
     picker: Res<SetPicker>,
     fonts: Res<UiFonts>,
     roots: Query<Entity, With<Root>>,
-    mut focus: ResMut<FieldFocus>,
+    #[cfg(not(target_arch = "wasm32"))] mut focus: ResMut<FieldFocus>,
 ) {
     if picker.open != roots.is_empty() {
         return;

@@ -118,7 +118,8 @@ pub(crate) fn remove(name: &str) {
     }
 }
 
-/// Bots played the deck `name` as it is in `text`.
+/// Bots played the deck `name` as it is in `text`. They don't in a browser.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn tested(name: &str, text: &str, how: Tested) {
     let mut versions = of(name);
     let print = print_of(text);

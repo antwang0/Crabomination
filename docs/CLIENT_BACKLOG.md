@@ -549,12 +549,16 @@ stand-in.
    bots do it, or open it in the deck builder.
 
 Fixed on the way:
-- The game's worker threads have stacks as deep as a match's (`main::deep_threads`): reading a whole card in a system ran out
-  of the usual two megabytes in a debug build started without cargo.
+- All of the game's threads have stacks as deep as a match's (`main::deep_threads`, and `build.rs` for the first one on
+  Windows): reading a whole card in a system ran out of the usual two megabytes in a debug build started without cargo.
+  Bevy's pools alone weren't enough: the thread that draws helps with systems while it waits.
 - A card's color identity is remembered where decks are drafted and built (`CardBrief::identity`).
 - The art on deck tiles leaves the frame of the cards of the nineties out.
 - Who is out of a table and leaves it has lost it: the bots stop (`drive_bots` looks at the inbox once nobody in the game
   is a person), the menu doesn't offer that game to go on with, and a draft goes on at its next table.
+- A new pack's pictures come sooner: work on a picture that nobody shows any more is dropped (`card/mipmap.rs`), and a
+  screen that is built anew keeps the pictures it had (`deck_tile::show_card_art`), where each pick read all of "Your
+  picks" from disk again.
 
 Open:
 - A Commander draft is against bots only: an online table has no such kind.
