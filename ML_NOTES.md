@@ -12439,6 +12439,12 @@ The scored bot plays out both seats, so this favours replies that bot can follow
 *Replies with the better playouts* (`-rw5-rk-rt` against the base, cut off by a time limit after 1,537 windows): 103 differ, +1.34 +-
 2.45 a spot. No sign that `-rk-rt` picks better replies; whole games (`.ladder/x69/run.sh`) have to say, since it moves every decision.
 
+**`-rk-rt`, re-registered 2027-01-01 before any game, at the user's word** (`.ladder/x69/run.sh`). The other side is today's app pilot,
+`P-fp-ea-xs-pf-rw5-rx-cr2-cr3-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16+evid`. It is one match at the app's 256 playouts, not a screen at 64 and then a
+gate: the two-bot check costs about as much as the whole search and does not shrink with it. Only the search's own playouts change; the
+check's players are scored bots already. Twelve cells of 120 games on the seeds registered in 2026-12, never played. Stop after six under 49.0;
+propose only with the 95 % interval wholly above 50 and no group of three cells under 46.0. `-lh8` and `-rh` wait.
+
 *Tried and taken out the same day*: a rule keeping combat pumps out of a searched reply before the fight, made after the first three such
 replies averaged -20 points. Over the 13 replies it would have dropped by then, they gained 6.1 on average.
 

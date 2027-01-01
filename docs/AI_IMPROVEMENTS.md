@@ -123,7 +123,7 @@ Rules the bot falls back on:
 28. Search what to hold up: compare "cast now" with "keep the mana" through the opponent's turn. One-ply's `--reserve-main` does this
     for one instant at a time; it won one game more in 400 (x70b), which
     says nothing either way. **Built, off** another way (`-rk-rt`): the playouts hold such cards themselves.
-    Waits for its games (x69b).
+    **Playing since 2027-01-01** against today's app pilot (x69b).
 29. Merge creatures into one option only if the pending spell doesn't touch them (seen in `fra_a_body_and_the_trick`). Moot with `-do`:
     no spell of the client's own is pending when it declares.
 30. Mulligans: never bottom a spell with five lands (6 of 16). The wider rule failed at 49.2. 02.4
@@ -133,7 +133,7 @@ Rules the bot falls back on:
 31. Rollouts by the scored bot instead of the random one (`-rh`). Never gated with today's menu search and FRA nets. It costs more per
     rollout, so compare at equal time and at equal rollouts.
 32. A middle way: the random rollout bot with the attack, block and aim guards only. **Built, off** (`-rk`): it casts its best-ranked card
-    instead of a random one. With `-rt` a move costs a third more, so an even result is a loss. Waits for its games (x69b).
+    instead of a random one. With `-rt` a move costs a third more, so an even result is a loss. Playing with 28 (x69b).
 33. More rollouts, simply because there is time: moves take 0.07 s at the median. Expect little. 256 beat 64 by about 2.4 points, but
     512 beat 256 by only 0.6 (within noise).
 34. Longer rollouts late in the game: 14 turns fixed a hold that 3 turns got wrong (01.3), and late games are cheap to finish. **Built,
