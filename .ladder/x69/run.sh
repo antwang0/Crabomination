@@ -24,7 +24,8 @@ for s in "$@"; do
     d=$X/decks/${s/\//-}; [ -s "$d.jsonl" ] && continue
     rm -f "$d.tmp"
     CRAB_LADDER_ONLY=${s#*/} "$L" --a $P-$NEW$E --b $P$E --decks sealed --games 10 --seed "${s%/*}" --threads 1 --pin-search --ledger "$d.tmp" > "$d.txt" 2>&1
-    [ "$(grep -c '"pair":' "$d.tmp")" = 5 ] && mv "$d.tmp" "$d.jsonl"; continue
+    # A finished run prints its pair count. A pair with a drawn game has no result and is left out, as in the ladder's own paired line.
+    [ "$(grep -c '"pair":' "$d.tmp")" = "$(sed -n 's/^paired: \([0-9]*\) pairs.*/\1/p' "$d.txt")" ] && mv "$d.tmp" "$d.jsonl"; continue
   fi
   f=$X/fra-$s.txt
   [ -s "$f" ] || python3 $X/join.py "$s" "$f" || continue

@@ -12444,6 +12444,10 @@ The scored bot plays out both seats, so this favours replies that bot can follow
 gate: the two-bot check costs about as much as the whole search and does not shrink with it. Only the search's own playouts change; the
 check's players are scored bots already. Twelve cells of 120 games on the seeds registered in 2026-12, never played. Stop after six under 49.0;
 propose only with the 95 % interval wholly above 50 and no group of three cells under 46.0. `-lh8` and `-rh` wait.
+Two changes to the machinery during the match, made before any score was read: a deck whose pair holds a drawn game now counts as finished
+(7214-9 had one; the pair is left out, as in the ladder's own paired line; the scripts waited for five pairs and would have called the
+match incomplete), and while 7402-5, over 4 h long, held up the first six cells, idle processors played decks of the last three cells
+ahead. The rule is unchanged: if the match stops at six cells, those decks are not read.
 
 *Tried and taken out the same day*: a rule keeping combat pumps out of a searched reply before the fight, made after the first three such
 replies averaged -20 points. Over the 13 replies it would have dropped by then, they gained 6.1 on average.

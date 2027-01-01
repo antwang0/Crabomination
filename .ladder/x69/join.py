@@ -6,7 +6,7 @@ if not all(map(os.path.exists, fs)): sys.exit(1)
 v = []
 for i, f in enumerate(fs):
     r = [x for x in map(json.loads, open(f)) if 'pair' in x]
-    assert [x['pair'] for x in r] == list(range(5)) and all(x['arch'] == i for x in r), f
+    assert [x['pair'] for x in r] == list(range(len(r))) and 0 < len(r) <= 5 and all(x['arch'] == i for x in r), f
     v += [x['score'] for x in r]
 a, b, n = v.count(1), v.count(-1), len(v)
 p = (a - b) / n
