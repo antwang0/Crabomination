@@ -20,6 +20,7 @@ pub fn garruk_the_slayer() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         subtypes: Subtypes { planeswalker_subtypes: vec![PlaneswalkerSubtype::Garruk], ..Default::default() },
+        color_indicator: vec![Color::Black, Color::Green],
         base_loyalty: 20,
         loyalty_abilities: vec![
             act(0, mint(n(1), token("Wolf", 2, 2, vec![Color::Green], vec![C::Wolf]))),

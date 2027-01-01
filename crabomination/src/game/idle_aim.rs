@@ -70,6 +70,13 @@ impl GameState {
         worth.into_iter().max_by_key(|&(n, foe, q)| (n, foe, std::cmp::Reverse(q))).filter(|w| w.0 > least).map(|w| w.2)
     }
 
+    /// A player's gift is its caster's own, but there is nothing to shuffle back out of an empty graveyard: Endurance is then
+    /// for somebody else's.
+    pub(crate) fn gift_is_worth_keeping(&self, eff: &Effect, seat: usize) -> bool {
+        let refill = |e: &Effect| matches!(e, Effect::ShuffleGraveyardIntoLibrary { .. } | Effect::ShuffleFilteredGraveyardIntoLibrary { .. });
+        eff.gifts_player_slot(0, None) && !(self.players[seat].graveyard.is_empty() && eff.any_nested(&refill))
+    }
+
     /// Whether `q` has any of the `ControlledBy` / `CardsInZone` a slot-0 player's `what` names. A hidden card may be anything.
     fn owns_any_of(&self, what: &Selector, q: usize) -> bool {
         match what {

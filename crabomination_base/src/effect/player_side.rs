@@ -75,6 +75,7 @@ fn harms(e: &Effect, s: u8) -> bool {
         },
         Effect::Exile { what } | Effect::SeparateIntoPiles { what, .. } => board(what, s),
         Effect::GainControl { what, to: None | Some(PlayerRef::You), .. } => board(what, s),
+        Effect::DealDamage { to, .. } => board(to, s),
         Effect::ForEach { selector, body } => board(selector, s) && matches!(&**body, Effect::DealDamage { .. } | Effect::DealDamageEqualToPower { .. }),
         Effect::AsPlayer { who, body } => {
             is(who, s) && matches!(&**body, Effect::GrantKeywordToMatchingThisTurn { keyword: Keyword::MustAttack, .. } | Effect::ExileChosenFromHand { .. })
@@ -100,6 +101,14 @@ fn gifts(e: &Effect, s: u8) -> bool {
     }
 }
 
+/// Whether `f` holds somewhere in `e`, counting of a "choose two" the modes a headless seat picks.
+fn somewhere(e: &Effect, f: &impl Fn(&Effect) -> bool) -> bool {
+    match e {
+        Effect::ChooseN { picks, modes, .. } => picks.iter().filter_map(|&i| modes.get(i as usize)).any(|m| somewhere(m, f)),
+        _ => e.any_nested(f),
+    }
+}
+
 impl Effect {
     /// What `mode` of a modal effect does, or the whole of any other.
     fn in_mode(&self, mode: Option<usize>) -> &Effect {
@@ -112,12 +121,12 @@ impl Effect {
     /// Takes something from the player in `slot` and gives them nothing for it.
     pub fn harms_player_slot(&self, slot: u8, mode: Option<usize>) -> bool {
         let e = self.in_mode(mode);
-        e.any_nested(&|e| harms(e, slot)) && !e.any_nested(&|e| gifts(e, slot))
+        somewhere(e, &|e| harms(e, slot)) && !somewhere(e, &|e| gifts(e, slot))
     }
 
     /// Gives the player in `slot` something and takes nothing.
     pub fn gifts_player_slot(&self, slot: u8, mode: Option<usize>) -> bool {
         let e = self.in_mode(mode);
-        e.any_nested(&|e| gifts(e, slot)) && !e.any_nested(&|e| harms(e, slot)) && !e.player_slot_is_hostile(slot, None)
+        somewhere(e, &|e| gifts(e, slot)) && !somewhere(e, &|e| harms(e, slot)) && !e.player_slot_is_hostile(slot, None)
     }
 }

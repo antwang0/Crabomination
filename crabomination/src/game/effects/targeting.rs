@@ -564,7 +564,8 @@ impl GameState {
         {
             return Some(t);
         }
-        let prefer_friendly = boon_aura || eff.prefers_friendly_target() || (pod && eff.gifts_player_slot(0, None));
+        let prefer_friendly =
+            boon_aura || eff.prefers_friendly_target() || (pod && req.is_player_only() && self.gift_is_worth_keeping(eff, controller));
         // Pods: a tap or "can't block" on the attack is for the attacked
         // player's blockers (`attack_clear.rs`).
         let clears = (!prefer_friendly).then(|| self.attacked_seat_to_clear(controller, eff)).flatten();
