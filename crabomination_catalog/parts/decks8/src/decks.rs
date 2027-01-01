@@ -162,3 +162,6 @@ pub use schemes_b::*;
 #[path = "../../../src/sets/decks/vanguard_b.rs"]
 mod vanguard_b;
 pub use vanguard_b::*;
+#[path = "../../../src/sets/decks/playtest_za.rs"]
+mod playtest_za;
+pub use playtest_za::*;

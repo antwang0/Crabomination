@@ -935634,5 +935634,26 @@
         "oracle_text": "Spew Flame deals 5 damage to target creature. (Then exile this card. You may cast the creature later from exile.)"
       }
     ]
+  },
+  "Kharis & the Beholder": {
+    "name": "Kharis & the Beholder",
+    "mana_cost": "{1}{G}{G}{W}{W}",
+    "cmc": 5.0,
+    "type_line": "Legendary Creature — Dragon Eye Wizard",
+    "oracle_text": "Flying\nWhen Kharis & the Beholder enters and at the beginning of your upkeep, create a 1/1 white Human creature token and make a charisma check. (Roll a d20.)\n• If the result plus the number of creatures you control is greater than 11, put a +1/+1 counter on each creature you control.\n• If the result is a natural 20, for each nonlegendary creature you control, create a token that's a copy of that creature.",
+    "power": "1",
+    "toughness": "20",
+    "keywords": [
+      "Flying"
+    ],
+    "colors": [
+      "G",
+      "W"
+    ],
+    "color_identity": [
+      "G",
+      "W"
+    ],
+    "layout": "normal"
   }
 }

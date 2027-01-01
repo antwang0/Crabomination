@@ -31119,6 +31119,10 @@ static PLAYTEST: &[Factory] = &[
     super::decks::kharis_and_the_beholder,
     super::decks::ersta_friend_to_all,
     super::decks::land_station,
+    super::decks::garruk_the_slayer,
+    super::decks::cheer,
+    super::decks::wizard_from_beyond,
+    super::decks::in_residence,
 ];
 static PLS: &[Factory] = &[
     super::pls::allied_strategies,
