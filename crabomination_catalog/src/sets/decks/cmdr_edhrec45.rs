@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-13 rescan's gaps for Azami, Lady of Scrolls; Kolodin,
 //! Triumph Caster; and Sokka and Suki. Tests in
-//! `tests/recent_b/cmdr_edhrec45.rs`.
+//! `tests/mh/cmdr_edhrec45.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus,

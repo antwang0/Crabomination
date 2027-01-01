@@ -1531,7 +1531,7 @@ pub fn kaya_spirits_justice() -> CardDefinition {
                         .chain((1u8..8).map(|slot| Effect::Exile {
                             what: Selector::TargetFiltered {
                                 slot,
-                                filter: (1..slot).fold(R::Creature.and(R::ControlledByOpponent), |f, prev| {
+                                filter: (1..slot).fold(R::Creature.and(R::ControlledByYou.negate()), |f, prev| {
                                     f.and(R::DifferentControllerFromTargetSlot(prev))
                                 }),
                             },

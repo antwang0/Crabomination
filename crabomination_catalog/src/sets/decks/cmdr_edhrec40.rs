@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-13 rescan's gaps for Braids, Conjurer Adept;
 //! Taigam; Carth the Lion (and, in later batches, Gogo, Edea, Uugguu and
-//! Loot). Tests in `tests/recent_b/cmdr_edhrec40.rs`.
+//! Loot). Tests in `tests/mh/cmdr_edhrec40.rs`.
 
 use crate::card::{
     ActivatedAbility, BattleSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

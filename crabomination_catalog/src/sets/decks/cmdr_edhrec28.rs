@@ -1,7 +1,7 @@
 //! Commander: the last claimed two-card gaps — Samwise Gamgee's Campsite
 //! Cuisine and The Ring Goes South, Miles "Tails" Prower's The Thanos-Copter
 //! and Lita (`cmdr_edhrec27` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec28.rs`.
+//! `tests/mh/cmdr_edhrec28.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

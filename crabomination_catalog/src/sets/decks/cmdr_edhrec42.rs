@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-13 rescan's gaps for Raphael, Fiendish Savior;
 //! Mishra, Claimed by Gix; and Tom, Bert, and William. Tests in
-//! `tests/recent_b/cmdr_edhrec42.rs`.
+//! `tests/mh/cmdr_edhrec42.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

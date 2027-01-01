@@ -1,6 +1,6 @@
 //! Commander: the top 600's six-card gaps — Maha, Its Feathers Night;
 //! General Ferrous Rokiric; Greasefang, Okiba Boss (`cmdr_edhrec19` is the
-//! previous batch). Tests in `tests/recent_b/cmdr_edhrec20.rs`.
+//! previous batch). Tests in `tests/mh/cmdr_edhrec20.rs`.
 
 use crate::card::{
     AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype,

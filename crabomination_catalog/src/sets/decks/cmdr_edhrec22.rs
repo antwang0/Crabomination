@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-13 rescan's one-card gaps (EDHREC ranks 1-1500)
 //! — Zuko, Black Vise, Garruk's Horde and friends (`cmdr_edhrec21` is the
-//! previous batch). Tests in `tests/recent_b/cmdr_edhrec22.rs`.
+//! previous batch). Tests in `tests/mh/cmdr_edhrec22.rs`.
 
 use crate::card::{
     AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-12 rescan's two- and four-card EDHREC gaps of the
 //! top 600 (`cmdr_edhrec12` closed the ≤3-card ones; `cmdr_edhrec13` and
-//! `cmdr_edhrec14` are another session's). Tests in `tests/recent_b/cmdr_edhrec16.rs`.
+//! `cmdr_edhrec14` are another session's). Tests in `tests/mh/cmdr_edhrec16.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EnchantmentSubtype, EquipBonus,

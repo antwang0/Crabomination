@@ -1,7 +1,7 @@
 //! Commander: the cards that stood between a most-built commander's EDHREC
 //! average deck and a complete pod seat, sixth file (`cmdr_edhrec5` is the
 //! fifth). Hylda of the Icy Crown's tappers; Mr. House's dice. Tests in
-//! `tests/recent_b/cmdr_edhrec6.rs`.
+//! `tests/mh/cmdr_edhrec6.rs`.
 
 use crate::card::{
     Adventure, ArtifactSubtype, CardDefinition, CounterType, EquipBonus, TokenDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind, EventScope, EventSpec, Keyword,

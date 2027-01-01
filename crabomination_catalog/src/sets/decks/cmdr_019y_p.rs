@@ -1,6 +1,6 @@
 //! Commander: 2026-10-18 (`019Y6J4R`) closers, sixteenth batch — each closes
 //! two otherwise-buildable EDHREC average decks. Tests in
-//! `tests/recent_b/cmdr_019y_p.rs`.
+//! `tests/mh/cmdr_019y_p.rs`.
 
 use crate::card::{
     AdditionalCastCost, CardDefinition, CardType, CreatureType, EnchantmentSubtype, Keyword, ModesWiden,

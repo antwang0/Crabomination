@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) closers — Sol'Kanar the Tainted's
-//! gifts. Tests in `tests/recent_b/cmdr_01dd_a.rs`.
+//! gifts. Tests in `tests/mh/cmdr_01dd_a.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind, EventScope, EventSpec, Keyword,

@@ -2,7 +2,7 @@
 //! All-Powerful, Rikku, Danny Pink, Shang-Chi and the Ten Rings), Mikaeus the
 //! Lunarch, Kwende, and the easy two-card gaps (Patron of the Kitsune,
 //! Tinybones, Evin, Butch DeLoria (Evin and Zhentarim Bandit are `cmdr_rank2k_f`'s), Tibor and Lumia). Tests in
-//! `tests/recent_b/cmdr_edhrec60.rs`.
+//! `tests/mh/cmdr_edhrec60.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,

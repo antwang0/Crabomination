@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-13 rescan's gaps for Kaima, the Fractured Calm and
-//! Verrak, Warped Sengir. Tests in `tests/recent_b/cmdr_edhrec48.rs`.
+//! Verrak, Warped Sengir. Tests in `tests/mh/cmdr_edhrec48.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus, EventKind, EventScope,

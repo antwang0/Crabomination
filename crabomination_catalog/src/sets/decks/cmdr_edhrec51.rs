@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-13 rescan's gaps for The Fourteenth Doctor + Clara
-//! Oswald. Tests in `tests/recent_b/cmdr_edhrec51.rs`.
+//! Oswald. Tests in `tests/mh/cmdr_edhrec51.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EntersAsCopy, EventKind, EventScope, EventSpec, Keyword, Predicate,

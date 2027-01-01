@@ -1,6 +1,6 @@
 //! Commander: the one-card EDHREC gaps of commanders ranked 1001-1500 (the
 //! 2026-10-12 top-1500 rescan) — each card completes at least one average
-//! deck. Tests in `tests/recent_b/cmdr_edhrec14.rs`.
+//! deck. Tests in `tests/mh/cmdr_edhrec14.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

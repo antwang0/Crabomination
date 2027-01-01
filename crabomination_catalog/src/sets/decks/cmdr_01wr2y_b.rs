@@ -1,6 +1,6 @@
 //! Commander: closers for Martok, Hero of the Empire; Dr. Pulaski, Cynical
 //! Clinician; and Sela, Tal Shiar Paradox's EDHREC average decks (scan of
-//! 2026-11-27). Tests in `tests/recent_b/cmdr_01wr2y_a.rs`.
+//! 2026-11-27). Tests in `tests/mh/cmdr_01wr2y_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,

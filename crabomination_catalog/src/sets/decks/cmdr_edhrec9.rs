@@ -1,5 +1,5 @@
 //! Commander: the two-card EDHREC gaps of the 2026-10-12 rescan, ninth file
-//! (`cmdr_edhrec8` is the eighth). Tests in `tests/recent_b/cmdr_edhrec9.rs`.
+//! (`cmdr_edhrec8` is the eighth). Tests in `tests/mh/cmdr_edhrec9.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus, EventKind,

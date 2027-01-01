@@ -3,7 +3,7 @@
 //! Sims, Spider-Totem (Caldaia Strongarm, Gloomwidow, Gloomwidow's Feast,
 //! Blizzard Brawl); Rex, Cyber-Hound (Aether Theorist, Electrostatic
 //! Pummeler, Minister of Inquiries, Consulate Surveillance).
-//! Tests in `tests/recent_b/cmdr_01dj_b.rs`.
+//! Tests in `tests/mh/cmdr_01dj_b.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, CardDefinition, CardType, CounterType, CreatureType,

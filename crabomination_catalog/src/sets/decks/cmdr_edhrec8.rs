@@ -1,7 +1,7 @@
 //! Commander: the cards two-card EDHREC gaps share, eighth file
 //! (`cmdr_edhrec7` is the seventh) — Preston, Kiora, Coppercoat Vanguard and
 //! the other cards that complete more than one EDHREC top-600 deck, with
-//! their partners. Tests in `tests/recent_b/cmdr_edhrec8.rs`.
+//! their partners. Tests in `tests/mh/cmdr_edhrec8.rs`.
 
 use crate::card::{
     Adventure, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

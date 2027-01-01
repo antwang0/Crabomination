@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`01GwrDKP`) closers, sixth batch (5-7-gap tier) —
-//! Gorion, Wise Mentor's Adventures. Tests in `tests/recent_b/cmdr_01gw_a.rs`.
+//! Gorion, Wise Mentor's Adventures. Tests in `tests/mh/cmdr_01gw_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

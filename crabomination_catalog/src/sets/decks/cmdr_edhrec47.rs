@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-13 rescan's gaps for Rohgahh, Kher Keep Overlord;
 //! Experiment Kraj; and Abigale, Eloquent First-Year. Tests in
-//! `tests/recent_b/cmdr_edhrec47.rs`.
+//! `tests/mh/cmdr_edhrec47.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

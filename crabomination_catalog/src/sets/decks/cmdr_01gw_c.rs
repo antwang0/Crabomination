@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01GwrDKP`) closers, third batch — Cabal
 //! Patriarch's Cabal, Ulrich of the Krallenhorde's werewolves. Tests in
-//! `tests/recent_b/cmdr_01gw_a.rs`.
+//! `tests/mh/cmdr_01gw_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus,

@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — She-Hulk Attorney-at-Law's prepared
 //! clerics and Elesh Norn's incubators.
-//! Tests in `tests/recent_b/cmdr_01dj_a.rs`.
+//! Tests in `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

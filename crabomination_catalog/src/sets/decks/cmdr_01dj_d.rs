@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) one-gap closers for the Marvel and
 //! Spider-Man Villain decks the Masters of Evil cluster left one card short.
-//! Tests in `tests/recent_b/cmdr_01dj_a.rs`.
+//! Tests in `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, Keyword,

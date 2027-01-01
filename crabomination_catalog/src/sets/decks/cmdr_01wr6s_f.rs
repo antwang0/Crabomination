@@ -1,6 +1,6 @@
 //! Commander: closers for The Duras Sisters' and L'Rell, Fierce Visionary's
 //! EDHREC average decks (scan of 2026-11-27). Tests in
-//! `tests/recent_b/cmdr_01wr6s_a.rs`.
+//! `tests/mh/cmdr_01wr6s_a.rs`.
 
 use std::sync::Arc;
 

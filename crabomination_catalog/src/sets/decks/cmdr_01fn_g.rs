@@ -1,5 +1,5 @@
 //! Commander: partner-pair closers, batch four (`01FnAVVR`). Tests in
-//! `tests/recent_b/cmdr_01fn_a.rs`.
+//! `tests/mh/cmdr_01fn_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, Keyword,

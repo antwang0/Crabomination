@@ -1,7 +1,7 @@
 //! Commander: the one-card EDHREC gaps of EDHREC's top-1000 commanders, tenth
 //! file (`cmdr_edhrec9` is the ninth) — each card completes at least one
 //! EDHREC average deck the 2026-10-12 rescan found one card short. Tests in
-//! `tests/recent_b/cmdr_edhrec10.rs`.
+//! `tests/mh/cmdr_edhrec10.rs`.
 
 use crate::card::{
     AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType, EnchantmentSubtype, EntersAsCopy, EquipBonus, SplitCard,

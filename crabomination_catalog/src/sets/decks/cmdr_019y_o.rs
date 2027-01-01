@@ -1,5 +1,5 @@
 //! Commander: 2026-10-18 (`019Y6J4R`) closers, fifteenth batch. Tests in
-//! `tests/recent_b/cmdr_019y_o.rs`.
+//! `tests/mh/cmdr_019y_o.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

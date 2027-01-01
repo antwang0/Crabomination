@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) closers — Hakim, Loreweaver's
-//! Auras. Tests in `tests/recent_b/cmdr_01dd_a.rs`.
+//! Auras. Tests in `tests/mh/cmdr_01dd_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, EnchantmentSubtype, EquipBonus, EventKind, EventScope, EventSpec,

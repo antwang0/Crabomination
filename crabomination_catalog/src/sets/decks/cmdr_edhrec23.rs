@@ -1,7 +1,7 @@
 //! Commander: the 2026-10-13 rescan's one-card gaps that needed more than a
 //! catalog entry — Raised by Giants, Kamahl's Druidic Vow, Demonic Embrace
 //! and friends (`cmdr_edhrec22` is batch A). Tests in
-//! `tests/recent_b/cmdr_edhrec23.rs`.
+//! `tests/mh/cmdr_edhrec23.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus,

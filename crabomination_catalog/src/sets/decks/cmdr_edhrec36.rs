@@ -1,6 +1,6 @@
 //! Commander: three-card gaps for Melek (Reforged Researcher), Trazyn,
 //! O-Kagachi, Orah and Meria (`cmdr_edhrec34` is the previous batch of this
-//! run). Tests in `tests/recent_b/cmdr_edhrec36.rs`.
+//! run). Tests in `tests/mh/cmdr_edhrec36.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword, Predicate,

@@ -1,5 +1,5 @@
 //! Commander: 2026-10-25 (`01Y6ZRFx`) — the Irini Sengir deck's closers, the
-//! anti-green / anti-white black cards. Tests in `tests/recent_b/cmdr_01y6_b.rs`.
+//! anti-green / anti-white black cards. Tests in `tests/mh/cmdr_01y6_b.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, CumulativeUpkeepCost, EventKind,

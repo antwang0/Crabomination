@@ -1,6 +1,6 @@
 //! Commander: closers for Worf, Honor-Bound Warrior's and Rutherford,
 //! Upgraded Ensign's EDHREC average decks (scan of 2026-11-27). Tests in
-//! `tests/recent_b/cmdr_01wr2y_a.rs`.
+//! `tests/mh/cmdr_01wr2y_a.rs`.
 
 use std::sync::Arc;
 

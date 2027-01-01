@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-20 (`01E4rMUL`) two-gap pair closers — each pair
 //! of cards here completes an EDHREC partner-pair average deck.
-//! Tests in `tests/recent_b/cmdr_01e4_a.rs`.
+//! Tests in `tests/mh/cmdr_01e4_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

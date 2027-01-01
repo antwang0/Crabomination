@@ -183,7 +183,7 @@ The suite is a few grouped integration-test binaries in
   fix, or ruling stays, even if it looks redundant.
 - The cost is compile + link, not execution: optimize for less code.
   New card tests go in `recent_b`; when it is well past the others' size, move
-  its oldest modules into `recent_a` (PERF "the test programs evened out"): the
-  largest is what every engine change waits for.
+  its oldest modules into the smallest (`mh` last, PERF "evened out again"): the
+  largest is what every card-test edit waits for.
   ⚠ **Don't merge the existing eight binaries** — four link in parallel, so
   merging halves link count but doubles each compile (PERF build-time section).

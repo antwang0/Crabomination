@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`017ujEs3`) — Wan Shi Tong, All-Knowing's library
 //! tuckers (`KeywordAct::CardsPutIntoLibrary`); closes Echo, Perceptive
-//! Prodigy's deck too. Tests in `tests/recent_b/cmdr_017u_a.rs`.
+//! Prodigy's deck too. Tests in `tests/mh/cmdr_017u_a.rs`.
 
 use std::sync::Arc;
 

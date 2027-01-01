@@ -1,6 +1,6 @@
 //! Commander: EDHREC ranks 2001-2500, one-card gaps — Darigaaz the Igniter's
 //! Khorvath's Fury, Hope of Ghirapur's Ghostfire Blade, and Istvan, Butcher of
-//! Eln. Tests in `tests/recent_b/cmdr_edhrec62.rs`.
+//! Eln. Tests in `tests/mh/cmdr_edhrec62.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind, EventScope, EventSpec,

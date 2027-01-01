@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) closers — Leori, Sparktouched
-//! Hunter's Chandras. Tests in `tests/recent_b/cmdr_01dd_a.rs`.
+//! Hunter's Chandras. Tests in `tests/mh/cmdr_01dd_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, EventKind, EventScope, EventSpec, LandType, LoyaltyAbility,

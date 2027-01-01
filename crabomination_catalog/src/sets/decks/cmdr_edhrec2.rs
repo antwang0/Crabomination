@@ -3,7 +3,7 @@
 //! first). Henzie "Toolbox" Torre, Frodo, Adventurous Hobbit + Sam, Loyal
 //! Attendant, K'rrik, Son of Yawgmoth, Voja, Jaws of the Conclave, Choco, Seeker of
 //! Paradise, Light-Paws, Emperor's Voice, Yurlok of Scorch Thrash, Rocco, Street Chef,
-//! Tinybones, Bauble Burglar and Indominus Rex, Alpha. Tests in `tests/recent_b/cmdr_edhrec2.rs`.
+//! Tinybones, Bauble Burglar and Indominus Rex, Alpha. Tests in `tests/mh/cmdr_edhrec2.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, EnchantmentSubtype, EquipBonus, EquipScale,

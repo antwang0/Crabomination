@@ -6,7 +6,7 @@
 //! Orc Armies; Saruman, the White Hand's spells; Kibo's Apes and Monkeys;
 //! Shelob's Spiders; Marvo's clash spells; Tom Bombadil's Sagas; Edward
 //! Kenway's Pirates and Vehicles. Tests in
-//! `tests/recent_b/cmdr_edhrec5.rs`.
+//! `tests/mh/cmdr_edhrec5.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, EnchantmentSubtype, LoyaltyAbility, PlaneswalkerSubtype, SoulbondBonus, CardType, CounterType, CreatureType, EquipBonus, EventKind, EventScope, EventSpec, Keyword, Predicate,

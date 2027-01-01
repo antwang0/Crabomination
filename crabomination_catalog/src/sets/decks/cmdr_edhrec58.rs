@@ -3,7 +3,7 @@
 //! Tiana, Dream Salvage's Gwendlyn, Halana (Kogla and Alena // Halana), Bower
 //! Passage's Ludevic // Sidar Kondo, Idyllic Grange's Nils, Dragonlord
 //! Silumgar, Maximus, Zuko Conflicted, Jaws of Stone's Ben-Ben. Tests in
-//! `tests/recent_b/cmdr_edhrec58.rs`.
+//! `tests/mh/cmdr_edhrec58.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

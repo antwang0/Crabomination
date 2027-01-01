@@ -1,7 +1,7 @@
 //! Commander: the 1500 rescan's one- and two-card gaps for Kwia, Kyodai,
 //! Eivor, Ashaya's Enduring Bond, The Mighty Thor (Jane Foster), Azula, King
 //! Macar, Hurska, RMS Titanic and Mu Yanling, Wind Rider (`cmdr_edhrec15` is
-//! this run's previous batch). Tests in `tests/recent_b/cmdr_edhrec39.rs`.
+//! this run's previous batch). Tests in `tests/mh/cmdr_edhrec39.rs`.
 
 use crate::card::{
     AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

@@ -1,7 +1,7 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — the five- and six-gap decks of simple
 //! cards: Bucky Barnes's white weenies, Óin the Brave's red recursion, Lin
 //! Sivvi's Rebels, Klaw's hand attack, Kytheon's Gideons. Tests in
-//! `tests/recent_b/cmdr_016x_a.rs`.
+//! `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

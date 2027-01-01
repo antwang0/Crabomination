@@ -1,7 +1,7 @@
 //! Commander: the 2026-10-13 rescan's two-card gaps, second half — Brion,
 //! Aerith, Kraven, Katilda and Lier, Endrek Sahr, Inferno of the Star Mounts,
 //! Avatar Roku, Olivia Crimson Bride, Amarant Coral (`cmdr_edhrec24` is the
-//! first half). Tests in `tests/recent_b/cmdr_edhrec25.rs`.
+//! first half). Tests in `tests/mh/cmdr_edhrec25.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

@@ -1,7 +1,7 @@
 //! Commander: the single cards that stood between an EDHREC average deck and
 //! a complete pod seat, seventh file (`cmdr_edhrec6` is the sixth) — the
 //! one-card gaps of EDHREC's top-600 commanders. Tests in
-//! `tests/recent_b/cmdr_edhrec7.rs`.
+//! `tests/mh/cmdr_edhrec7.rs`.
 
 use crate::card::{
     Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,

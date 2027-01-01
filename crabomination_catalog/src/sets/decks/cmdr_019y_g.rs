@@ -1,5 +1,5 @@
 //! Commander: 2026-10-17 (`019Y6J4R`) closers, seventh batch. Tests in
-//! `tests/recent_b/cmdr_019y_g.rs`.
+//! `tests/mh/cmdr_019y_g.rs`.
 
 use crate::card::{ActivatedAbility, CardDefinition, CardType, CreatureType, Subtypes, Supertype, Value};
 use crate::effect::{Effect, ManaPayload, PlayerRef, Selector};

@@ -1,5 +1,5 @@
 //! Commander: three-card gaps for Mister Fantastic (`cmdr_edhrec41` is the
-//! previous batch of this run). Tests in `tests/recent_b/cmdr_edhrec52.rs`.
+//! previous batch of this run). Tests in `tests/mh/cmdr_edhrec52.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

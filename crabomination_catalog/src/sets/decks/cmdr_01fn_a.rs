@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-20 (`01FnAVVR`) closers — Blim, Comedic Genius's
-//! graveyard engines. Tests in `tests/recent_b/cmdr_01fn_a.rs`.
+//! graveyard engines. Tests in `tests/mh/cmdr_01fn_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

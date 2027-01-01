@@ -2,7 +2,7 @@
 //! Ancestral Katana, Sekki's Myojin of Towering Might, Tromokratis's Ghostly
 //! Touch, Goro-Goro's Ogre-Head Helm, Torgaar, Kira's Jace Unraveler of
 //! Secrets, Taigam Sidisi's Hand's Vengeful Pharaoh. Tests in
-//! `tests/recent_b/cmdr_edhrec59.rs`.
+//! `tests/mh/cmdr_edhrec59.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

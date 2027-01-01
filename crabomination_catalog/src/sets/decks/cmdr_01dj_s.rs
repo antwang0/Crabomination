@@ -1,7 +1,7 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — two-gap closers: T'Pol, Vulcan
 //! Representative + Sand Silos; U.S.S. Enterprise-D + Cybernetic Specialist;
 //! Arzakon + Tam, the Possibility.
-//! Tests in `tests/recent_b/cmdr_01dj_b.rs`.
+//! Tests in `tests/mh/cmdr_01dj_b.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

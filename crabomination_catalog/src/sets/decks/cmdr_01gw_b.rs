@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`01GwrDKP`) closers, second batch — Wort's
-//! Boggarts, Hei Bai's Shrines. Tests in `tests/recent_b/cmdr_01gw_a.rs`.
+//! Boggarts, Hei Bai's Shrines. Tests in `tests/mh/cmdr_01gw_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

@@ -1,7 +1,7 @@
 //! Commander: the top 600's next EDHREC gaps — Magnus the Red, Yusri,
 //! Nine-Fingers Keene, Xu-Ifit, Duskana, Hapatra, Grenzo and Sergeant John
 //! Benton (`cmdr_edhrec16` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec17.rs`.
+//! `tests/mh/cmdr_edhrec17.rs`.
 
 use crate::card::{
     AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

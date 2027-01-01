@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — closers for the Villain, Goblin and
 //! Runaways decks the earlier batches left one or two cards short. Tests in
-//! `tests/recent_b/cmdr_01dj_a.rs`.
+//! `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

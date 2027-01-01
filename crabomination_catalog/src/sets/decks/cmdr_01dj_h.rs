@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — four-gap decks whose missing cards
 //! are all simple: Zog, Taranika, Gert and Old Lace, She-Hulk Wallbreaker,
-//! Wolfsbane, Thor. Tests in `tests/recent_b/cmdr_01dj_a.rs`.
+//! Wolfsbane, Thor. Tests in `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

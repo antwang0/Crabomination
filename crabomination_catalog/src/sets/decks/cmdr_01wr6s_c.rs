@@ -1,7 +1,7 @@
 //! Commander: closers for Una Chin-Riley, Hologram Janeway, Kirk Man of
 //! Action, Lore, Gabriel Lorca Mirror Menace and Borg Queen Perfection
 //! Manifest's EDHREC average decks (scan of 2026-11-27). Tests in
-//! `tests/recent_b/cmdr_01wr6s_a.rs`.
+//! `tests/mh/cmdr_01wr6s_a.rs`.
 
 use std::sync::Arc;
 

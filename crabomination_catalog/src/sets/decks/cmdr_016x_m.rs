@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — Meng Huo, Barbarian King's green
-//! Portal Three Kingdoms army. Tests in `tests/recent_b/cmdr_016x_a.rs`.
+//! Portal Three Kingdoms army. Tests in `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword, LandType,

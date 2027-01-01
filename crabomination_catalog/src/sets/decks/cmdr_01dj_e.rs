@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — the LOTR Goblin cluster (Azog,
 //! Goblin-town, …) and the Marvel Villain decks' second-tier gaps. Tests in
-//! `tests/recent_b/cmdr_01dj_a.rs`.
+//! `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType,

@@ -1,5 +1,5 @@
 //! Commander: The Celestial Toymaker's piles (`01FnAVVR`). Tests in
-//! `tests/recent_b/cmdr_01fn_a.rs`.
+//! `tests/mh/cmdr_01fn_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

@@ -1,5 +1,5 @@
 //! Commander: 2026-10-25 (`01Y6ZRFx`) — the Spider-Man, Hometown Hero
-//! deck's closers. Tests in `tests/recent_b/cmdr_01y6_e.rs`.
+//! deck's closers. Tests in `tests/mh/cmdr_01y6_e.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

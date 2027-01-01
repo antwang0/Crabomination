@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — Sidar Jabari's flanking knights and
-//! Rakka Mar's Elementals. Tests in `tests/recent_b/cmdr_016x_a.rs`.
+//! Rakka Mar's Elementals. Tests in `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

@@ -1,7 +1,7 @@
 //! Commander: the 2026-10-13 rescan's two-card gaps, third pass — Blor,
 //! Phlage, Minsc, Tetsuko, Commander Mustard, Kassandra, Ashling the Pilgrim,
 //! Parnesse and friends (`cmdr_edhrec25` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec26.rs`.
+//! `tests/mh/cmdr_edhrec26.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

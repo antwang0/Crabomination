@@ -1,5 +1,5 @@
 //! Commander: 2026-10-18 (`01MWhJbe`) closers, first batch. Tests in
-//! `tests/recent_b/cmdr_01mw_a.rs`.
+//! `tests/mh/cmdr_01mw_a.rs`.
 
 use crate::card::{
     Adventure, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind, EventScope, EventSpec,

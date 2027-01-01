@@ -1,6 +1,6 @@
 //! Commander: closers for the colour-chooser pairs (Faceless One, The
 //! Prismatic Piper) and three Doctor pairs (scan of 2026-11-27). Tests in
-//! `tests/recent_b/cmdr_01wr4b_a.rs`.
+//! `tests/mh/cmdr_01wr4b_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,

@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-20 (`01NkAE5B`) one-gap pair closers. Tests in
-//! `tests/recent_b/cmdr_01nk_a.rs`.
+//! `tests/mh/cmdr_01nk_a.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

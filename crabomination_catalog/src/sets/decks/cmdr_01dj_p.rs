@@ -2,7 +2,7 @@
 //! Warcaller, Mind Transfer Protocol, Donatello's Science Lesson, Agents of
 //! S.H.I.E.L.D., Luke Cage, Fire of Orthanc; the attacks-alone pair
 //! (Strategic Intervention, Crowd of True Believers) and Widow's Bite.
-//! Tests in `tests/recent_b/cmdr_01dj_b.rs`.
+//! Tests in `tests/mh/cmdr_01dj_b.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

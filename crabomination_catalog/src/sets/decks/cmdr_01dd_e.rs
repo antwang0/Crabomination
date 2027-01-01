@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) closers — Proft, Sinister
-//! Mastermind's graveyard. Tests in `tests/recent_b/cmdr_01dd_a.rs`.
+//! Mastermind's graveyard. Tests in `tests/mh/cmdr_01dd_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

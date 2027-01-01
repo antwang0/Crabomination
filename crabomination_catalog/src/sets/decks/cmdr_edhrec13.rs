@@ -1,6 +1,6 @@
 //! Commander: the primitive-blocked one-card gaps of EDHREC's top 1000 —
 //! each card here completes one EDHREC average deck the 2026-10-12 rescans
-//! left a single card short. Tests in `tests/recent_b/cmdr_edhrec13.rs`.
+//! left a single card short. Tests in `tests/mh/cmdr_edhrec13.rs`.
 
 use crate::card::{
     CardDefinition, MayPlayDuration, WardCost, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

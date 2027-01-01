@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — Rocksteady's boars, Foggy Nelson's
 //! white weenies, Spider-Woman's tappers. Tests in
-//! `tests/recent_b/cmdr_01dj_a.rs`.
+//! `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,

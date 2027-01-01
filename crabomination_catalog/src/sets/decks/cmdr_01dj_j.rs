@@ -1,7 +1,7 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — the TMNT Foot cluster (Karai, Dark
 //! Leo & Shredder, Shredder Unrelenting), Kate Stewart's vanishing deck, Chong
 //! and Lily's Sagas, Bolg of the North's last card. Tests in
-//! `tests/recent_b/cmdr_01dj_a.rs`.
+//! `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt,

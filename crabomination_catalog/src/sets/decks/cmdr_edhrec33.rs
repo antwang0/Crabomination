@@ -1,6 +1,6 @@
 //! Commander: the 1500 rescan's two-card gaps for Omarthis, Setzer, Atemsis,
 //! Serah Farron, Lazav (Wearer of Faces) and Kaza (`cmdr_edhrec32` is the
-//! previous batch). Tests in `tests/recent_b/cmdr_edhrec33.rs`.
+//! previous batch). Tests in `tests/mh/cmdr_edhrec33.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,

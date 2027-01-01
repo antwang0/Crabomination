@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-21 (`01KPxZ3H`) single-commander closers. Tests in
-//! `tests/recent_b/cmdr_01kp_a.rs`.
+//! `tests/mh/cmdr_01kp_a.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

@@ -1,7 +1,7 @@
 //! Commander: EDHREC ranks 2001-2500, two-card gaps — Anax and Cymede (Cleon;
 //! Emerge Unscathed is `cmdr_rank2k_j`'s), Fumiko the Lowblood (Bloodmark Mentor, Slumbering
 //! Dragon), Celestial Kirin (Katilda, Faith's Reward) and Kataki (Treasure
-//! Keeper, Faith's Reward). Tests in `tests/recent_b/cmdr_edhrec61.rs`.
+//! Keeper, Faith's Reward). Tests in `tests/mh/cmdr_edhrec61.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus, EventKind, EventScope,

@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-13 rescan's gaps for Princess Yue and Etrata,
-//! Deadly Fugitive. Tests in `tests/recent_b/cmdr_edhrec54.rs`.
+//! Deadly Fugitive. Tests in `tests/mh/cmdr_edhrec54.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EntersAsCopy, EventKind, EventScope, EventSpec, Keyword,

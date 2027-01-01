@@ -2395,6 +2395,17 @@ seconds of those 57, two or three at a time beside a build (so a ratio, not a wa
   factory: both once a file now, 30 s -> 5 s each. `any_number_slots`' leading `[^.\n]*` started at every letter: asked first
   whether the sentence can hit.
 
+## Build time — `recent_b` evened out again, into `mh`, measured 2027-01-01
+
+`recent_b` was back at 223 k lines (`recent_a` 160 k, `mh` 7.5 k). Its 106 oldest Commander modules (`cmdr_0*`, `cmdr_edhrec*`, 58 k lines) are `mh`'s.
+
+```text
+scripts/fast.sh test --workspace --exclude crabomination_client --exclude crabomination --tests --no-run
+warm, a real body edit before each, four runs, four cores      before                       after
+  edit recent_b/ember_a.rs                      11.5 / 11.2 / 10.9 / 11.2 s     8.4 / 8.2 / 8.1 / 8.3 s    -26 %
+  edit game/combat.rs                           40.6 / 40.8 / 40.4 / 39.9 s    43.1 / 41.1 / 40.1 / 40.2 s  flat: the engine is the wait
+```
+
 ## Build time and suite time — the test programs evened out, and the suite in two halves, measured 2026-12-25
 
 **`recent_b` was the last thing to finish in every rebuild.** It had 275 k
@@ -7390,7 +7401,7 @@ suite            nextest --workspace (no client), strict answer log, at
                  re-run green; the long pole cr_903_5a_..._play_pod_games
                  2,856 s debug on four cores at 1,253 seats
 clippy           workspace --all-targets (no client) at 55e340963: 2 identity_op
-                 in recent_b/cmdr_edhrec37.rs, fixed; 0 after
+                 in mh/cmdr_edhrec37.rs, fixed; 0 after
 pods (release)   pod_sweep 9951 seats 1226-1253 × 4,6,8 × 3 = 48 games, 0 bad;
                  9952 every deck × 4,6 × 1 = 523 games, 0 bad
 pods (debug)     seats 1229-1253, 188 games over seeds 40011-44003, all decided

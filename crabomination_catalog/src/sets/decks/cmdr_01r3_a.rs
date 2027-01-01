@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-21 (`01R3xh4r`) one- to four-gap pair closers. Tests in
-//! `tests/recent_b/cmdr_01r3_a.rs`.
+//! `tests/mh/cmdr_01r3_a.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, BattleSubtype, CardDefinition, CardType, ConditionalEquipBonus,

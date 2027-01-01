@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — The Space Family Goblinson's dice
-//! (CR 706). Tests in `tests/recent_b/cmdr_016x_a.rs`.
+//! (CR 706). Tests in `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind,

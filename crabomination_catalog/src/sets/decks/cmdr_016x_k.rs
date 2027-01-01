@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — Beluna Grandsquall's Adventure
 //! package (Gorion's shared cards live in `cmdr_01gw_f`). Tests in
-//! `tests/recent_b/cmdr_016x_a.rs`.
+//! `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     Adventure, CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, StaticAbility,

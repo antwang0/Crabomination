@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) closers — Sygg, River Guide's
-//! Merfolk. Tests in `tests/recent_b/cmdr_01dd_a.rs`.
+//! Merfolk. Tests in `tests/mh/cmdr_01dd_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

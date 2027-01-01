@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) closers — Henry Wu, InGen
-//! Geneticist's exploit cluster. Tests in `tests/recent_b/cmdr_01dd_a.rs`.
+//! Geneticist's exploit cluster. Tests in `tests/mh/cmdr_01dd_a.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

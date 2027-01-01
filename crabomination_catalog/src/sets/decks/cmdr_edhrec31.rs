@@ -1,6 +1,6 @@
 //! Commander: three-card gaps for Belbe, Zurzoth, Vannifar, River Song and
 //! The Cabbage Merchant (`cmdr_edhrec30` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec31.rs`.
+//! `tests/mh/cmdr_edhrec31.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

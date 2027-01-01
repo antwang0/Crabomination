@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — one- and two-gap closers. Tests in
-//! `tests/recent_b/cmdr_016x_a.rs`.
+//! `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

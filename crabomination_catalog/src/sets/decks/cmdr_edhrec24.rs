@@ -1,7 +1,7 @@
 //! Commander: the 2026-10-13 rescan's two-card gaps on existing primitives —
 //! The Serpent Society, The Master Multiplied, Mayael, Gix, Edric and friends
 //! (`cmdr_edhrec23` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec24.rs`.
+//! `tests/mh/cmdr_edhrec24.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,

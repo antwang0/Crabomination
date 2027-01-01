@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-21 (`01KabMxS`) Attraction-rider closers — The Most
 //! Dangerous Gamer, Dee Kay and Spinnerette's EDHREC averages. Tests in
-//! `tests/recent_b/cmdr_01ka_a.rs`.
+//! `tests/mh/cmdr_01ka_a.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

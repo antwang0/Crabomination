@@ -1,6 +1,6 @@
 //! Commander: closers for McCoy (Not a Bricklayer), Phlox, Saru
 //! (Unthreatened) and Captain Benjamin Sisko's EDHREC average decks (scan of
-//! 2026-11-27). Tests in `tests/recent_b/cmdr_01wr6s_a.rs`.
+//! 2026-11-27). Tests in `tests/mh/cmdr_01wr6s_a.rs`.
 
 use std::sync::Arc;
 

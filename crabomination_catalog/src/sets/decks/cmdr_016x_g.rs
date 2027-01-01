@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — Tesak, Judith's Hellhound's Dogs and
-//! Zhang He, Wei General's soldiers. Tests in `tests/recent_b/cmdr_016x_a.rs`.
+//! Zhang He, Wei General's soldiers. Tests in `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

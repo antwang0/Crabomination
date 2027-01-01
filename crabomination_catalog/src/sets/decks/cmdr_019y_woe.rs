@@ -1,6 +1,6 @@
 //! Commander: 2026-10-18 (`019Y6J4R`) closers that build on the WOE Role
 //! tokens (`super::woe_roles`), so this file joins the `decks2` part. Tests in
-//! `tests/recent_b/cmdr_019y_n.rs`.
+//! `tests/mh/cmdr_019y_n.rs`.
 
 use crate::card::{CardDefinition, CardType, EnchantmentSubtype, SelectionRequirement as R, Subtypes, Value};
 use crate::effect::{Effect, PlayerRef, Selector};

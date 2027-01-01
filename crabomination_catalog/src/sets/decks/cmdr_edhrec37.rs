@@ -1,6 +1,6 @@
 //! Commander: three-card gaps for Cynette, Elda and Ekthi (`cmdr_edhrec36`
 //! is the previous batch of this run; Meneldor is `cmdr_edhrec31`'s). Tests in
-//! `tests/recent_b/cmdr_edhrec37.rs`.
+//! `tests/mh/cmdr_edhrec37.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EquipScale, EventKind,

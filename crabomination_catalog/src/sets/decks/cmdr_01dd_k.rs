@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) one-gap pair closers — each card
 //! here is the last one missing from an EDHREC partner-pair average deck.
-//! Tests in `tests/recent_b/cmdr_01dd_b.rs`.
+//! Tests in `tests/mh/cmdr_01dd_b.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

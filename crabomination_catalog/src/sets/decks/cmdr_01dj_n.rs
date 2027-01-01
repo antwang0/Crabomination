@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — closers that needed an engine
-//! extension first. Tests in `tests/recent_b/cmdr_01dj_a.rs`.
+//! extension first. Tests in `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{CardDefinition, CardType, CreatureType, SelectionRequirement as R, Subtypes};
 use crate::effect::shortcut::{prowl, target_filtered};

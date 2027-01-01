@@ -1,6 +1,6 @@
 //! Commander: Radha, Coalition Warlord's EDHREC average deck (scan of
 //! 2026-11-27) — Radha, Bramblesnap, Veteran's Voice, Encounter the Unknown.
-//! Tests in `tests/recent_b/cmdr_01wr2y_a.rs`.
+//! Tests in `tests/mh/cmdr_01wr2y_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-12 rescan's ≤3-card EDHREC gaps of the top 600,
 //! twelfth file (`cmdr_edhrec11` is the eleventh). Tests in
-//! `tests/recent_b/cmdr_edhrec12.rs`.
+//! `tests/mh/cmdr_edhrec12.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, CumulativeUpkeepCost, EnchantmentSubtype,

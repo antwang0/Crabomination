@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — five-gap decks of plain cards:
 //! She-Hulk Jade Defender's green tricks, Agent Maria Hill's white removal,
-//! Fangorn's Treefolk. Tests in `tests/recent_b/cmdr_01dj_a.rs`.
+//! Fangorn's Treefolk. Tests in `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

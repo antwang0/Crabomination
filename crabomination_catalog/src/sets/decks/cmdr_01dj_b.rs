@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) two-deck-gap closers — Daredevil,
 //! Gabriel Angelfire, Casey & Raph, Splinter. Tests in
-//! `tests/recent_b/cmdr_01dj_a.rs`.
+//! `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CreatureType,

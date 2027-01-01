@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`01GwrDKP`) closers, seventh batch (5-7-gap tier) —
-//! War Machine, James Rhodes' tappers. Tests in `tests/recent_b/cmdr_01gw_a.rs`.
+//! War Machine, James Rhodes' tappers. Tests in `tests/mh/cmdr_01gw_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, Subtypes,

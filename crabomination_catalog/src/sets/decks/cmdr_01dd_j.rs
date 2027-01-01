@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) closers — Sygg, Wanderwine
 //! Wisdom's Merfolk and Tam, Mindful First-Year's vivid. Tests in
-//! `tests/recent_b/cmdr_01dd_a.rs`.
+//! `tests/mh/cmdr_01dd_a.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

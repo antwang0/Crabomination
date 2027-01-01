@@ -1,5 +1,5 @@
 //! Commander: closers for Cleveland Booker, Empath's EDHREC average deck
-//! (scan of 2026-11-27). Tests in `tests/recent_b/cmdr_01wr2y_a.rs`.
+//! (scan of 2026-11-27). Tests in `tests/mh/cmdr_01wr2y_a.rs`.
 
 use std::sync::Arc;
 

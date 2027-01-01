@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-13 rescan's gaps for Zuko, Firebending Master and
 //! Keleth, Sunmane Familiar + Yoshimaru. Tests in
-//! `tests/recent_b/cmdr_edhrec49.rs`.
+//! `tests/mh/cmdr_edhrec49.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus, EventKind,

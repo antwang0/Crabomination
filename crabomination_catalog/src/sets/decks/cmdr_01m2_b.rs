@@ -1,5 +1,5 @@
 //! Commander: 2026-10-25 (`01M2Ffkh`) — the Living Lightning, Charged Up
-//! deck's closers. Tests in `tests/recent_b/cmdr_01m2_b.rs`.
+//! deck's closers. Tests in `tests/mh/cmdr_01m2_b.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,

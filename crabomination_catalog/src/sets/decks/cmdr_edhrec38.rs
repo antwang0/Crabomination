@@ -1,6 +1,6 @@
 //! Commander: three-card gaps for Jared Carthalion and Cleopatra
 //! (`cmdr_edhrec37` is the previous batch of this run). Tests in
-//! `tests/recent_b/cmdr_edhrec38.rs`.
+//! `tests/mh/cmdr_edhrec38.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Predicate,

@@ -1,6 +1,6 @@
 //! Commander: three-card gaps for Abigale Poet Laureate, Grist Voracious
 //! Larva and Gandalf the Grey (`cmdr_edhrec38` is the previous batch of this
-//! run). Tests in `tests/recent_b/cmdr_edhrec41.rs`.
+//! run). Tests in `tests/mh/cmdr_edhrec41.rs`.
 
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

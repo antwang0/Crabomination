@@ -1,5 +1,5 @@
 //! Commander: the three-card EDHREC gaps of the top 600, eleventh file
-//! (`cmdr_edhrec10` is the tenth). Tests in `tests/recent_b/cmdr_edhrec11.rs`.
+//! (`cmdr_edhrec10` is the tenth). Tests in `tests/mh/cmdr_edhrec11.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

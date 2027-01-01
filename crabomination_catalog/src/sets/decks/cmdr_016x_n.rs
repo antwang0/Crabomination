@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — The Unluckiest Planeswalker's and
 //! Lynde, Cheerful Tormentor's Curses. Tests in
-//! `tests/recent_b/cmdr_016x_a.rs`.
+//! `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

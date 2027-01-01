@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-13 rescan's gaps for The Earth King and The
-//! Muckslinger Gang. Tests in `tests/recent_b/cmdr_edhrec53.rs`.
+//! Muckslinger Gang. Tests in `tests/mh/cmdr_edhrec53.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind,

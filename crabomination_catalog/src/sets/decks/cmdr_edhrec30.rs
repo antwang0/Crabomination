@@ -1,6 +1,6 @@
 //! Commander: two- and three-card gaps for Eriette, Zo-Zu, Charix, Dion,
 //! Gyruda, Redshift and Zirda (`cmdr_edhrec29` is the previous batch). Tests
-//! in `tests/recent_b/cmdr_edhrec30.rs`.
+//! in `tests/mh/cmdr_edhrec30.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EntersAsCopy,

@@ -1,5 +1,5 @@
 //! Commander: 2026-10-17 (`019Y6J4R`) closers, ninth batch. Tests in
-//! `tests/recent_b/cmdr_019y_i.rs`.
+//! `tests/mh/cmdr_019y_i.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

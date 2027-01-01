@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-21 (`01Jywzky`) pair-deck closers. Tests in
-//! `tests/recent_b/cmdr_01jy_a.rs`.
+//! `tests/mh/cmdr_01jy_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, ConditionalEquipBonus, EnchantmentSubtype, EquipBonus, LoyaltyAbility, PlaneswalkerSubtype, Supertype, Zone, CounterType, LevelBand, SplitCard, SplitHalf, TokenDefinition, CardType, CreatureType, CumulativeUpkeepCost, EventKind, EventScope, EventSpec,

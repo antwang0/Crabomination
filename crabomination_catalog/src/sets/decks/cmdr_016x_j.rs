@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — Zhou Yu, Chief Commander's
-//! Island-gated navy. Tests in `tests/recent_b/cmdr_016x_a.rs`.
+//! Island-gated navy. Tests in `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

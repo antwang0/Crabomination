@@ -1,6 +1,6 @@
 //! Commander: 2026-10-17 (`019Y6J4R`) closers, second batch — double-faced
 //! closers and the Living Breakthrough mana-value lock. Tests in
-//! `tests/recent_b/cmdr_019y_b.rs`.
+//! `tests/mh/cmdr_019y_b.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardId, CardType, CreatureType, EnchantmentSubtype,

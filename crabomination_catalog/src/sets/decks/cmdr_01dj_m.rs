@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — Inga Rune-Eyes' blue sacrifice deck
-//! and Namor's Merfolk. Tests in `tests/recent_b/cmdr_01dj_a.rs`.
+//! and Namor's Merfolk. Tests in `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

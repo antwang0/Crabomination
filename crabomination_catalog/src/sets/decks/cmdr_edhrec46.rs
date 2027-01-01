@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-13 rescan's gaps for Samut, Vizier of Naktamun;
 //! The Walls of Ba Sing Se; and Sasaya, Orochi Ascendant. Tests in
-//! `tests/recent_b/cmdr_edhrec46.rs`.
+//! `tests/mh/cmdr_edhrec46.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EquipBonus, EventKind, EventScope,

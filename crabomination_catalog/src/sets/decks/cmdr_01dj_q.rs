@@ -1,7 +1,7 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — Sharae of Numbing Depths' Lorwyn
 //! Merfolk: Champions of the Shoal, Eclipsed Merrow, Meanders Guide,
 //! Wanderbrine Trapper; Turtles in Time (Donatello, Turtle Techie).
-//! Tests in `tests/recent_b/cmdr_01dj_b.rs`.
+//! Tests in `tests/mh/cmdr_01dj_b.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,

@@ -1,7 +1,7 @@
 //! Commander: EDHREC ranks 2001-2500, one-card gaps (first batch) — Rasputin,
 //! Nylea Keen-Eyed, Old Gnawbone / Vorosh, Kamahl Fist of Krosa, Urabrask
 //! Heretic Praetor, Kiora the Rising Tide, Silver Surfer, Tivash, Kalakscion.
-//! Tests in `tests/recent_b/cmdr_edhrec55.rs`.
+//! Tests in `tests/mh/cmdr_edhrec55.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,

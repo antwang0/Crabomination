@@ -2,7 +2,7 @@
 //! Warrior, Tazri, Beacon of Unity: Base Camp, The Destined Warrior, Skyclave
 //! Plunder, Practiced Tactics) and Captain America, Unbowed's Infinity
 //! Formula and Mandroid Squadron.
-//! Tests in `tests/recent_b/cmdr_01dj_b.rs`.
+//! Tests in `tests/mh/cmdr_01dj_b.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EquipBonus,

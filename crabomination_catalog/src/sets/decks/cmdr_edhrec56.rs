@@ -1,7 +1,7 @@
 //! Commander: EDHREC ranks 2001-2500, one-card gaps (second batch) — Ginger,
 //! Kunoros, Urabrask the Hidden, Saryth, Sokka Bold Boomeranger, Thalia's
 //! deck, Sylvan Awakening's, Grakmaw, Ink-Eyes, Syr Carah, Sarevok, Lavinia
-//! of the Tenth. Tests in `tests/recent_b/cmdr_edhrec56.rs`.
+//! of the Tenth. Tests in `tests/mh/cmdr_edhrec56.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,

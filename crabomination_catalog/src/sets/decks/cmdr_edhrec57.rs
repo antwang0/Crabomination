@@ -1,7 +1,7 @@
 //! Commander: EDHREC ranks 2001-2500, one-card gaps (third batch) — Sigarda
 //! Champion of Light, Shang-Chi, Lyzolda, Multani / Jolrael, Pashalik Mons,
 //! Sabin, Rassilon, Tori D'Avenant, Shanna, Whisper, Márton Stromgald,
-//! Braulios, Imaryll and Frodo. Tests in `tests/recent_b/cmdr_edhrec57.rs`.
+//! Braulios, Imaryll and Frodo. Tests in `tests/mh/cmdr_edhrec57.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

@@ -1,7 +1,7 @@
 //! Commander: one-short closers for the 2026-11-13 Star Trek commanders'
 //! EDHREC average decks (scan of 2026-11-27): Picard / Janeway Endgame, Kirk
 //! Boldly Going, Miles O'Brien, Enterprise NX-01, Excelsior, Defiant Mirror
-//! Migrant, Elim Garak. Tests in `tests/recent_b/cmdr_01wr6s_a.rs`.
+//! Migrant, Elim Garak. Tests in `tests/mh/cmdr_01wr6s_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind,

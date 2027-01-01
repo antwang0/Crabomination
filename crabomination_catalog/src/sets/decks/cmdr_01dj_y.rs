@@ -1,7 +1,7 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — Jandor, Fortuned Traveler's granted
 //! saddle (CR 702.171 through `GameState::effective_saddle_cost`) and
 //! Wakandan Tusker.
-//! Tests in `tests/recent_b/cmdr_01dj_b.rs`.
+//! Tests in `tests/mh/cmdr_01dj_b.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

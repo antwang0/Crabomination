@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) closers — Fblthp, Impossibly
 //! Lost's library exile and Errant, Street Artist's copies. Tests in
-//! `tests/recent_b/cmdr_01dd_a.rs`.
+//! `tests/mh/cmdr_01dd_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, CumulativeUpkeepCost, EventKind, EventScope,

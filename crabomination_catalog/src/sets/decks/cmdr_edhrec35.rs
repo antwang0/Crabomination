@@ -1,6 +1,6 @@
 //! Commander: Whtz, the Bibliophile's deck cards that are legal on their
 //! own (Whtz itself is a Rulebreaker and stays unseated). Tests in
-//! `tests/recent_b/cmdr_edhrec35.rs`.
+//! `tests/mh/cmdr_edhrec35.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword, Predicate,

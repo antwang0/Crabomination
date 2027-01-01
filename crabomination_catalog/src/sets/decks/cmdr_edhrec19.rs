@@ -1,7 +1,7 @@
 //! Commander: the top 600's four-card gaps nobody had claimed — Magar of the
 //! Magic Strings, Narci, Fable Singer and Yennett, Cryptic Sovereign
 //! (`cmdr_edhrec17` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec19.rs`.
+//! `tests/mh/cmdr_edhrec19.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope, EventSpec,

@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-13 rescan's gaps for Borborygmos and Fblthp. Tests
-//! in `tests/recent_b/cmdr_edhrec50.rs`.
+//! in `tests/mh/cmdr_edhrec50.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Predicate,

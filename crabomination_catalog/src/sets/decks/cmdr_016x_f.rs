@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — Starling, Aerial Ally's white tricks
 //! and Falcon, Winged Wonder's blue Heroes. Tests in
-//! `tests/recent_b/cmdr_016x_a.rs`.
+//! `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

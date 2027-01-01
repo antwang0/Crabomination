@@ -1,6 +1,6 @@
 //! Commander: closers for Chekov and McCoy's, Zefram Cochrane's and H.M.S.
 //! Bounty's EDHREC average decks (scan of 2026-11-27) — the Whale ship and its
-//! pod. Tests in `tests/recent_b/cmdr_01wr2y_a.rs`.
+//! pod. Tests in `tests/mh/cmdr_01wr2y_a.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

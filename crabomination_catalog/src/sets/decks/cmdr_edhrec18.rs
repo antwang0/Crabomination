@@ -1,6 +1,6 @@
 //! Commander: the top 600's last claimed gaps (Ozai, Ardbert, Hinata, Ian
 //! Malcolm, Megatron, Maarika, Ivy, Imodane, Anzrag, Saruman of Many Colors).
-//! Tests in `tests/recent_b/cmdr_edhrec18.rs`.
+//! Tests in `tests/mh/cmdr_edhrec18.rs`.
 
 use crate::card::{
     AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CumulativeUpkeepCost, CreatureType, EnchantmentSubtype, EquipBonus, EquipScale, EventKind,

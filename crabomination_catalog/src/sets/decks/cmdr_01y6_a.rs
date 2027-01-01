@@ -1,5 +1,5 @@
 //! Commander: 2026-10-25 (`01Y6ZRFx`) — the Major Teroh deck's closers, the
-//! anti-black / anti-red enchantments. Tests in `tests/recent_b/cmdr_01y6_a.rs`.
+//! anti-black / anti-red enchantments. Tests in `tests/mh/cmdr_01y6_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, CumulativeUpkeepCost, EventKind, EventScope,

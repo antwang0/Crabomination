@@ -1,6 +1,6 @@
 //! Commander: the two-card EDHREC gaps of commanders ranked 1001-1500 (the
 //! 2026-10-12 top-1500 rescan) — each card is one of the two a deck lacked.
-//! Tests in `tests/recent_b/cmdr_edhrec15.rs`.
+//! Tests in `tests/mh/cmdr_edhrec15.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus, EventKind, EventScope,

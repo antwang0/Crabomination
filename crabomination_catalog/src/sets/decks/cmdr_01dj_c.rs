@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — the Marvel Villains cluster (The
 //! Masters of Evil, Crossbones, Citizen V, Crimson Cowl, …) that ~20 EDHREC
-//! Villain decks share. Tests in `tests/recent_b/cmdr_01dj_a.rs`.
+//! Villain decks share. Tests in `tests/mh/cmdr_01dj_a.rs`.
 
 use super::cmdr_015x_a::{plan, plan_counter, plan_payoff};
 use crate::card::{

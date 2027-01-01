@@ -1,5 +1,5 @@
 //! Commander: 2026-10-18 (`019Y6J4R`) closers, nineteenth batch. Tests in
-//! `tests/recent_b/cmdr_019y_s.rs`.
+//! `tests/mh/cmdr_019y_s.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword, Subtypes, Supertype,

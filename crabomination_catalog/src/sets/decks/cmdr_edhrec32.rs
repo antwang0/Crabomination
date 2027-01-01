@@ -1,7 +1,7 @@
 //! Commander: the last gaps of Ganax (solo and with Acolyte of Bahamut),
 //! Aragorn Hornburg Hero, Alisaie Leveilleur (solo and with Alphinaud), Gor
 //! Muldrak and The Capitoline Triad (`cmdr_edhrec30` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec32.rs`.
+//! `tests/mh/cmdr_edhrec32.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

@@ -1,6 +1,6 @@
 //! Commander: The Emperor of Palamecia and Owen Grady, Raptor Trainer's last
 //! gaps (`cmdr_edhrec20` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec21.rs`.
+//! `tests/mh/cmdr_edhrec21.rs`.
 
 use crate::card::{
     Adventure, AdditionalCastCost, CardDefinition, CardType, CreatureType, DynamicPt, EnchantmentSubtype,

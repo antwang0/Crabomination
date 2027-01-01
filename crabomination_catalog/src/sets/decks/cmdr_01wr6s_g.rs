@@ -1,6 +1,6 @@
 //! Commander: closers for Khan (Despot by Design) and Kirk (Commanding
 //! Officer)'s EDHREC average decks and the Fugitive Doctor // Adric pair
-//! (scan of 2026-11-27). Tests in `tests/recent_b/cmdr_01wr6s_a.rs`.
+//! (scan of 2026-11-27). Tests in `tests/mh/cmdr_01wr6s_a.rs`.
 
 use std::sync::Arc;
 

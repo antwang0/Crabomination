@@ -1,5 +1,5 @@
 //! Commander: 2026-10-17 (`019Y6J4R`) closers, fifth batch. Tests in
-//! `tests/recent_b/cmdr_019y_e.rs`.
+//! `tests/mh/cmdr_019y_e.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

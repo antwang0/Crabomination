@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-20 (`01DDeUtc`) closers — Selenia, Dark Angel's
-//! life-total resets. Tests in `tests/recent_b/cmdr_01dd_a.rs`.
+//! life-total resets. Tests in `tests/mh/cmdr_01dd_a.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, DynamicPt, EventKind, EventScope, EventSpec, Keyword, StaticAbility,

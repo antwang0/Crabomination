@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — Pharaoh Rama-Tut's madness pair and
 //! Umara Wizard // Umara Skyfalls.
-//! Tests in `tests/recent_b/cmdr_01dj_b.rs`.
+//! Tests in `tests/mh/cmdr_01dj_b.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

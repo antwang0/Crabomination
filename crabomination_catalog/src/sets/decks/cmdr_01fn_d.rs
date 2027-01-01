@@ -1,6 +1,6 @@
 //! Commander: partner-pair closers, batch one (`01FnAVVR`) — single cards
 //! each finishing one or more unseated pair decks. Tests in
-//! `tests/recent_b/cmdr_01fn_a.rs`.
+//! `tests/mh/cmdr_01fn_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

@@ -3,7 +3,7 @@
 //! Possibility (the two Annexes, Entrust the Spark); Baxter Stockman (Mouser
 //! Mark III, Nobody, Rock Soldiers); Arnim Zola (Transmogrant Altar, Ceti Eel,
 //! Windgrace Acolyte); V'Ger (itself, Boarded Window, Cumber Stone).
-//! Tests in `tests/recent_b/cmdr_01dj_b.rs`.
+//! Tests in `tests/mh/cmdr_01dj_b.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

@@ -1,6 +1,6 @@
 //! Commander: two-card gaps for Ojer Pakpatiq, Bruna, Maralen of the
 //! Mornsong and Gilgamesh (`cmdr_edhrec28` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec29.rs`.
+//! `tests/mh/cmdr_edhrec29.rs`.
 
 use crate::card::{
     ActivatedAbility, Adventure, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus,

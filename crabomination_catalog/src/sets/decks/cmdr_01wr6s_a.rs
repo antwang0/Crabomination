@@ -1,6 +1,6 @@
 //! Commander: closers for Sulu, Heroic Helmsman; Commander Spock; and Seven of
 //! Nine's EDHREC average decks (scan of 2026-11-27). Tests in
-//! `tests/recent_b/cmdr_01wr6s_a.rs`.
+//! `tests/mh/cmdr_01wr6s_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind,

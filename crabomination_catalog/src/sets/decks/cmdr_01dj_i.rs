@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01DJHkWk`) — three-gap closers: the TMNT frog and
 //! turtle decks, Spider-Man To the Rescue, Vulture, the Foot ninjas, Elektra
-//! and MACH-1. Tests in `tests/recent_b/cmdr_01dj_a.rs`.
+//! and MACH-1. Tests in `tests/mh/cmdr_01dj_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype,

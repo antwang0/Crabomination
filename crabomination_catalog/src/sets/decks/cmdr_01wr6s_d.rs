@@ -1,6 +1,6 @@
 //! Commander: the Klingon closers for Curzon Dax, Gowron (Eager for Battle)
 //! and Kruge's EDHREC average decks (scan of 2026-11-27). Tests in
-//! `tests/recent_b/cmdr_01wr6s_a.rs`.
+//! `tests/mh/cmdr_01wr6s_a.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword, Predicate,

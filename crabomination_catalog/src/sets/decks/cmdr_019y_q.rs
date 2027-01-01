@@ -1,6 +1,6 @@
 //! Commander: 2026-10-18 (`019Y6J4R`) closers, seventeenth batch — each the
 //! one missing card of an otherwise-buildable EDHREC average deck. Tests in
-//! `tests/recent_b/cmdr_019y_q.rs`.
+//! `tests/mh/cmdr_019y_q.rs`.
 
 use crate::card::{
     BattleSubtype, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

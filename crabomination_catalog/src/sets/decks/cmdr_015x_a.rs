@@ -1,5 +1,5 @@
 //! Commander: 2026-10-18 (`015XaGkQ`) one-deck closers. Tests in
-//! `tests/recent_b/cmdr_015x_a.rs`.
+//! `tests/mh/cmdr_015x_a.rs`.
 
 use crate::card::{
     AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind, EventScope, EventSpec, Keyword,

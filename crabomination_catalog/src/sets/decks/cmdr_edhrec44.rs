@@ -1,6 +1,6 @@
 //! Commander: the 2026-10-13 rescan's gaps for Gale, Waterdeep Prodigy (with
 //! Scion of Halaster), Jhoira, Ageless Innovator and Cecily, Haunted Mage
-//! (with Othelm). Tests in `tests/recent_b/cmdr_edhrec44.rs`.
+//! (with Othelm). Tests in `tests/mh/cmdr_edhrec44.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,

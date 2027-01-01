@@ -1,5 +1,5 @@
 //! Commander: the 2026-10-13 rescan's gaps for Tsagan, Raider Warlord and The
-//! Balrog, Durin's Bane. Tests in `tests/recent_b/cmdr_edhrec43.rs`.
+//! Balrog, Durin's Bane. Tests in `tests/mh/cmdr_edhrec43.rs`.
 
 use crate::card::{
     AdditionalCastCost, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword, Predicate,

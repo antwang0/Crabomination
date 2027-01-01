@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`01GwrDKP`) closers, fifth batch (5-7-gap tier) —
 //! Gorbag of Minas Morgul's Goblins, The Motherlode, Excavator's energy. Tests
-//! in `tests/recent_b/cmdr_01gw_a.rs`.
+//! in `tests/mh/cmdr_01gw_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, Keyword, SelectionRequirement as R,

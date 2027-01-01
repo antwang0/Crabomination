@@ -1,6 +1,6 @@
 //! Commander: 2026-10-24 (`01M2Ffkh`) — the Isu the Abominable, Scarlet Witch,
 //! Stegron, Nael, Verazol, Chandra, Fire of Kaladesh, Brigid, Mavren Fein, Johan
-//! and Liu Bei decks' closers. Tests in `tests/recent_b/cmdr_01m2_a.rs`.
+//! and Liu Bei decks' closers. Tests in `tests/mh/cmdr_01m2_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, CumulativeUpkeepCost,

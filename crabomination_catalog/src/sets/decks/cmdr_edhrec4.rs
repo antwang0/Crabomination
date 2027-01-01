@@ -1,7 +1,7 @@
 //! Commander: the cards that stood between a most-built commander's EDHREC
 //! average deck and a complete pod seat, fourth file (`cmdr_edhrec3` is the
 //! third). Shroofus Sproutsire, Miirym, Sentinel Wyrm, Tiamat, Wolverine,
-//! Captain Howler and Magda. Tests in `tests/recent_b/cmdr_edhrec4.rs`.
+//! Captain Howler and Magda. Tests in `tests/mh/cmdr_edhrec4.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

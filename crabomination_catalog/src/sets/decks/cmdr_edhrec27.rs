@@ -1,7 +1,7 @@
 //! Commander: the 2026-10-13 rescan's two-card gaps, fourth pass — Sarulf,
 //! Svella, Neyith, Hidetsugu, Etrata, Shanid, Mr. Orfeo, Acererak
 //! (`cmdr_edhrec26` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec27.rs`.
+//! `tests/mh/cmdr_edhrec27.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

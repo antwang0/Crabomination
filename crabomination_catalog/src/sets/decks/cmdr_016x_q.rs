@@ -1,5 +1,5 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — Ayesha Tanaka's banding soldiers
-//! (CR 702.22). Tests in `tests/recent_b/cmdr_016x_a.rs`.
+//! (CR 702.22). Tests in `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, Keyword,

@@ -1,6 +1,6 @@
 //! Commander: 2026-10-25 (`01Y6ZRFx`) — the Molly Hayes, Runaway deck's
 //! closers, old-border red and artifacts. Tests in
-//! `tests/recent_b/cmdr_01y6_d.rs`.
+//! `tests/mh/cmdr_01y6_d.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus, EventKind, EventScope,

@@ -1,6 +1,6 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — Glissa, Herald of Predation's
 //! incubators and the Chief of the Wilds / The Chief Warg Wolves. Tests in
-//! `tests/recent_b/cmdr_016x_a.rs`.
+//! `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

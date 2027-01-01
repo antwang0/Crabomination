@@ -1,6 +1,6 @@
 //! Commander: 2026-10-25 (`01Y6ZRFx`) — the Stockman, Mad Fly-entist deck's
 //! closers, mostly Ice Age / Coldsnap blue and artifacts. Tests in
-//! `tests/recent_b/cmdr_01y6_c.rs`.
+//! `tests/mh/cmdr_01y6_c.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, CumulativeUpkeepCost, EventKind,

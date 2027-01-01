@@ -1,7 +1,7 @@
 //! Commander: the 1500 rescan's three-card gaps for Niv-Mizzet Reborn,
 //! Niv-Mizzet Supreme, Trelasarra, Shanna, Ramses, Varolz and Horde of Notions
 //! (`cmdr_edhrec33` is the previous batch). Tests in
-//! `tests/recent_b/cmdr_edhrec34.rs`.
+//! `tests/mh/cmdr_edhrec34.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

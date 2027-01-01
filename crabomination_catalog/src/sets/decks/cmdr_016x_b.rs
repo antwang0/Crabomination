@@ -1,7 +1,7 @@
 //! Commander: 2026-10-19 (`016Xh16H`) — two- and three-gap closers: Old Hob,
 //! Kang, Ultimo, Mila, Quickbeam, Elminster, Djeru, Tomik,
 //! Tobias Andrion. Tests in
-//! `tests/recent_b/cmdr_016x_a.rs`.
+//! `tests/mh/cmdr_016x_a.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
