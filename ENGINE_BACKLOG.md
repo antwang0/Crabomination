@@ -198,9 +198,22 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2027-01-01 (`modern_decks` two-hundred-sixty-sixth, `01WRuXc4pD` routine)
+## LANDED 2027-01-01 (`modern_decks` two-hundred-sixty-sixth, `01WRuXc4pD` routine) — what a teammate is, and whom a headless seat aims a player's spell at
 
-Pod seeds 38100-38199; tests `recent_b::{ember_*,playtest_x2}`; the uncited subrules of sections 5-8 (combat, casting, layers, keywords), the last playtest cards, the OPEN rows on lent triggers.
+Claimed: pod seeds 38100-38199; tests `recent_b::{ember_{a..f},playtest_za}`.
+
+- ✅ **CR 102.3: a teammate is neither you nor an opponent.** Three phrases were written as their duel reading: "you don't control" as "an opponent controls" (117 cards, `opponents_as_not_yours` for the frozen pools),
+  "each other player" as `EachOpponent` (some 20, `PlayerRef::EachOtherPlayer`), "your team controls" as "you control" (10, `your_teams()`). `scripts/audit_teammates.py --gate` holds all three at 0. A negated opponent scope is
+  right in a team game too (`spare_teammates`).
+- ✅ **CR 702.117a** surge hears a teammate's spell; **702.119a** emerge from artifact takes one that is no creature; **701.34** one poison counter a pooled team; **701.42c** a copy or a token that would meld stays in exile.
+- ✅ **Whom a headless seat's "target player" is** (pods; duels keep the nets' picks): an edict, a discard, a mill or a graveyard's exile went to seats with nothing to lose (`opponent_it_hurts`); Persecute, Worst Fears, Extract and
+  Orim's Chant went to their own caster, a cascaded Walk the Aeons to an opponent (`Effect::{harms,gifts}_player_slot`, `effect/player_side.rs`); "for each .. target player .." names whoever has most (`player_it_counts_most`).
+- ✅ Toxrill, Grave Betrayal, Well of Ideas, Aerial Extortionist, Augusta, Veiled Crocodile, Splinter and Kaya, Spirits' Justice, corrected at source; Grave Pact and Conciliator's Duelist in `commander_texts.rs`.
+- New cards: Garruk the Slayer, Cheer, Wizard from Beyond, In Residence (`decks::playtest_za`). What is left of the playtest and holiday lists asks for things outside a game (hands, glasses, other tables).
+- ✅ `recent_b`'s 106 oldest Commander modules are `mh`'s: a card-test edit 11.1 -> 8.2 s (PERF).
+- 🔎 153 subrules asked that `cr_coverage.py --uncited` listed (`ember_{a..f}`); most held.
+- Open: Naughty // Nice wants a card kept in a hand that isn't its owner's (CR 400.3 is built in). Range of influence: `graveyard_exile_locked` and `lands_cant_enter_the_battlefield` still read the whole table.
+- **Gates:** on `7fbad754`: card programs 32,335 / 0 strict, `core_rules` 4,861 / 1 (a stale allowlist row in `audit_that_player.py`, removed, that gate re-run clean), `suite.sh engine` 1,817 / 0. Pods with debug assertions, seeds 38100-38155: pending. Not run: `--bench`, clippy.
 
 ## LANDED 2026-12-31 (`modern_decks` two-hundred-sixty-fifth, `01WRuXc2SS` routine) — Vanguard, and what a command zone's static reaches
 
