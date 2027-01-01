@@ -50,7 +50,6 @@ rows.sort()
 READ = {
     "Blessed Reincarnation",  # the exiled creature's controller (`target_controller()`)
     "Indoraptor, the Perfect Hybrid",  # the opponent picked at random; bloodthirst reads them all
-    "Ludevic, Necro-Alchemist",  # the active player draws; the condition is any other player's
     "Mimeofacture",  # the effect reads the target's controller
     "Plague Drone",  # a static on every opponent, each on their own life
     "Sin Prodder",  # the opponent who accepts
