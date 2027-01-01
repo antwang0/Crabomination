@@ -213,7 +213,7 @@ Claimed: pod seeds 38100-38199; tests `recent_b::{ember_{a..f},playtest_za}`.
 - ✅ `recent_b`'s 106 oldest Commander modules are `mh`'s: a card-test edit 11.1 -> 8.2 s (PERF).
 - 🔎 153 subrules asked that `cr_coverage.py --uncited` listed (`ember_{a..f}`); most held.
 - Open: Naughty // Nice wants a card kept in a hand that isn't its owner's (CR 400.3 is built in). Range of influence: `graveyard_exile_locked` and `lands_cant_enter_the_battlefield` still read the whole table.
-- **Gates:** on `7fbad754`: card programs 32,335 / 0 strict, `core_rules` 4,861 / 1 (a stale allowlist row in `audit_that_player.py`, removed, that gate re-run clean), `suite.sh engine` 1,817 / 0. Pods with debug assertions, seeds 38100-38155: pending. Not run: `--bench`, clippy.
+- **Gates:** on `7fbad754`: card programs 32,335 / 0 strict, `core_rules` 4,861 / 1 (a stale allowlist row in `audit_that_player.py`, removed, that gate re-run clean), `suite.sh engine` 1,817 / 0. Release-fast typecheck clean; CI green on `f46f4401`. Pods with debug assertions and strict answers, seeds 38100-38199, 3-6 seats, plain, salted, `2hg`, `teams`, `alternating`, `emperor`, `deploy`, `range1`, the later half with concessions and persons: 1,152 games, 0 panics, all decided. Not run: `--bench`, clippy.
 
 ## LANDED 2026-12-31 (`modern_decks` two-hundred-sixty-fifth, `01WRuXc2SS` routine) — Vanguard, and what a command zone's static reaches
 
