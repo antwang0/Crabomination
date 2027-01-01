@@ -391,8 +391,7 @@ pub fn steelshaper_apprentice() -> CardDefinition {
 }
 
 /// Sylvia Brightspear — {2}{W} 2/2 Human Knight, double strike. Dragons your
-/// team controls have double strike (your team is you outside Two-Headed
-/// Giant). Partner with Khorvath Brightflame (ETB: target player may search
+/// team controls have double strike. Partner with Khorvath Brightflame (ETB: target player may search
 /// for Khorvath).
 pub fn sylvia_brightspear() -> CardDefinition {
     CardDefinition {
@@ -417,7 +416,7 @@ pub fn sylvia_brightspear() -> CardDefinition {
             description: "Dragons you control have double strike.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(
-                    R::HasCreatureType(CreatureType::Dragon).and(R::ControlledByYou),
+                    R::HasCreatureType(CreatureType::Dragon).and(crate::sets::your_teams()),
                 ),
                 keyword: Keyword::DoubleStrike,
             },
@@ -427,7 +426,7 @@ pub fn sylvia_brightspear() -> CardDefinition {
 }
 
 /// Khorvath Brightflame — {5}{R} 3/4 Legendary Dragon. Flying, haste. Knights
-/// you control have flying and haste. Partner with Sylvia Brightspear
+/// your team controls have flying and haste. Partner with Sylvia Brightspear
 /// (CR 702.124c), whose ETB search is the keyword's printed trigger.
 pub fn khorvath_brightflame() -> CardDefinition {
     CardDefinition {
@@ -454,7 +453,7 @@ pub fn khorvath_brightflame() -> CardDefinition {
                 description: "Knights you control have flying.",
                 effect: StaticEffect::GrantKeyword {
                     applies_to: Selector::EachPermanent(
-                        R::HasCreatureType(CreatureType::Knight).and(R::ControlledByYou),
+                        R::HasCreatureType(CreatureType::Knight).and(crate::sets::your_teams()),
                     ),
                     keyword: Keyword::Flying,
                 },
@@ -463,7 +462,7 @@ pub fn khorvath_brightflame() -> CardDefinition {
                 description: "Knights you control have haste.",
                 effect: StaticEffect::GrantKeyword {
                     applies_to: Selector::EachPermanent(
-                        R::HasCreatureType(CreatureType::Knight).and(R::ControlledByYou),
+                        R::HasCreatureType(CreatureType::Knight).and(crate::sets::your_teams()),
                     ),
                     keyword: Keyword::Haste,
                 },

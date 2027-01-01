@@ -4092,12 +4092,12 @@ pub fn kargan_warleader() -> CardDefinition {
 }
 
 /// Rushblade Commander — {B}{R} 2/2 Azra Warrior. Warriors your team controls
-/// have haste (outside Two-Headed Giant your team is you, CR 810.1).
+/// have haste.
 pub fn rushblade_commander() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Warriors your team controls have haste.",
-            effect: StaticEffect::GrantKeyword { applies_to: yours(R::Creature.and(warrior())), keyword: Keyword::Haste },
+            effect: StaticEffect::GrantKeyword { applies_to: Selector::EachPermanent(R::Creature.and(warrior()).and(crate::sets::your_teams())), keyword: Keyword::Haste },
         }],
         ..creature("Rushblade Commander", cost(&[b(), r()]), vec![CreatureType::Azra, CreatureType::Warrior], 2, 2)
     }

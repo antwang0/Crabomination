@@ -841,8 +841,8 @@ pub fn doombot_harbinger() -> CardDefinition {
 pub fn thrasher_brute() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                .with_filter(trigger_is(R::HasCreatureType(CreatureType::Warrior))),
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
+                .with_filter(trigger_is(R::HasCreatureType(CreatureType::Warrior).and(crate::sets::your_teams()))),
             effect: Effect::Drain { from: target_filtered(R::OpponentPlayer), to: Selector::You, amount: Value::ONE },
         }],
         ..creature("Thrasher Brute", cost(&[generic(3), b()]), vec![CreatureType::Orc, CreatureType::Warrior], 4, 3)
@@ -1970,7 +1970,9 @@ pub fn regna_the_redeemer() -> CardDefinition {
             crate::effect::shortcut::partner_with_search("Krav, the Unredeemed"),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
-                    .with_filter(Predicate::PlayerGainedLifeThisTurn { who: PlayerRef::You }),
+                    .with_filter(Predicate::Any(
+                        [PlayerRef::You, PlayerRef::EachTeammate].map(|who| Predicate::PlayerGainedLifeThisTurn { who }).into(),
+                    )),
                 effect: make(Value::Const(2), token("Warrior", 1, 1, vec![Color::White], vec![CreatureType::Warrior])),
             },
         ],

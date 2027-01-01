@@ -1146,7 +1146,7 @@ pub fn aurora_champion() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::SelectorExists(
                 Selector::EachPermanent(
-                    R::HasCreatureType(CreatureType::Warrior).and(R::ControlledByYou).and(R::OtherThanSource),
+                    R::HasCreatureType(CreatureType::Warrior).and(crate::sets::your_teams()).and(R::OtherThanSource),
                 ),
             )),
             effect: Effect::Tap { what: target_filtered(R::Creature) },
@@ -8858,7 +8858,7 @@ pub fn tezzerets_betrayal() -> CardDefinition {
 
 /// Nimbus Champion — {5}{U} 4/4 flying Avatar Warrior. Whenever it attacks,
 /// you may return target creature to its owner's hand if its power is at most
-/// the number of Warriors your team controls (you control, outside team play).
+/// the number of Warriors your team controls.
 pub fn nimbus_champion() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
@@ -8866,7 +8866,7 @@ pub fn nimbus_champion() -> CardDefinition {
             min: 0,
             body: Box::new(Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    count_mine(R::HasCreatureType(CreatureType::Warrior)),
+                    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::HasCreatureType(CreatureType::Warrior).and(crate::sets::your_teams())))),
                     Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 ),
                 then: Box::new(Effect::Move {

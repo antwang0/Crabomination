@@ -38221,6 +38221,15 @@ impl GameState {
 
             Effect::SacrificeAnyNumber { who, filter, per_each } => {
                 use crate::decision::{Decision, DecisionAnswer};
+                // Each of several players in turn; what each sacrifice does is still the controller's.
+                if let PlayerRef::EachTeammate = who {
+                    let each = self.resolve_players(who, ctx).into_iter().map(|q| Effect::SacrificeAnyNumber {
+                        who: PlayerRef::Seat(q),
+                        filter: filter.clone(),
+                        per_each: per_each.clone(),
+                    });
+                    return self.run_effect(&Effect::Seq(each.collect()), ctx, events);
+                }
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
                 // Candidate set, cheapest/weakest first (the player keeps their
                 // best creatures when sacrificing for value).

@@ -616,16 +616,20 @@ pub fn incoming() -> CardDefinition {
     )
 }
 
-/// Organ Harvest — {B} Sorcery. Sacrifice any number of creatures: {B}{B} for each.
+/// Organ Harvest — {B} Sorcery. Your team may sacrifice any number of creatures: you add {B}{B} for each.
 pub fn organ_harvest() -> CardDefinition {
     sorcery(
         "Organ Harvest",
         cost(&[b()]),
-        Effect::SacrificeAnyNumber {
-            who: PlayerRef::You,
-            filter: R::Creature,
-            per_each: Box::new(mana_of(vec![Color::Black; 2])),
-        },
+        Effect::Seq(
+            [PlayerRef::You, PlayerRef::EachTeammate]
+                .map(|who| Effect::SacrificeAnyNumber {
+                    who,
+                    filter: R::Creature,
+                    per_each: Box::new(mana_of(vec![Color::Black; 2])),
+                })
+                .into(),
+        ),
     )
 }
 

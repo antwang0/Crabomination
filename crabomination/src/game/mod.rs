@@ -7436,9 +7436,8 @@ impl GameState {
                 use crate::card::SelectionRequirement as R;
                 if requirement.mentions(&R::ControlledByOpponent) {
                     let mates = self.teammates(*source_controller);
-                    *requirement = std::sync::Arc::new(mates.into_iter().fold((**requirement).clone(), |req, m| {
-                        req.and(R::ControlledBySeat(m as u8).negate())
-                    }));
+                    let foe = mates.into_iter().fold(R::ControlledByOpponent, |req, m| req.and(R::ControlledBySeat(m as u8).negate()));
+                    *requirement = std::sync::Arc::new(opponent_leaf_as(requirement, &foe));
                 }
             }
             _ => {}
@@ -39619,6 +39618,19 @@ pub(crate) fn selector_to_affected(
         // "The chosen creature gets …" (Tyrannical Pitlord): the as-enters pick.
         Selector::ChosenPermanentOfSource => card.chosen_permanent.map(AffectedPermanents::just),
         _ => None,
+    }
+}
+
+/// `req` with each `ControlledByOpponent` read as `foe`, one under a `Not` ("your team controls") included.
+fn opponent_leaf_as(req: &SelectionRequirement, foe: &SelectionRequirement) -> SelectionRequirement {
+    use SelectionRequirement as R;
+    let sub = |r: &R| std::sync::Arc::new(opponent_leaf_as(r, foe));
+    match req {
+        R::ControlledByOpponent => foe.clone(),
+        R::And(a, b) => R::And(sub(a), sub(b)),
+        R::Or(a, b) => R::Or(sub(a), sub(b)),
+        R::Not(a) => R::Not(sub(a)),
+        other => other.clone(),
     }
 }
 

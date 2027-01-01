@@ -707,6 +707,11 @@ pub fn shuffle_back(max: u8) -> Effect {
     ])
 }
 
+/// "… your team controls": yours and your teammates' (CR 102.3, 810.1).
+pub fn your_teams() -> crate::card::SelectionRequirement {
+    crate::card::SelectionRequirement::ControlledByOpponent.negate()
+}
+
 /// `steps` of the turn's first combat phase, or of the phases before it (CR 506.8d).
 fn before_first_combat_reaches(steps: &[crate::game::types::TurnStep]) -> Predicate {
     Predicate::All(vec![Predicate::IsFirstCombatPhaseThisTurn, crate::effect::shortcut::cast_in_steps(steps)])

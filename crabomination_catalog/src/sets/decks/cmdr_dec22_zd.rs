@@ -420,7 +420,7 @@ pub fn bull_rush_bruiser() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::recheck_if(filtered(
             this_event(EventKind::Attacks, grant_eot(Selector::This, Keyword::FirstStrike)),
-            control(kind(CreatureType::Warrior).and(R::OtherThanSource)),
+            Predicate::SelectorExists(each(kind(CreatureType::Warrior).and(R::OtherThanSource).and(crate::sets::your_teams()))),
         ))],
         ..creature(
             "Bull-Rush Bruiser",
@@ -1493,7 +1493,7 @@ pub fn combo_attack() -> CardDefinition {
             Effect::DealDamageEqualToPower {
                 source: Selector::TargetFiltered {
                     slot: 0,
-                    filter: yours(R::Creature),
+                    filter: R::Creature.and(crate::sets::your_teams()),
                 },
                 target: Selector::TargetFiltered {
                     slot: 2,
@@ -1503,7 +1503,7 @@ pub fn combo_attack() -> CardDefinition {
             Effect::DealDamageEqualToPower {
                 source: Selector::TargetFiltered {
                     slot: 1,
-                    filter: yours(R::Creature).and(R::OtherThanTargetSlot(0)),
+                    filter: R::Creature.and(crate::sets::your_teams()).and(R::OtherThanTargetSlot(0)),
                 },
                 target: Selector::TargetFiltered {
                     slot: 2,

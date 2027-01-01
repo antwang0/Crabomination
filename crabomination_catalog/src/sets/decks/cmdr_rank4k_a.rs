@@ -336,15 +336,14 @@ pub fn birnin_zana_plaza() -> CardDefinition {
 // ── Sosuke, Son of Seshiro ───────────────────────────────────────────────────
 
 /// Decorated Champion — {1}{G} 2/2 Elf Warrior. Whenever another Warrior your
-/// team controls enters, a +1/+1 counter on it. (Free-for-all: your team is
-/// you, CR 808.)
+/// team controls enters, a +1/+1 counter on it.
 pub fn decorated_champion() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours)
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::HasCreatureType(CreatureType::Warrior),
+                    filter: R::HasCreatureType(CreatureType::Warrior).and(R::OtherThanSource).and(crate::sets::your_teams()),
                 }),
             effect: plus_one(Selector::This),
         }],
