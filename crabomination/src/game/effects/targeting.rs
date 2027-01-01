@@ -558,7 +558,7 @@ impl GameState {
         // Pods: a tap or "can't block" on the attack is for the attacked
         // player's blockers (`attack_clear.rs`).
         let clears = (!prefer_friendly).then(|| self.attacked_seat_to_clear(controller, eff)).flatten();
-        let opp = clears.unwrap_or(opp);
+        let opp = clears.unwrap_or_else(|| if prefer_friendly { opp } else { self.opponent_it_hurts(eff, controller, opp) });
         // `prefers_graveyard_target` covers reanimation and graveyard hate
         // (Ghost Vacuum): walk graveyards BEFORE the battlefield so an
         // `Any`-filtered Move-to-Exile doesn't grab a permanent. A filter
@@ -1392,6 +1392,7 @@ impl GameState {
             .default_hostile_opponent(controller)
             .or_else(|| self.first_opponent_of(controller))
             .unwrap_or((controller + 1) % self.players.len());
+        let opp = self.opponent_it_hurts(eff, controller, opp);
         // Asked lazily: most effects meet no player or counter question.
         let strips = std::cell::OnceCell::new();
         let aim = || *strips.get_or_init(|| counter_aim(eff));

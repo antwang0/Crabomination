@@ -3,7 +3,7 @@
 //! indestructible). Pods; a duel keeps the picks its nets were trained on.
 
 use crate::card::{CardInstance, CounterType, Keyword};
-use crate::effect::{Effect, Predicate, Selector};
+use crate::effect::{Effect, PlayerRef, Predicate, Selector};
 use crate::game::GameState;
 use crate::game::types::Target;
 
@@ -22,7 +22,43 @@ fn is_slot_zero(what: &Selector) -> bool {
     matches!(what, Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. })
 }
 
+fn is_player_zero(who: &Selector) -> bool {
+    is_slot_zero(who) || matches!(who, Selector::Player(PlayerRef::Target(0)))
+}
+
 impl GameState {
+    /// The opponent a headless seat aims a hostile `eff` at: `opp`, or the next worst that has something for it to take.
+    /// An edict went to whoever had the fewest creatures, nobody's included.
+    pub(crate) fn opponent_it_hurts(&self, eff: &Effect, seat: usize, opp: usize) -> usize {
+        let idle = |q: usize| self.idle_on_player(eff, q) == Some(true);
+        if !(self.players.len() > 2 && self.commander_game()) || !idle(opp) {
+            return opp;
+        }
+        self.opponents_in_turn_order(seat)
+            .filter(|&q| self.players[q].is_alive() && !idle(q))
+            .max_by_key(|&q| (self.hostile_opponent_score(seat, q), std::cmp::Reverse(q)))
+            .unwrap_or(opp)
+    }
+
+    /// Whether all `eff` does to its first target would be nothing to player `q`. `None`: `eff` says nothing of it.
+    fn idle_on_player(&self, eff: &Effect, q: usize) -> Option<bool> {
+        match eff {
+            Effect::Seq(v) => v.iter().filter_map(|e| self.idle_on_player(e, q)).reduce(|a, b| a && b),
+            Effect::TargetPlayerThen { then: body, .. } | Effect::ApplyToTargets { effect: body, .. } | Effect::MayDo { body, .. } => self.idle_on_player(body, q),
+            Effect::Sacrifice { who, filter, .. } | Effect::SacrificeHalf { who, filter, .. } if is_player_zero(who) => Some(
+                !self.battlefield.iter().any(|c| c.controller == q && self.evaluate_requirement_static_on(filter, c, q, None)),
+            ),
+            Effect::Discard { who, .. } | Effect::DiscardHalf { who, .. } | Effect::DiscardChosen { from: who, .. } if is_player_zero(who) => {
+                Some(self.players[q].hand.is_empty())
+            }
+            Effect::Mill { who, .. } | Effect::MillHalf { who, .. } if is_player_zero(who) => Some(self.players[q].library.is_empty()),
+            // Life lost, damage, poison: nobody is past those.
+            Effect::LoseLife { who, .. } | Effect::DealDamage { to: who, .. } if is_player_zero(who) => Some(false),
+            e if e.requires_target() => Some(false),
+            _ => None,
+        }
+    }
+
     /// Whether all `eff` does to its first target would be nothing to `c`.
     pub(crate) fn aim_is_idle(&self, eff: &Effect, c: &CardInstance, seat: usize) -> bool {
         (self.players.len() > 2 || self.commander_game()) && self.idle_on(eff, c, seat) == Some(true)
