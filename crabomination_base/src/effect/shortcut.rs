@@ -321,10 +321,11 @@ pub fn impending(n: u32, mana_cost: crate::mana::ManaCost) -> crate::card::Alter
 pub fn surge(mana_cost: crate::mana::ManaCost, with_rider: bool) -> crate::card::AlternativeCost {
     crate::card::AlternativeCost {
         mana_cost,
-        condition: Some(Predicate::SpellsCastThisTurnAtLeast {
-            who: PlayerRef::You,
-            at_least: Value::Const(1),
-        }),
+        condition: Some(Predicate::Any(
+            [PlayerRef::You, PlayerRef::EachTeammate]
+                .map(|who| Predicate::SpellsCastThisTurnAtLeast { who, at_least: Value::Const(1) })
+                .into(),
+        )),
         marks_kicked: with_rider,
         ..Default::default()
     }

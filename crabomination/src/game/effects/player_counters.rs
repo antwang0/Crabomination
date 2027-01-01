@@ -59,14 +59,14 @@ impl GameState {
     }
 
     /// One more of each kind of counter `p` has (CR 701.34a).
-    pub(super) fn add_each_player_counter_held(&mut self, p: usize, placer: Option<usize>, events: &mut Vec<GameEvent>) {
+    pub(super) fn add_each_player_counter_held(&mut self, p: usize, poison: bool, placer: Option<usize>, events: &mut Vec<GameEvent>) {
         for (kind, had) in self.player_counters_held(p) {
             if had > 0 {
                 self.give_player_counters(p, kind, 1, placer, events);
             }
         }
         // Melira's cap applies (CR 614.16).
-        if self.effective_poison(p) > 0 {
+        if poison && self.effective_poison(p) > 0 {
             self.add_poison(p, 1, placer, events);
         }
     }

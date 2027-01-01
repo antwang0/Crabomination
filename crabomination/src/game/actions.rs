@@ -17041,7 +17041,8 @@ impl GameState {
                     .iter()
                     .filter(|c| {
                         c.controller == p
-                            && self.computed_is_creature(c)
+                            // CR 702.119b — "emerge from artifact" wants no creature.
+                            && (*filter == crate::card::SelectionRequirement::Artifact || self.computed_is_creature(c))
                             // CR 118.3 — Yasharn / Angel of Jubilation.
                             && self.sacrificeable_for_cost(c)
                             && self.evaluate_requirement_static(
@@ -17071,7 +17072,7 @@ impl GameState {
                 // A person picks; everyone else pays with `best`.
                 let mut ids: Vec<CardId> = fits.iter().map(|&(.., cid)| cid).collect();
                 ids.sort_by_key(|&cid| cid != best);
-                let sac = self.pays_with(p, "Sacrifice which creature for emerge?", ids, 1)[0];
+                let sac = self.pays_with(p, "Sacrifice which permanent for emerge?", ids, 1)[0];
                 (Some(sac), fits.iter().find(|&&(.., cid)| cid == sac).map_or(0, |&(mv, ..)| mv))
             } else {
                 (None, 0)

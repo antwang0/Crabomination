@@ -20960,6 +20960,7 @@ impl GameState {
                 // effects / combat / linked exiles all release), exile them,
                 // then stash them inside the new melded object.
                 let mut parts = Vec::new();
+                let halves = [source, partner_id].map(|id| self.battlefield_find(id).map_or("", |c| c.definition.name));
                 for id in [source, partner_id] {
                     let was = self.dying_snapshot(id);
                     let leaver = self.battlefield.find_by_id(id).map(|c| (c.controller, self.computed_is_creature(c)));
@@ -20985,11 +20986,12 @@ impl GameState {
                     card.tapped = false;
                     card.leave_battlefield_state();
                     card.drop_counters_for_zone_change(crate::card::Zone::Exile);
+                    self.revert_copy_on_leave(&mut card);
                     parts.push(card);
                 }
-                if parts.len() != 2 {
-                    // One half vanished mid-resolution — leave the survivor
-                    // in exile rather than melding (CR 701.37b).
+                // One half vanished mid-resolution, or a token or a copy was
+                // exiled: what isn't a meld pair stays there (CR 701.42c).
+                if parts.len() != 2 || parts.iter().zip(halves).any(|(c, name)| c.is_token || c.definition.name != name) {
                     for card in parts {
                         self.exile.push(card);
                     }
@@ -52669,7 +52671,9 @@ impl GameState {
             if pl.eliminated || self.player_counters_locked(i) {
                 continue;
             }
-            let poisoned = self.effective_poison(i) > 0;
+            // CR 701.34b — one poison counter for a team that shares them.
+            let first_head = !self.pool_mates(i).any(|m| m < i && !self.player_counters_locked(m));
+            let poisoned = first_head && self.effective_poison(i) > 0;
             let bad = u32::from(poisoned) + u32::from(pl.rad_counters > 0);
             let good = u32::from(pl.experience > 0) + u32::from(pl.energy > 0) + u32::from(pl.tickets > 0);
             // Poison is a win condition (CR 104.3d): it decides on its own.
@@ -52681,7 +52685,7 @@ impl GameState {
             if !take {
                 continue;
             }
-            self.add_each_player_counter_held(i, Some(proliferating), events);
+            self.add_each_player_counter_held(i, first_head, Some(proliferating), events);
         }
     }
 

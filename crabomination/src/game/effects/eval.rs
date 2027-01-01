@@ -5867,9 +5867,11 @@ impl GameState {
                 .any(|&p| self.players[p].cards_to_graveyard_this_turn >= *at_least),
             Predicate::SpellsCastThisTurnAtLeast { who, at_least } => {
                 let n = self.evaluate_value(at_least, ctx).max(0) as u32;
-                self.resolve_player(who, ctx)
-                    .map(|p| self.players[p].spells_cast_this_game_turn >= n)
-                    .unwrap_or(false)
+                let cast = |p: usize| self.players[p].spells_cast_this_game_turn >= n;
+                match who {
+                    crate::effect::PlayerRef::EachTeammate => self.resolve_players(who, ctx).into_iter().any(cast),
+                    _ => self.resolve_player(who, ctx).is_some_and(cast),
+                }
             }
             Predicate::SpellsCastThisTurnEquals { who, count } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;

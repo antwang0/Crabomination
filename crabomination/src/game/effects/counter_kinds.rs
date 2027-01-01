@@ -165,7 +165,7 @@ impl GameState {
                         self.put_counter_kind(id, &kind, 1, ctx, events);
                     }
                 }
-                EntityRef::Player(p) => self.add_each_player_counter_held(p, self.resolution_causer, events),
+                EntityRef::Player(p) => self.add_each_player_counter_held(p, true, self.resolution_causer, events),
                 EntityRef::Card(_) => {}
             }
         }
