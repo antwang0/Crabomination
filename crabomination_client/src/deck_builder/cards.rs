@@ -112,6 +112,8 @@ pub(super) struct Card {
     pub(super) basic: bool,
     /// Can lead a Commander deck on its own.
     pub(super) leads: bool,
+    /// Chooses a color before the game, if it leads one (CR 903.4b).
+    pub(super) chooses: bool,
     /// [`Cards::find`] finds it. The rest are here for the lists that have
     /// them all the same.
     offered: bool,
@@ -133,7 +135,7 @@ impl Card {
     /// Whether it can lead a deck of this kind, if it is legal there.
     pub(super) fn leads_in(&self, kind: CommanderKind) -> bool {
         match kind {
-            CommanderKind::Commander => self.leads,
+            CommanderKind::Commander | CommanderKind::Draft => self.leads,
             CommanderKind::Brawl => self.leads || self.legendary && self.is(Kind::Planeswalker),
             CommanderKind::Oathbreaker => self.is(Kind::Planeswalker),
             CommanderKind::Pauper => {
@@ -216,6 +218,7 @@ impl Card {
             kinds,
             basic: def.is_basic() && land,
             leads: is_legal_commander(&def),
+            chooses: crabomination::format::chooses_color(&def),
             offered: goes_in_a_deck(&def),
             legendary: def.is_legendary(),
             size: sized.then_some((def.power, def.toughness)),
@@ -521,7 +524,6 @@ fn color_place(card: &Card) -> u8 {
 /// Whether a card may stand beside `leader` as the deck's second commander, or
 /// as an Oathbreaker's spell.
 pub(super) fn may_partner(leader: &Card, card: &Card, kind: CommanderKind) -> bool {
-    use crabomination::format::commanders_may_pair;
     if kind == CommanderKind::Oathbreaker {
         let spell = card.is(Kind::Instant) || card.is(Kind::Sorcery);
         return spell && card.identity.is_subset_of(leader.identity);
@@ -530,7 +532,7 @@ pub(super) fn may_partner(leader: &Card, card: &Card, kind: CommanderKind) -> bo
         return false;
     }
     let (a, b) = ((leader.make)(), (card.make)());
-    commanders_may_pair(&a, &b) || commanders_may_pair(&b, &a)
+    kind.may_pair(&a, &b) || kind.may_pair(&b, &a)
 }
 
 #[cfg(test)]

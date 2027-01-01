@@ -120,6 +120,9 @@ pub(crate) enum ToBuild {
     Versions(SavedDeck),
     /// A list that isn't saved, such as one that wouldn't import.
     List { name: Option<String>, text: String },
+    /// The list of one of the famous decks ([`AppState::Famous`]), which is there to be
+    /// opened again any time: nothing is lost by leaving it.
+    Famous { name: String, text: String },
     /// The one chosen in the menu, to be asked about opening hands of it.
     Hands,
     /// A new one, around a card still to be chosen ([`around`]).
@@ -128,6 +131,8 @@ pub(crate) enum ToBuild {
     Pool,
     /// The one of the pool that is gone on with (`crate::runs`).
     Run,
+    /// The same, for the first time since its draft.
+    Drafted,
     /// The one of the adventure, from its collection.
     Adventure,
     /// The player's in the match being played, between two games of it: at
@@ -192,6 +197,8 @@ struct Bench {
     deck: Deck,
     past: Vec<Deck>,
     future: Vec<Deck>,
+    /// It began as a famous one: back is to where they are.
+    famous: bool,
     /// The name it is saved under.
     saved: Option<String>,
     /// The name and cards as last saved or opened.
@@ -378,7 +385,7 @@ impl Bench {
 
     /// Where the deck's cards come from.
     fn supply(&self, format: MatchFormat) -> Supply {
-        let limited = crate::deck_import::rules(format) == crabomination::format::Format::Draft;
+        let limited = deck::is_limited(format);
         match self.between.is_some() || self.run.is_some() || self.pool && self.deck.has_pool(format) {
             false => Supply::Any,
             true if limited => Supply::Pool,
@@ -393,7 +400,11 @@ impl Bench {
     /// One less of a card. A pool gets it back.
     fn take_out(&mut self, parts: &[Part], name: &'static str, format: MatchFormat) {
         let pooled = self.supply(format).holds(deck::is_basic(name));
-        let parts = if pooled { &[Part::Main] } else { parts };
+        let parts = match pooled {
+            true if parts == [Part::Commander] => parts,
+            true => &[Part::Main, Part::Commander],
+            false => parts,
+        };
         self.change(|deck| {
             if parts.iter().any(|part| deck.remove(*part, name)) && pooled {
                 deck.add(Part::Side, name);
@@ -508,6 +519,8 @@ enum Act {
     SuggestLands,
     /// Have the net finish the deck, or improve on it.
     Help,
+    /// Build one from the pool as a bot would, for the commanders there are.
+    BuildForThem,
     /// Tell what makes the bracket, and the chance to win.
     Strength,
     /// Have bots play it, show how that goes, and stop them ([`trial`]).
@@ -568,7 +581,7 @@ fn enter(
     #[cfg(not(target_arch = "wasm32"))]
     cards::start();
     *bench = Bench { opening: Some(std::mem::take(&mut to_build)), legal: true, pool: true, ..default() };
-    if let (Some(ToBuild::Run), Some(run)) = (&bench.opening, runs.opened()) {
+    if let (Some(ToBuild::Run | ToBuild::Drafted), Some(run)) = (&bench.opening, runs.opened()) {
         fields.format = run.format();
         bench.run = Some(Kept::Run(run.id));
     }
@@ -712,7 +725,7 @@ fn load(
         bench.opening = None;
         return;
     }
-    if matches!(bench.opening, Some(ToBuild::Run)) {
+    if matches!(bench.opening, Some(ToBuild::Run | ToBuild::Drafted)) {
         if let Some(run) = runs.opened() {
             (bench.name, bench.deck) = (run.name.clone(), Deck::read(&run.deck));
             // It is with the saved ones since it was first played.
@@ -724,7 +737,14 @@ fn load(
         if bench.deck.size() == 0 {
             bench.filter.order = Order::Net;
         }
-        bench.said = "Here is your pool as you left it.".into();
+        if fields.format.is_commander() && bench.deck.pile(Part::Commander).is_empty() {
+            bench.seek = Seek::Commander;
+        }
+        bench.said = match bench.opening {
+            Some(ToBuild::Drafted) => "This is the deck a bot would build of your picks. Change what you like.",
+            _ => "Here is your pool as you left it.",
+        }
+        .into();
         bench.opening = None;
         return;
     }
@@ -742,9 +762,13 @@ fn load(
     let hands = matches!(bench.opening, Some(ToBuild::Hands));
     let opening = if hands { Some(crate::dealing::chosen_deck(&fields)) } else { bench.opening.clone() };
     bench.opening = None;
+    // What isn't to be had elsewhere is there to lose from the start.
+    let kept = matches!(opening, Some(ToBuild::Saved(_) | ToBuild::Versions(_) | ToBuild::Famous { .. }));
+    bench.famous = matches!(opening, Some(ToBuild::Famous { .. }));
     let (name, saved, list) = match opening {
         Some(ToBuild::Saved(deck) | ToBuild::Versions(deck)) => (deck.name.clone(), Some(deck.name), deck.text),
         Some(ToBuild::List { name, text }) => (name.unwrap_or_default(), None, text),
+        Some(ToBuild::Famous { name, text }) => (name, None, text),
         Some(ToBuild::Pool) => {
             bench.over = Some(Over::Pool);
             Default::default()
@@ -753,13 +777,18 @@ fn load(
             bench.seek = Seek::Around;
             Default::default()
         }
-        Some(ToBuild::New | ToBuild::Hands | ToBuild::Sideboard | ToBuild::Run | ToBuild::Adventure) | None => {
-            Default::default()
-        }
+        Some(
+            ToBuild::New
+            | ToBuild::Hands
+            | ToBuild::Sideboard
+            | ToBuild::Run
+            | ToBuild::Drafted
+            | ToBuild::Adventure,
+        )
+        | None => Default::default(),
     };
     let deck = Deck::read(&list);
-    // What isn't saved is there to lose from the start.
-    bench.clean = if saved.is_some() { (name.clone(), deck.clone()) } else { Default::default() };
+    bench.clean = if kept { (name.clone(), deck.clone()) } else { Default::default() };
     fields.format = format_for(&deck, &fields);
     if fields.format.is_commander() && deck.is_empty() && bench.seek != Seek::Around {
         bench.seek = Seek::Commander;
@@ -772,16 +801,18 @@ fn load(
 
 /// The format to build `deck` for: the menu's, unless it plainly is another's.
 fn format_for(deck: &Deck, menu: &MenuFields) -> MatchFormat {
+    // Nobody builds a deck to have drafted it, and any other would do for one.
+    let kind = if menu.kind == CommanderKind::Draft { CommanderKind::Commander } else { menu.kind };
     if !deck.pile(Part::Commander).is_empty() {
         // Of the kind it is a deck for, if that can be told.
-        let mut kinds = std::iter::once(menu.kind).chain(CommanderKind::ALL).map(MatchFormat::Commander);
-        return kinds.find(|format| deck.ruling(*format).is_ready()).unwrap_or(MatchFormat::Commander(menu.kind));
+        let mut kinds = std::iter::once(kind).chain(CommanderKind::ALL).map(MatchFormat::Commander);
+        return kinds.find(|format| deck.ruling(*format).is_ready()).unwrap_or(MatchFormat::Commander(kind));
     }
     let constructed = MatchFormat::Constructed(menu.pool);
     match menu.format {
         MatchFormat::Commander(_) => {
             let pools = std::iter::once(constructed).chain(CardPool::ALL.map(MatchFormat::Constructed));
-            pools.into_iter().find(|format| deck.ruling(*format).is_ready()).unwrap_or(menu.format)
+            pools.into_iter().find(|format| deck.ruling(*format).is_ready()).unwrap_or(MatchFormat::Commander(kind))
         }
         format => format,
     }
@@ -946,6 +977,14 @@ impl Leaving<'_, '_> {
         });
     }
 
+    /// The same, from a deck that may be one of the famous.
+    fn home_from(&mut self, bench: &Bench) {
+        match bench.famous && self.lobby.joined.is_none() {
+            true => self.next.set(AppState::Famous),
+            false => self.home(),
+        }
+    }
+
     /// The same, from the pool that is `kept`.
     fn back(&mut self, kept: Option<Kept>) {
         match kept {
@@ -1044,7 +1083,8 @@ fn do_one(
                 around::act(around::Step::Card(name), bench, cards, menu.format);
             } else if bench.seek != Seek::Cards {
                 let kind = menu.format.commander().unwrap_or_default();
-                bench.change(|deck| deck.lead_with(card, cards, kind));
+                let pooled = bench.supply(menu.format) == Supply::Pool;
+                bench.change(|deck| deck.lead_with(card, cards, kind, pooled));
                 bench.seek = Seek::Cards;
                 // It was a commander's name that was searched for.
                 bench.filter.text.clear();
@@ -1115,6 +1155,18 @@ fn do_one(
         }
         Act::SuggestLands => bench.change(|deck| deck.suggest_lands(cards, menu.format)),
         Act::Help => bench.help = !bench.thinking,
+        Act::BuildForThem => {
+            let who = bench.deck.makes(Part::Commander, cards);
+            let made = crabomination::command_draft::build_for(&bench.deck.all_makes(cards), &who);
+            if made.commanders.is_empty() {
+                bench.said = "Those two can't lead a deck together.".into();
+            } else {
+                bench.change(|deck| deck.rebuild_pod(&made));
+                let leads: Vec<_> = made.commanders.iter().map(|make| make().name).collect();
+                bench.said = format!("A deck for {}, of the best you have for it.", leads.join(" and "));
+                bench.seek = Seek::Cards;
+            }
+        }
         Act::Strength => bench.over = bench.strength(cards),
         #[cfg(not(target_arch = "wasm32"))]
         Act::ShowTest if bench.testing.is_some() => bench.over = Some(Over::Trial),
@@ -1208,10 +1260,10 @@ fn do_one(
         },
         Act::Leave if bench.unsaved() => bench.over = Some(Over::Leaving),
         Act::SaveAndLeave => match bench.save() {
-            Ok(()) => leaving.home(),
+            Ok(()) => leaving.home_from(bench),
             Err(why) => (bench.said, bench.over) = (why, None),
         },
-        Act::Leave | Act::LeaveAnyway => leaving.home(),
+        Act::Leave | Act::LeaveAnyway => leaving.home_from(bench),
         Act::CloseOver => (bench.over, bench.building) = (None, None),
     }
 }
@@ -1228,7 +1280,7 @@ fn play_run(kept: Kept, bench: &mut Bench, menu: &MenuFields, leaving: &mut Leav
         bench.said = why;
         return;
     }
-    leaving.runs.change(id, |run| run.play_sealed(bench.name.clone(), bench.deck.list()));
+    leaving.runs.change(id, |run| run.play_built(bench.name.clone(), bench.deck.list()));
     leaving.next.set(AppState::Run);
 }
 
@@ -1834,6 +1886,24 @@ mod tests {
         assert_eq!(decks.len(), 1, "renamed, not copied");
         assert_eq!(decks[0].text, "Deck\n37 Mountain\n3 Shock\n\nSideboard\n1 Shock\n");
         assert_eq!(decks[0].name, "Slow Burn");
+    }
+
+    /// A famous deck can be left as it came. What was changed in it is to be lost.
+    #[test]
+    fn a_famous_deck_is_only_looked_at() {
+        let _shelf = TestShelf::take();
+        let deck = || ToBuild::Famous { name: "Ann's Burn".into(), text: "Deck\n40 Mountain\n20 Shock\n".into() };
+        let mut b = Builder::open(MatchFormat::Constructed(CardPool::Any), deck());
+        b.act(Act::Leave);
+        assert!(b.goes_to(AppState::Famous) && b.bench().over.is_none());
+
+        let mut b = Builder::open(MatchFormat::Constructed(CardPool::Any), deck());
+        b.act(Act::More(Part::Main, "Mountain"));
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving));
+        b.act(Act::SaveAndLeave);
+        assert!(b.goes_to(AppState::Famous));
+        assert_eq!(saved_decks::load_all()[0].name, "Ann's Burn");
     }
 
     /// A decklist dropped on the window takes the place of the deck that is

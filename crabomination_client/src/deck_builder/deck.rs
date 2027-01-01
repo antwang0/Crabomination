@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crabomination::card::CardDefinition;
 use crabomination::cube::CardFactory;
-use crabomination::decklist::{UnknownCard, parse_decklist};
+use crabomination::decklist::{CommanderList, UnknownCard, parse_decklist};
 use crabomination::format::{self, CommanderKind};
 use crabomination::mana::{Color, ColorSet};
 
@@ -104,17 +104,38 @@ impl Deck {
     /// Whether it is being built from a pool of cards, which is in it and in
     /// its sideboard.
     pub(super) fn has_pool(&self, format: MatchFormat) -> bool {
-        rules(format) == format::Format::Draft && self.side_size() > SIDEBOARD
+        is_limited(format) && self.side_size() > SIDEBOARD
     }
 
     /// The names of the cards of it and its sideboard, in order. `basics`
     /// too, where they aren't there for the taking.
     pub(super) fn pool(&self, basics: bool) -> Vec<&'static str> {
-        let mut names: Vec<_> = self.main.iter().chain(&self.side).map(|(name, _)| *name).collect();
+        let all = self.commanders.iter().chain(&self.main).chain(&self.side);
+        let mut names: Vec<_> = all.map(|(name, _)| *name).collect();
         names.sort_unstable();
         names.dedup();
         names.retain(|name| basics || !is_basic(name));
         names
+    }
+
+    /// All the cards it is built from, basic lands aside.
+    pub(super) fn all_makes(&self, cards: &Cards) -> Vec<CardFactory> {
+        let parts = [Part::Commander, Part::Main, Part::Side].map(|part| self.makes(part, cards));
+        let mut all = parts.concat();
+        all.retain(|make| !is_basic(make().name));
+        all
+    }
+
+    /// Have these to lead it and for its main deck, of the pool it is built from.
+    pub(super) fn rebuild_pod(&mut self, made: &CommanderList) {
+        for name in std::mem::take(&mut self.commanders).into_iter().flat_map(|(name, n)| std::iter::repeat_n(name, n as usize)) {
+            self.add(Part::Side, name);
+        }
+        self.rebuild(&made.main, true);
+        for make in &made.commanders {
+            self.remove(Part::Side, make().name);
+        }
+        self.commanders = pile(&made.commanders);
     }
 
     /// The cards of a part, to make.
@@ -279,8 +300,9 @@ impl Deck {
 
     /// Put it in charge: beside the commander there is if the two can pair,
     /// and otherwise in its place. The one it replaces, and a copy of it in
-    /// the deck, are gone.
-    pub(super) fn lead_with(&mut self, card: &Card, cards: &Cards, kind: CommanderKind) {
+    /// the deck, are gone; where there is a pool (`pooled`) that is where the one
+    /// comes from, and the other goes.
+    pub(super) fn lead_with(&mut self, card: &Card, cards: &Cards, kind: CommanderKind, pooled: bool) {
         if self.copies(Part::Commander, card.name) > 0 {
             return;
         }
@@ -288,19 +310,36 @@ impl Deck {
             [(one, _)] => cards.get(one).is_some_and(|one| super::cards::may_partner(one, card, kind)),
             _ => false,
         };
+        if pooled && !self.remove(Part::Side, card.name) && !self.remove(Part::Main, card.name) {
+            return;
+        }
         if !pairs {
-            self.commanders.clear();
+            for (name, n) in std::mem::take(&mut self.commanders) {
+                if pooled {
+                    put(&mut self.side, name, n);
+                }
+            }
         }
         self.commanders.push((card.name, 1));
-        while self.remove(Part::Main, card.name) {}
+        while !pooled && self.remove(Part::Main, card.name) {}
     }
 
     /// CR 903.4: the colours a Commander deck may have, once it has someone
-    /// to say.
+    /// to say. One who chooses a color has that of the cards (CR 903.4b), and
+    /// may have any of them as long as those don't say.
     pub(super) fn identity(&self, cards: &Cards) -> Option<ColorSet> {
-        let mut leaders = self.commanders.iter().filter_map(|(name, _)| cards.get(name)).peekable();
-        leaders.peek()?;
-        Some(leaders.fold(ColorSet::empty(), |all, c| all.union(c.identity)))
+        let leaders: Vec<&Card> = self.commanders.iter().filter_map(|(name, _)| cards.get(name)).collect();
+        if leaders.is_empty() {
+            return None;
+        }
+        let printed = leaders.iter().fold(ColorSet::empty(), |all, c| all.union(c.identity));
+        if !leaders.iter().any(|leader| leader.chooses) {
+            return Some(printed);
+        }
+        let wanted = self.main.iter().filter_map(|(name, _)| cards.get(name));
+        let wanted = wanted.fold(ColorSet::empty(), |all, c| all.union(c.identity));
+        let chosen = Color::ALL.into_iter().filter(|c| wanted.contains(*c) && !printed.contains(*c)).count();
+        Some(if chosen == 1 { printed.union(wanted) } else { Color::ALL.into_iter().collect() })
     }
 
     /// The colors of its spells.
@@ -325,10 +364,11 @@ impl Deck {
         let wants = lands.min(size.saturating_sub(spells)).saturating_sub(has) as u32;
         let mut asks = self.stats(cards).pips;
         if let Some(identity) = self.identity(cards).filter(|_| format.is_commander()) {
+            // Its colours may be all there is to go by yet, if it has any.
+            let chooses = self.commanders.iter().any(|(name, _)| cards.get(name).is_some_and(|c| c.chooses));
             for c in Color::ALL {
                 asks[c as usize] *= u32::from(identity.contains(c));
-                // Its colours may be all there is to go by yet.
-                asks[c as usize] = asks[c as usize].max(u32::from(identity.contains(c)));
+                asks[c as usize] = asks[c as usize].max(u32::from(identity.contains(c) && !chooses));
             }
         }
         let all: u32 = asks.iter().sum();
@@ -428,12 +468,19 @@ impl Deck {
     }
 }
 
+/// Whether decks of it are built from a pool of cards, with as many copies of one
+/// as there are.
+pub(super) fn is_limited(format: MatchFormat) -> bool {
+    matches!(rules(format), format::Format::Draft | format::Format::CommanderDraft)
+}
+
 /// How many cards a format's decks have, and how many of them are lands.
 pub(super) fn usual(format: MatchFormat) -> (usize, usize) {
     match format {
         MatchFormat::Constructed(_) => (60, 24),
         MatchFormat::Commander(CommanderKind::Brawl) => (60, 25),
         MatchFormat::Commander(CommanderKind::Oathbreaker) => (60, 23),
+        MatchFormat::Commander(CommanderKind::Draft) => (60, 24),
         MatchFormat::Commander(_) => (100, 37),
         _ => (40, 17),
     }
@@ -514,7 +561,7 @@ mod tests {
         let cards = Cards::named(&["Thrasios, Triton Hero", "Tymna the Weaver", "Krenko, Mob Boss"]);
         let mut deck = Deck::read("1 Thrasios, Triton Hero\n");
         let lead = |deck: &mut Deck, name: &str| {
-            deck.lead_with(cards.get(name).unwrap(), &cards, CommanderKind::Commander);
+            deck.lead_with(cards.get(name).unwrap(), &cards, CommanderKind::Commander, false);
             deck.pile(Part::Commander).iter().map(|(c, _)| *c).collect::<Vec<_>>()
         };
         assert_eq!(lead(&mut deck, "Tymna the Weaver"), ["Tymna the Weaver"]);
@@ -544,7 +591,7 @@ mod tests {
         assert_eq!(has(&deck, "Mountain"), 0);
 
         let mut deck = Deck::default();
-        deck.lead_with(cards.get("Krenko, Mob Boss").unwrap(), cards, CommanderKind::Commander);
+        deck.lead_with(cards.get("Krenko, Mob Boss").unwrap(), cards, CommanderKind::Commander, false);
         deck.add(Part::Main, "Counterspell");
         deck.suggest_lands(cards, MatchFormat::COMMANDER);
         assert_eq!((has(&deck, "Mountain"), has(&deck, "Island")), (37, 0), "only its commander's colors");

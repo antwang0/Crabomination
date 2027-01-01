@@ -31,6 +31,7 @@ mod bot_runner;
 mod card;
 mod colors;
 mod config;
+mod climb;
 mod cubes;
 mod daily;
 mod dealing;
@@ -43,6 +44,7 @@ mod deck_link;
 mod deck_picker;
 mod deck_tile;
 mod deck_versions;
+mod famous;
 mod game;
 mod handover;
 mod house;
@@ -319,6 +321,8 @@ fn main() {
     let placeholder_font = std::sync::Arc::new(scryfall::load_placeholder_font(&asset_dir));
     let mut default_reader_factory = AssetSource::get_default_reader(asset_dir_str);
 
+    #[cfg(not(target_arch = "wasm32"))]
+    deep_threads();
     App::new()
         .register_asset_source(
             AssetSourceId::Default,
@@ -417,7 +421,7 @@ fn main() {
             (series::SeriesPlugin, runs::RunsPlugin, looks::LooksPlugin),
             (cubes::CubesPlugin, sets::SetsPlugin, packs::PacksPlugin, house::HousePlugin, shared_screen::SharedScreenPlugin, look_back::LookBackPlugin, daily::DailyPlugin),
             (
-                adventure::AdventurePlugin,
+                (adventure::AdventurePlugin, climb::ClimbPlugin, famous::FamousPlugin),
                 boards::BoardsPlugin,
                 #[cfg(not(target_arch = "wasm32"))]
                 mistakes::MistakesPlugin,
@@ -1281,7 +1285,7 @@ fn main() {
                 systems::win_swings::record_win_swings,
                 systems::recap::follow_the_others,
                 game::clear_attack_plan_on_step_change,
-                (series::follow_game, runs::follow_match, adventure::follow_match, systems::game_over::sync_game_over_modal).chain(),
+                (series::follow_game, runs::follow_match, adventure::follow_match, climb::follow_match, systems::game_over::sync_game_over_modal).chain(),
                 systems::game_over::handle_auto_rematch_focus,
                 systems::game_over::handle_auto_rematch_keys,
                 systems::game_over::handle_auto_rematch_set,
@@ -1302,6 +1306,7 @@ fn main() {
             OnExit(AppState::InGame),
             (
                 systems::game_over::cleanup_in_game_entities,
+                unfinished::leave.before(net_plugin::teardown_net_session),
                 net_plugin::teardown_net_session,
                 systems::fresh_match::forget_match,
             ),
@@ -1432,6 +1437,23 @@ const CARD_MIP_BIAS: f32 = -0.5;
 /// the shadow-map texel size). See the key light in [`setup`].
 const KEY_LIGHT_DEPTH_BIAS: f32 = 0.005;
 const KEY_LIGHT_NORMAL_BIAS: f32 = 0.4;
+
+/// Starts the threads that systems run on with stacks as deep as a match's has: some of
+/// them read whole cards, whose effects go deep. Bevy, which would take the two megabytes
+/// that are usual, leaves those be that are there; there are as many as it would start.
+#[cfg(not(target_arch = "wasm32"))]
+fn deep_threads() {
+    use bevy::tasks::{AsyncComputeTaskPool, ComputeTaskPool, TaskPool, TaskPoolBuilder, available_parallelism};
+    let pool = |threads: usize, name: &str| -> TaskPool {
+        let builder = TaskPoolBuilder::new().num_threads(threads).thread_name(name.into());
+        builder.stack_size(crabomination::server::ENGINE_STACK_BYTES).build()
+    };
+    let cores = available_parallelism();
+    // A quarter each for files and for what takes long.
+    let quarter = ((cores as f32 / 4.0).round() as usize).clamp(1, 4);
+    AsyncComputeTaskPool::get_or_init(|| pool(quarter, "Async Compute Task Pool"));
+    ComputeTaskPool::get_or_init(|| pool(cores.saturating_sub(2 * quarter).max(1), "Compute Task Pool"));
+}
 
 fn setup(
     mut commands: Commands,

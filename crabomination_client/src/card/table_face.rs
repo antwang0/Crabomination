@@ -133,9 +133,11 @@ impl ArtWindow {
 }
 
 /// Where the art is on the picture of the card shown as `name`, `[left, right,
-/// top, bottom]` in shares of it ([`ArtWindow::upright`]).
+/// top, bottom]` in shares of it ([`ArtWindow::upright`]). The cards of the nineties have
+/// a wider frame: of a newer one, this leaves out a little of the art.
 pub fn upright_art(name: &str) -> [f32; 4] {
-    ArtWindow::of(name).upright().area()
+    let [left, right, top, bottom] = ArtWindow::of(name).upright().area();
+    [left.max(0.115), right.min(0.885), top, bottom]
 }
 
 /// What a face on the table shows.

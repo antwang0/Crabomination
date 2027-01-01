@@ -201,6 +201,8 @@ enum Setting {
     Pool(CardPool),
     /// Which Commander.
     Kind(CommanderKind),
+    /// What a Commander draft is of.
+    PodSet(SetCode),
     /// How a deck is drafted.
     Style(DraftStyle),
     Players(usize),
@@ -509,6 +511,8 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 }
                 list.spawn(Node { height: Val::Px(10.0), ..default() });
                 button(list, f, "Adventure", Look::Primary, crate::adventure::AdventureButton);
+                button(list, f, "The Climb", Look::Primary, crate::climb::ClimbButton);
+                button(list, f, "Famous Decks", Look::Plain, crate::famous::FamousButton);
                 button(list, f, "Daily Draft", Look::Plain, crate::daily::DailyButton);
             });
             p.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(12.0) }).with_children(|d| {
@@ -559,6 +563,9 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields)
     let kinds = CommanderKind::ALL.map(|kind| (kind.label(), Setting::Kind(kind)));
     settings(d, "Kind", |fields| fields.format.is_commander(), &kinds);
     line(d, "Set", |fields| fields.format == MatchFormat::Sealed, &mut |r| crate::sets::set_button(r, f));
+    let pod_sets: Vec<(String, Setting)> = crabomination::command_draft::sets().map(|set| (crate::sets::short(set), Setting::PodSet(set))).collect();
+    let pod_sets: Vec<(&str, Setting)> = pod_sets.iter().map(|(name, setting)| (name.as_str(), *setting)).collect();
+    settings(d, "Set", |fields| fields.format == MatchFormat::Commander(CommanderKind::Draft), &pod_sets);
     line(d, "Packs", |fields| fields.format == MatchFormat::Jumpstart, &mut |r| crate::packs::packs_button(r, f));
     let sizes = [("1", 1), ("2", 2), ("3", 3), ("4", 4), ("5", 5), ("6", 6)].map(|(label, n)| (label, Setting::Players(n)));
     settings(d, "Players", |_| true, &sizes);
@@ -579,7 +586,7 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields)
     settings(d, "Horde", |fields| fields.variant_in(fields.format) == Variant::Horde, &armies);
     line(d, "House", |_| true, &mut |r| crate::house::house_button(r, f));
     let styles = DraftStyle::ALL.map(|style| (style.label(), Setting::Style(style)));
-    settings(d, "Draft", |fields| fields.format.has_draft(), &styles);
+    settings(d, "Draft", |fields| fields.format.has_styles(), &styles);
     line(d, "Decks", |fields| DeckKind::of(fields.format).is_some(), &mut |r| {
         ui::button_with(r, f, "", Look::Plain, DecksButton, DecksLabel);
     });
@@ -886,6 +893,12 @@ fn fan_cards(fields: &MenuFields) -> [Option<String>; 3] {
             Some(set) => of_a_deck(&set.mythic.iter().chain(&set.rare).copied().collect::<Vec<_>>()),
             None => [None, None, None],
         },
+        // The best of those there are to lead a deck.
+        MatchFormat::Commander(CommanderKind::Draft) => {
+            let best = crabomination::boosters::of(fields.pod_set).map(|set| set.mythic.iter().chain(&set.rare).copied());
+            let leads = |card: &crabomination::cube::CardFactory| CommanderKind::Draft.leads(crabomination::cube::card_def(*card));
+            of_a_deck(&best.into_iter().flatten().filter(leads).collect::<Vec<_>>())
+        }
         MatchFormat::Commander(kind) => {
             let shown = fields.seats_in(fields.format).min(3);
             let mut commanders = fields.pod_decks.0[..shown].iter().map(|deck| deck.at(DeckKind::Pod(kind)).commander(kind));
@@ -1037,6 +1050,7 @@ impl Setting {
         match self {
             Setting::Pool(pool) => fields.format == MatchFormat::Constructed(pool),
             Setting::Kind(kind) => fields.format == MatchFormat::Commander(kind),
+            Setting::PodSet(set) => fields.pod_set == set,
             Setting::Style(style) => fields.style == style,
             Setting::Players(n) => fields.seats_in(fields.format) == n,
             Setting::BestOfThree(on) => fields.best_of_three == on,
@@ -1053,6 +1067,7 @@ impl Setting {
         match self {
             Setting::Pool(pool) => (fields.pool, fields.format) = (pool, MatchFormat::Constructed(pool)),
             Setting::Kind(kind) => (fields.kind, fields.format) = (kind, MatchFormat::Commander(kind)),
+            Setting::PodSet(set) => fields.pod_set = set,
             Setting::Style(style) => fields.style = style,
             Setting::Players(n) if fields.format.is_commander() => fields.pod_size = n,
             Setting::Players(n) => fields.table_size = n,
@@ -1114,7 +1129,7 @@ fn offer_options(
         show(&mut node, settings.0(&fields));
     }
     let variant = Some(fields.variant_in(fields.format)).filter(|variant| *variant != Variant::None);
-    let drafts = fields.format.has_draft() && fields.style != DraftStyle::Booster;
+    let drafts = fields.format.has_styles() && fields.style != DraftStyle::Booster;
     let style = if drafts { fields.style.about() } else { "" };
     let army = fields.army.filter(|_| variant == Some(Variant::Horde)).map_or("", Army::about);
     let lines = [fields.bots.note(fields.seats_in(fields.format)), variant.map_or("", Variant::about), army, style];
@@ -1462,7 +1477,10 @@ fn menu_actions(
         MenuAction::Restart => return bye.say(&online.hosting, Then::Restart),
         MenuAction::Draft => {
             let seats = Plan::seats_for(fields.seats_in(format));
-            pending_draft.0 = Plan { format, set: fields.set, style: fields.style, seats, cube: fields.own_cube(), daily: None };
+            pending_draft.0 = match format {
+                MatchFormat::Commander(_) => Plan { set: fields.pod_set, ..Plan::of(format) },
+                _ => Plan { format, set: fields.set, style: fields.style, seats, cube: fields.own_cube(), daily: None },
+            };
             pending.0 = Some((NetMode::LocalBot, format));
             online.next_state.set(AppState::Drafting);
             return;

@@ -1649,7 +1649,8 @@ impl LobbyManager {
         let draft = asked.draft && draft_table::drafts(format);
         let sealed = format == LobbyFormat::Sealed;
         let commander = format == LobbyFormat::Commander;
-        let kind = if commander { asked.kind } else { CommanderKind::default() };
+        // Nobody drafts a Commander deck here.
+        let kind = if commander && asked.kind != CommanderKind::Draft { asked.kind } else { CommanderKind::default() };
         let style = if draft { asked.style } else { DraftStyle::default() };
         let momir = format == LobbyFormat::Momir;
         let tournament = asked.tournament && !commander && !momir;

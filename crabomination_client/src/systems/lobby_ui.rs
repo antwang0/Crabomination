@@ -431,7 +431,8 @@ fn rules_of(fields: &MenuFields) -> TableSettings {
     TableSettings {
         cards: fields.pool,
         variant: fields.variant_in(fields.format),
-        kind: fields.kind,
+        // Nobody drafts a Commander deck at a table.
+        kind: if fields.kind == CommanderKind::Draft { CommanderKind::default() } else { fields.kind },
         set: sets::sealed(fields.set),
         style: fields.style,
         house: fields.house,

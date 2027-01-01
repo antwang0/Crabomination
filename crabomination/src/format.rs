@@ -41,6 +41,8 @@ pub enum Format {
     Oathbreaker,
     /// Commander with commons, led by an uncommon creature.
     PauperCommander,
+    /// Commander with what was drafted for it ([`crate::command_draft`]).
+    CommanderDraft,
     /// Two-Headed Giant (team format; not enforced here, just tracked).
     TwoHeadedGiant,
     /// CR 904 — Archenemy: one player with a scheme deck faces a team.
@@ -93,6 +95,7 @@ impl Format {
             Format::Brawl => "Brawl",
             Format::Oathbreaker => "Oathbreaker",
             Format::PauperCommander => "Pauper Commander",
+            Format::CommanderDraft => "Commander Draft",
             Format::TwoHeadedGiant => "Two-Headed Giant",
             Format::Archenemy => "Archenemy",
             Format::Draft => "Draft",
@@ -107,7 +110,10 @@ impl Format {
     /// cards too, but not Arena's or a playtest card. A format without a list
     /// lets in everything.
     pub fn legality(self, name: &str) -> Legality {
-        let paper = !matches!(self, Format::Casual | Format::Freeform | Format::Draft | Format::Sealed);
+        let paper = !matches!(
+            self,
+            Format::Casual | Format::Freeform | Format::Draft | Format::Sealed | Format::CommanderDraft
+        );
         if paper && (all_factories::is_digital_only(name) || all_factories::is_playtest(name)) {
             return Legality::Out;
         }
@@ -173,6 +179,16 @@ impl Format {
                 sideboard_size: None,
                 singleton: true,
                 multiplayer_starting_life: None,
+            },
+            // As many copies as one has drafted.
+            Format::CommanderDraft => FormatRules {
+                min_deck_size: 60,
+                max_deck_size: None,
+                max_copies: u32::MAX,
+                starting_life: 40,
+                sideboard_size: None,
+                singleton: false,
+                multiplayer_starting_life: Some(40),
             },
             Format::TwoHeadedGiant => FormatRules {
                 min_deck_size: 60,
@@ -289,10 +305,20 @@ pub enum CommanderKind {
     Brawl,
     Oathbreaker,
     Pauper,
+    /// With decks that were drafted for it ([`crate::command_draft`]).
+    Draft,
 }
 
 impl CommanderKind {
-    pub const ALL: [CommanderKind; 4] =
+    pub const ALL: [CommanderKind; 5] = [
+        CommanderKind::Commander,
+        CommanderKind::Brawl,
+        CommanderKind::Oathbreaker,
+        CommanderKind::Pauper,
+        CommanderKind::Draft,
+    ];
+    /// Those whose players bring a deck.
+    pub const BUILT: [CommanderKind; 4] =
         [CommanderKind::Commander, CommanderKind::Brawl, CommanderKind::Oathbreaker, CommanderKind::Pauper];
 
     pub fn format(self) -> Format {
@@ -301,6 +327,7 @@ impl CommanderKind {
             CommanderKind::Brawl => Format::Brawl,
             CommanderKind::Oathbreaker => Format::Oathbreaker,
             CommanderKind::Pauper => Format::PauperCommander,
+            CommanderKind::Draft => Format::CommanderDraft,
         }
     }
 
@@ -327,6 +354,9 @@ impl CommanderKind {
             CommanderKind::Pauper => {
                 "99 different commons led by any uncommon creature. 30 life, and 16 damage from one commander is enough."
             }
+            CommanderKind::Draft => {
+                "Draft the cards, two at a time, from packs of twenty, and build 60 around a legend you picked. 40 life."
+            }
         }
     }
 
@@ -339,7 +369,7 @@ impl CommanderKind {
     /// where it does.
     pub fn commander_damage(self) -> Option<u32> {
         match self {
-            CommanderKind::Commander => Some(21),
+            CommanderKind::Commander | CommanderKind::Draft => Some(21),
             CommanderKind::Pauper => Some(16),
             // CR 903.12b
             CommanderKind::Brawl | CommanderKind::Oathbreaker => None,
@@ -352,7 +382,9 @@ impl CommanderKind {
             return false;
         }
         match self {
-            CommanderKind::Commander => is_legal_commander(card) || card.is_legendary() && is_background(card),
+            CommanderKind::Commander | CommanderKind::Draft => {
+                is_legal_commander(card) || card.is_legendary() && is_background(card)
+            }
             CommanderKind::Brawl => is_legal_commander(card) || card.is_legendary() && card.is_planeswalker(),
             CommanderKind::Oathbreaker => card.is_planeswalker(),
             CommanderKind::Pauper => {
@@ -360,6 +392,13 @@ impl CommanderKind {
                 card.is_creature() && printings::printed(card.name).is_some_and(uncommon)
             }
         }
+    }
+
+    /// Whether these two can lead a deck together: by what they say, and in a draft any
+    /// two of one color each, so that nobody is stuck with a single color.
+    pub fn may_pair(self, a: &CardDefinition, b: &CardDefinition) -> bool {
+        let plain = |card: &CardDefinition| is_legal_commander(card) && color_identity(card).len() <= 1;
+        commanders_may_pair(a, b) || self == CommanderKind::Draft && a.name != b.name && plain(a) && plain(b)
     }
 
     /// Whether `card` can be the spell beside the one that leads the deck.
@@ -982,6 +1021,13 @@ fn is_spacecraft_with_pt(def: &CardDefinition) -> bool {
         && def.station.iter().any(|b| b.pt.is_some())
 }
 
+/// CR 903.4b — whether a commander chooses a color before the game begins.
+pub fn chooses_color(def: &CardDefinition) -> bool {
+    def.static_abilities
+        .iter()
+        .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CommanderChoosesColorBeforeGame))
+}
+
 /// CR 903.4b — a commander that "chooses its color before the game begins"
 /// (Clara Oswald) takes it at deck construction, joining the identity: the
 /// one colour the 99 need beyond the other commanders'. `None` when nobody
@@ -990,12 +1036,7 @@ pub fn chosen_commander_color<'a>(
     commanders: &[&CardDefinition],
     main: impl IntoIterator<Item = &'a CardDefinition>,
 ) -> Option<crate::mana::Color> {
-    let chooses = |c: &CardDefinition| {
-        c.static_abilities
-            .iter()
-            .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CommanderChoosesColorBeforeGame))
-    };
-    if !commanders.iter().any(|c| chooses(c)) {
+    if !commanders.iter().any(|c| chooses_color(c)) {
         return None;
     }
     let base = commanders.iter().fold(ColorSet::empty(), |acc, c| acc.union(color_identity(c)));
@@ -1075,8 +1116,9 @@ pub fn validate_command_deck(
     // CR 903.5f — "Commander games do not use sideboards." `validate_deck_refs`
     // takes a flat card list, which is what lets CR 903.5a count the commander
     // with the 99; the price is that it never sees this deck's sideboard, so
-    // the rule is checked here instead of falling out of `FormatRules`.
-    if !deck.sideboard.is_empty() {
+    // the rule is checked here instead of falling out of `FormatRules`. The rest of
+    // what was drafted is allowed to be there, as in any limited deck (CR 100.4b).
+    if !deck.sideboard.is_empty() && kind != CommanderKind::Draft {
         generic.push(DeckError::SideboardNotAllowed { found: deck.sideboard.len() as u32 });
     }
 
@@ -1102,7 +1144,7 @@ pub fn validate_command_deck(
         let as_background = background_pair && is_background(cmd) && cmd.is_legendary();
         let card_name = cmd.name;
         match kind {
-            CommanderKind::Commander if !(is_legal_commander(cmd) || as_background) => {
+            CommanderKind::Commander | CommanderKind::Draft if !(is_legal_commander(cmd) || as_background) => {
                 cmd_errors.push(CommanderDeckError::IllegalCommander { card_name });
             }
             // The spell has a rule of its own, below.
@@ -1123,7 +1165,7 @@ pub fn validate_command_deck(
     // CR 702.124 — a second commander needs a pairing ability.
     if let [a, b] = deck.commanders.as_slice()
         && !signature
-        && !commanders_may_pair(a, b)
+        && !kind.may_pair(a, b)
     {
         cmd_errors.push(CommanderDeckError::NotPartners { first: a.name, second: b.name });
     }

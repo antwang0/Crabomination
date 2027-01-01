@@ -29,7 +29,7 @@ use crate::deck_builder::ToBuild;
 use crate::game::{CardNames, GameLog};
 use crate::menu::{
     AppState, BotStrength, DraftedDecks, DraftedSeat, ImportedDeck, MatchFormat, MatchStart, MenuFields, MenuStatus, NetMode,
-    PendingNetMode,
+    PartOf, PendingNetMode,
 };
 use crate::series::{SavedMatch, Series};
 use crate::systems::game_ui::{LifeHistory, log_lines};
@@ -65,7 +65,7 @@ struct Note {
     /// Those of a draft at a table with more seats.
     #[serde(default)]
     more_drafted: Vec<(List, DraftNotes)>,
-    /// The run they are of, and which opponent's (`crate::runs`).
+    /// The run they are of, and at which of its tables (`crate::runs`).
     #[serde(default)]
     run: Option<(u64, Option<usize>)>,
     /// Who of the adventure it is against (`crate::adventure`).
@@ -74,6 +74,12 @@ struct Note {
     /// And of which one.
     #[serde(default)]
     journey: u64,
+    /// The climb it is of, and which floor (`crate::climb`).
+    #[serde(default)]
+    climb: Option<(u64, u32)>,
+    /// It is with famous decks (`crate::famous`).
+    #[serde(default)]
+    famous: bool,
     #[serde(default)]
     table_size: usize,
     #[serde(default)]
@@ -89,6 +95,9 @@ struct List {
     commanders: Vec<String>,
     main: Vec<String>,
     side: Vec<String>,
+    /// `DraftedSeat::face`
+    #[serde(default)]
+    face: String,
 }
 
 fn names(cards: &[CardFactory]) -> Vec<String> {
@@ -106,9 +115,21 @@ impl Note {
         let start = world.get_resource::<MatchStart>();
         let (brought, drafted) = start.map(MatchStart::decks).unwrap_or_default();
         let theirs = drafted.iter().flat_map(|decks| &decks.others);
-        let mut theirs = theirs.map(|o| (List { name: o.label.clone(), main: names(&o.deck), ..default() }, o.notes.clone()));
+        let list = |o: &DraftedSeat| List {
+            name: o.label.clone(),
+            commanders: names(&o.commanders),
+            main: names(&o.deck),
+            side: names(&o.side),
+            face: o.face.clone(),
+        };
+        let mut theirs = theirs.map(|o| (list(o), o.notes.clone()));
         let first = theirs.next().unwrap_or_default();
         let more_drafted = theirs.collect();
+        let part_of = start.map(MatchStart::part_of).unwrap_or_default();
+        let foe = match part_of {
+            PartOf::Adventure(id, journey) => Some((id, journey)),
+            _ => None,
+        };
         Note {
             format: format.key(),
             best_of_three: fields.best_of_three,
@@ -125,10 +146,12 @@ impl Note {
                 commanders: names(&deck.commanders),
                 main: names(&deck.main),
                 side: names(&deck.side),
+                ..default()
             }),
             drafted: drafted.map(|decks| {
                 let own = List {
                     name: decks.name,
+                    commanders: names(&decks.commanders),
                     main: names(&decks.player_deck),
                     side: names(&decks.player_side),
                     ..default()
@@ -138,15 +161,34 @@ impl Note {
             more_drafted,
             table_size: fields.table_size,
             house: fields.house,
-            run: start.and_then(MatchStart::run),
-            foe: start.and_then(MatchStart::foe).map(|(id, _)| id.into()),
-            journey: start.and_then(MatchStart::foe).map_or(0, |(_, journey)| journey),
+            run: match part_of {
+                PartOf::Run(id, at) => Some((id, at)),
+                _ => None,
+            },
+            foe: foe.map(|(id, _)| id.into()),
+            journey: foe.map_or(0, |(_, journey)| journey),
+            climb: match part_of {
+                PartOf::Climb(id, floor) => Some((id, floor)),
+                _ => None,
+            },
+            famous: part_of == PartOf::Famous,
             series: world.get_resource::<Series>().map(Series::save),
         }
     }
 
     fn format(&self) -> MatchFormat {
         MatchFormat::from_cli(&self.format).unwrap_or_default()
+    }
+
+    fn part_of(&self) -> PartOf {
+        let foe = self.foe.as_deref().and_then(crate::adventure::foe_of);
+        match (self.run, foe, self.climb) {
+            (Some((id, at)), ..) => PartOf::Run(id, at),
+            (_, Some(foe), _) => PartOf::Adventure(foe.id, self.journey),
+            (.., Some((id, floor))) => PartOf::Climb(id, floor),
+            _ if self.famous => PartOf::Famous,
+            _ => PartOf::Nothing,
+        }
     }
 
     /// The menu as it was for it.
@@ -181,18 +223,26 @@ impl Note {
             })
         });
         let seat = |list: &List, notes: &DraftNotes| {
-            Some(DraftedSeat { label: list.name.clone(), deck: cards(&list.main)?, notes: notes.clone() })
+            Some(DraftedSeat {
+                label: list.name.clone(),
+                commanders: cards(&list.commanders)?,
+                deck: cards(&list.main)?,
+                side: cards(&list.side)?,
+                notes: notes.clone(),
+                face: list.face.clone(),
+            })
         };
         let drafted = self.drafted.as_ref().and_then(|(own, other, [notes, theirs])| {
             let more = self.more_drafted.iter().map(|(list, notes)| seat(list, notes));
             Some(DraftedDecks {
                 name: if own.name.is_empty() { self.deck.name.clone() } else { own.name.clone() },
+                commanders: cards(&own.commanders)?,
                 player_deck: cards(&own.main)?,
                 player_side: cards(&own.side)?,
                 notes: notes.clone(),
                 others: std::iter::once(seat(other, theirs)).chain(more).collect::<Option<_>>()?,
-                run: self.run,
-                foe: self.foe.as_deref().and_then(crate::adventure::foe_of).map(|foe| (foe.id, self.journey)),
+                part_of: self.part_of(),
+                ..default()
             })
         });
         MatchStart::new(NetMode::LocalBot, self.format(), brought, drafted)
@@ -275,6 +325,17 @@ impl Entry {
 /// The game being played, while it is kept here.
 #[derive(Resource)]
 pub(crate) struct Playing(Entry);
+
+/// The player leaves the match: a game that goes on without them is none to go on
+/// with. Its thread says so as well ([`Entry::close`]), but not before the menu has
+/// looked.
+pub(crate) fn leave(view: Res<crate::net_plugin::CurrentView>, playing: Option<Res<Playing>>) {
+    let out = view.0.as_ref().filter(|cv| cv.game_over.is_none());
+    let out = out.is_some_and(|cv| cv.players.iter().any(|p| p.seat == cv.your_seat && p.eliminated));
+    if let Some(playing) = playing.filter(|_| out) {
+        playing.0.remove();
+    }
+}
 
 /// Keep `state`, which is about to begin. `None` where there is no disk.
 pub(crate) fn keep(world: &mut World, format: MatchFormat, state: &GameState) -> Option<(Entry, Journal)> {
@@ -427,9 +488,10 @@ fn offer(entry: &Entry) -> Option<Offer> {
         format => format.label(),
     };
     let run = note.run.map(|(id, _)| id);
+    let is_known = run.is_some() || note.foe.is_some() || note.climb.is_some() || note.famous;
     let with = match &note.drafted {
-        // One of the opponents of a draft or a pool, whose deck is known.
-        Some((_, theirs, _)) if (run.is_some() || note.foe.is_some()) && note.more_drafted.is_empty() => format!(" against {}", theirs.name),
+        // One of the opponents of a draft or a pool, or another whose deck is known.
+        Some((_, theirs, _)) if is_known && note.more_drafted.is_empty() => format!(" against {}", theirs.name),
         _ if note.deck.name.is_empty() => String::new(),
         _ => format!(" with {}", note.deck.name),
     };
@@ -443,6 +505,7 @@ fn offer(entry: &Entry) -> Option<Offer> {
     let nth = note.series.as_ref().map(|series| format!(", game {} of a best of three,", series.game()));
     let what = match (note.foe.is_some(), run) {
         (true, _) => "your adventure".into(),
+        _ if note.climb.is_some() => "your climb".into(),
         // The deck's name says which draft or pool it is of.
         (_, Some(_)) if !with.is_empty() => "a game".into(),
         _ => format!("a {format} game"),

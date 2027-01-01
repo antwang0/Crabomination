@@ -107,7 +107,12 @@ pub fn sync_game_over_modal(
     series: Option<Res<crate::series::Series>>,
     lesson: Res<crate::lesson::Lesson>,
     (binds, puzzle): (Res<crate::keybinds::Keybinds>, Res<crate::systems::puzzles::PuzzleRun>),
-    (run, foe, shared): (crate::runs::Here, crate::adventure::Here, Option<Res<crate::shared_screen::SharedScreen>>),
+    (run, foe, climb, shared): (
+        crate::runs::Here,
+        crate::adventure::Here,
+        crate::climb::Here,
+        Option<Res<crate::shared_screen::SharedScreen>>,
+    ),
     #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] (start, snapshot): StartedAs,
     mut commands: Commands,
 ) {
@@ -296,6 +301,7 @@ pub fn sync_game_over_modal(
 
                 let watching = cv.your_seat == crabomination::net::SPECTATOR_SEAT;
                 let cup = resume.hall.is_some() || link.table.is_some_and(|table| table.tournament);
+                let famous = crate::famous::is_on(start.as_deref());
                 let goes_on = !watching && standing.is_some_and(|standing| standing.winner().is_none());
                 if goes_on && let Some(series) = &series {
                     crate::series::go_on(p, &ui_fonts, series);
@@ -306,8 +312,12 @@ pub fn sync_game_over_modal(
                 if !goes_on {
                     crate::runs::go_on(p, &ui_fonts, &run);
                     crate::adventure::go_on(p, &ui_fonts, &foe, winner.map(|seat| cv.same_team(seat, cv.your_seat)));
+                    crate::climb::go_on(p, &ui_fonts, &climb);
                     p.spawn(crate::ui_kit::row(14.0)).with_children(|r| {
                         use crate::ui_kit::{Look, button};
+                        if famous {
+                            button(r, &ui_fonts, "Other Decks", Look::Plain, crate::famous::FamousButton);
+                        }
                         if start.is_some_and(|start| start.is_a_board()) {
                             button(r, &ui_fonts, "Back to the Board", Look::Plain, crate::boards::ToTheBoard);
                         }
@@ -326,7 +336,8 @@ pub fn sync_game_over_modal(
                     ..default()
                 })
                 .with_children(|row| {
-                    let shown = if link.remote { resume.way_back().is_some() } else { !goes_on };
+                    // A floor is played once, and then there is the next.
+                    let shown = if link.remote { resume.way_back().is_some() } else { !goes_on && !climb.is_on() };
                     let mut again = row.spawn((
                         Button,
                         Node {
@@ -379,7 +390,7 @@ pub fn sync_game_over_modal(
                         b.spawn((
                             Text::new(match goes_on {
                                 true => "Leave Match",
-                                false if link.remote || lesson.is_on() || run.is_a_run() || foe.is_on() => "Back to Menu",
+                                false if link.remote || lesson.is_on() || run.is_a_run() || foe.is_on() || climb.is_on() || famous => "Back to Menu",
                                 false => "New Game",
                             }),
                             tf(18.0),

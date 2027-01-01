@@ -180,11 +180,14 @@ pub fn sync_out_panel(
 }
 
 /// The panel's buttons: Keep watching hides it for the rest of the game;
-/// Leave game goes back to the menu, as the Esc menu's Leave Game does.
+/// Leave game goes back to the menu, as the Esc menu's Leave Game does, or to the
+/// draft's page when it is a table of a draft.
 pub fn handle_out_panel_buttons(
     keep: Query<&Interaction, (Changed<Interaction>, With<KeepWatchingButton>)>,
     leave: Query<&Interaction, (Changed<Interaction>, With<LeaveOutGameButton>)>,
     mut state: ResMut<OutPanelState>,
+    at: Option<Res<crate::runs::AtRun>>,
+    mut runs: ResMut<crate::runs::Runs>,
     mut pending: ResMut<crate::menu::PendingNetMode>,
     mut next_state: ResMut<NextState<crate::menu::AppState>>,
 ) {
@@ -193,7 +196,7 @@ pub fn handle_out_panel_buttons(
     }
     if leave.iter().any(|i| *i == Interaction::Pressed) {
         pending.0 = None;
-        next_state.set(crate::menu::AppState::Menu);
+        next_state.set(crate::runs::way_out(at.as_deref(), &mut runs));
     }
 }
 

@@ -416,7 +416,7 @@ art, which this container can't download.
 - ✅ **Saved decks can be changed** (`saved_decks::save_as`): saved over,
   renamed, never over another deck. A browser keeps them too, for its lobby's
   deck list; a draft's Save goes to the same place.
-- ✅ `oracle.tsv` was a third short of the catalog: 22,144 names, now 29,513.
+- ✅ `oracle.tsv` was a third short of the catalog: 22,144 names, now 34,286.
   The hover text shows for those cards everywhere.
 - ✅ **Each format has its own cards** (2026-12-24, `crabomination::printings`):
   Black Lotus isn't offered for Modern.
@@ -530,6 +530,36 @@ stand-in.
   certificate (Windows) and a paid Apple developer account (Mac).
 - 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
+
+## The Climb, Commander draft, famous decks (2027-01-01) — shipped, with residuals
+
+"Do 1, 2, 4", of twelve ideas. Still protocol 13, which no release speaks yet.
+
+1. **The Climb** ✅ (`crabomination/src/climb.rs`, client `climb.rs`): one of five decks of 24 cards, and nine floors, every
+   third a boss's with rules of their own. Each win brings new cards, a rule for the rest of the climb (`Boon`), or cards
+   to leave behind; the first loss ends it. Its seed has everything, so a climb is a few numbers and the choices made. It
+   and the record are kept under `climb`. `PACKS` and `LIFE` are how steep it is, by how often the Medium bot wins each floor
+   (`how_far_bots_get`, ignored).
+2. **Commander draft** ✅ (`command_draft.rs`, `CommanderKind::Draft`, `DraftPool::Command`, `PickAction::TakeTwo`): three packs of
+   twenty of Commander Masters, Commander Legends or Battle for Baldur's Gate, two cards at a time. Sixty cards, as many
+   copies as were drafted, two legends of one color each together, and a legend for whoever has none. Then the seven bots
+   at tables of four, a run like the other drafts'. The deck builder can build the rest around who is chosen.
+3. **Famous decks** ✅ (`famous_decks.rs`, `stock_decks/famous.txt`, client `famous.rs`): four decks of each World Championship
+   from 1997 to 2004, as printed on the list cards of the World Championship Decks (Scryfall has them). Play one, watch
+   bots do it, or open it in the deck builder.
+
+Fixed on the way:
+- The game's worker threads have stacks as deep as a match's (`main::deep_threads`): reading a whole card in a system ran out
+  of the usual two megabytes in a debug build started without cargo.
+- A card's color identity is remembered where decks are drafted and built (`CardBrief::identity`).
+- The art on deck tiles leaves the frame of the cards of the nineties out.
+- Who is out of a table and leaves it has lost it: the bots stop (`drive_bots` looks at the inbox once nobody in the game
+  is a person), the menu doesn't offer that game to go on with, and a draft goes on at its next table.
+
+Open:
+- A Commander draft is against bots only: an online table has no such kind.
+- The famous decks end in 2004, when those decks were printed for the last time.
+- What was drafted and isn't in the deck stays out of a Commander match: a wish finds nothing of it.
 
 ## Options, a deck around a card, deck versions (2027-01-01) — shipped, with residuals
 

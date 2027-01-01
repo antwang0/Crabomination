@@ -137,6 +137,7 @@ pub struct CardBrief {
     /// The cost's first two two-colour hybrid symbols' colours (empty when
     /// absent); each needs one of its colours in the deck.
     pub hybrid_pairs: [crate::mana::ColorSet; 2],
+    identity: std::cell::OnceCell<crate::mana::ColorSet>,
 }
 
 impl CardBrief {
@@ -225,7 +226,14 @@ impl CardBrief {
             produces: crate::recommend::land_produced_colors(def),
             hard_colors,
             hybrid_pairs,
+            identity: std::cell::OnceCell::new(),
         }
+    }
+
+    /// The card's color identity, worked out when it is first asked for: that
+    /// reads the whole definition ([`crate::color_identity`]).
+    pub fn identity(&self) -> crate::mana::ColorSet {
+        *self.identity.get_or_init(|| crate::color_identity::color_identity(self.def))
     }
 }
 

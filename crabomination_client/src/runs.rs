@@ -11,8 +11,11 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use crabomination::characters::{Character, cast};
+use crabomination::command_draft::TABLE;
 use crabomination::cube::CardFactory;
+use crabomination::decklist::CommanderList;
 use crabomination::draft::{DraftNotes, POD_SIZE};
+use crabomination::format::CommanderKind;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::ColorSet;
 use serde::{Deserialize, Serialize};
@@ -22,14 +25,17 @@ use crate::deck_builder::ToBuild;
 use crate::deck_import::import_deck;
 use crate::deck_tile::{DeckFace, colors_of, deck_tile};
 use crate::look_back::{LookBackButton, not_looking_back};
-use crate::menu::{AppState, DraftedDecks, DraftedSeat, MatchFormat, MatchStart, MenuFields, MenuStatus, NetMode, PendingNetMode};
+use crate::menu::{
+    AppState, DraftedDecks, DraftedSeat, MatchFormat, MatchStart, MenuFields, MenuStatus, NetMode, PartOf, PendingNetMode,
+};
 use crate::net_plugin::CurrentView;
 use crate::series::Series;
-use crate::systems::draft::{DraftSession, Plan, SavedDraft};
+use crate::systems::draft::{DraftSession, Plan, SavedDraft, cards, names};
+use crate::systems::eliminated::has_places;
 use crate::systems::modal_keys::StartHere;
 use crate::theme::{self, UiFonts};
 use crate::ui_button::Interaction;
-use crate::ui_kit::{Look, body, button, column, count, heading, note, row, show, text};
+use crate::ui_kit::{Look, all_of, body, button, column, count, heading, note, row, show, text};
 
 /// Where they are kept (`crate::storage`).
 const KEY: &str = "runs";
@@ -67,10 +73,14 @@ pub(crate) enum Source {
 pub(crate) struct Opponent {
     /// By its cards' names. One in Sealed opens its packs when it is first met.
     deck: Vec<String>,
+    /// Where decks have them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    commanders: Vec<String>,
     notes: DraftNotes,
     /// What it opens them with.
     seed: u64,
     met: bool,
+    /// At a table of four, the first of them has it for all three.
     outcome: Option<Outcome>,
 }
 
@@ -86,13 +96,18 @@ impl Opponent {
         Opponent { deck: names(deck), notes, ..default() }
     }
 
-    fn cards(&self) -> Option<Vec<CardFactory>> {
-        self.deck.iter().map(|name| crabomination::catalog::factory_by_name(name)).collect()
+    /// One whose deck has a commander.
+    pub(crate) fn led(deck: &CommanderList) -> Opponent {
+        Opponent { deck: names(&deck.main), commanders: names(&deck.commanders), ..default() }
     }
-}
 
-fn names(cards: &[CardFactory]) -> Vec<String> {
-    cards.iter().map(|card| crabomination::cube::card_def(*card).name.to_string()).collect()
+    fn cards(&self) -> Option<Vec<CardFactory>> {
+        cards(&self.deck)
+    }
+
+    fn leads(&self) -> Option<Vec<CardFactory>> {
+        cards(&self.commanders)
+    }
 }
 
 /// "WU".
@@ -102,7 +117,12 @@ fn letters(colors: ColorSet) -> String {
 
 impl Run {
     pub(crate) fn drafted(plan: &Plan, draft: SavedDraft) -> Run {
-        Run::new(plan.format, plan.title(), Source::Draft(Box::new(draft)), String::new())
+        let name = match plan.format {
+            // It is among the saved decks by that once it is played.
+            MatchFormat::Commander(_) => crate::saved_decks::new_name(&plan.title()),
+            _ => plan.title(),
+        };
+        Run::new(plan.format, name, Source::Draft(Box::new(draft)), String::new())
     }
 
     /// `pool`: the deck as it is so far, with the rest of the pool aside.
@@ -128,11 +148,51 @@ impl Run {
         }
     }
 
-    /// The player has built `deck` of their pool. So do the others, of their own.
-    pub(crate) fn play_sealed(&mut self, name: String, deck: String) {
+    /// The player has built `deck` of their pool in the deck builder. So do the others, of
+    /// their own.
+    pub(crate) fn play_built(&mut self, name: String, deck: String) {
         (self.name, self.deck) = (name, deck);
         if self.opponents.is_empty() {
-            self.opponents = (1..POD_SIZE).map(|_| Opponent { seed: rand::random(), ..default() }).collect();
+            self.opponents = match &self.from {
+                Source::Sealed(_) => (1..POD_SIZE).map(|_| Opponent { seed: rand::random(), ..default() }).collect(),
+                Source::Draft(draft) => DraftSession::back(self.format(), draft).map(|all| all.opponents()).unwrap_or_default(),
+            };
+        }
+    }
+
+    /// Whether it is a Commander draft, whose matches are games of four.
+    fn has_tables(&self) -> bool {
+        self.format() == MatchFormat::Commander(CommanderKind::Draft)
+    }
+
+    /// Who is met in each match. It goes by the first of them. At the last of the tables
+    /// there are those whom it takes to make it a full one.
+    fn matches(&self) -> Vec<Vec<usize>> {
+        let all = self.opponents.len();
+        let many = if self.has_tables() { all.min(TABLE - 1) } else { 1 };
+        (0..all).step_by(many.max(1)).map(|first| (first..first + many).map(|at| at % all).collect()).collect()
+    }
+
+    /// The match to meet that one in: one that is still to be played, if there is.
+    fn match_with(&self, at: usize) -> Option<usize> {
+        let has_them = self.matches().into_iter().filter(|who| who.contains(&at)).map(|who| who[0]);
+        has_them.min_by_key(|first| (self.opponents[*first].outcome.is_some(), *first))
+    }
+
+    /// How it went against that one. Someone is at two of the tables of a Commander draft.
+    fn went(&self, at: usize) -> Option<String> {
+        let says = |outcome| match outcome {
+            Outcome::Won => "won",
+            Outcome::Lost => "lost",
+            Outcome::Drawn => "drew",
+        };
+        let with_them = self.matches().into_iter().filter(|who| who.contains(&at));
+        let went: Vec<&str> = with_them.filter_map(|who| self.opponents[who[0]].outcome.map(says)).collect();
+        match went[..] {
+            [] => None,
+            [once] => Some(format!("You {once}")),
+            [first, then, ..] if first == then => Some(format!("You {first} twice")),
+            [first, then, ..] => Some(format!("You {first}, then {then}")),
         }
     }
 
@@ -148,7 +208,7 @@ impl Run {
 
     /// How the match against each of them went, if it has been played.
     pub(crate) fn outcomes(&self) -> impl Iterator<Item = Option<Outcome>> {
-        self.opponents.iter().map(|o| o.outcome)
+        self.matches().into_iter().map(|who| self.opponents[who[0]].outcome)
     }
 
     #[cfg(test)]
@@ -161,7 +221,12 @@ impl Run {
     }
 
     fn left(&self) -> usize {
-        self.opponents.iter().filter(|o| o.outcome.is_none()).count()
+        self.outcomes().filter(Option::is_none).count()
+    }
+
+    /// "3 opponents", or "1 table".
+    fn some(&self, n: usize) -> String {
+        count(n, if self.has_tables() { "table" } else { "opponent" })
     }
 
     fn is_over(&self) -> bool {
@@ -170,11 +235,11 @@ impl Run {
 
     /// The next one to play.
     fn next(&self) -> Option<usize> {
-        self.opponents.iter().position(|o| o.outcome.is_none())
+        self.matches().into_iter().map(|who| who[0]).find(|first| self.opponents[*first].outcome.is_none())
     }
 
     fn times(&self, outcome: Outcome) -> usize {
-        self.opponents.iter().filter(|o| o.outcome == Some(outcome)).count()
+        self.outcomes().filter(|o| *o == Some(outcome)).count()
     }
 
     /// "2–1", or "2–1–1" with a draw.
@@ -198,12 +263,12 @@ impl Run {
         let left = self.left();
         match &self.from {
             _ if self.is_over() => format!("Your {what} is over: you went {}.", self.record()),
-            _ if self.is_on() && left == self.opponents.len() => {
+            _ if self.is_on() && left == self.matches().len() => {
                 let are = if left == 1 { "is" } else { "are" };
-                format!("Your {what}: your deck is ready, and {} {are} waiting.", count(left, "opponent"))
+                format!("Your {what}: your deck is ready, and {} {are} waiting.", self.some(left))
             }
             _ if self.is_on() => {
-                format!("Your {what}: you are {}, with {} left.", self.record(), count(left, "opponent"))
+                format!("Your {what}: you are {}, with {} left.", self.record(), self.some(left))
             }
             Source::Draft(draft) => format!("Your {what}: {}.", draft.stands()),
             Source::Sealed(_) => format!("Your {what}: there is a deck to build from it."),
@@ -219,16 +284,26 @@ impl Run {
     /// "Marn (WU)". In Sealed nobody knows their colors before they have been met.
     fn opponent(&self, at: usize) -> String {
         let name = self.who(at).name;
-        match self.opponents.get(at).filter(|o| !o.deck.is_empty()).and_then(Opponent::cards) {
-            Some(deck) => format!("{name} ({})", letters(colors_of(&[], &deck))),
+        match self.opponents.get(at).filter(|o| !o.deck.is_empty()).and_then(|o| Some((o.leads()?, o.cards()?))) {
+            Some((leads, deck)) => format!("{name} ({})", letters(colors_of(&leads, &deck))),
             None => name.into(),
         }
     }
 
-    /// Sit down against that one. `Err`: why the deck can't be played.
-    fn meet(&mut self, at: usize) -> Result<DraftedDecks, String> {
-        let decks = self.table(&[at])?;
-        Ok(DraftedDecks { run: Some((self.id, Some(at))), ..decks })
+    /// Who is met in the match that goes by that one: "Marn (WU)", or "Marn, Ilse and
+    /// Bram".
+    fn against(&self, first: usize) -> String {
+        match self.matches().into_iter().find(|who| who[0] == first).filter(|who| who.len() > 1) {
+            Some(who) => all_of(&who.into_iter().map(|at| self.who(at).name).collect::<Vec<_>>()),
+            None => self.opponent(first),
+        }
+    }
+
+    /// Sit down to the match that goes by that one. `Err`: why the deck can't be played.
+    fn meet(&mut self, first: usize) -> Result<DraftedDecks, String> {
+        let who = self.matches().into_iter().find(|who| who[0] == first).ok_or("there is nobody left to play")?;
+        let decks = self.table(&who)?;
+        Ok(DraftedDecks { part_of: PartOf::Run(self.id, Some(first)), ..decks })
     }
 
     /// Sit down with so many of them at once, those still to be played first.
@@ -247,12 +322,13 @@ impl Run {
         let others = who.iter().map(|at| self.seat(*at)).collect::<Result<_, _>>()?;
         Ok(DraftedDecks {
             name: self.name.clone(),
+            commanders: yours.commanders,
             player_deck: yours.main,
             player_side: yours.side,
             notes: self.notes.clone(),
             others,
-            run: Some((self.id, None)),
-            foe: None,
+            part_of: PartOf::Run(self.id, None),
+            ..default()
         })
     }
 
@@ -267,8 +343,10 @@ impl Run {
             opponent.deck = names(&crabomination::selfplay::random_sealed_opponent_of(set, opponent.seed).0);
         }
         opponent.met = true;
-        let deck = opponent.cards().ok_or("this version of the game doesn't have all of its cards")?;
-        Ok(DraftedSeat { label: self.opponent(at), deck, notes: self.opponents[at].notes.clone() })
+        let cards = opponent.cards().zip(opponent.leads());
+        let (deck, commanders) = cards.ok_or("this version of the game doesn't have all of its cards")?;
+        let notes = opponent.notes.clone();
+        Ok(DraftedSeat { label: self.opponent(at), commanders, deck, notes, ..default() })
     }
 
     /// The player's deck, or why it can't be played.
@@ -371,8 +449,9 @@ pub(crate) struct AtRun {
 
 /// The match on the table has just been started, or gone on with.
 pub(crate) fn sit_down(world: &mut World) {
-    let of = world.get_resource::<MatchStart>().and_then(MatchStart::run);
-    let at = of.and_then(|(id, opponent)| {
+    let of = world.get_resource::<MatchStart>().map(MatchStart::part_of);
+    let at = of.and_then(|of| {
+        let PartOf::Run(id, opponent) = of else { return None };
         let run = world.get_resource::<Runs>()?.get(id)?;
         let counts = opponent.is_some_and(|at| run.opponents.get(at).is_some_and(|o| o.outcome.is_none()));
         Some(AtRun { id, opponent, counts })
@@ -383,8 +462,8 @@ pub(crate) fn sit_down(world: &mut World) {
     }
 }
 
-/// Before the end screen, which tells how the run stands. A take-back can undo the
-/// end of a match.
+/// Before the end screen, which tells how the run stands. Who is out of a table that
+/// goes on has lost it. A take-back can undo the end of a match.
 pub(crate) fn follow_match(
     view: Res<CurrentView>,
     series: Option<Res<Series>>,
@@ -396,11 +475,13 @@ pub(crate) fn follow_match(
         Some(series) => series.winner().map(Some),
         None => cv.game_over,
     };
-    let outcome = winner.map(|winner| match winner {
-        Some(seat) if cv.same_team(seat, cv.your_seat) => Outcome::Won,
-        Some(_) => Outcome::Lost,
-        None => Outcome::Drawn,
-    });
+    let out = cv.players.iter().any(|p| p.seat == cv.your_seat && p.eliminated);
+    let outcome = match winner {
+        Some(Some(seat)) if cv.same_team(seat, cv.your_seat) => Some(Outcome::Won),
+        Some(Some(_)) => Some(Outcome::Lost),
+        Some(None) => Some(Outcome::Drawn),
+        None => (out && has_places(cv)).then_some(Outcome::Lost),
+    };
     let Some(opponent) = at.opponent else { return };
     let is = |run: &Run| run.opponents.get(opponent).is_some_and(|o| o.outcome == outcome);
     if !cv.read_only && runs.get(at.id).is_some_and(|run| !is(run)) {
@@ -426,6 +507,14 @@ impl Here<'_> {
     }
 }
 
+/// Where someone goes who leaves the match on the table: to the run's page, if it is
+/// one of a run's.
+pub(crate) fn way_out(at: Option<&AtRun>, runs: &mut Runs) -> AppState {
+    let Some(at) = at else { return AppState::Menu };
+    runs.open(Some(at.id));
+    AppState::Run
+}
+
 /// To the next opponent right away.
 #[derive(Component)]
 pub(crate) struct NextOpponent;
@@ -440,6 +529,7 @@ pub(crate) fn go_on(p: &mut ChildSpawnerCommands, f: &UiFonts, here: &Here) {
         p.spawn(body(f, run.line()));
         if !at.counts {
             p.spawn(note(f, match at.opponent {
+                Some(_) if run.has_tables() => "A rematch doesn't count: the first game at each of the tables does.",
                 Some(_) => "A rematch doesn't count: the first match against each of them does.",
                 None => "This one was for fun: the first match against each of them counts.",
             }));
@@ -447,7 +537,8 @@ pub(crate) fn go_on(p: &mut ChildSpawnerCommands, f: &UiFonts, here: &Here) {
     });
     p.spawn(row(14.0)).with_children(|r| {
         if !run.is_over() {
-            button(r, f, "Next Opponent", Look::Main, (NextOpponent, StartHere));
+            let next = if run.has_tables() { "Next Table" } else { "Next Opponent" };
+            button(r, f, next, Look::Main, (NextOpponent, StartHere));
             button(r, f, "Opponents and Deck", Look::Plain, Standings);
         } else {
             button(r, f, "How It Went", Look::Main, (Standings, StartHere));
@@ -569,19 +660,26 @@ fn draw(
             flex_shrink: 0.0,
             ..default()
         };
+        let chosen = on.opponent.and_then(|first| run.matches().into_iter().find(|who| who[0] == first)).unwrap_or_default();
         p.spawn(tiles).with_children(|tiles| {
             for (at, opponent) in run.opponents.iter().enumerate() {
-                opponent_tile(tiles, f, at, (run.who(at), opponent), on.opponent == Some(at));
+                opponent_tile(tiles, f, at, (run.who(at), opponent, run.went(at)), chosen.contains(&at));
             }
         });
         let playable = run.playable();
         if let Some(opponent) = on.opponent {
             let again = run.opponents.get(opponent).is_some_and(|o| o.outcome.is_some());
-            let rules = if fields.best_of_three { "Best of three" } else { "One game" };
+            let rules = match fields.best_of_three {
+                _ if run.has_tables() => "A game of four",
+                true => "Best of three",
+                false => "One game",
+            };
             let counts = if again { ". The first match counts, and this one is for fun" } else { "" };
-            p.spawn(body(f, format!("{rules} against {}{counts}.", run.opponent(opponent))));
-            let who = run.who(opponent);
-            p.spawn(note(f, format!("{} {}", who.about, who.style.about())));
+            p.spawn(body(f, format!("{rules} against {}{counts}.", run.against(opponent))));
+            if !run.has_tables() {
+                let who = run.who(opponent);
+                p.spawn(note(f, format!("{} {}", who.about, who.style.about())));
+            }
         }
         if let Err(why) = &playable {
             p.spawn(text(f, format!("Your deck can't be played: {why}."), 14.0, theme::ACCENT_ORANGE));
@@ -592,7 +690,7 @@ fn draw(
             }
             button(r, f, "Change Deck", Look::Plain, Act::ChangeDeck);
             // The builder has saved one of a pool.
-            if matches!(run.from, Source::Draft(_)) {
+            if matches!(run.from, Source::Draft(_)) && !run.has_tables() {
                 button(r, f, "Save Deck", Look::Plain, Act::SaveDeck);
             }
             if matches!(&run.from, Source::Draft(draft) if !draft.looks.is_empty()) {
@@ -604,7 +702,7 @@ fn draw(
             button(r, f, "Back to Menu", Look::Quiet, Act::ToMenu);
         });
         let most = run.opponents.len().min(MOST_SEATS - 1);
-        if most > 1 && playable.is_ok() {
+        if most > 1 && playable.is_ok() && !run.has_tables() {
             p.spawn(row(8.0)).with_children(|r| {
                 r.spawn(body(f, "Or everyone for themselves, for fun:"));
                 for several in 2..=most {
@@ -620,12 +718,13 @@ fn draw(
 
 /// How the run stands, on its page.
 fn standing(run: &Run) -> String {
-    let (left, of) = (run.left(), run.opponents.len());
+    let (left, of) = (run.left(), run.matches().len());
     match () {
         _ if run.is_over() => format!("You played them all, and went {}.", run.record()),
         _ if of == 1 => "Your opponent is waiting.".into(),
-        _ if left == of => format!("{} to play, one after another.", count(of, "opponent")),
-        _ => format!("You are {}, with {} left.", run.record(), count(left, "opponent")),
+        _ if left == of && run.has_tables() => format!("{} of four to play at, one after another.", run.some(of)),
+        _ if left == of => format!("{} to play, one after another.", run.some(of)),
+        _ => format!("You are {}, with {} left.", run.record(), run.some(left)),
     }
 }
 
@@ -633,19 +732,17 @@ fn opponent_tile(
     p: &mut ChildSpawnerCommands,
     f: &UiFonts,
     at: usize,
-    (who, opponent): (&Character, &Opponent),
+    (who, opponent, went): (&Character, &Opponent, Option<String>),
     chosen: bool,
 ) {
-    let deck = opponent.cards().filter(|deck| !deck.is_empty());
-    let mut face = deck.map(|deck| DeckFace::of(&[], &deck, Some(colors_of(&[], &deck)))).unwrap_or_default();
+    let deck = opponent.leads().zip(opponent.cards()).filter(|(_, deck)| !deck.is_empty());
+    let mut face = deck.map(|(leads, deck)| DeckFace::of(&leads, &deck, Some(colors_of(&leads, &deck)))).unwrap_or_default();
     // What is in it is for them to find out.
     face.card = Some(who.face);
-    let mark = opponent.outcome.map(|outcome| match outcome {
-        Outcome::Won => "You won",
-        Outcome::Lost => "You lost",
-        Outcome::Drawn => "Drawn",
-    });
-    let mut tile = deck_tile(p, f, TILE, &face, who.name, "", mark);
+    // Who leads it, everybody has seen by then.
+    let short = |name: &String| name.split([',', ' ']).next().unwrap_or(name).to_string();
+    let leads: Vec<String> = opponent.commanders.iter().filter(|_| opponent.met).map(short).collect();
+    let mut tile = deck_tile(p, f, TILE, &face, who.name, &leads.join(" and "), went.as_deref());
     tile.insert(Act::Choose(at));
     if chosen {
         tile.insert(Outline::new(Val::Px(2.0), Val::ZERO, theme::ACCENT_GOLD));
@@ -666,7 +763,7 @@ fn press(
     let act = act.or_else(|| keys.just_pressed(KeyCode::Enter).then_some(Act::Play));
     let (Some(act), Some(run)) = (act, runs.opened()) else { return };
     match act {
-        Act::Choose(at) => on.opponent = Some(at),
+        Act::Choose(at) => on.opponent = run.match_with(at),
         Act::Play => {
             if let Some(opponent) = on.opponent.filter(|_| run.playable().is_ok()) {
                 commands.queue(move |world: &mut World| play(world, |run| run.meet(opponent)));
@@ -688,9 +785,10 @@ fn press(
 
 /// Where its cards are picked and its deck is built.
 fn build(run: &Run, to_build: &mut ToBuild) -> AppState {
-    match run.from {
-        Source::Draft(_) => AppState::Drafting,
-        Source::Sealed(_) => {
+    match &run.from {
+        // With a deck that the builder has begun with (`crate::systems::draft`).
+        Source::Draft(draft) if !(run.has_tables() && draft.is_drafted() && !run.deck.is_empty()) => AppState::Drafting,
+        _ => {
             *to_build = ToBuild::Run;
             AppState::DeckBuilder
         }
@@ -815,7 +913,7 @@ mod tests {
         app.init_resource::<Runs>().init_resource::<CurrentView>();
         let mut runs = app.world_mut().resource_mut::<Runs>();
         let id = runs.begin(Run::sealed(SealedSet::Fra, "Reality Fracture Sealed".into(), "Sideboard\n1 Shock\n".into()));
-        runs.change(id, |run| run.play_sealed("My Sealed".into(), a_pool()));
+        runs.change(id, |run| run.play_built("My Sealed".into(), a_pool()));
         (app, id)
     }
 
@@ -886,6 +984,69 @@ mod tests {
         assert!(app.world().resource::<Runs>().get(id).is_none(), "the menu is done with it");
     }
 
+    /// The seven others of a Commander draft sit at three tables, two of them at two. There
+    /// is one result for each.
+    #[test]
+    fn a_commander_draft_is_played_at_tables_of_four() {
+        let set = crabomination::command_draft::newest();
+        let plan = Plan { set, ..Plan::of(MatchFormat::Commander(CommanderKind::Draft)) };
+        let mut session = DraftSession::new(plan.clone());
+        while session.user_pack().len() > 1 {
+            session.advance(crabomination::draft::PickAction::TakeTwo(0, 1));
+        }
+        let mut app = App::new();
+        app.init_resource::<Runs>().init_resource::<CurrentView>();
+        let mut runs = app.world_mut().resource_mut::<Runs>();
+        let id = runs.begin(Run::drafted(&plan, session.save()));
+        runs.change(id, |run| run.play_built("My Pod".into(), session.pod_deck()));
+        let run = runs.get(id).unwrap();
+        assert_eq!((run.opponents.len(), run.matches()), (7, vec![vec![0, 1, 2], vec![3, 4, 5], vec![6, 0, 1]]));
+        assert_eq!((run.match_with(4), run.match_with(6), run.match_with(1)), (Some(3), Some(6), Some(0)));
+        let waiting = line(&app, id);
+        assert!(waiting.ends_with("your deck is ready, and 3 tables are waiting."), "{waiting}");
+
+        for (first, winner, after) in [(0, 1, "0–1, with 2 tables left."), (6, 0, "1–1, with 1 table left.")] {
+            let world = app.world_mut();
+            let mut met = None;
+            world.resource_mut::<Runs>().change(id, |run| met = run.meet(first).ok());
+            let decks = met.expect("the deck can be played");
+            let dealt = crate::dealing::deal_drafted(decks.clone(), "Ann");
+            let players = &dealt.state.players;
+            assert_eq!(players.len(), 4);
+            for player in players {
+                let cards = player.library.len() + player.hand.len() + player.command.len();
+                assert_eq!((player.life, cards, player.command.is_empty()), (40, 60, false), "{}", player.name);
+            }
+            world.insert_resource(MatchStart::new(NetMode::LocalBot, plan.format, None, Some(decks)));
+            sit_down(world);
+            end_it(&mut app, Some(Some(winner)));
+            assert!(line(&app, id).ends_with(after), "{}", line(&app, id));
+        }
+        // Out of one that goes on is as good as the end of it, unless it is taken back.
+        let world = app.world_mut();
+        let mut met = None;
+        world.resource_mut::<Runs>().change(id, |run| met = run.meet(3).ok());
+        let dealt = crate::dealing::deal_drafted(met.clone().unwrap(), "Ann");
+        world.insert_resource(MatchStart::new(NetMode::LocalBot, plan.format, None, met));
+        sit_down(world);
+        let mut view = crabomination::server::view::project(&dealt.state, 0);
+        for (out, after) in [(true, "1–2."), (false, "1–1, with 1 table left.")] {
+            view.players[0].eliminated = out;
+            app.world_mut().resource_mut::<CurrentView>().0 = Some(view.clone());
+            app.world_mut().run_system_cached(follow_match).unwrap();
+            assert!(line(&app, id).ends_with(after), "{}", line(&app, id));
+        }
+        // Who was at the first table, and at the last one too, is met at the one that is left.
+        let run = app.world().resource::<Runs>().get(id).unwrap();
+        assert_eq!((run.next(), run.match_with(0)), (Some(3), Some(0)));
+        let went = [0, 2, 3, 6].map(|at| run.went(at).unwrap_or_default());
+        assert_eq!(went, ["You lost, then won", "You lost", "", "You won"]);
+        // All of it is on the disk, tables and all.
+        let mut back = Runs::default();
+        back.read();
+        assert_eq!(back.get(id).unwrap().line(), run.line());
+    }
+
     /// Another match in between is nobody's; and a best of three is over with its
     /// second win, not with a game.
     #[test]
@@ -939,7 +1100,7 @@ mod tests {
         let last = runs.begin(pool());
         assert!(runs.get(first).is_none() && [second, third, last].iter().all(|id| runs.get(*id).is_some()));
         // What a card of a later version is, this one can't say.
-        runs.change(last, |run| run.play_sealed("Odd".into(), "Deck\n40 Not A Card\n".into()));
+        runs.change(last, |run| run.play_built("Odd".into(), "Deck\n40 Not A Card\n".into()));
         assert!(runs.get(last).unwrap().playable().is_err());
     }
 }

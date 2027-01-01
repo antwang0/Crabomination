@@ -1063,6 +1063,7 @@ async fn play(
                 &snapshot_sink,
                 &mut last_progress_at,
                 &mut bots_moved,
+                (merged_rx, &mut held),
             )
             .await
         {
@@ -1071,7 +1072,9 @@ async fn play(
         }
         // A bot that plays for someone leaves nobody waiting: not on a choice
         // the engine keeps for people, nor on a turn its player controls.
+        // Unless they stopped for what has come in.
         if asked.is_none()
+            && held.is_empty()
             && let actor = awaited_seat(&state)
             && chairs.has_bot(actor)
         {
@@ -2138,6 +2141,11 @@ fn publish_snapshot(state: &GameState, sink: &Option<SnapshotSink>) {
 /// `last_progress_at` on each accepted bot action so the watchdog can tell
 /// "thinking forever" from "ended the game", and `moved` to when the latest
 /// began.
+///
+/// Where nobody in the game is a person any more, its turns don't come back to
+/// one: what has come in to the `inbox` is then seen to between two moves, and
+/// goes to the end of what is `held`. Without that, a player who was out and left
+/// had the bots play on to the end, for nobody.
 #[allow(clippy::too_many_arguments)]
 async fn drive_bots(
     state: &mut GameState,
@@ -2148,6 +2156,7 @@ async fn drive_bots(
     snapshot_sink: &Option<SnapshotSink>,
     last_progress_at: &mut Instant,
     moved: &mut Option<Instant>,
+    (inbox, held): (&mpsc::Receiver<Inbox>, &mut VecDeque<Inbox>),
 ) -> bool {
     let mut budget: usize = BOT_TICK_BUDGET;
     let mut budget_turn = state.turn_number;
@@ -2190,6 +2199,11 @@ async fn drive_bots(
                 let_bots_talk(state, bots, seat_tx, spectator_tx);
                 any_acted = true;
                 steps::breathe().await;
+                let among_bots = bots.iter().zip(&state.players).all(|(bot, p)| bot.is_some() || p.eliminated);
+                if among_bots && let Ok(came) = inbox.try_recv() {
+                    held.push_back(came);
+                    return false;
+                }
             }
         }
         if !any_acted {
@@ -4869,6 +4883,46 @@ mod tests {
             }
             Some(GameAction::PassPriority)
         }
+    }
+
+    /// Who is out of a game with bots and leaves has it end there. The bots
+    /// played on to the end, for nobody, and until then it was a game to go on
+    /// with.
+    #[test]
+    fn bots_stop_once_the_player_who_is_out_has_left() {
+        /// Passes, a hundred times a second.
+        struct SteadyBot;
+        impl Bot for SteadyBot {
+            fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
+                let acts = expected_actor(state, &GameAction::PassPriority) == seat && state.pending_decision.is_none();
+                acts.then(|| {
+                    thread::sleep(Duration::from_millis(10));
+                    GameAction::PassPriority
+                })
+            }
+        }
+        let mut state = crate::game::multi_player_game(4);
+        state.step = TurnStep::PreCombatMain;
+        for seat in 0..4 {
+            (0..40).for_each(|_| _ = state.add_card_to_library(seat, catalog::forest()));
+        }
+        let (s0, c0) = seat_pair();
+        let (over_tx, over) = mpsc::channel();
+        thread::spawn(move || {
+            let bots = (1..4).map(|_| SeatOccupant::Bot(Box::new(SteadyBot)));
+            let seats = std::iter::once(SeatOccupant::Human(s0)).chain(bots).collect();
+            _ = over_tx.send(run_match_with(state, seats, vec![], MatchOptions::default()));
+        });
+        drain_initial(&c0);
+        c0.tx.send(ClientMsg::SubmitAction(GameAction::Concede)).unwrap();
+        // It goes on without them, and they may watch.
+        let seen = drain_within(&c0.rx, 30, Duration::from_secs(5));
+        let out = |m: &ServerMsg| matches!(m, ServerMsg::Update { view, .. } if view.players[0].eliminated);
+        assert!(seen.iter().filter(|m| out(m)).count() > 5, "{}", seen.len());
+        drop(c0);
+        let outcome = over.recv_timeout(Duration::from_secs(5)).expect("the bots stop");
+        assert_eq!(outcome.winner, None, "nobody has won it");
+        assert!(outcome.loss_reasons[0].is_some());
     }
 
     /// One pass is for one window. Two, sent in the same moment, took the

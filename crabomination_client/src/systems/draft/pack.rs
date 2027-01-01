@@ -74,6 +74,8 @@ pub(super) fn spawn_drafting_screen(
 pub(super) fn next(p: &mut ChildSpawnerCommands, f: &UiFonts, session: &DraftSession, layout: TextLayout) {
     let taking = session.table.and_then(|table| table.taking);
     let hint = match taking {
+        _ if session.also_pending.is_some() => "Click one of them again to take both",
+        _ if session.at_once() == 2 && session.pending_pick.is_some() => "And another one: you take two at a time",
         _ if session.pending_pick.is_some() => "Click it again to pick it",
         Some(_) => "Until everyone has picked, you can still take another card",
         None => "",
@@ -153,7 +155,7 @@ fn spawn_pack_grid(
     let card_w = card_width(room, pack.len());
     // By their places in the pack, which is what a pick names.
     let order = sorted_pack_indices(pack, session.pack_sort);
-    let ranks = if session.pick_help { pick_ranks(pack, session.user_picks()) } else { Vec::new() };
+    let ranks = if session.pick_help { session.ranks() } else { Vec::new() };
     let grid = Node {
         flex_wrap: FlexWrap::Wrap,
         column_gap: Val::Px(GAP),
@@ -173,11 +175,11 @@ fn spawn_pack_grid(
             let name = pack[i]().name;
             let chip = match ranks.get(i) {
                 _ if taking == Some(i) => Some(("Your pick".to_string(), theme::chip_resource())),
-                Some(0) => Some(("Bot pick".to_string(), theme::chip_status())),
+                Some(rank) if *rank < session.at_once() => Some(("Bot pick".to_string(), theme::chip_status())),
                 Some(rank) => Some((format!("#{}", rank + 1), theme::hud_bg())),
                 None => None,
             };
-            let selected = session.pending_pick.or(taking) == Some(i);
+            let selected = session.pending_pick.or(taking) == Some(i) || session.also_pending == Some(i);
             spawn_pack_card_tile(grid, assets, f, name, i, card_w, selected, chip);
         }
     });
@@ -205,7 +207,9 @@ pub(super) fn picks_panel(body: &mut ChildSpawnerCommands, f: &UiFonts, session:
             next(p, f, session, TextLayout::default());
         }
         let stats = compute_pick_stats(picks);
-        p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
+        // The colors go below, if there are many cards of each.
+        let header = Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(5.0), ..row(8.0) };
+        p.spawn(header).with_children(|r| {
             r.spawn((text(f, format!("Your picks ({})", picks.len()), 15.0, theme::ACCENT_GOLD), TextLayout::no_wrap()));
             let has = |(_, n): &(&str, u32)| *n > 0;
             let colors: Vec<String> =
@@ -217,6 +221,10 @@ pub(super) fn picks_panel(body: &mut ChildSpawnerCommands, f: &UiFonts, session:
             let by_the_pile = session.turns.as_ref().is_some_and(|turns| !super::turns::takes_cards(turns.style()));
             p.spawn(note(f, match by_the_pile {
                 true => "What you take is listed here.",
+                _ if session.at_once() == 2 => {
+                    "What you pick is listed here. Click two cards of the pack, and then one of them again to take both. \
+                     You need a legendary creature to lead your deck."
+                }
                 false => "What you pick is listed here. Click a card of the pack, and then again to pick it.",
             }));
             return;
@@ -718,6 +726,18 @@ pub(crate) fn pick_ranks(pack: &[CardFactory], picks: &[CardFactory]) -> Vec<usi
         let at = crabomination::draft::bot_pick(&remaining, picks).unwrap_or(0).min(left.len() - 1);
         ranks[left.remove(at)] = rank;
         rank += 1;
+    }
+    ranks
+}
+
+/// The same in a Commander draft, where the first two are what a bot takes.
+pub(crate) fn ranks_for_two(pack: &[CardFactory], picks: &[CardFactory]) -> Vec<usize> {
+    let wants = crabomination::command_draft::wants(pack, picks);
+    let mut order: Vec<usize> = (0..pack.len()).collect();
+    order.sort_by(|a, b| wants[*b].total_cmp(&wants[*a]));
+    let mut ranks = vec![0; pack.len()];
+    for (rank, at) in order.into_iter().enumerate() {
+        ranks[at] = rank;
     }
     ranks
 }

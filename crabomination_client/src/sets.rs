@@ -23,6 +23,12 @@ pub(crate) fn sealed(code: SetCode) -> SealedSet {
     [SealedSet::Sos, SealedSet::Fra].into_iter().find(|set| set.code() == code).unwrap_or(SealedSet::Printed(code))
 }
 
+/// A set's name, without the line it is from: "Battle for Baldur's Gate".
+pub(crate) fn short(code: SetCode) -> String {
+    let title = code.title();
+    title.split_once(": ").map_or(&*title, |(_, name)| name).into()
+}
+
 /// The set of the config's `code`, or the one the game is newest to.
 pub(crate) fn last_picked(code: &str) -> SetCode {
     SetCode::new(code).filter(|code| boosters::of(*code).is_some()).unwrap_or_else(|| SealedSet::Sos.code())

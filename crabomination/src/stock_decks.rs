@@ -1,9 +1,11 @@
 //! Decks for whoever comes without one: a few of sixty cards, with a
-//! sideboard, for each [`CardPool`].
+//! sideboard, for each [`CardPool`], and the famous ones
+//! ([`crate::famous_decks`]) where any card will do.
 
 use std::sync::LazyLock;
 
 use crate::cube::{CardFactory, card_def};
+use crate::famous_decks::FAMOUS_DECKS;
 use crate::format::CardPool;
 
 /// A deck to be dealt.
@@ -12,19 +14,38 @@ pub struct StockDeck {
     /// The pool it was made for. A deck of one can also be played in the pools
     /// that hold all of its cards, but it isn't dealt there.
     pub pool: CardPool,
+    /// It is of the World Championship of that year.
+    pub of: Option<u16>,
     pub main: Vec<CardFactory>,
     pub side: Vec<CardFactory>,
 }
 
 impl StockDeck {
+    /// Where it is from: "Modern", "World Championship 2000".
+    pub fn detail(&self) -> String {
+        match self.of {
+            Some(year) => format!("World Championship {year}"),
+            None => self.pool.label().into(),
+        }
+    }
+
     /// Whether any of its cards is a Universes Beyond one.
     pub fn is_beyond(&self) -> bool {
         self.main.iter().chain(&self.side).any(|f| crate::is_universes_beyond(card_def(*f).name))
     }
 }
 
-/// All of them, pool by pool.
-pub static STOCK_DECKS: LazyLock<Vec<StockDeck>> = LazyLock::new(|| read(include_str!("stock_decks/decks.txt")));
+/// All of them, pool by pool, and then the famous ones.
+pub static STOCK_DECKS: LazyLock<Vec<StockDeck>> = LazyLock::new(|| {
+    let famous = FAMOUS_DECKS.iter().map(|deck| StockDeck {
+        name: deck.title().leak(),
+        pool: CardPool::Any,
+        of: Some(deck.year),
+        main: deck.main.clone(),
+        side: deck.side.clone(),
+    });
+    read(include_str!("stock_decks/decks.txt")).into_iter().chain(famous).collect()
+});
 
 /// `# Pool | Name` and a decklist, as often as need be.
 fn read(text: &'static str) -> Vec<StockDeck> {
@@ -32,7 +53,7 @@ fn read(text: &'static str) -> Vec<StockDeck> {
         let (head, list) = text.split_once('\n')?;
         let (pool, name) = head.split_once('|')?;
         let list = crate::decklist::parse_decklist(list);
-        Some(StockDeck { name: name.trim(), pool: CardPool::named(pool)?, main: list.main, side: list.sideboard })
+        Some(StockDeck { name: name.trim(), pool: CardPool::named(pool)?, of: None, main: list.main, side: list.sideboard })
     };
     text.split("# ").filter_map(deck).collect()
 }
@@ -65,8 +86,10 @@ mod tests {
     #[test]
     fn every_stock_deck_is_legal() {
         let text = include_str!("stock_decks/decks.txt");
-        assert_eq!(STOCK_DECKS.len(), text.lines().filter(|l| l.starts_with('#')).count());
-        for deck in STOCK_DECKS.iter() {
+        let famous = FAMOUS_DECKS.len();
+        assert_eq!(STOCK_DECKS.len() - famous, text.lines().filter(|l| l.starts_with('#')).count());
+        assert!(STOCK_DECKS[STOCK_DECKS.len() - famous..].iter().all(|deck| deck.of.is_some() && !deck.is_beyond()));
+        for deck in &STOCK_DECKS[..STOCK_DECKS.len() - famous] {
             let what = format!("{} ({})", deck.name, deck.pool.label());
             assert_eq!((deck.main.len(), deck.side.len()), (60, 15), "{what}");
             let [main, sideboard] = [&deck.main, &deck.side].map(|cards| cards.iter().map(|f| f()).collect());
@@ -85,6 +108,8 @@ mod tests {
         }
         assert_eq!(named(CardPool::Pauper, "burn").unwrap().pool, CardPool::Pauper);
         assert!(named(CardPool::Standard, "Merfolk").is_none());
+        assert_eq!(named(CardPool::Any, "jon finkel's tinker").unwrap().detail(), "World Championship 2000");
+        assert!(named(CardPool::Vintage, "Jon Finkel's Tinker").is_none());
         assert_eq!(of_pool(CardPool::Any).len(), STOCK_DECKS.len());
     }
 }

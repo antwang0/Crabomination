@@ -32,7 +32,7 @@
 mod turns;
 mod pack;
 mod screens;
-pub(crate) use pack::{SIDE_W as PICKS_W, card_width, pick_ranks};
+pub(crate) use pack::{SIDE_W as PICKS_W, card_width, pick_ranks, ranks_for_two};
 use pack::*;
 use screens::*;
 
@@ -43,10 +43,12 @@ use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
 use crabomination::boosters::SetCode;
+use crabomination::command_draft;
 use crabomination::cube::CardFactory;
+use crabomination::format::CommanderKind;
 use crabomination::turn_draft::{DraftStyle, SavedTurns};
 use crabomination::draft::{
-    DraftPod, DraftPool, PACKS_PER_SEAT, PACK_SIZE, POD_SIZE, PickAction, SavedPod, basic_land_factory,
+    DraftPod, DraftPool, PACKS_PER_SEAT, POD_SIZE, PickAction, SavedPod, basic_land_factory,
     suggest_basic_split,
 };
 use crabomination::net::{ClientMsg, DraftView};
@@ -59,6 +61,7 @@ use crabomination::mana::Color as ManaColor;
 
 use serde::{Deserialize, Serialize};
 
+use crate::deck_builder::ToBuild;
 use crate::look_back::{LastDraft, Look};
 use crate::menu::{AppState, MatchFormat, PendingDraft};
 use crate::net_plugin::{LobbyState, NetOutbox};
@@ -183,6 +186,8 @@ pub struct DraftSession {
     /// irreversible (all 7 bots advance), so a single misclick shouldn't
     /// burn one. Cleared on pick and with every new pack.
     pub pending_pick: Option<usize>,
+    /// The other one, where two are taken at once.
+    also_pending: Option<usize>,
 
     /// How the next pack click resolves (CR 905.2 draft-matters cards).
     pub pick_mode: PickMode,
@@ -237,6 +242,7 @@ impl Plan {
             _ if self.daily.is_some() => DraftPool::Set(self.set),
             MatchFormat::Sealed => crate::sets::sealed(self.set).draft_pool(),
             MatchFormat::Sos => DraftPool::Sos,
+            MatchFormat::Commander(CommanderKind::Draft) => DraftPool::Command(command_draft::set(self.set)),
             _ if self.cube.is_some() => DraftPool::Own,
             _ => DraftPool::Cube,
         }
@@ -246,6 +252,7 @@ impl Plan {
     pub fn title(&self) -> String {
         let of = match self.format {
             MatchFormat::Sealed => crate::sets::sealed(self.set).title(),
+            MatchFormat::Commander(CommanderKind::Draft) => crate::sets::short(command_draft::set(self.set)).into(),
             other => other.label().into(),
         };
         match (self.daily, self.style) {
@@ -334,6 +341,7 @@ impl DraftSession {
             is_on: false,
             save_status: None,
             pending_pick: None,
+            also_pending: None,
             pick_mode: PickMode::default(),
             librarian_first: None,
             boosters_offered: 0,
@@ -419,14 +427,17 @@ impl DraftSession {
         let pack = self.user_pack();
         let took = match action {
             PickAction::Take(i) | PickAction::Remove(i) | PickAction::TakeRevealed(i) => vec![i],
-            PickAction::Librarian(first, second) => vec![first, second],
+            PickAction::Librarian(first, second) | PickAction::TakeTwo(first, second) => vec![first, second],
             PickAction::TakePack => (0..pack.len()).collect(),
         };
         if !pack.is_empty() {
-            self.looks.push(Look::of(self.pod.pack_round, pack, took));
+            let mut look = Look::of(self.pod.pack_round, pack, took);
+            look.by_twos = self.at_once() == 2;
+            self.looks.push(look);
         }
         let still_drafting = self.pod.advance(self.user_seat, action);
         self.librarian_first = None;
+        (self.pending_pick, self.also_pending) = (None, None);
         self.pick_mode = PickMode::Pick;
         self.leaving = false;
         self.draft_status = None;
@@ -437,6 +448,37 @@ impl DraftSession {
             .count() as u32;
         if !still_drafting {
             self.transition_to_deckbuilding();
+        }
+    }
+
+    /// How many cards one takes before a pack goes on.
+    fn at_once(&self) -> usize {
+        self.pod.pool_kind.pack().1
+    }
+
+    /// Whether the player has marked that card of the pack.
+    fn has_marked(&self, card: usize) -> bool {
+        self.pending_pick == Some(card) || self.also_pending == Some(card)
+    }
+
+    /// Where two are taken at once: mark this one too, in the place of the first
+    /// if there are two already. Of those, a second click takes both, and of one alone it
+    /// is none again.
+    fn mark_for_two(&mut self, card: usize) {
+        match (self.pending_pick, self.also_pending) {
+            (Some(one), Some(other)) if self.has_marked(card) => self.advance(PickAction::TakeTwo(one, other)),
+            (Some(_), Some(other)) => (self.pending_pick, self.also_pending) = (Some(other), Some(card)),
+            (Some(one), None) if one == card => self.pending_pick = None,
+            (Some(_), None) => self.also_pending = Some(card),
+            (None, _) => self.pending_pick = Some(card),
+        }
+    }
+
+    /// Each card's place in the order that a bot would take them, with our picks.
+    fn ranks(&self) -> Vec<usize> {
+        match self.at_once() {
+            2 => ranks_for_two(self.user_pack(), self.user_picks()),
+            _ => pick_ranks(self.user_pack(), self.user_picks()),
         }
     }
 
@@ -466,13 +508,22 @@ impl DraftSession {
         // Auto-suggest main + sideboard split from the user's picks: the
         // sealed opponents' builder on an SOS pile (+9.6 over the old
         // suggestion, `selfplay::draft_deck_build`), the suggestion on Cube.
+        self.phase = DraftPhase::Deckbuilding;
+        // In the deck builder, where a deck can have a commander ([`build_pod_deck`]).
+        if self.is_for_a_pod() {
+            return;
+        }
         let user_picks = &self.pod.picks[self.user_seat];
         let built = draft_deck_build(user_picks, pile_seed(user_picks));
         self.main = built.main;
         self.sideboard = built.sideboard;
         self.player_colors = built.colors;
         self.basics = built.basics.into_iter().collect();
-        self.phase = DraftPhase::Deckbuilding;
+    }
+
+    /// Whether its decks have commanders, and are played by four.
+    fn is_for_a_pod(&self) -> bool {
+        matches!(self.pod.pool_kind, DraftPool::Command(_))
     }
 
     /// Move card at `index` from main deck to sideboard.
@@ -497,15 +548,50 @@ impl DraftSession {
     /// longer than a pack, and it counted "Pick 17/15".
     fn pick_label(&self) -> String {
         let pick = self.pod.pick_in_round;
-        let left = (pick as usize + self.user_pack().len()).saturating_sub(1);
-        format!("Pick {pick}/{}", PACK_SIZE.max(left))
+        let (size, at_once) = self.pod.pool_kind.pack();
+        let left = (pick as usize + self.user_pack().len().div_ceil(at_once)).saturating_sub(1);
+        format!("Pick {pick}/{}", size.div_ceil(at_once).max(left))
     }
 
     /// The bots with the decks they have drafted, to play against.
-    fn opponents(&self) -> Vec<Opponent> {
+    pub(crate) fn opponents(&self) -> Vec<Opponent> {
         let many = self.turns.as_ref().map_or(POD_SIZE, |turns| turns.seats());
         let bots = (0..many).filter(|seat| *seat != self.user_seat);
-        bots.map(|seat| Opponent::drafted(&self.build_opponent_deck(seat), self.pod.notes[seat].clone())).collect()
+        bots.map(|seat| {
+            if self.is_for_a_pod() {
+                return Opponent::led(&command_draft::build(&command_draft::pool(&self.pod.picks[seat])));
+            }
+            Opponent::drafted(&self.build_opponent_deck(seat), self.pod.notes[seat].clone())
+        })
+        .collect()
+    }
+
+    /// The deck that a bot would build of the player's picks, with the rest of them for a
+    /// sideboard.
+    pub(crate) fn pod_deck(&self) -> String {
+        let pool = command_draft::pool(self.user_picks());
+        let made = command_draft::build(&pool);
+        let mut rest = names(&pool);
+        for used in names(&made.commanders).into_iter().chain(names(&made.main)) {
+            if let Some(at) = rest.iter().position(|name| *name == used) {
+                rest.swap_remove(at);
+            }
+        }
+        rest.sort_unstable();
+        let section = |title: &str, names: Vec<String>| {
+            let mut lines: Vec<(String, u32)> = Vec::new();
+            for name in names {
+                match lines.last_mut().filter(|(had, _)| *had == name) {
+                    Some((_, n)) => *n += 1,
+                    None => lines.push((name, 1)),
+                }
+            }
+            let lines: Vec<String> = lines.into_iter().map(|(name, n)| format!("{n} {name}\n")).collect();
+            format!("{title}\n{}", lines.concat())
+        };
+        let mut main = names(&made.main);
+        main.sort_unstable();
+        [section("Commander", names(&made.commanders)), section("Deck", main), section("Sideboard", rest)].join("\n")
     }
 
     /// Whether there is anything to come back to yet.
@@ -639,6 +725,11 @@ impl SavedDraft {
         Plan { set: self.set.unwrap_or(plan.set), daily: self.daily, style, ..plan }
     }
 
+    /// Whether there is nothing more to pick.
+    pub(crate) fn is_drafted(&self) -> bool {
+        self.deck.is_some()
+    }
+
     /// How far it is: "pack 2, pick 5".
     pub(crate) fn stands(&self) -> String {
         match &self.deck {
@@ -755,6 +846,7 @@ impl Plugin for DraftPlugin {
                         ),
                         keep_draft,
                         handle_confirm_deck,
+                        build_pod_deck,
                     )
                         .chain(),
                     (hover_card_preview, peek_popup),
@@ -802,6 +894,25 @@ fn keep_draft(session: Option<Res<DraftSession>>, mut runs: ResMut<Runs>) {
         }
         _ => _ = runs.begin(Run::drafted(&session.plan, now)),
     }
+}
+
+/// Once it is drafted, a deck with a commander is built in the deck builder, beginning
+/// with the one that a bot would have.
+fn build_pod_deck(
+    session: Option<Res<DraftSession>>,
+    mut runs: ResMut<Runs>,
+    mut to_build: ResMut<ToBuild>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    let Some(session) = session.filter(|s| s.phase == DraftPhase::Deckbuilding && s.is_for_a_pod()) else { return };
+    let Some(run) = runs.opened() else { return };
+    *to_build = ToBuild::Run;
+    if run.deck.is_empty() {
+        let (id, deck) = (run.id, session.pod_deck());
+        runs.change(id, |run| run.deck = deck);
+        *to_build = ToBuild::Drafted;
+    }
+    next.set(AppState::DeckBuilder);
 }
 
 /// Whether the draft on the screen is one at a table online.
@@ -930,6 +1041,8 @@ fn refresh_phase_ui(
             let at = scrolled.iter().next().map(|at| at.0).unwrap_or_default();
             spawn_drafting_screen(&mut commands, &asset_server, &ui_fonts, &session, window_size, at)
         }
+        // On the way to the deck builder.
+        DraftPhase::Deckbuilding if session.is_for_a_pod() => {}
         DraftPhase::Deckbuilding => {
             spawn_deckbuilding_screen(&mut commands, &asset_server, &ui_fonts, &session)
         }
@@ -964,6 +1077,9 @@ fn handle_pack_clicks(
     }
     for (interaction, btn) in &buttons {
         if *interaction == Interaction::Pressed {
+            if session.at_once() == 2 {
+                return session.mark_for_two(btn.pack_index);
+            }
             // Two-step confirm: first click selects (gold border + hint),
             // clicking the same card again commits the pick. A click on a
             // different card just moves the selection.
@@ -1198,6 +1314,8 @@ fn spawn_root(commands: &mut Commands) -> Entity {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crabomination::cube::card_def;
+    use crabomination::draft::PACK_SIZE;
 
     /// A finished draft hands both seats a 40-card deck. Until 2026-11-15
     /// the copy cap also capped basics, so 23 spells + 17 basics reached the
@@ -1305,6 +1423,59 @@ mod tests {
         app.world_mut().resource_mut::<DraftSession>().adjust_basics(ManaColor::Red, 2);
         assert_eq!(back(&mut app), "there is a deck to build of it");
         assert_eq!(runs(&app), Some((first, false)), "one draft, kept once");
+    }
+
+    /// A Commander draft goes by twos, and then the deck builder has what a bot would build
+    /// of the same picks.
+    #[test]
+    fn a_commander_draft_goes_by_twos() {
+        let plan = Plan { set: command_draft::newest(), ..Plan::of(MatchFormat::Commander(CommanderKind::Draft)) };
+        let mut app = App::new();
+        app.add_plugins(bevy::state::app::StatesPlugin)
+            .insert_state(AppState::Drafting)
+            .init_resource::<Runs>()
+            .init_resource::<LobbyState>()
+            .init_resource::<ToBuild>()
+            .insert_resource(PendingDraft(plan))
+            .add_systems(Update, (keep_draft, build_pod_deck).chain());
+        app.edit_schedule(Update, |s| _ = s.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new()));
+        app.world_mut().run_system_cached(begin).unwrap();
+
+        let mut session = app.world_mut().resource_mut::<DraftSession>();
+        assert_eq!((session.user_pack().len(), session.at_once()), (20, 2));
+        let marked = |session: &DraftSession| (session.pending_pick, session.also_pending);
+        // One that is clicked again isn't marked any more, and a third takes the first one's place.
+        session.mark_for_two(5);
+        session.mark_for_two(5);
+        assert_eq!(marked(&session), (None, None));
+        (0..3).for_each(|card| session.mark_for_two(card));
+        assert_eq!(marked(&session), (Some(1), Some(2)));
+        let two: Vec<_> = session.user_pack()[1..3].to_vec();
+        session.mark_for_two(1);
+        assert_eq!((session.user_picks(), marked(&session)), (two.as_slice(), (None, None)));
+        while session.phase == DraftPhase::Drafting {
+            [0, 1, 0].into_iter().for_each(|card| session.mark_for_two(card));
+        }
+        assert_eq!(session.user_picks().len(), 60);
+
+        app.update();
+        assert!(matches!(app.world().resource::<ToBuild>(), ToBuild::Drafted));
+        let run = app.world().resource::<Runs>().opened().unwrap();
+        let deck = crate::deck_import::import_deck(&run.deck, run.format()).unwrap_or_else(|e| panic!("{}", e.summary));
+        assert!(!deck.commanders.is_empty());
+        assert_eq!(deck.commanders.len() + deck.main.len(), 60);
+        // What isn't in it is there too, and the one that everybody has.
+        let list = crabomination::decklist::parse_decklist(&run.deck);
+        let drafted = |card: &&CardFactory| !card_def(**card).is_basic();
+        assert_eq!(list.commanders.iter().chain(&list.main).chain(&list.sideboard).filter(drafted).count(), 61);
+        app.update();
+        assert_eq!(*app.world().resource::<State<AppState>>().get(), AppState::DeckBuilder);
+
+        // Another day it is there as it was left.
+        app.world_mut().remove_resource::<DraftSession>();
+        app.world_mut().run_system_cached(begin).unwrap();
+        app.update();
+        assert!(matches!(app.world().resource::<ToBuild>(), ToBuild::Run));
     }
 
     /// A Lore Seeker booster makes a round longer than a pack.

@@ -125,6 +125,31 @@ pub(crate) fn card<'a>(p: &'a mut ChildSpawnerCommands, f: &UiFonts, assets: &As
     card
 }
 
+/// The same with how many there are of it, if that isn't one.
+pub(crate) fn counted_card<'a>(
+    p: &'a mut ChildSpawnerCommands,
+    f: &UiFonts,
+    assets: &AssetServer,
+    name: &str,
+    n: u32,
+    w: f32,
+) -> EntityCommands<'a> {
+    let mut card = card(p, f, assets, name, w);
+    if n != 1 {
+        let chip = Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(3.0),
+            bottom: Val::Px(3.0),
+            padding: UiRect::axes(Val::Px(5.0), Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(3.0)),
+            ..default()
+        };
+        let label = (text(f, format!("×{n}"), 12.0, theme::ACCENT_GOLD), TextLayout::no_wrap());
+        card.with_child((chip, BackgroundColor(Color::BLACK.with_alpha(0.9)), Pickable::IGNORE, children![label]));
+    }
+    card
+}
+
 /// Set part of a node just spawned.
 pub(crate) fn with_node(mut e: EntityCommands, change: impl FnOnce(Mut<Node>) + Send + Sync + 'static) {
     e.entry::<Node>().and_modify(change);

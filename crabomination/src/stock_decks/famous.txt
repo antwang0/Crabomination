@@ -1,0 +1,909 @@
+# 1997 | Jakub Šlemr | Five-Color Black | champion | Black knights and removal, with lands that reach into every other color for the best cards there.
+
+10 Swamp
+3 City of Brass
+3 Gemstone Mine
+2 Sulfurous Springs
+1 Underground River
+3 Undiscovered Paradise
+2 Shadow Guildmage
+4 Fallen Askari
+4 Black Knight
+4 Knight of Stromgald
+1 Necratog
+4 Nekrataal
+4 Choking Sands
+4 Contagion
+4 Man-o'-War
+4 Incinerate
+2 Earthquake
+2 Uktabi Orangutan
+Sideboard
+2 Ebony Charm
+2 Forsaken Wastes
+2 Dystopia
+2 Hydroblast
+3 Pyroblast
+2 Disenchant
+1 Honorable Passage
+1 Exile
+
+# 1997 | Janosch Kühn | Three-Color Control | | Answers in blue, red and white, and Thawing Glaciers for a land every turn.
+
+6 Island
+6 Mountain
+4 Plains
+1 City of Brass
+4 Thawing Glaciers
+1 Undiscovered Paradise
+4 Impulse
+4 Counterspell
+4 Force of Will
+4 Wildfire Emissary
+4 Incinerate
+2 Hammer of Bogardan
+1 Pillage
+2 Disintegrate
+4 Swords to Plowshares
+3 Abeyance
+2 Disenchant
+4 Frenetic Efreet
+Sideboard
+1 Kjeldoran Outpost
+2 Political Trickery
+3 Pyroblast
+2 Earthquake
+2 Circle of Protection: Black
+3 Circle of Protection: Red
+2 Disenchant
+
+# 1997 | Paul McCabe | Blue-Red Tempo | | Small creatures that earn a card or a turn, and counterspells to keep them ahead.
+
+10 Island
+6 Mountain
+2 City of Brass
+2 Undiscovered Paradise
+3 Mind Stone
+4 Cloud Elemental
+4 Man-o'-War
+4 Ophidian
+2 Disrupt
+4 Counterspell
+2 Abduction
+4 Force of Will
+3 Suq'Ata Lancer
+1 Wildfire Emissary
+4 Incinerate
+2 Pyrokinesis
+1 Disintegrate
+2 Frenetic Efreet
+Sideboard
+1 Phyrexian Furnace
+1 Nevinyrral's Disk
+1 Serrated Arrows
+4 Knight of the Mists
+1 Hydroblast
+1 Dissipate
+2 Pyroblast
+3 Pillage
+1 Pyrokinesis
+
+# 1997 | Svend Geertsen | Green Winter Orb | | Cheap green creatures, and Winter Orb so that nobody can afford an answer to them.
+
+16 Forest
+2 Heart of Yavimaya
+4 Winter Orb
+4 Fyndhorn Elves
+4 Ghazbán Ogre
+4 Rogue Elephant
+4 Quirion Ranger
+3 Harvest Wurm
+4 Spectral Bears
+2 Whirling Dervish
+2 Uktabi Orangutan
+2 Jolrael's Centaur
+3 Lhurgoyf
+4 Giant Growth
+2 Bounty of the Hunt
+Sideboard
+2 River Boa
+2 Whirling Dervish
+1 Uktabi Orangutan
+2 Crumble
+4 Emerald Charm
+3 City of Solitude
+1 Bounty of the Hunt
+
+# 1998 | Brian Selden | Recurring Nightmare | champion | Survival of the Fittest finds the creature for the moment, and Recurring Nightmare brings it back again and again.
+
+3 City of Brass
+8 Forest
+1 Gemstone Mine
+2 Karplusan Forest
+2 Reflecting Pool
+1 Swamp
+2 Underground River
+2 Undiscovered Paradise
+1 Volrath's Stronghold
+4 Birds of Paradise
+1 Cloudchaser Eagle
+1 Man-o'-War
+2 Nekrataal
+1 Orcish Settlers
+2 Spike Feeder
+1 Spike Weaver
+1 Spirit of the Night
+1 Thrull Surgeon
+1 Tradewind Rider
+2 Uktabi Orangutan
+1 Verdant Force
+4 Wall of Blossoms
+2 Wall of Roots
+2 Firestorm
+2 Lobotomy
+4 Recurring Nightmare
+2 Scroll Rack
+4 Survival of the Fittest
+Sideboard
+4 Boil
+2 Dread of Night
+3 Emerald Charm
+1 Hall of Gemstone
+2 Phyrexian Furnace
+2 Pyroblast
+1 Staunch Defenders
+
+# 1998 | Ben Rubin | Red Aggro | | Fast red creatures and burn, and a Cursed Scroll for when the hand runs out.
+
+17 Mountain
+4 Wasteland
+4 Ball Lightning
+2 Goblin Vandal
+4 Ironclaw Orcs
+4 Jackal Pup
+4 Mogg Fanatic
+2 Mogg Flunkies
+1 Viashino Sandstalker
+4 Cursed Scroll
+4 Fireblast
+2 Hammer of Bogardan
+4 Incinerate
+4 Shock
+Sideboard
+3 Bottle Gnomes
+2 Dwarven Miner
+2 Dwarven Thaumaturgist
+1 Final Fortune
+1 Firestorm
+4 Pyroblast
+2 Shattering Pulse
+
+# 1998 | Brian Hacker | White Weenie | | Evasive white creatures, Empyrial Armor on one of them, and Cataclysm to shut the door.
+
+17 Plains
+3 Nomads en-Kor
+3 Paladin en-Vec
+4 Soltari Monk
+4 Soltari Priest
+1 Soltari Visionary
+4 Soul Warden
+4 Warrior en-Kor
+4 White Knight
+1 Aura of Silence
+4 Cataclysm
+3 Disenchant
+4 Empyrial Armor
+4 Tithe
+Sideboard
+3 Abeyance
+2 Armageddon
+3 Aura of Silence
+3 Cursed Scroll
+1 Disenchant
+3 Spirit Link
+
+# 1998 | Randy Buehler | Draw-Go | | Lands, answers and cards on the opponent's turn. One Rainbow Efreet wins, whenever it is safe.
+
+18 Island
+4 Quicksand
+4 Stalking Stones
+1 Rainbow Efreet
+4 Counterspell
+4 Dismiss
+2 Dissipate
+3 Forbid
+4 Force Spike
+4 Impulse
+3 Mana Leak
+1 Memory Lapse
+4 Nevinyrral's Disk
+4 Whispers of the Muse
+Sideboard
+2 Capsize
+1 Grindstone
+4 Hydroblast
+4 Sea Sprite
+4 Wasteland
+
+# 1999 | Kai Budde | Wildfire | champion | Artifacts for mana, then Wildfire: the lands go, the Covetous Dragon stays.
+
+3 Ancient Tomb
+4 City of Traitors
+13 Mountain
+4 Covetous Dragon
+1 Karn, Silver Golem
+3 Masticore
+4 Cursed Scroll
+4 Fire Diamond
+4 Grim Monolith
+2 Mishra's Helix
+4 Temporal Aperture
+4 Thran Dynamo
+4 Voltaic Key
+4 Wildfire
+2 Worn Powerstone
+Sideboard
+2 Boil
+3 Earthquake
+1 Mishra's Helix
+1 Phyrexian Processor
+2 Rack and Ruin
+2 Shattering Pulse
+4 Spellshock
+
+# 1999 | Jakub Šlemr | Black Control | | Cheap black discard and removal, all of it played twice with Yawgmoth's Will.
+
+2 Spawning Pool
+15 Swamp
+1 Volrath's Stronghold
+4 Wasteland
+1 Bottle Gnomes
+1 Phyrexian Negator
+3 Phyrexian Plaguelord
+3 Ravenous Rats
+2 Ticking Gnomes
+2 Corpse Dance
+3 Cursed Scroll
+4 Dark Ritual
+4 Diabolic Edict
+4 Duress
+4 Powder Keg
+1 Rapid Decay
+2 Stupor
+1 Vampiric Tutor
+3 Yawgmoth's Will
+Sideboard
+1 Bottle Gnomes
+2 Carrion Beetles
+1 Evincar's Justice
+1 Hatred
+2 Perish
+1 Persecute
+2 Phyrexian Negator
+3 Rapid Decay
+1 Sphere of Resistance
+1 Stromgald Cabal
+
+# 1999 | Mark Le Pine | Ponza | | Red creatures early, then one land after another destroyed.
+
+2 Ancient Tomb
+2 Ghitu Encampment
+16 Mountain
+4 Wasteland
+4 Avalanche Riders
+3 Fireslinger
+4 Jackal Pup
+4 Mogg Fanatic
+2 Arc Lightning
+4 Cursed Scroll
+3 Hammer of Bogardan
+4 Pillage
+4 Shock
+4 Stone Rain
+Sideboard
+1 Arc Lightning
+1 Fireslinger
+1 Flowstone Flood
+2 Masticore
+4 Scald
+2 Shattering Pulse
+4 Thran Foundry
+
+# 1999 | Matt Linde | Stompy | | Green creatures from the first turn, Gaea's Cradle behind them and Rancor on them.
+
+14 Forest
+4 Gaea's Cradle
+4 Treetop Village
+4 Albino Troll
+4 Elvish Lyrist
+4 Llanowar Elves
+4 Pouncing Jaguar
+4 River Boa
+2 Uktabi Orangutan
+4 Wild Dogs
+4 Cursed Scroll
+4 Giant Growth
+4 Rancor
+Sideboard
+3 Choke
+2 Constant Mists
+1 Hurricane
+2 Overrun
+3 Thran Foundry
+2 Uktabi Orangutan
+2 Weatherseed Treefolk
+
+# 2000 | Jon Finkel | Tinker | champion | A pile of artifacts for mana, and Tinker to turn one of them into the one that wins.
+
+4 Crystal Vein
+9 Island
+4 Rishadan Port
+4 Saprazzan Skerry
+4 Masticore
+4 Metalworker
+1 Phyrexian Colossus
+4 Brainstorm
+1 Crumbling Sanctuary
+4 Grim Monolith
+1 Mishra's Helix
+4 Phyrexian Processor
+4 Tangle Wire
+4 Thran Dynamo
+4 Tinker
+4 Voltaic Key
+Sideboard
+4 Annul
+4 Chill
+4 Miscalculation
+1 Mishra's Helix
+2 Rising Waters
+
+# 2000 | Janosch Kühn | Angry Non-Hermit | | Elves and Birds for a fast start, then their lands: destroyed, tapped or put back on the library.
+
+2 Dust Bowl
+10 Forest
+4 Karplusan Forest
+4 Mountain
+4 Rishadan Port
+4 Avalanche Riders
+4 Birds of Paradise
+4 Blastoderm
+4 Llanowar Elves
+2 Masticore
+2 Priest of Titania
+4 Arc Lightning
+1 Creeping Mold
+1 Phyrexian Processor
+4 Plow Under
+2 Saproling Burst
+4 Stone Rain
+Sideboard
+4 Boil
+1 Creeping Mold
+2 Flameshot
+1 Masticore
+1 Phyrexian Processor
+2 Rack and Ruin
+1 Splinter
+3 Uktabi Orangutan
+
+# 2000 | Nicolas Labarre | Chimera | | Academy Rector dies for any enchantment, and Fecundity with Ashnod's Altar runs through the whole deck.
+
+4 Brushland
+3 City of Brass
+8 Forest
+2 High Market
+2 Phyrexian Tower
+2 Thran Quarry
+4 Academy Rector
+4 Birds of Paradise
+4 Llanowar Elves
+4 Priest of Titania
+1 Serra Avatar
+4 Ashnod's Altar
+1 Confiscate
+4 Enlightened Tutor
+4 Fecundity
+1 Pattern of Rebirth
+4 Saproling Cluster
+1 Snake Basket
+1 Whetstone
+1 Yawgmoth's Bargain
+1 Yawgmoth's Will
+Sideboard
+1 Absolute Law
+3 Armageddon
+1 Aura Fracture
+1 Blaze
+1 Defense Grid
+1 Energy Flux
+1 Heart of Ramos
+1 Light of Day
+1 Meekstone
+1 Parallax Wave
+1 Phyrexian Processor
+1 Seal of Cleansing
+1 Worship
+
+# 2000 | Tom van de Logt | Replenish | | Throw enchantments away, bring them all back at once with Replenish, and let Opalescence make them creatures.
+
+4 Adarkar Wastes
+9 Island
+8 Plains
+4 Rishadan Port
+4 Attunement
+3 Counterspell
+1 Energy Field
+3 Enlightened Tutor
+4 Frantic Search
+1 Mystical Tutor
+4 Opalescence
+3 Parallax Tide
+4 Parallax Wave
+4 Replenish
+1 Seal of Cleansing
+1 Seal of Removal
+1 Sky Diamond
+1 Wrath of God
+Sideboard
+1 Chill
+1 Circle of Protection: Black
+1 Cursed Totem
+2 Daze
+3 Erase
+2 Lilting Refrain
+1 Seal of Cleansing
+2 Submerge
+2 Wrath of God
+
+# 2001 | Tom van de Logt | Machine Head | champion | Black and red creatures that each take a card with them, and a removal spell for everything else.
+
+6 Mountain
+4 Rishadan Port
+4 Sulfurous Springs
+6 Swamp
+4 Urborg Volcano
+4 Blazing Specter
+2 Crypt Angel
+2 Flametongue Kavu
+3 Phyrexian Scuta
+4 Plague Spitter
+3 Skizzik
+4 Dark Ritual
+4 Duress
+4 Terminate
+3 Urza's Rage
+3 Vendetta
+Sideboard
+3 Addle
+1 Crypt Angel
+1 Flametongue Kavu
+2 Persecute
+3 Phyrexian Arena
+1 Pyroclasm
+4 Scoria Cat
+
+# 2001 | Alex Borteh | Da Folk | | Cheap merfolk, and Opposition with Static Orb so that the other side never untaps.
+
+20 Island
+2 Darting Merfolk
+4 Lord of Atlantis
+4 Merfolk Looter
+4 Merfolk of the Pearl Trident
+4 Vodalian Merchant
+2 Waterfront Bouncer
+4 Counterspell
+4 Gush
+4 Opposition
+4 Static Orb
+4 Thwart
+Sideboard
+3 Hibernation
+3 Mana Maze
+2 Misdirection
+2 Prodigal Sorcerer
+1 Rushing River
+2 Teferi's Response
+2 Wash Out
+
+# 2001 | Antoine Ruel | AK-Go | | Counterspells and Accumulated Knowledge, and a Nether Spirit that always comes back.
+
+8 Island
+4 Salt Marsh
+3 Shivan Reef
+1 Sulfurous Springs
+4 Underground River
+3 Urborg Volcano
+3 Nether Spirit
+4 Accumulated Knowledge
+4 Counterspell
+2 Crosis's Charm
+2 Duress
+3 Fact or Fiction
+4 Fire // Ice
+3 Opt
+2 Spite // Malice
+2 Tsabo's Decree
+2 Tsabo's Web
+4 Undermine
+2 Urza's Rage
+Sideboard
+2 Duress
+2 Engineered Plague
+2 Lobotomy
+3 Meekstone
+2 Pyroclasm
+1 Teferi's Response
+3 Tsabo's Assassin
+
+# 2001 | Jan Tomcani | Fires | | Elves and Birds into big green creatures, and Fires of Yavimaya so that they attack at once.
+
+2 City of Brass
+8 Forest
+2 Llanowar Wastes
+3 Karplusan Forest
+3 Mountain
+4 Rishadan Port
+2 Sulfurous Springs
+4 Birds of Paradise
+4 Blastoderm
+2 Flametongue Kavu
+2 Kavu Chameleon
+4 Llanowar Elves
+2 Spiritmonger
+4 Thornscape Battlemage
+4 Fire // Ice
+4 Fires of Yavimaya
+4 Saproling Burst
+2 Urza's Rage
+Sideboard
+3 Blood Oath
+3 Boil
+2 Kavu Chameleon
+2 Obliterate
+3 Thunderscape Battlemage
+2 Tangle
+
+# 2002 | Carlos Romão | Psychatog | champion | Draw cards and answer everything, then clear the table with Upheaval and hit once with a huge Psychatog.
+
+2 Cephalid Coliseum
+1 Darkwater Catacombs
+10 Island
+4 Salt Marsh
+3 Swamp
+4 Underground River
+4 Nightscape Familiar
+4 Psychatog
+3 Chainer's Edict
+3 Circular Logic
+4 Counterspell
+3 Cunning Wish
+3 Deep Analysis
+3 Fact or Fiction
+3 Memory Lapse
+4 Repulse
+2 Upheaval
+Sideboard
+1 Coffin Purge
+4 Duress
+1 Fact or Fiction
+1 Gainsay
+3 Ghastly Demise
+1 Hibernation
+1 Mana Short
+1 Recoil
+1 Slay
+1 Teferi's Response
+
+# 2002 | Brian Kibler | Red Zone 2K2 | | Three colors of creatures that are hard to remove, and Glory to get them past any blocker.
+
+4 Brushland
+2 City of Brass
+7 Forest
+4 Karplusan Forest
+2 Mountain
+3 Plains
+4 Anurid Brushhopper
+4 Birds of Paradise
+4 Flametongue Kavu
+3 Glory
+3 Llanowar Elves
+4 Phantom Centaur
+4 Wild Mongrel
+4 Call of the Herd
+3 Fire // Ice
+3 Living Wish
+2 Wax // Wane
+Sideboard
+1 City of Brass
+1 Genesis
+2 Global Ruin
+1 Glory
+1 Intrepid Hero
+1 Phantom Nishoba
+3 Reprisal
+2 Simoon
+1 Sylvan Safekeeper
+1 Thornscape Battlemage
+1 Thunderscape Battlemage
+
+# 2002 | Raphael Levy | Le Wonder Goose | | Fill the graveyard fast: it makes the small creatures big, and Wonder lets them fly.
+
+8 Forest
+10 Island
+4 Yavimaya Coast
+2 Genesis
+4 Nimble Mongoose
+3 Seton's Scout
+4 Werebear
+4 Wild Mongrel
+4 Wonder
+4 Breakthrough
+4 Careful Study
+4 Mental Note
+4 Roar of the Wurm
+1 Rushing River
+Sideboard
+4 Compost
+3 Disrupt
+3 Phantom Centaur
+2 Ray of Revelation
+2 Repulse
+1 Rushing River
+
+# 2002 | Sim Han How | Squirrel Opposition | | A Squirrel every turn, and Opposition to tap one of their lands or creatures with each of them.
+
+8 Forest
+5 Island
+3 Karplusan Forest
+2 Shivan Reef
+4 Yavimaya Coast
+4 Birds of Paradise
+3 Flametongue Kavu
+3 Llanowar Elves
+4 Merfolk Looter
+3 Phantom Centaur
+4 Wild Mongrel
+4 Circular Logic
+3 Deep Analysis
+3 Fire // Ice
+4 Opposition
+3 Squirrel Nest
+Sideboard
+1 Flametongue Kavu
+3 Gainsay
+3 Quiet Speculation
+2 Ray of Revelation
+4 Roar of the Wurm
+2 Simoon
+
+# 2003 | Daniel Zink | Wake | champion | Mirari's Wake doubles the mana. Wrath of God holds the ground until Decree of Justice makes an army.
+
+2 Elfhame Palace
+2 Flooded Strand
+4 Forest
+7 Island
+4 Krosan Verge
+4 Plains
+4 Skycloud Expanse
+1 Circular Logic
+3 Compulsion
+3 Cunning Wish
+2 Decree of Justice
+4 Deep Analysis
+4 Mana Leak
+1 Mirari
+3 Mirari's Wake
+3 Moment's Peace
+3 Renewed Faith
+2 Vengeful Dreams
+4 Wrath of God
+Sideboard
+3 Anurid Brushhopper
+1 Circular Logic
+2 Exalted Angel
+1 Hunting Pack
+1 Krosan Reclamation
+1 Ray of Distortion
+3 Ray of Revelation
+1 Renewed Faith
+1 Vengeful Dreams
+1 Wing Shards
+
+# 2003 | Dave Humpherys | Blue-Green Madness | | Discard for value: madness creatures come down for next to nothing, and Wonder gives them wings.
+
+1 Centaur Garden
+2 City of Brass
+8 Forest
+11 Island
+4 Aquamoeba
+3 Arrogant Wurm
+4 Basking Rootwalla
+4 Wild Mongrel
+3 Wonder
+4 Careful Study
+4 Circular Logic
+2 Deep Analysis
+1 Krosan Reclamation
+2 Quiet Speculation
+1 Ray of Revelation
+3 Roar of the Wurm
+3 Unsummon
+Sideboard
+1 Deep Analysis
+2 Envelop
+1 Krosan Reclamation
+2 Mana Leak
+2 Nantuko Vigilante
+2 Phantom Centaur
+1 Ray of Revelation
+2 Stupefying Touch
+1 Unsummon
+1 Wonder
+
+# 2003 | Peer Kröger | Reanimator | | The biggest creatures go to the graveyard first, and come back from there on the cheap.
+
+4 Barren Moor
+4 Bloodstained Mire
+6 Mountain
+2 Shadowblood Ridge
+9 Swamp
+1 Anger
+1 Arcanis the Omnipotent
+4 Doomed Necromancer
+1 Phantom Nishoba
+1 Symbiotic Wurm
+1 Undead Gladiator
+1 Visara the Dreadful
+3 Buried Alive
+4 Burning Wish
+1 Cabal Therapy
+1 Chainer's Edict
+3 Entomb
+3 Innocent Blood
+1 Recoup
+2 Smother
+3 Stitch Together
+4 Zombify
+Sideboard
+1 Buried Alive
+3 Cabal Therapy
+1 Decompose
+1 Demolish
+1 Guiltfeeder
+1 Haunting Echoes
+1 Last Rites
+1 Patriarch's Bidding
+1 Pyroclasm
+1 Recoup
+1 Sickening Dreams
+1 Soul Feast
+1 Stitch Together
+
+# 2003 | Wolfgang Eder | Goblin Bidding | | Goblins in a rush, and Patriarch's Bidding to bring every one of them back.
+
+4 Bloodstained Mire
+1 City of Brass
+10 Mountain
+3 Shadowblood Ridge
+4 Swamp
+3 Gempalm Incinerator
+1 Goblin Grappler
+4 Goblin Piledriver
+2 Goblin Sharpshooter
+4 Goblin Sledder
+3 Goblin Taskmaster
+4 Goblin Warchief
+4 Siege-Gang Commander
+3 Skirk Prospector
+4 Sparksmith
+3 Patriarch's Bidding
+3 Smother
+Sideboard
+2 Cabal Therapy
+2 Dark Banishing
+2 Flaring Pain
+1 Smother
+4 Starstorm
+4 Sulfuric Vortex
+
+# 2004 | Julien Nuijten | Eternal Slide | champion | Cycle a card, and Astral Slide takes a creature away for a moment: theirs from combat, or Eternal Witness for another card.
+
+7 Forest
+6 Plains
+4 Secluded Steppe
+4 Tranquil Thicket
+4 Windswept Heath
+4 Eternal Dragon
+4 Eternal Witness
+4 Viridian Shaman
+2 Akroma's Vengeance
+4 Astral Slide
+2 Decree of Justice
+1 Plow Under
+4 Rampant Growth
+4 Renewed Faith
+2 Wing Shards
+4 Wrath of God
+Sideboard
+3 Circle of Protection: Red
+4 Oxidize
+3 Plow Under
+2 Rude Awakening
+3 Scrabbling Claws
+
+# 2004 | Aeo Paquette | Affinity | | Artifacts for nothing: even the lands are. Arcbound Ravager, Cranial Plating and Disciple of the Vault turn them into damage.
+
+3 Blinkmoth Nexus
+3 Glimmervoid
+4 Great Furnace
+4 Seat of the Synod
+4 Vault of Whispers
+4 Arcbound Ravager
+4 Arcbound Worker
+4 Disciple of the Vault
+4 Frogmite
+4 Ornithopter
+2 Somber Hoverguard
+4 Chrome Mox
+4 Cranial Plating
+4 Shrapnel Blast
+4 Thoughtcast
+4 Welding Jar
+Sideboard
+4 Annul
+4 Furnace Dragon
+4 Seething Song
+3 Serum Visions
+
+# 2004 | Gabriel Nassif | Blue-White Control | | Cloudposts for a lot of mana, Wrath of God and counterspells for time, and Decree of Justice to end it.
+
+4 Cloudpost
+4 Flooded Strand
+7 Island
+7 Plains
+3 Temple of the False God
+2 Eternal Dragon
+3 Exalted Angel
+2 Akroma's Vengeance
+3 Annul
+3 Condescend
+4 Decree of Justice
+4 Mana Leak
+3 Rewind
+4 Thirst for Knowledge
+3 Wayfarer's Bauble
+4 Wrath of God
+Sideboard
+3 Pacifism
+4 Purge
+2 Relic Barrier
+3 Scrabbling Claws
+3 Stifle
+
+# 2004 | Manuel Bevand | Ironworks | | Krark-Clan Ironworks turns every artifact into mana, for a Myr Incubator or a Fireball too big to survive.
+
+2 Ancient Den
+4 Darksteel Citadel
+4 Great Furnace
+4 Seat of the Synod
+3 Tree of Tales
+2 Vault of Whispers
+4 Chrome Mox
+4 Condescend
+3 Fabricate
+1 Fireball
+1 Goblin Charbelcher
+4 Krark-Clan Ironworks
+4 Myr Incubator
+4 Pentad Prism
+3 Serum Visions
+3 Talisman of Dominance
+3 Talisman of Progress
+3 Thirst for Knowledge
+4 Thoughtcast
+Sideboard
+4 Furnace Dragon
+4 Mana Leak
+3 Pyroclasm
+4 Seething Song

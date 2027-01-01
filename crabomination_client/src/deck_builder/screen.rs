@@ -868,7 +868,9 @@ pub(super) fn draw_texts(
                     && fields.format == MatchFormat::Sealed
                     && !bench.deck.has_pool(fields.format)
             }
-            Sometimes::Constructed => !between && (fields.format.is_constructed() || fields.format.is_commander()),
+            Sometimes::Constructed => {
+                !between && bench.run.is_none() && (fields.format.is_constructed() || fields.format.is_commander())
+            }
             Sometimes::Theirs => !between,
             Sometimes::Saved => !between && bench.saved.is_some(),
             Sometimes::Free => !between && bench.run.is_none(),
@@ -880,9 +882,10 @@ pub(super) fn draw_texts(
     }
 }
 
-/// Commander has no sideboards, but a list may have come with one.
+/// Commander has no sideboards, but a list may have come with one, and one that
+/// is drafted has the rest of its pool.
 fn has_side(deck: &Deck, format: MatchFormat) -> bool {
-    !format.is_commander() || deck.side_size() > 0
+    !format.is_commander() || deck::is_limited(format) || deck.side_size() > 0
 }
 
 pub(super) fn draw_stats(
@@ -1012,7 +1015,7 @@ impl Rows {
                 && matches!(leaders.as_slice(), [(leader, 1)] if cards.get(leader).is_some_and(|l| cards.has_partner(l, format.commander().unwrap_or_default()))),
             empty: supply == Supply::Any && !side && deck.is_empty(),
             around: false,
-            for_it: around::could_be_for(deck).filter(|_| pod),
+            for_it: around::could_be_for(deck).filter(|_| pod && supply == Supply::Any),
             kind: format.commander(),
         }
     }
@@ -1050,6 +1053,9 @@ pub(super) fn draw_list(
             heading(p, f).insert(Text::new("Commander"));
             let spell = rows.kind == Some(CommanderKind::Oathbreaker);
             offer(p, f, if spell { "Choose a Planeswalker" } else { "Choose a Commander" }, Look::Primary, Act::Seek(Seek::Commander));
+            if rows.supply == Supply::Pool {
+                offer(p, f, "Have a Bot Build It", Look::Faint, Act::BuildForThem);
+            }
         }
         for (part, kind, names) in &rows.sections {
             heading(p, f).insert(Says::Section(*part, *kind));
@@ -1059,6 +1065,9 @@ pub(super) fn draw_list(
             if *part == Part::Commander && rows.alone {
                 let spell = rows.kind == Some(CommanderKind::Oathbreaker);
                 offer(p, f, if spell { "Choose Its Spell" } else { "Add a Partner" }, Look::Faint, Act::Seek(Seek::Partner));
+            }
+            if *part == Part::Commander && rows.supply == Supply::Pool {
+                offer(p, f, "Have a Bot Build the Rest", Look::Faint, Act::BuildForThem);
             }
             if let Some(name) = rows.for_it.filter(|_| *part == Part::Commander) {
                 offer(p, f, "Build Its Deck", Look::Primary, Act::Around(Step::Card(name)));
@@ -1390,7 +1399,7 @@ fn choose_cards(p: &mut ChildSpawnerCommands, f: &UiFonts, now: MatchFormat) {
             pick(p, f, label, Some(about), Act::PlayWith(format)).insert(Pick(format == now));
         };
         if now.is_commander() {
-            CommanderKind::ALL.into_iter().for_each(|kind| of(kind.label(), kind.about(), MatchFormat::Commander(kind)));
+            CommanderKind::BUILT.into_iter().for_each(|kind| of(kind.label(), kind.about(), MatchFormat::Commander(kind)));
         } else {
             CardPool::ALL.into_iter().for_each(|pool| of(pool.label(), pool.about(), MatchFormat::Constructed(pool)));
         }

@@ -114,6 +114,9 @@ joining games.
 - **Commander** comes in four kinds: the usual one, **Brawl** (60 cards; 25 life for
   two players, 30 for more), **Oathbreaker** (a planeswalker and its spell lead 58
   others) and **Pauper Commander** (all commons, led by an uncommon creature).
+- A **Commander Draft** is the fifth: packs of twenty cards of Commander Masters, Battle for
+  Baldur's Gate or Commander Legends, two cards at a time with seven bots. Build sixty cards
+  around a legend you picked, then play the others at tables of four.
 - **House** sets rules of your own: how much life to begin with, a free mulligan, no
   Commander damage, and a chess clock for each player.
 - **Learn to Play** has four short games that say what to do next and why: a first
@@ -170,6 +173,24 @@ your collection, and the deck is yours to change between matches.
 - On the **Far Road** everyone has a rule of their own, such as a card they begin with
   on the table, and it is much harder.
 - You can have several adventures, each with its own collection. They are kept as you go.
+
+### The Climb
+
+**The Climb** is nine matches at most: the first one you lose ends it. Begin with a deck of 24 cards,
+and beat nine opponents in a row, each a little stronger than the one before, with a boss on
+every third floor. After every win, take one of three things along:
+
+- up to two new cards out of five,
+- a rule of your own for every match from then on, such as a card that begins on the table,
+- or a smaller deck: leave cards behind to draw the others more often.
+
+Nothing carries over to the next climb, and nothing is locked.
+
+### Famous Decks
+
+**Famous Decks** has four decks of each World Championship from 1997 to 2004, card for card
+with their sideboards, from Jakub Šlemr's black deck to Julien Nuijten's. Pick any
+two: play one against the other, for one game or a best of three, or watch bots do it.
 
 ### Puzzles
 

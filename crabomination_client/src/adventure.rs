@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::deck_builder::ToBuild;
 use crate::deck_import::import_deck;
 use crate::deck_tile::{DeckFace, deck_tile};
-use crate::menu::{AppState, BotStrength, DraftedDecks, DraftedSeat, MatchFormat, MatchStart, NetMode, PendingNetMode};
+use crate::menu::{AppState, BotStrength, DraftedDecks, DraftedSeat, MatchFormat, MatchStart, NetMode, PartOf, PendingNetMode};
 use crate::net_plugin::CurrentView;
 use crate::systems::modal_keys::StartHere;
 use crate::theme::{self, UiFonts};
@@ -138,15 +138,14 @@ impl Adventure {
         let journey = self.journey().ok_or("there is no adventure")?;
         let yours = playable(journey)?;
         let foe = adventure::foe(at);
-        let seat = DraftedSeat { label: foe.name.into(), deck: journey.deck_of(at), notes: default() };
+        let seat = DraftedSeat { label: foe.name.into(), deck: journey.deck_of(at), ..default() };
         Ok(DraftedDecks {
             name: journey.name.clone(),
             player_deck: yours.main,
             player_side: yours.side,
-            notes: default(),
             others: vec![seat],
-            run: None,
-            foe: Some((foe.id, journey.id())),
+            part_of: PartOf::Adventure(foe.id, journey.id()),
+            ..default()
         })
     }
 }
@@ -155,8 +154,8 @@ fn playable(journey: &Journey) -> Result<crate::menu::ImportedDeck, String> {
     import_deck(&journey.deck, FORMAT).map_err(|why| why.summary.trim_end_matches('.').to_string())
 }
 
-pub(crate) fn strength(foe: &Foe) -> BotStrength {
-    match foe.skill {
+pub(crate) fn strength(skill: Skill) -> BotStrength {
+    match skill {
         Skill::Easy => BotStrength::Easy,
         Skill::Medium => BotStrength::Medium,
         Skill::Hard => BotStrength::Hard,
@@ -180,8 +179,12 @@ pub(crate) struct AtFoe {
 
 /// The match on the table has just been started, or gone on with.
 pub(crate) fn sit_down(world: &mut World) {
-    let foe = world.get_resource::<MatchStart>().and_then(MatchStart::foe);
-    match foe.and_then(|(id, journey)| Some((adventure::find(id)?, journey))) {
+    let of = world.get_resource::<MatchStart>().map(MatchStart::part_of);
+    let foe = match of {
+        Some(PartOf::Adventure(id, journey)) => adventure::find(id).map(|at| (at, journey)),
+        _ => None,
+    };
+    match foe {
         Some((at, journey)) => {
             if let Some(mut adventure) = world.get_resource_mut::<Adventure>() {
                 adventure.turn_to(journey);
@@ -457,7 +460,7 @@ fn wrapped(gap: f32) -> Node {
 }
 
 /// The card on the tile of a deck to begin with, as [`STARTS`].
-const FACES: [&str; 5] = ["Serra Angel", "Icy Manipulator", "Skizzik", "Grow from the Ashes", "Llanowar Elves"];
+pub(crate) const FACES: [&str; 5] = ["Serra Angel", "Icy Manipulator", "Skizzik", "Grow from the Ashes", "Llanowar Elves"];
 
 /// The adventures there are, and which deck to begin another one with.
 fn setting_out(p: &mut ChildSpawnerCommands, f: &UiFonts, all: &[Journey]) {
@@ -672,7 +675,8 @@ mod tests {
         at(&mut app, Act::Foe(1));
         at(&mut app, Act::Play);
         let decks = app.world().resource::<DraftedDecks>().clone();
-        assert_eq!((decks.foe, decks.others[0].label.as_str(), decks.others[0].deck.len()), (Some(("tobias", journey.id())), "Old Tobias", 40));
+        assert_eq!(decks.part_of, PartOf::Adventure("tobias", journey.id()));
+        assert_eq!((decks.others[0].label.as_str(), decks.others[0].deck.len()), ("Old Tobias", 40));
         assert!(app.world().resource::<PendingNetMode>().0.is_some());
 
         let mut dealt = crate::dealing::deal_drafted(decks.clone(), "Ann");

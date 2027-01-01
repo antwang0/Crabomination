@@ -4,8 +4,11 @@
 
 use std::sync::OnceLock;
 
+use crabomination::adventure;
 use crabomination::bracket;
+use crabomination::boosters::SetCode;
 use crabomination::cube::{CardFactory, card_arc, card_def};
+use crabomination::decklist::CommanderList;
 use crabomination::deck_odds::{duel_score, odds, pod_score};
 use crabomination::fra_mode::SealedSet;
 use crabomination::format::{CardPool, CommanderKind};
@@ -23,7 +26,7 @@ use rand::{RngExt, SeedableRng};
 
 use crate::deck_builder::ToBuild;
 use crate::deck_tile::{DeckFace, colors_of};
-use crate::menu::{DraftedDecks, ImportedDeck, MatchFormat, MenuFields};
+use crate::menu::{DraftedDecks, ImportedDeck, MatchFormat, MenuFields, PartOf};
 use crate::saved_decks::{self, DeckName, SavedDeck};
 
 /// The most seats a table has.
@@ -41,6 +44,8 @@ impl DeckKind {
     /// them their decks.
     pub(crate) fn of(format: MatchFormat) -> Option<Self> {
         match format {
+            // Those decks are drafted.
+            MatchFormat::Commander(CommanderKind::Draft) => None,
             MatchFormat::Commander(kind) => Some(DeckKind::Pod(kind)),
             MatchFormat::Constructed(pool) => Some(DeckKind::Sixty(pool)),
             MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed | MatchFormat::Jumpstart | MatchFormat::Momir => None,
@@ -76,7 +81,7 @@ impl DeckKind {
             }),
             DeckKind::Pod(_) => &[],
             DeckKind::Sixty(_) => SIXTY.get_or_init(|| {
-                STOCK_DECKS.iter().map(|d| StockEntry::new(d.name, d.pool.label().into())).collect()
+                STOCK_DECKS.iter().map(|d| StockEntry::new(d.name, d.detail())).collect()
             }),
         }
     }
@@ -131,7 +136,8 @@ impl DeckKind {
 /// A stock deck, as it is listed.
 pub(crate) struct StockEntry {
     pub(crate) name: &'static str,
-    /// Its commanders' full names, "A + B" for a pair, or the pool it is for.
+    /// Its commanders' full names, "A + B" for a pair, or the pool it is for
+    /// (`StockDeck::detail`).
     pub(crate) detail: String,
     /// Both in lower case, for [`Self::matches`].
     key: String,
@@ -348,6 +354,27 @@ impl MenuFields {
     }
 }
 
+impl MenuFields {
+    /// A match with these `decks` is to begin: what the menu has settled holds for it as
+    /// far as it can, or not at all where a match has rules of its own.
+    pub(crate) fn sit_down_with(&mut self, decks: &DraftedDecks) {
+        self.table_size = 1 + decks.others.len();
+        // Whoever drafted plays what they drafted against.
+        self.two_here = false;
+        if decks.others.len() > 1 && self.variant.side(0, 0).is_some() {
+            // Each of them is for themselves.
+            self.variant = Variant::None;
+        }
+        match decks.part_of {
+            PartOf::Nothing | PartOf::Run(..) => return,
+            PartOf::Adventure(id, _) => self.best_of_three = adventure::find(id).is_some_and(adventure::is_boss),
+            PartOf::Climb(..) => self.best_of_three = false,
+            PartOf::Famous => {}
+        }
+        (self.variant, self.house) = (Variant::None, HouseRules::default());
+    }
+}
+
 /// A game about to begin, without the sideboards that its decks have.
 pub(crate) struct Dealt {
     pub(crate) state: GameState,
@@ -436,17 +463,23 @@ pub(crate) fn deal(fields: &MenuFields, format: MatchFormat, yours: Option<Impor
     }
 }
 
-/// A game of a draft or a Sealed pool against bots.
+/// A game with decks that are none of the menu's.
 pub(crate) fn deal_drafted(decks: DraftedDecks, player: &str) -> Dealt {
-    let mains: Vec<Cards> =
-        std::iter::once(&decks.player_deck).chain(decks.others.iter().map(|o| &o.deck)).map(|deck| arcs(deck)).collect();
-    let mut state = crabomination::draft::deal_limited(mains.iter().map(Vec::as_slice));
-    let others = decks.others.into_iter().map(|o| (o.label, o.notes));
-    let seated = std::iter::once((player.into(), decks.notes)).chain(others);
-    for (at, (name, notes)) in state.players.iter_mut().zip(seated) {
-        (at.name, at.draft_notes) = (name, notes);
+    let yours = SeatDeck { commanders: &decks.commanders, main: &decks.player_deck };
+    let theirs = decks.others.iter().map(|o| SeatDeck { commanders: &o.commanders, main: &o.deck });
+    let seats: Vec<SeatDeck<'_>> = std::iter::once(yours).chain(theirs).collect();
+    let mut state = if decks.commanders.is_empty() {
+        let mains: Vec<Cards> = seats.iter().map(|seat| arcs(seat.main)).collect();
+        crabomination::draft::deal_limited(mains.iter().map(Vec::as_slice))
+    } else {
+        crabomination::demo::build_commander_pod_seeded(&seats, CommanderKind::Draft, rand::random())
+    };
+    let sides = std::iter::once(&decks.player_side).chain(decks.others.iter().map(|o| &o.side)).map(|side| arcs(side)).collect();
+    let others = decks.others.into_iter().map(|o| (o.label, o.notes, o.face));
+    let seated = std::iter::once((player.into(), decks.notes, decks.face)).chain(others);
+    for (at, (name, notes, face)) in state.players.iter_mut().zip(seated) {
+        (at.name, at.draft_notes, at.look.portrait) = (name, notes, face);
     }
-    let sides = vec![arcs(&decks.player_side), Cards::new()];
     Dealt::of(state, decks.name, sides)
 }
 
@@ -491,9 +524,12 @@ impl SeatsDeck {
     /// One for a kind of game that has no stock decks.
     fn made(kind: DeckKind, rng: &mut impl rand::Rng) -> Self {
         let DeckKind::Pod(kind) = kind else { return Self::stock(kind, 0) };
-        let deck = crabomination::command_decks::deck(kind, rng);
-        let led_by = |cards: &[CardFactory]| cards.iter().map(|f| card_def(*f).name).collect::<Vec<_>>().join(" + ");
-        SeatsDeck { name: led_by(&deck.commanders), commanders: deck.commanders, main: deck.main, side: Vec::new() }
+        crabomination::command_decks::deck(kind, rng).into()
+    }
+
+    /// Those of bots that have drafted a set for Commander, eight at the most.
+    fn drafted(set: SetCode, seats: usize) -> Vec<Self> {
+        crabomination::command_draft::bots(set).into_iter().take(seats).map(Self::from).collect()
     }
 
     /// The player's saved deck `name`, if it is still there and one for `kind`.
@@ -505,6 +541,14 @@ impl SeatsDeck {
 
     fn score(&self) -> f32 {
         Strength::of(&self.commanders, &self.main).score
+    }
+}
+
+/// Called what its commanders are.
+impl From<CommanderList> for SeatsDeck {
+    fn from(deck: CommanderList) -> Self {
+        let name = deck.commanders.iter().map(|card| card_def(*card).name).collect::<Vec<_>>().join(" + ");
+        SeatsDeck { name, commanders: deck.commanders, main: deck.main, side: Vec::new() }
     }
 }
 
@@ -586,6 +630,14 @@ pub(crate) fn chosen_deck(fields: &MenuFields) -> ToBuild {
 /// The decks for a table of `seats`: `yours` or the one chosen for seat 0, and
 /// the bots' about as good.
 fn table(fields: &MenuFields, kind: DeckKind, seats: usize, yours: Option<ImportedDeck>, seed: u64) -> Vec<SeatsDeck> {
+    if kind == DeckKind::Pod(CommanderKind::Draft) {
+        let set = yours.as_ref().map_or(fields.pod_set, |deck| crabomination::command_draft::set_of(&deck.main));
+        let mut decks = SeatsDeck::drafted(set, seats);
+        if let Some(yours) = yours {
+            decks[0] = yours.into();
+        }
+        return decks;
+    }
     let choices = &fields.decks(kind).0[..seats];
     let yours = match yours {
         Some(deck) => deck.into(),
@@ -620,7 +672,9 @@ impl Gauntlet {
 
     pub(crate) fn new(fields: &MenuFields, format: MatchFormat, yours: ImportedDeck, seats: usize) -> Self {
         let mut others = Vec::new();
-        if let Some(kind) = DeckKind::of(format) {
+        if format == MatchFormat::Commander(CommanderKind::Draft) {
+            others = SeatsDeck::drafted(crabomination::command_draft::set_of(&yours.main), Self::OTHERS[0]);
+        } else if let Some(kind) = DeckKind::of(format) {
             let near = Strength::of(&yours.commanders, &yours.main).score;
             let all = vec![DeckChoice::Random; Self::OTHERS[usize::from(seats > 2)]];
             // The same ones for the same deck.

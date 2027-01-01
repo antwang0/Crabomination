@@ -41,8 +41,26 @@ fn lands(kind: CommanderKind) -> usize {
     if kind.deck_size() == 100 { 38 } else { 24 }
 }
 
+impl Known {
+    fn of(make: CardFactory, def: &CardDefinition, kind: CommanderKind) -> Known {
+        Known {
+            make,
+            name: def.name,
+            colors: color_identity(def),
+            mana: def.cost.cmc(),
+            land: def.is_land(),
+            creature: def.is_creature(),
+            leads: kind.leads(def) && !def.cost.symbols.is_empty(),
+            signature: kind.is_signature(def) && def.cost.cmc() <= 4,
+            rest: kind.allows(def.name),
+            worth: crate::deck_odds::card_worth(false, def),
+            types: def.subtypes.creature_types.clone(),
+        }
+    }
+}
+
 fn cards(kind: CommanderKind) -> &'static [Known] {
-    static CARDS: [OnceLock<Vec<Known>>; 4] = [const { OnceLock::new() }; 4];
+    static CARDS: [OnceLock<Vec<Known>>; 5] = [const { OnceLock::new() }; 5];
     CARDS[kind as usize].get_or_init(|| {
         let format = kind.format();
         let mut all: Vec<Known> = crate::card_registry::names()
@@ -51,19 +69,7 @@ fn cards(kind: CommanderKind) -> &'static [Known] {
             .filter_map(|(name, make)| {
                 let def = make();
                 let plain = !def.is_basic() && !def.specialized && def.companion.is_none();
-                (plain && def.name == name).then(|| Known {
-                    make,
-                    name: def.name,
-                    colors: color_identity(&def),
-                    mana: def.cost.cmc(),
-                    land: def.is_land(),
-                    creature: def.is_creature(),
-                    leads: kind.leads(&def) && !def.cost.symbols.is_empty(),
-                    signature: kind.is_signature(&def) && def.cost.cmc() <= 4,
-                    rest: kind.allows(def.name),
-                    worth: crate::deck_odds::card_worth(false, &def),
-                    types: def.subtypes.creature_types.clone(),
-                })
+                (plain && def.name == name).then(|| Known::of(make, &def, kind))
             })
             .collect();
         all.sort_by_key(|known| known.name);
@@ -117,13 +123,21 @@ fn led_by<R: Rng>(kind: CommanderKind, leader: &Known, rng: &mut R) -> Commander
         .filter(|known| known.rest && !known.land && signature.is_none_or(|spell| spell.name != known.name))
         .map(|known| (value(known), known))
         .collect();
+    let picked = choose(&mut offered, spells);
+    let mut main: Vec<CardFactory> = picked.iter().map(|known| known.make).collect();
+    main.extend(mana(all.iter(), leader.colors, &picked, size - main.len(), rng));
+    CommanderList { commanders, main }
+}
+
+/// So many of those `offered`, by what each is worth, with a curve and creatures enough.
+fn choose<'a>(offered: &mut Vec<(f32, &'a Known)>, spells: usize) -> Vec<&'a Known> {
     offered.sort_by(|a, b| b.0.total_cmp(&a.0));
     // So many of each cost at most, out of a hundred, from none to seven and up.
     let room = [8, 18, 28, 22, 16, 11, 7, 4].map(|share: usize| (share * spells).div_ceil(100));
     let creatures = spells * 45 / 100;
     let mut used = [0usize; 8];
-    let mut picked: Vec<&Known> = Vec::new();
-    let mut take = |only_creatures: bool, most: usize, picked: &mut Vec<&Known>, used: &mut [usize; 8], strict: bool| {
+    let mut picked: Vec<&'a Known> = Vec::new();
+    let mut take = |only_creatures: bool, most: usize, picked: &mut Vec<&'a Known>, used: &mut [usize; 8], strict: bool| {
         offered.retain(|(_, known)| {
             let cost = known.mana.min(7) as usize;
             let fits = picked.len() < most && (!strict || used[cost] < room[cost]) && (!only_creatures || known.creature);
@@ -137,17 +151,44 @@ fn led_by<R: Rng>(kind: CommanderKind, leader: &Known, rng: &mut R) -> Commander
     take(true, creatures, &mut picked, &mut used, true);
     take(false, spells, &mut picked, &mut used, true);
     take(false, spells, &mut picked, &mut used, false);
+    picked
+}
+
+/// A deck of `size` cards, `lands` of them lands, that these lead, out of `pool`, in
+/// these `colors`.
+pub(crate) fn out_of<R: Rng>(
+    pool: &[CardFactory],
+    commanders: Vec<CardFactory>,
+    colors: ColorSet,
+    (size, lands): (usize, usize),
+    rng: &mut R,
+) -> CommanderList {
+    let known: Vec<Known> = pool.iter().map(|make| Known::of(*make, crate::cube::card_def(*make), CommanderKind::Draft)).collect();
+    let mut leaders: Vec<&str> = commanders.iter().map(|make| crate::cube::card_def(*make).name).collect();
+    let within = |known: &&Known| {
+        let leads = leaders.iter().position(|name| *name == known.name);
+        leads.inspect(|at| _ = leaders.swap_remove(*at)).is_none() && known.colors.is_subset_of(colors)
+    };
+    let fits: Vec<&Known> = known.iter().filter(within).collect();
+    let mut offered: Vec<(f32, &Known)> = fits.iter().filter(|known| !known.land).map(|known| (known.worth, *known)).collect();
+    let size = size - commanders.len();
+    let picked = choose(&mut offered, size - lands);
     let mut main: Vec<CardFactory> = picked.iter().map(|known| known.make).collect();
-    main.extend(mana(all, leader.colors, &picked, size - main.len(), rng));
+    main.extend(mana(fits.into_iter(), colors, &picked, size - main.len(), rng));
     CommanderList { commanders, main }
 }
 
 /// So many lands: those that make more than one of the colors, and basic ones
 /// by how much each color is asked for.
-fn mana<R: Rng>(all: &[Known], colors: ColorSet, spells: &[&Known], many: usize, rng: &mut R) -> Vec<CardFactory> {
+fn mana<'a, R: Rng>(
+    all: impl Iterator<Item = &'a Known>,
+    colors: ColorSet,
+    spells: &[&Known],
+    many: usize,
+    rng: &mut R,
+) -> Vec<CardFactory> {
     let own: Vec<Color> = Color::ALL.into_iter().filter(|color| colors.contains(*color)).collect();
     let mut special: Vec<&Known> = all
-        .iter()
         .filter(|known| known.land && known.rest && known.colors.is_subset_of(colors) && known.colors.len() >= 2)
         .collect();
     special.shuffle(rng);

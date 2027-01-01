@@ -924,6 +924,10 @@ Each a small targeted feature; sweep batch by batch.
 - ✅ **A deck around a card** — a commander's hundred at a bracket, or sixty for a pool, by what people play together
   (`crabomination::deck_around`).
 - ✅ **Deck versions** — every save, what it changed and how it has done, and the way back (`deck_versions.rs`).
+- ✅ **Commander draft** — packs of twenty, two cards at a time, sixty cards around a drafted legend, tables of four
+  (`crabomination::command_draft`; against bots only).
+- ✅ **The Climb** — a deck of 24, nine opponents, a reward after each win, over with the first loss (`crabomination::climb`).
+- ✅ **Famous decks** — 32 World Championship decks, 1997 to 2004 (`crabomination::famous_decks`).
 - ✅ **Which art a card has** — any of its printings', from the deck builder
   (`crabomination_art::choose`; not in a browser).
 - ✅ **Scryfall-like card search** in the deck builder (`deck_builder/query.rs`):

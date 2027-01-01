@@ -61,6 +61,10 @@ pub enum Twist {
     Both(&'static str),
     /// They have so many more cards in the first hand.
     Cards(u32),
+    /// They have so much more life.
+    Life(i32),
+    /// They begin with a basic land of their deck on the table.
+    Land,
     /// It goes from plane to plane (CR 901).
     Planes,
     /// They have schemes (CR 904).
@@ -75,12 +79,14 @@ impl Twist {
             Twist::Both(card) => format!("Each of you begins with {card} on the table."),
             Twist::Cards(1) => format!("{name} begins with one more card in hand."),
             Twist::Cards(more) => format!("{name} begins with {more} more cards in hand."),
+            Twist::Life(more) => format!("{name} begins with {more} more life."),
+            Twist::Land => format!("{name} begins with a basic land on the table."),
             Twist::Planes => "The match goes from plane to plane, and each plane has a rule of its own.".into(),
             Twist::Schemes => format!("{name} sets a scheme in motion each turn."),
         }
     }
 
-    fn set_up(self, game: &mut GameState, seat: usize) {
+    pub(crate) fn set_up(self, game: &mut GameState, seat: usize) {
         let begin = |game: &mut GameState, seat: usize, name: &str| {
             if let Some(card) = decklist::find_card(name) {
                 game.add_card_to_battlefield(seat, card());
@@ -90,6 +96,21 @@ impl Twist {
             Twist::Begins(cards) => cards.iter().for_each(|card| begin(game, seat, card)),
             Twist::Both(card) => (0..game.players.len()).for_each(|seat| begin(game, seat, card)),
             Twist::Cards(more) => game.players[seat].starting_hand_bonus += more,
+            Twist::Life(more) => {
+                let theirs = &mut game.players[seat];
+                theirs.life += more;
+                theirs.starting_life += more;
+                theirs.life_at_turn_start += more;
+            }
+            Twist::Land => {
+                // The one their deck has most of.
+                let count = |color: &Color| {
+                    let land = card_def(basic_land_factory(*color)).name;
+                    game.players[seat].library.iter().filter(|card| card.definition.name == land).count()
+                };
+                let most = Color::ALL.into_iter().max_by_key(count).unwrap_or(Green);
+                begin(game, seat, card_def(basic_land_factory(most)).name);
+            }
             Twist::Planes => Variant::Planechase.set_up(game, 0),
             Twist::Schemes => {
                 use rand::seq::SliceRandom;
@@ -823,7 +844,7 @@ pub const STARTS: [(&str, [Color; 2], &str); 5] = [
     ("Hearth and Grove", [Green, White], "Many creatures, who are better together."),
 ];
 
-const SPELLS: usize = 23;
+pub(crate) const SPELLS: usize = 23;
 /// So many of what somebody likes are in what they build from, at least.
 const LIKED: usize = 8;
 const LANDS: u32 = 17;
@@ -832,13 +853,13 @@ fn booster(set: SetCode) -> &'static Boosters {
     boosters::of(set).expect("every place's set has packs")
 }
 
-fn is_in(card: &CardDefinition, colors: [Color; 2]) -> bool {
+pub(crate) fn is_in(card: &CardDefinition, colors: [Color; 2]) -> bool {
     !card.is_land() && crate::draft::colors_of_cost(&card.cost).iter().all(|c| colors.contains(&c))
 }
 
-/// The best deck of forty in `colors` from `cards`, basic lands included, with a
-/// liking for some of them.
-fn deck_of(cards: &[CardFactory], colors: [Color; 2], likes: Option<Likes>) -> Vec<CardFactory> {
+/// The best deck in `colors` from `cards`, of so many `spells` and so many basic
+/// `lands`, with a liking for some of them.
+pub(crate) fn deck_of(cards: &[CardFactory], colors: [Color; 2], likes: Option<Likes>, spells: usize, lands: u32) -> Vec<CardFactory> {
     let worth = |card: CardFactory| {
         let brief = crate::cube::card_brief(card);
         let liked = likes.is_some_and(|likes| likes.has(card_def(card)));
@@ -852,22 +873,23 @@ fn deck_of(cards: &[CardFactory], colors: [Color; 2], likes: Option<Likes>) -> V
         Some(Likes::Spells) => (4, 13),
         _ => (5, 8),
     };
+    (dear, other) = ((dear * spells).div_ceil(SPELLS), (other * spells).div_ceil(SPELLS));
     let mut deck: Vec<CardFactory> = Vec::new();
     let mut aside = Vec::new();
     for card in fits {
         let def = card_def(card);
         let copies = deck.iter().filter(|one| card_def(**one).name == def.name).count();
         let (is_dear, is_other) = (def.cost.cmc() >= 5, !def.is_creature());
-        if deck.len() < SPELLS && copies < COPY_CAP as usize && !(is_dear && dear == 0) && !(is_other && other == 0) {
+        if deck.len() < spells && copies < COPY_CAP as usize && !(is_dear && dear == 0) && !(is_other && other == 0) {
             (dear, other) = (dear - usize::from(is_dear), other - usize::from(is_other));
             deck.push(card);
         } else if copies < COPY_CAP as usize {
             aside.push(card);
         }
     }
-    let short = SPELLS.saturating_sub(deck.len());
+    let short = spells.saturating_sub(deck.len());
     deck.extend(aside.into_iter().take(short));
-    let lands = suggest_basic_split(&deck, colors, LANDS + (SPELLS - deck.len()) as u32);
+    let lands = suggest_basic_split(&deck, colors, lands + (spells - deck.len()) as u32);
     for color in Color::ALL {
         let n = lands.get(&color).copied().unwrap_or(0) as usize;
         deck.extend(std::iter::repeat_n(basic_land_factory(color), n));
@@ -876,7 +898,7 @@ fn deck_of(cards: &[CardFactory], colors: [Color; 2], likes: Option<Likes>) -> V
 }
 
 /// So a foe's deck isn't the same in each adventure.
-fn seed_of(seed: u64, id: &str) -> u64 {
+pub(crate) fn seed_of(seed: u64, id: &str) -> u64 {
     id.bytes().fold(seed ^ 0xcbf2_9ce4_8422_2325, |sum, byte| (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3))
 }
 
@@ -924,7 +946,7 @@ impl Journey {
         draw(&set.uncommon, 8);
         draw(&set.rare, 1);
         let mut journey = Journey { seed, name: name.into(), deck: String::new(), beaten: Vec::new(), packs: Vec::new(), opened: 0, won: 0, lost: 0, last: 0 };
-        let main = deck_of(&cards, colors, None);
+        let main = deck_of(&cards, colors, None, SPELLS, LANDS);
         for card in &main {
             if let Some(at) = cards.iter().position(|one| card_def(*one).name == card_def(*card).name) {
                 cards.swap_remove(at);
@@ -982,7 +1004,7 @@ impl Journey {
         while cards.iter().filter(|card| fits(card)).count() < SPELLS + 3 {
             cards.push(set.common[rng.random_range(0..set.common.len())]);
         }
-        deck_of(&cards, foe.colors, Some(foe.likes))
+        deck_of(&cards, foe.colors, Some(foe.likes), SPELLS, LANDS)
     }
 
     /// Beating that one brings so many packs. The first time it is more.
@@ -1085,6 +1107,7 @@ mod tests {
                     Twist::Begins(names) => theirs.extend(*names),
                     Twist::Both(name) => [&mut theirs, &mut mine].into_iter().for_each(|side| side.push(*name)),
                     Twist::Cards(more) => cards += *more as usize,
+                    Twist::Life(_) | Twist::Land => unreachable!("nobody on the road has it"),
                     Twist::Planes => assert_eq!(game.face_up_planes().len(), 1),
                     Twist::Schemes => assert!(game.archenemy == Some(1) && game.players[1].scheme_deck.len() > 10 && !game.same_team(0, 1)),
                 }

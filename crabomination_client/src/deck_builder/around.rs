@@ -107,7 +107,7 @@ impl Plan {
 
 /// What a deck can be built for.
 fn formats() -> impl Iterator<Item = MatchFormat> {
-    let commanders = CommanderKind::ALL.into_iter().map(MatchFormat::Commander);
+    let commanders = CommanderKind::BUILT.into_iter().map(MatchFormat::Commander);
     commanders.chain(CardPool::ALL.into_iter().map(MatchFormat::Constructed))
 }
 

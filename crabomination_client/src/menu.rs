@@ -22,7 +22,6 @@ use crate::dealing::{Decks, Lead, name_seats};
 use crate::local_match::{self, Bots, LocalMatch};
 use crate::saved_decks::DeckName;
 use crate::series::Series;
-use crabomination::adventure;
 use crabomination::boosters::SetCode;
 use crabomination::cube::build_cube_state;
 use crabomination::draft::DraftNotes;
@@ -68,6 +67,10 @@ pub enum AppState {
     Run,
     /// The adventure's road (`crate::adventure`).
     Adventure,
+    /// The way up, floor by floor (`crate::climb`).
+    Climb,
+    /// Decks of past World Championships, to play against each other (`crate::famous`).
+    Famous,
     /// Setting up a board (`crate::boards`).
     Board,
     /// What the player did wrong, to be tried again (`crate::mistakes`).
@@ -133,16 +136,19 @@ impl Default for PendingDraft {
     }
 }
 
-/// The decks of a match of a draft or a Sealed pool against bots (`crate::runs`). When
+/// The decks of a match whose decks are none of the menu's: a draft's, a Sealed pool's, or
+/// of anything else there is in [`PartOf`]. When
 /// present at the `OnEnter(AppState::InGame)` boundary,
 /// `start_net_session_from_menu` builds a match from these decks
 /// (`dealing::deal_drafted`) instead of rolling a fresh random one. The resource is taken (drained) on
 /// consumption, so the next match from the menu is the format's own; a
 /// rematch puts it back ([`MatchStart`]).
-#[derive(Resource, Clone, Debug)]
+#[derive(Resource, Clone, Debug, Default)]
 pub struct DraftedDecks {
     /// What the player's is called.
     pub name: String,
+    /// Who leads it, in a Commander draft.
+    pub commanders: Vec<crabomination::cube::CardFactory>,
     pub player_deck: Vec<crabomination::cube::CardFactory>,
     /// The cards the player drafted and left out of it.
     pub player_side: Vec<crabomination::cube::CardFactory>,
@@ -151,20 +157,39 @@ pub struct DraftedDecks {
     pub notes: DraftNotes,
     /// Whom they play: one, or several at once, each for themselves.
     pub others: Vec<DraftedSeat>,
-    /// Which one (`runs::Run::id`), and which of its opponents this is; `None`
-    /// for several of them.
-    pub run: Option<(u64, Option<usize>)>,
-    /// Who of the adventure it is (`crabomination::adventure::Foe::id`), and of which
-    /// one (`Journey::id`).
-    pub foe: Option<(&'static str, u64)>,
+    pub part_of: PartOf,
+    /// The card whose picture the first seat has, if a bot sits there.
+    pub face: String,
 }
 
-/// A bot's deck of a draft or a Sealed pool.
-#[derive(Clone, Debug)]
+/// What a match is a part of.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PartOf {
+    #[default]
+    Nothing,
+    /// A draft's or a Sealed pool's matches (`runs::Run::id`), and at which of its tables:
+    /// `None` for one that is for fun.
+    Run(u64, Option<usize>),
+    /// The adventure: who it is (`crabomination::adventure::Foe::id`), and of which one
+    /// (`Journey::id`).
+    Adventure(&'static str, u64),
+    /// That climb (`crabomination::climb::Climb::id`), and that floor of it.
+    Climb(u64, u32),
+    /// Two famous decks (`crate::famous`).
+    Famous,
+}
+
+/// A bot's deck of a match that brings its own.
+#[derive(Clone, Debug, Default)]
 pub struct DraftedSeat {
     pub label: String,
+    pub commanders: Vec<crabomination::cube::CardFactory>,
     pub deck: Vec<crabomination::cube::CardFactory>,
+    pub side: Vec<crabomination::cube::CardFactory>,
     pub notes: DraftNotes,
+    /// The card whose picture they have, if they aren't somebody
+    /// (`crabomination::characters`).
+    pub face: String,
 }
 
 /// Filled in by the menu when the user picks an option; drained by
@@ -322,6 +347,7 @@ impl MatchFormat {
             "commander" | "edh" => Some(MatchFormat::COMMANDER),
             "brawl" => Some(MatchFormat::Commander(CommanderKind::Brawl)),
             "oathbreaker" => Some(MatchFormat::Commander(CommanderKind::Oathbreaker)),
+            COMMANDER_DRAFT => Some(MatchFormat::Commander(CommanderKind::Draft)),
             PAUPER_COMMANDER | "pdh" => Some(MatchFormat::Commander(CommanderKind::Pauper)),
             pool => CardPool::named(pool).map(MatchFormat::Constructed),
         }
@@ -333,6 +359,7 @@ impl MatchFormat {
             MatchFormat::Constructed(pool) => format!("{pool:?}"),
             // There is a pool of that name.
             MatchFormat::Commander(CommanderKind::Pauper) => PAUPER_COMMANDER.into(),
+            MatchFormat::Commander(CommanderKind::Draft) => COMMANDER_DRAFT.into(),
             MatchFormat::Commander(kind) => format!("{kind:?}"),
             format => format!("{format:?}"),
         }
@@ -384,7 +411,7 @@ impl MatchFormat {
     fn tagline(self) -> &'static str {
         match self {
             MatchFormat::Constructed(_) => "Standard, Modern, Pauper…",
-            MatchFormat::Commander(_) => "And Brawl, Oathbreaker, Pauper",
+            MatchFormat::Commander(_) => "And Brawl, Pauper, or a draft",
             MatchFormat::Cube => "Powerful cards, or a draft",
             MatchFormat::Sos => "College decks, or a draft",
             MatchFormat::Sealed => "Open packs of any real set",
@@ -399,6 +426,12 @@ impl MatchFormat {
             MatchFormat::Constructed(pool) => format!(
                 "Decks of sixty cards or more. {}. Pick a deck for each of you, or leave it to chance.",
                 pool.about()
+            )
+            .into(),
+            MatchFormat::Commander(kind @ CommanderKind::Draft) => format!(
+                "{} Draft with seven bots, and then play them at tables of four. Play is for a single game at once, with \
+                 decks that bots have drafted.",
+                kind.about()
             )
             .into(),
             MatchFormat::Commander(kind) => {
@@ -435,6 +468,11 @@ impl MatchFormat {
 
     /// Draft a deck for it first, instead of being dealt one.
     fn has_draft(self) -> bool {
+        self.has_styles() || self == MatchFormat::Commander(CommanderKind::Draft)
+    }
+
+    /// There are several ways to do that ([`DraftStyle`]).
+    fn has_styles(self) -> bool {
         matches!(self, MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed)
     }
 
@@ -453,7 +491,7 @@ impl MatchFormat {
 
     /// Whether someone can play a deck of their own in it.
     pub(crate) fn takes_decks(self) -> bool {
-        !matches!(self, MatchFormat::Jumpstart | MatchFormat::Momir)
+        !matches!(self, MatchFormat::Jumpstart | MatchFormat::Momir | MatchFormat::Commander(CommanderKind::Draft))
     }
 
     /// What a table in a lobby plays, by its settings.
@@ -478,6 +516,8 @@ impl From<&crabomination::net::LobbyInfo> for MatchFormat {
 
 /// What Pauper Commander is written down as.
 const PAUPER_COMMANDER: &str = "paupercommander";
+/// And a Commander draft.
+const COMMANDER_DRAFT: &str = "commanderdraft";
 
 /// Where the Sealed mode reads your deck from: `$CRAB_SEALED_DECK` if
 /// set, otherwise `<repo>/decks/sealed.txt`.
@@ -800,6 +840,8 @@ pub(crate) struct MenuFields {
     pub(crate) table_size: usize,
     /// The set whose packs are drafted, or opened for Sealed.
     pub(crate) set: SetCode,
+    /// The one of those for a Commander draft.
+    pub(crate) pod_set: SetCode,
     /// How a deck is drafted.
     pub(crate) style: DraftStyle,
     /// The player's own rules, for every game here.
@@ -859,6 +901,7 @@ impl Default for MenuFields {
             pod_size: 4,
             table_size: 2,
             set: crate::sets::last_picked(&saved.set),
+            pod_set: crabomination::command_draft::newest(),
             style: DraftStyle::default(),
             house: HouseRules::default(),
             pod_decks: Decks::for_a_pod(),
@@ -1011,6 +1054,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
     }
     crate::runs::sit_down(world);
     crate::adventure::sit_down(world);
+    crate::climb::sit_down(world);
     let kind = match &mode {
         NetMode::SpectateBots => crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot,
         _ => crate::systems::game_over::ActiveMatchKind::HumanVsBot,
@@ -1028,9 +1072,14 @@ pub fn start_net_session_from_menu(world: &mut World) {
         NetMode::LocalBot => spawn_inprocess_bot(world, format),
         NetMode::NextGame => match world.get_resource_mut::<Series>().map(|mut series| series.next_game()) {
             Some(mut state) => {
-                match world.get_resource::<MatchStart>().and_then(MatchStart::foe).and_then(|(id, _)| crate::adventure::foe_of(id)) {
-                    Some(foe) => foe.sit_down(&mut state, 1),
-                    None => {
+                match world.get_resource::<MatchStart>().map(MatchStart::part_of).unwrap_or_default() {
+                    PartOf::Adventure(id, _) => {
+                        if let Some(foe) = crate::adventure::foe_of(id) {
+                            foe.sit_down(&mut state, 1);
+                        }
+                    }
+                    PartOf::Climb(..) | PartOf::Famous => {}
+                    PartOf::Nothing | PartOf::Run(..) => {
                         if let Some(fields) = world.get_resource::<MenuFields>() {
                             fields.set_up(format, &mut state);
                         }
@@ -1159,18 +1208,10 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         // It is the player's to play first.
         return spawn_bot_match(world, format, state, None, None);
     }
-    if drafted.as_ref().is_some_and(|decks| decks.others.len() > 1) && fields.variant.side(0, 0).is_some() {
-        // Each of them is for themselves.
-        fields.variant = Variant::None;
+    let part_of = drafted.as_ref().map(|decks| decks.part_of).unwrap_or_default();
+    if let Some(decks) = &drafted {
+        fields.sit_down_with(decks);
     }
-    let foe = drafted.as_ref().and_then(|decks| crate::adventure::foe_of(decks.foe?.0));
-    if let Some(foe) = foe {
-        // By the rules, and the foe's own.
-        (fields.variant, fields.house, fields.table_size) = (Variant::None, default(), 2);
-        fields.best_of_three = adventure::find(foe.id).is_some_and(adventure::is_boss);
-    }
-    // Whoever drafted plays what they drafted against.
-    fields.two_here &= drafted.is_none();
     let second = fields.two_here;
     let mut dealt = match (imported, drafted) {
         (None, Some(decks)) => crate::dealing::deal_drafted(decks, &player),
@@ -1183,8 +1224,14 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         world.insert_resource(Series::new(format, &dealt.state, &dealt.sides));
     }
     fields.set_up(format, &mut dealt.state);
-    if let Some(foe) = foe {
-        foe.sit_down(&mut dealt.state, 1);
+    match part_of {
+        PartOf::Adventure(id, _) => {
+            if let Some(foe) = crate::adventure::foe_of(id) {
+                foe.sit_down(&mut dealt.state, 1);
+            }
+        }
+        PartOf::Climb(..) => crate::climb::set_up(world, &mut dealt.state),
+        PartOf::Nothing | PartOf::Run(..) | PartOf::Famous => {}
     }
     dealt.seat_sideboards(format);
     if second {
@@ -1246,11 +1293,13 @@ fn spawn_match(
 
 /// How well the menu has the bots play, or who it is plays.
 fn bot_strength(world: &World) -> BotStrength {
-    let foe = world.get_resource::<MatchStart>().and_then(MatchStart::foe);
-    if let Some(foe) = foe.and_then(|(id, _)| crate::adventure::foe_of(id)) {
-        return crate::adventure::strength(foe);
-    }
-    world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots)
+    let skill = match world.get_resource::<MatchStart>().map(MatchStart::part_of) {
+        Some(PartOf::Adventure(id, _)) => crate::adventure::foe_of(id).map(|foe| foe.skill),
+        Some(PartOf::Climb(_, floor)) => Some(crabomination::climb::skill(floor)),
+        _ => None,
+    };
+    let of_the_menu = || world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
+    skill.map_or_else(of_the_menu, crate::adventure::strength)
 }
 
 /// Start `game`, which is not one to go on with another day.
@@ -1306,14 +1355,8 @@ impl MatchStart {
         (self.imported.clone(), self.drafted.clone())
     }
 
-    /// The run it is a match of, and which opponent's ([`DraftedDecks::run`]).
-    pub(crate) fn run(&self) -> Option<(u64, Option<usize>)> {
-        self.drafted.as_ref()?.run
-    }
-
-    /// Who of the adventure it is against ([`DraftedDecks::foe`]).
-    pub(crate) fn foe(&self) -> Option<(&'static str, u64)> {
-        self.drafted.as_ref()?.foe
+    pub(crate) fn part_of(&self) -> PartOf {
+        self.drafted.as_ref().map(|decks| decks.part_of).unwrap_or_default()
     }
 
     /// Whether the match is a real game, for the player's record: not a
@@ -1365,8 +1408,15 @@ impl LatestSnapshot {
 /// up a spectator channel that mirrors seat 0's projection. Any actions
 /// the local UI submits are silently dropped server-side.
 fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
-    let fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
-    let mut dealt = crate::dealing::deal(&fields, format, None, None);
+    let mut fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
+    let mut dealt = match world.remove_resource::<DraftedDecks>() {
+        Some(decks) => {
+            fields.sit_down_with(&decks);
+            let name = decks.name.clone();
+            crate::dealing::deal_drafted(decks, &name)
+        }
+        None => crate::dealing::deal(&fields, format, None, None),
+    };
     seat_bots(&mut dealt.state, 0);
     dealt.state.roll_for_first_turn();
     fields.set_up(format, &mut dealt.state);

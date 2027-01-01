@@ -255,6 +255,7 @@ impl DraftPool {
                 Some(one) => one.roll(rng),
                 None => generate_pack(pool, rng),
             },
+            DraftPool::Command(code) => crate::command_draft::roll(code, rng),
         }
     }
 }
@@ -841,6 +842,9 @@ pub enum DraftPool {
     Sos,
     /// Packs as they were printed ([`crate::boosters`]).
     Set(SetCode),
+    /// Packs of twenty to draft a Commander deck from, two cards at a time
+    /// ([`crate::command_draft`]).
+    Command(SetCode),
     /// A cube of the players' own ([`crate::own_cube`]), which only the pod
     /// knows the cards of.
     Own,
@@ -851,7 +855,9 @@ impl DraftPool {
         match self {
             DraftPool::Cube => draft_pool(),
             DraftPool::Sos => sos_draft_pool(),
-            DraftPool::Set(code) => boosters::of(code).map(|one| one.all().collect()).unwrap_or_default(),
+            DraftPool::Set(code) | DraftPool::Command(code) => {
+                boosters::of(code).map(|one| one.all().collect()).unwrap_or_default()
+            }
             DraftPool::Own => Vec::new(),
         }
     }
@@ -860,8 +866,17 @@ impl DraftPool {
         match self {
             DraftPool::Cube => "Cube".into(),
             DraftPool::Sos => "SoS".into(),
-            DraftPool::Set(code) => code.title(),
+            DraftPool::Set(code) | DraftPool::Command(code) => code.title(),
             DraftPool::Own => "Your cube".into(),
+        }
+    }
+
+    /// How many cards a pack has, and how many of them each player takes before it goes
+    /// on.
+    pub fn pack(self) -> (usize, usize) {
+        match self {
+            DraftPool::Command(_) => (crate::command_draft::PACK, crate::command_draft::AT_ONCE),
+            _ => (PACK_SIZE, 1),
         }
     }
 }
@@ -1001,6 +1016,8 @@ const ROUND_PICK_NOTERS: [&str; 4] =
 pub enum PickAction {
     /// Draft the card at this pack index into the seat's pool.
     Take(usize),
+    /// Two at once, where that is how many one takes ([`DraftPool::pack`]).
+    TakeTwo(usize, usize),
     /// Cogwork Grinder / Animus of Predation — draft it and remove it from
     /// the draft; it never joins the pool (CR 905.2c). Every remover in the
     /// pool takes its note.
@@ -1326,6 +1343,9 @@ impl DraftPod {
             return None;
         }
         let pack = self.pack(seat);
+        if let DraftPool::Command(_) = self.pool_kind {
+            return crate::command_draft::bot_picks(pack, &self.picks[seat]);
+        }
         // A Librarian in the pool is pure value: two cards for one pick.
         if self.owns(seat, COGWORK_LIBRARIAN) > 0 && pack.len() >= 2 {
             let a = bot_pick(pack, &self.picks[seat])?;
@@ -1346,6 +1366,18 @@ impl DraftPod {
                 if let Some(card) = self.draw_from_pack(seat, i) {
                     self.record_pick(seat, card);
                 }
+            }
+            PickAction::TakeTwo(a, b) => {
+                // Two it is, for as long as there are two: with one of them more than once, or
+                // not there, another one comes along.
+                let last = self.pack(seat).len().saturating_sub(1);
+                let a = a.min(last);
+                let b = if b.min(last) == a { usize::from(a == 0) } else { b.min(last) };
+                let high = self.draw_from_pack(seat, a.max(b));
+                let low = self.draw_from_pack(seat, a.min(b));
+                // In the order they were named.
+                let cards = if a > b { [high, low] } else { [low, high] };
+                cards.into_iter().flatten().for_each(|card| self.record_pick(seat, card));
             }
             PickAction::Remove(i) => {
                 let grinders = self.owns(seat, COGWORK_GRINDER);

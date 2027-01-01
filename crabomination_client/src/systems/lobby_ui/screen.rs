@@ -576,7 +576,7 @@ fn rule_switches(
     table: Option<(&LobbyInfo, usize)>,
 ) {
     if to_set.kinds {
-        let kinds = CommanderKind::ALL.map(|kind| (kind.label().to_string(), kind == rules.kind, Act::SetKind(kind)));
+        let kinds = CommanderKind::BUILT.map(|kind| (kind.label().to_string(), kind == rules.kind, Act::SetKind(kind)));
         ui::choice(p, f, "Kind", kinds);
         p.spawn(note(f, rules.kind.about()));
     }
