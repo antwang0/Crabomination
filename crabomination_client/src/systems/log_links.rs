@@ -54,10 +54,14 @@ pub struct LogRowFlash {
     base: Color,
 }
 
+/// Something else that names a card, and pings it as a log row does.
+#[derive(Component)]
+pub struct PingsCard;
+
 /// Click a log row that names a card → ping that card on the board.
 pub fn ping_from_log_click(
     time: Res<Time>,
-    rows: Query<(&Interaction, &UiCardHover), (Changed<Interaction>, With<LogRow>)>,
+    rows: Query<(&Interaction, &UiCardHover), (Changed<Interaction>, Or<(With<LogRow>, With<PingsCard>)>)>,
     mut ping: ResMut<BoardPing>,
 ) {
     for (interaction, card) in &rows {

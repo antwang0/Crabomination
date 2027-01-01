@@ -625,7 +625,9 @@ pub(crate) fn played_deck(world: &World) -> Option<PlayedDeck> {
         crabomination::net::Odds::Shown(odds) => odds.get(*me).copied(),
         _ => None,
     };
-    Some(PlayedDeck { name: name.unwrap_or_else(|| label.to_string()), odds })
+    let name = name.unwrap_or_else(|| label.to_string());
+    let list = crate::saved_decks::find(&name).map(|deck| crate::deck_versions::print_of(&deck.text));
+    Some(PlayedDeck { name, list, odds })
 }
 
 /// The server filled our game and started the match. The net session is

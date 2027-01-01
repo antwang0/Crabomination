@@ -763,7 +763,7 @@ mod tests {
         let dir = crate::storage::unfinished().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         let mut world = a_menu();
-        world.insert_resource(PlayedDeck { name: "First".into(), odds: None });
+        world.insert_resource(PlayedDeck { name: "First".into(), ..default() });
         let head = r#"{"start":{"version":1,"players":["Ann","Bot"],"human_seats":[0],"rng":1,"state":{}}}"#;
         let begun = |deck: &str, played: bool| {
             let mut note = Note::of(&world, MatchFormat::COMMANDER);

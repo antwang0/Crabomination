@@ -13,10 +13,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::card::CardId;
-use crate::game::{AttackTarget, GameAction, GameState, Target};
+use crate::game::{GameAction, GameState};
 
 use super::game_record::{self, Line, Outcome, Recording};
+use super::say::say;
 use super::{Bot, ENGINE_STACK_BYTES, MctsBot};
 
 /// How many times the game is played on, at first and to be sure.
@@ -59,7 +59,7 @@ struct Choice {
 
 /// Lands tapped before a spell are part of casting it, and the answer to a question
 /// was asked for by what came before it.
-fn is_a_choice(state: &GameState, action: &GameAction) -> bool {
+pub(super) fn is_a_choice(state: &GameState, action: &GameAction) -> bool {
     if state.pending_decision.is_some() {
         return false;
     }
@@ -207,46 +207,12 @@ impl Mistake {
     }
 }
 
-/// "attack with Grizzly Bears", "cast Shock on Old Tobias", "do nothing".
-pub fn say(state: &GameState, seat: usize, action: &GameAction) -> String {
-    let name = |id: CardId| state.find_card_anywhere(id).map_or("a card", |card| card.definition.name).to_string();
-    let who = |player: usize| if player == seat { "yourself".to_string() } else { state.players[player].name.clone() };
-    let several = |names: Vec<String>| match &names[..] {
-        [] => String::new(),
-        [one] => one.clone(),
-        [some @ .., last] => format!("{} and {last}", some.join(", ")),
-    };
-    match action {
-        GameAction::PassPriority if state.active_player_idx == seat && state.stack.is_empty() => "play nothing more".into(),
-        GameAction::PassPriority => "do nothing".into(),
-        GameAction::DeclareAttackers(attacks) if attacks.is_empty() => "not attack".into(),
-        GameAction::DeclareAttackers(attacks) => {
-            let walkers = attacks.iter().filter(|a| !matches!(a.target, AttackTarget::Player(_))).count();
-            let at = if walkers == attacks.len() { ", at a planeswalker" } else { "" };
-            format!("attack with {}{at}", several(attacks.iter().map(|a| name(a.attacker)).collect()))
-        }
-        GameAction::DeclareBlockers(blocks) if blocks.is_empty() => "not block".into(),
-        GameAction::DeclareBlockers(blocks) => {
-            several(blocks.iter().map(|(blocker, attacker)| format!("block {} with {}", name(*attacker), name(*blocker))).collect())
-        }
-        action => {
-            let what = super::hint::imperative(&super::undo::action_label(state, action));
-            let json = serde_json::to_value(action).unwrap_or_default();
-            let target = json.as_object().and_then(|one| one.values().next()?.get("target").cloned());
-            let on = target.and_then(|target| serde_json::from_value::<Option<Target>>(target).ok().flatten());
-            match on {
-                Some(Target::Player(player)) => format!("{what} on {}", who(player)),
-                Some(Target::Permanent(id)) => format!("{what} on {}", name(id)),
-                None => what,
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::board::Board;
+    use crate::card::CardId;
+    use crate::game::Target;
     use crate::server::{HeuristicBot, MctsConfig};
 
     fn record(start: &GameState, actions: &[(usize, GameAction)]) -> Recording {
@@ -278,7 +244,7 @@ mod tests {
         assert_eq!(found.len(), 1);
         let mistake = &found[0];
         assert_eq!(mistake.say(&mistake.better), "cast Lightning Bolt on Bot");
-        assert_eq!(mistake.say(&mistake.did), "play nothing more");
+        assert_eq!(mistake.say(&mistake.did), "play nothing yet");
         assert!(mistake.chances[1] > 0.95 && mistake.cost() > 0.2, "{:?}", mistake.chances);
         let kept: Mistake = serde_json::from_str(&serde_json::to_string(mistake).unwrap()).unwrap();
         let cast = |target| GameAction::CastSpell { card_id: bolt, target: Some(target), additional_targets: vec![], mode: None, x_value: None };

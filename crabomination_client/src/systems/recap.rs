@@ -183,6 +183,13 @@ impl Recap {
     }
 }
 
+impl Recap {
+    /// To make room.
+    pub(crate) fn close(&mut self) {
+        self.open = false;
+    }
+}
+
 #[cfg(test)]
 impl Recap {
     /// What the open panel says, a line each.
@@ -214,9 +221,14 @@ pub fn follow_the_others(
     }
 }
 
-/// The panel (`game_ui::position_log_below_opponents` puts it over the log).
+/// The panel.
 #[derive(Component)]
 pub struct RecapPanel;
+
+/// A panel that goes over the log (`game_ui::position_log_below_opponents`): this one,
+/// or the best moves (`systems::compare`).
+#[derive(Component)]
+pub struct OverTheLog;
 
 #[derive(Component)]
 pub struct CloseRecap;
@@ -228,8 +240,14 @@ pub fn toggle_recap(
     text_input: crate::systems::input_guard::TextInputGuard,
     view: Res<CurrentView>,
     close: Query<&Interaction, (Changed<Interaction>, With<CloseRecap>)>,
+    moves: Res<crate::systems::compare::Moves>,
     mut recap: ResMut<Recap>,
 ) {
+    // There is room for one of them.
+    if recap.open && moves.is_open() {
+        recap.open = false;
+        return;
+    }
     // A prompt has the letters (a color's are W U B R G).
     let asked = view.0.as_ref().is_none_or(|cv| cv.pending_decision.as_ref().is_some_and(|pd| pd.acting_player == cv.your_seat));
     if !asked && !text_input.typing() && binds.just_pressed(&keyboard, Action::Recap) {
@@ -264,7 +282,7 @@ pub fn sync_recap(
         overflow: Overflow::clip(),
         ..default()
     };
-    commands.spawn((node, BackgroundColor(theme::hud_bg()), RecapPanel, InGameRoot)).with_children(|p| {
+    commands.spawn((node, BackgroundColor(theme::hud_bg()), RecapPanel, OverTheLog, InGameRoot)).with_children(|p| {
         p.spawn((
             Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() },
             Pickable::IGNORE,

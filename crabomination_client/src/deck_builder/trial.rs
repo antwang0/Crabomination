@@ -14,6 +14,7 @@ use super::screen::{OPAQUE, hover};
 use super::{Act, Bench, Over};
 use crate::dealing::Gauntlet;
 use crate::deck_import::import_deck;
+use crate::deck_versions::{self, Tested};
 use crate::menu::{MatchFormat, MenuFields};
 use crate::theme::{self, RADIUS_BUTTON, UiFonts};
 use crate::ui_kit::{Look, button, column, count, heading, note, panel, percent, row, share_bar, text, with_node};
@@ -35,21 +36,20 @@ struct Running {
     format: MatchFormat,
     seats: usize,
     shared: Arc<Shared>,
+    /// Those who play them are to leave off, or have.
+    over: Arc<AtomicBool>,
 }
 
 struct Shared {
-    /// The games to be played in all, those begun, and whether to stop.
+    /// The games to be played in all, and those begun.
     of: AtomicU32,
     begun: AtomicU32,
-    stop: AtomicBool,
-    /// They are being played.
-    busy: AtomicBool,
     report: Mutex<Report>,
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
-        self.shared.stop.store(true, Ordering::Relaxed);
+        self.over.store(true, Ordering::Relaxed);
     }
 }
 
@@ -59,11 +59,10 @@ impl Trial {
     pub(super) fn run(&mut self, list: String, name: &str, fields: &MenuFields) -> Result<(), String> {
         let format = fields.format;
         if self.is_of(&list, format)
-            && let Some(running) = &self.0
+            && let Some(running) = &mut self.0
         {
             if !running.is_busy() {
                 let shared = &running.shared;
-                shared.stop.store(false, Ordering::Relaxed);
                 let played = shared.report.lock().map_or(0, |r| r.games());
                 shared.begun.store(played, Ordering::Relaxed);
                 shared.of.store(played + GAMES, Ordering::Relaxed);
@@ -75,11 +74,9 @@ impl Trial {
         let shared = Shared {
             of: AtomicU32::new(GAMES),
             begun: AtomicU32::new(0),
-            stop: AtomicBool::new(false),
-            busy: AtomicBool::new(false),
             report: Mutex::new(Report::new(seats)),
         };
-        let running = Running { list, format, seats, shared: Arc::new(shared) };
+        let mut running = Running { list, format, seats, shared: Arc::new(shared), over: default() };
         running.start(fields, name)?;
         self.0 = Some(running);
         Ok(())
@@ -90,9 +87,11 @@ impl Trial {
         self.0.as_ref().is_some_and(|r| r.list == list && r.format == format)
     }
 
-    pub(super) fn stop(&self) {
+    /// The games that are being played don't count any more: one can take minutes.
+    pub(super) fn stop(&self, bench: &Bench) {
         if let Some(running) = &self.0 {
-            running.shared.stop.store(true, Ordering::Relaxed);
+            running.over.store(true, Ordering::Relaxed);
+            self.tell(bench);
         }
     }
 
@@ -101,6 +100,15 @@ impl Trial {
         let running = self.0.as_ref().filter(|r| r.is_busy())?;
         let played = running.shared.report.lock().ok()?.games();
         Some((played, running.shared.of.load(Ordering::Relaxed)))
+    }
+
+    /// Have the version of the deck that it is about keep how it went (`crate::deck_versions`).
+    fn tell(&self, bench: &Bench) {
+        let (Some(running), Some(name)) = (&self.0, &bench.saved) else { return };
+        let Ok(Won { won, of }) = running.shared.report.lock().map(|report| report.wins()) else { return };
+        if of > 0 {
+            deck_versions::tested(name, &running.list, Tested { won, of, seats: running.seats });
+        }
     }
 
     #[cfg(test)]
@@ -115,39 +123,43 @@ fn hands() -> u32 {
 }
 
 impl Running {
-    fn is_busy(&self) -> bool {
-        self.shared.busy.load(Ordering::Relaxed)
+    fn games(&self) -> u32 {
+        self.shared.report.lock().map_or(0, |report| report.games())
     }
 
-    fn start(&self, fields: &MenuFields, name: &str) -> Result<(), String> {
+    fn is_busy(&self) -> bool {
+        !self.over.load(Ordering::Relaxed)
+    }
+
+    fn start(&mut self, fields: &MenuFields, name: &str) -> Result<(), String> {
         let deck = import_deck(&self.list, self.format).map_err(|why| why.summary.trim_end_matches('.').to_string())?;
         let deck = crate::menu::ImportedDeck { name: name.into(), ..deck };
         let (fields, format, seats, shared) = (fields.clone(), self.format, self.seats, self.shared.clone());
-        shared.busy.store(true, Ordering::Relaxed);
-        let done = shared.clone();
+        let over = Arc::new(AtomicBool::new(false));
+        let (done, left_off) = (over.clone(), over.clone());
         let one = move |gauntlet: &Gauntlet| {
             let n = shared.begun.fetch_add(1, Ordering::Relaxed);
-            if shared.stop.load(Ordering::Relaxed) || n >= shared.of.load(Ordering::Relaxed) {
+            if left_off.load(Ordering::Relaxed) || n >= shared.of.load(Ordering::Relaxed) {
                 return false;
             }
             let (state, others) = gauntlet.game(n);
             let game = deck_test::play(state, 0, rand::random());
-            if let Ok(mut report) = shared.report.lock() {
+            if let Ok(mut report) = shared.report.lock()
+                && !left_off.load(Ordering::Relaxed)
+            {
                 report.add(&others, &game);
             }
             true
         };
-        let started = spread(
+        spread(
             "deck-test",
             // It meets the same decks for as long as it is itself the same.
             move || Gauntlet::new(&fields, format, deck, seats),
             one,
-            move || done.busy.store(false, Ordering::Relaxed),
-        );
-        if started.is_err() {
-            self.shared.busy.store(false, Ordering::Relaxed);
-        }
-        started
+            move || done.store(true, Ordering::Relaxed),
+        )?;
+        self.over = over;
+        Ok(())
     }
 }
 
@@ -323,7 +335,13 @@ fn lands_advice(short: u32, flooded: u32, games: u32) -> Option<&'static str> {
 }
 
 /// Say how far it is while its window is shut.
-pub(super) fn follow(trial: Res<Trial>, time: Res<Time<Real>>, mut bench: ResMut<Bench>, mut last: Local<Duration>) {
+pub(super) fn follow(
+    trial: Res<Trial>,
+    time: Res<Time<Real>>,
+    mut bench: ResMut<Bench>,
+    mut last: Local<Duration>,
+    mut told: Local<(u32, String)>,
+) {
     // As often as anyone looks.
     if time.elapsed() < *last + Duration::from_millis(300) {
         return;
@@ -333,10 +351,17 @@ pub(super) fn follow(trial: Res<Trial>, time: Res<Time<Real>>, mut bench: ResMut
     if bench.testing != now {
         bench.testing = now;
     }
+    // Again once the deck is saved: then there is a version of it.
+    let about = (trial.0.as_ref().map_or(0, |r| r.games()), bench.clean.1.list());
+    if now.is_none() && about.0 > 0 && *told != about {
+        trial.tell(&bench);
+        *told = about;
+    }
 }
 
 /// Nobody is there for it any more.
-pub(super) fn end(mut trial: ResMut<Trial>) {
+pub(super) fn end(mut trial: ResMut<Trial>, bench: Res<Bench>) {
+    trial.tell(&bench);
     trial.0 = None;
 }
 

@@ -12,6 +12,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::deck_versions;
 use crate::menu::{AppState, LatestSnapshot};
 use crate::net_plugin::CurrentView;
 use crate::replay::seen::{Seen, Shelf};
@@ -51,6 +52,9 @@ pub struct MatchRecord {
     /// dealt from a cube.
     #[serde(default)]
     pub deck: String,
+    /// Its cards, if it was one of the saved ones (`crate::deck_versions::print_of`).
+    #[serde(default)]
+    pub list: Option<u64>,
     /// What the odds model gave that deck in this game, in thousandths.
     #[serde(default)]
     pub odds: Option<u16>,
@@ -72,6 +76,9 @@ pub struct MatchRecord {
 #[derive(Resource, Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlayedDeck {
     pub name: String,
+    /// Its cards, if it is one of the saved ones.
+    #[serde(default)]
+    pub list: Option<u64>,
     /// Its chance to win a game, in thousandths.
     pub odds: Option<u16>,
 }
@@ -91,7 +98,9 @@ impl PlayedDeck {
             })
             .collect();
         let full = state.players.iter().all(|p| !p.library.is_empty());
-        PlayedDeck { name, odds: full.then(|| (odds(&scores)[0] * 1000.0).round() as u16) }
+        let yours = state.players.first().into_iter().flat_map(|p| p.library.iter().chain(p.hand.iter()).chain(&p.command));
+        let list = deck_versions::of_deal(&name, yours.map(|card| card.definition.name));
+        PlayedDeck { name, list, odds: full.then(|| (odds(&scores)[0] * 1000.0).round() as u16) }
     }
 }
 
@@ -154,18 +163,18 @@ impl Tally {
         }
     }
 
-    fn played(&self) -> u32 {
+    pub fn played(&self) -> u32 {
         self.won + self.lost + self.drawn
     }
 
     /// "12 – 8", and the draws if there are any.
-    fn score(&self) -> String {
+    pub fn score(&self) -> String {
         let draws = if self.drawn > 0 { format!(" – {}", self.drawn) } else { String::new() };
         format!("{} – {}{draws}", self.won, self.lost)
     }
 
     /// Of a hundred, how many are won.
-    fn rate(&self) -> u32 {
+    pub fn rate(&self) -> u32 {
         (100 * self.won).checked_div(self.played()).unwrap_or(0)
     }
 
@@ -218,10 +227,10 @@ impl MatchHistory {
 
     /// How each `of` them has done, most played first. A match that was left
     /// before it was over counts for nothing.
-    fn tally<K: PartialEq>(&self, of: impl Fn(&MatchRecord) -> Option<K>) -> Vec<(K, Tally)> {
+    fn tally<K: PartialEq>(&self, of: impl Fn(&Played) -> Option<K>) -> Vec<(K, Tally)> {
         let mut out: Vec<(K, Tally)> = Vec::new();
         for played in self.matches() {
-            let (Some(key), Ok(won)) = (of(played.last()), played.won()) else { continue };
+            let (Some(key), Ok(won)) = (of(&played), played.won()) else { continue };
             let i = out.iter().position(|(k, _)| *k == key).unwrap_or_else(|| {
                 out.push((key, Tally::default()));
                 out.len() - 1
@@ -233,12 +242,17 @@ impl MatchHistory {
     }
 
     pub fn by_format(&self) -> Vec<(String, Tally)> {
-        self.tally(|m| Some(m.format.clone()))
+        self.tally(|m| Some(m.last().format.clone()))
     }
 
     /// By the deck's name and format.
     pub fn by_deck(&self) -> Vec<((String, String), Tally)> {
-        self.tally(|m| (!m.deck.is_empty()).then(|| (m.deck.clone(), m.format.clone())))
+        self.tally(|m| Some(m.last()).filter(|m| !m.deck.is_empty()).map(|m| (m.deck.clone(), m.format.clone())))
+    }
+
+    /// By the cards that a match began with, of those that were a saved deck's.
+    pub fn by_list(&self) -> Vec<(u64, Tally)> {
+        self.tally(|m| m.0.first()?.list)
     }
 
     /// Which best of three a game is of, where `played` of its games came
@@ -327,7 +341,7 @@ pub fn record_finished_match(
         None => seen.keep(&mut shelf),
     };
     if let Some(played) = played {
-        (record.deck, record.odds) = (played.name.clone(), played.odds);
+        (record.deck, record.list, record.odds) = (played.name.clone(), played.list, played.odds);
     }
     record.series = match &series {
         (Some(against_bot), _) => Some(against_bot.in_history),

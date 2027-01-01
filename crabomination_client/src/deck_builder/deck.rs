@@ -86,6 +86,11 @@ impl Deck {
         Deck { side, ..Deck::default() }
     }
 
+    /// One built around a card.
+    pub(super) fn made(made: &crabomination::deck_around::Made) -> Deck {
+        Deck { commanders: pile(&made.commanders), main: pile(&made.main), ..Deck::default() }
+    }
+
     /// The deck and sideboard of a match.
     pub(super) fn of_match(deck: &crabomination::series::Deck) -> Deck {
         let pile = |cards: &[Arc<CardDefinition>]| {

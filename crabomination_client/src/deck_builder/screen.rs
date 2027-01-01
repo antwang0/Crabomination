@@ -12,8 +12,9 @@ use crabomination::printings;
 
 use super::cards::{self, Card, Cards, Kind, Order, RARITIES, VALUES, rarity_bit};
 use super::deck::{self, Deck, Part, Ruling, Stats};
-use super::{art, net};
+use super::{art, net, versions};
 use super::query::{EXAMPLES, Search};
+use super::around::{self, Step};
 use super::{Act, Bench, Between, Do, Field, HAND, Over, Seek, Supply};
 use crate::look_back::{LastDraft, LookBackButton};
 use crate::mana_text::{ManaText, mana_text};
@@ -119,6 +120,8 @@ pub(super) enum Sometimes {
     Constructed,
     /// While it is a deck of the player's, to keep as they like.
     Theirs,
+    /// While that is saved.
+    Saved,
     /// While it can be another kind of deck, too.
     Free,
     /// Between two games of a match.
@@ -241,6 +244,13 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
 /// A small [`Pick`] that stands for an act.
 fn toggle(p: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, act: impl Bundle) {
     with_node(pick(p, f, label, None, act), |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(4.0)));
+}
+
+/// The same in a dialog, which is drawn anew when it is pressed.
+pub(super) fn option(p: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, on: bool, act: Act) {
+    let mut option = pick(p, f, label, None, act);
+    option.insert(Pick(on));
+    with_node(option, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(4.0)));
 }
 
 fn mana_button(p: &mut ChildSpawnerCommands, symbol: String, bg: Color, act: impl Bundle) {
@@ -416,6 +426,9 @@ fn side(p: &mut ChildSpawnerCommands, f: &UiFonts) {
                     tab.insert(Sometimes::Side);
                 }
             }
+            spacer(tabs);
+            let versions = button(tabs, f, "Versions", Look::Faint, (Act::Versions(versions::Step::Show), Sometimes::Saved));
+            with_node(versions, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(4.0)));
         });
         p.spawn((
             Node {
@@ -691,7 +704,8 @@ pub(super) fn draw_choices(bench: Res<Bench>, mut picks: Query<(&Act, &mut Pick)
             Act::Legal => bench.legal,
             Act::Pool => bench.pool,
             Act::ShowSide(side) => bench.side == side,
-            _ => false,
+            // A dialog's are what they are for as long as it is drawn.
+            _ => continue,
         }));
     }
 }
@@ -740,6 +754,7 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
         Says::Match => bench.between.as_ref().map(|b| b.line.clone()).unwrap_or_default(),
         Says::Status => bench.said.clone(),
         Says::Hint if !bench.said.is_empty() => String::new(),
+        Says::Hint if bench.seek == Seek::Around => "Click a card to build a deck around it · hold Alt to read".into(),
         Says::Hint if NATIVE => "Click to add · right-click to take out · middle-click for its art · hold Alt to read".into(),
         Says::Hint => "Click to add · right-click to take out · hold Alt to read".into(),
         Says::Found if opening => String::new(),
@@ -759,6 +774,7 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
                     Some(problem) => format!("{found}. {problem}."),
                     None => found,
                 },
+                (Seek::Around, _) => format!("Choose the card to build a deck around: {found}"),
                 _ => format!("Choose your commander: {found}"),
             }
         }
@@ -854,6 +870,7 @@ pub(super) fn draw_texts(
             }
             Sometimes::Constructed => !between && (fields.format.is_constructed() || fields.format.is_commander()),
             Sometimes::Theirs => !between,
+            Sometimes::Saved => !between && bench.saved.is_some(),
             Sometimes::Free => !between && bench.run.is_none(),
             Sometimes::Between => between,
             Sometimes::Drafted => bench.between.as_ref().is_some_and(|b| b.drafted && last.was_at(&b.code)),
@@ -959,6 +976,12 @@ pub(super) struct Rows {
     leaderless: bool,
     /// Its commander can have a partner, and has none.
     alone: bool,
+    /// There is nothing in it, and anything can be.
+    empty: bool,
+    /// It is to be built around a card, which is being chosen.
+    around: bool,
+    /// It has a commander to build the rest for.
+    for_it: Option<&'static str>,
     kind: Option<CommanderKind>,
 }
 
@@ -987,6 +1010,9 @@ impl Rows {
             leaderless: pod && leaders.is_empty(),
             alone: pod
                 && matches!(leaders.as_slice(), [(leader, 1)] if cards.get(leader).is_some_and(|l| cards.has_partner(l, format.commander().unwrap_or_default()))),
+            empty: supply == Supply::Any && !side && deck.is_empty(),
+            around: false,
+            for_it: around::could_be_for(deck).filter(|_| pod),
             kind: format.commander(),
         }
     }
@@ -1005,7 +1031,8 @@ pub(super) fn draw_list(
         return;
     }
     let Some(cards) = cards::ready() else { return };
-    let now = (list, Rows::of(&bench.deck, bench.side, fields.format, bench.supply(fields.format), cards));
+    let rows = Rows::of(&bench.deck, bench.side, fields.format, bench.supply(fields.format), cards);
+    let now = (list, Rows { around: bench.seek == Seek::Around, ..rows });
     if drawn.as_ref() == Some(&now) {
         return;
     }
@@ -1019,10 +1046,10 @@ pub(super) fn draw_list(
                 unknown_row(p, f, i, &format!("{} {}", unknown.count, unknown.name), meant);
             }
         }
-        if rows.leaderless {
+        if rows.leaderless && !rows.around {
             heading(p, f).insert(Text::new("Commander"));
             let spell = rows.kind == Some(CommanderKind::Oathbreaker);
-            offer(p, f, if spell { "Choose a Planeswalker" } else { "Choose a Commander" }, Look::Primary, Seek::Commander);
+            offer(p, f, if spell { "Choose a Planeswalker" } else { "Choose a Commander" }, Look::Primary, Act::Seek(Seek::Commander));
         }
         for (part, kind, names) in &rows.sections {
             heading(p, f).insert(Says::Section(*part, *kind));
@@ -1031,16 +1058,23 @@ pub(super) fn draw_list(
             }
             if *part == Part::Commander && rows.alone {
                 let spell = rows.kind == Some(CommanderKind::Oathbreaker);
-                offer(p, f, if spell { "Choose Its Spell" } else { "Add a Partner" }, Look::Faint, Seek::Partner);
+                offer(p, f, if spell { "Choose Its Spell" } else { "Add a Partner" }, Look::Faint, Act::Seek(Seek::Partner));
+            }
+            if let Some(name) = rows.for_it.filter(|_| *part == Part::Commander) {
+                offer(p, f, "Build Its Deck", Look::Primary, Act::Around(Step::Card(name)));
             }
         }
         if rows.sections.is_empty() && !rows.leaderless && rows.unknown.is_empty() {
             let empty = match (bench.side, rows.supply == Supply::Pool) {
+                _ if rows.around => "Click the card that the deck is to be about.",
                 (true, _) => "Cards you click go in the sideboard while this is open.",
                 (_, true) => "Click a card to put it in the deck, or have the deck net build one from your pool.",
                 _ => "Click a card to put it in the deck.",
             };
             p.spawn((note(f, empty), Node { margin: UiRect::all(Val::Px(8.0)), ..default() }));
+        }
+        if rows.empty && !rows.around {
+            offer(p, f, "Build a Deck Around a Card", Look::Plain, Act::Seek(Seek::Around));
         }
     });
 }
@@ -1052,8 +1086,8 @@ fn heading<'a>(p: &'a mut ChildSpawnerCommands, f: &UiFonts) -> EntityCommands<'
     ))
 }
 
-fn offer(p: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, look: Look, seek: Seek) {
-    with_node(button(p, f, label, look, Act::Seek(seek)), |mut n| {
+fn offer(p: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, look: Look, act: Act) {
+    with_node(button(p, f, label, look, act), |mut n| {
         n.margin = UiRect::axes(Val::Px(8.0), Val::Px(3.0));
         n.align_self = AlignSelf::FlexStart;
     });
@@ -1196,6 +1230,8 @@ pub(super) fn draw_over(
             Over::Sets => focus.0 = Some(choose_set(p, &fonts)),
             Over::Tips => tips(p, &fonts),
             Over::Art(name) => art::spawn(p, &fonts, name),
+            Over::Around(plan) => around::spawn(p, &fonts, &assets, plan),
+            Over::Versions(shown) => versions::spawn(p, &fonts, &bench, fields.format, shown),
             Over::Strength { bracket, wins } => strength(p, &fonts, bracket, *wins),
             #[cfg(not(target_arch = "wasm32"))]
             Over::Trial => super::trial::spawn(p, &fonts),

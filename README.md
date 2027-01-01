@@ -119,6 +119,8 @@ joining games.
 - **Learn to Play** has four short games that say what to do next and why: a first
   game, answering spells on the other player's turn, fights in combat, and
   Commander with four at the table.
+- **Hint** (**Q**) shows what a strong bot would do in your place. Press it again to see your
+  best three plays, each with its chance to win and what the others would probably do next.
 - Hold **Alt** over a card for a large view of it, with the official rulings on it.
 - A **controller** does everything but type: the left stick moves a pointer, the
   D-pad goes from card to card or button to button, and **Start** lists the rest. The
@@ -189,6 +191,11 @@ more kinds are your own:
 
 ## Your decks
 
+- **Build Around a Card** makes a whole deck for a commander, or for any other card: 100
+  cards at the bracket you choose, or sixty for Standard, Modern, Pauper and the rest.
+  It goes by what people play together. Change what you like, or have it build another.
+- **Versions** has every save of a deck: what changed, how often you won with each, and
+  **Go Back** to bring one back.
 - **Keep or Mulligan?**, in the deck builder under a sample hand: say what you would do
   with it, and the computer plays that hand and a new one many times each and shows how
   often either wins.

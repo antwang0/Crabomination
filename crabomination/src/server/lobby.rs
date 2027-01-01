@@ -1540,6 +1540,7 @@ impl LobbyManager {
             | ClientMsg::OfferDeal { .. }
             | ClientMsg::AnswerDeal { .. }
             | ClientMsg::RequestHint
+            | ClientMsg::CompareOptions
             | ClientMsg::BotAnswer { .. }
             | ClientMsg::Debug(_) => LobbyOutcome::default(),
         }

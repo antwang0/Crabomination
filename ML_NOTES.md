@@ -12655,6 +12655,35 @@ python scripts/deck_odds_fit.py DIR --out nets/deck-odds.json                   
 One pod game in about 20,000 blows up into a board of hundreds of tokens. Such a
 game took 18 minutes and more; since PERF `(-384)` it is about one.
 
+## A deck around a card: as good as the lists it is made of (2027-01-01)
+
+For the deck builder's "Build a Deck Around a Card" (`crabomination::deck_around`). No training: a deck is put together from
+the lists in `pod::target_decks` that are the most like the card's own, by how many of them have a card, how much more often
+than other decks of its colors (the theme), and the deck odds model's weight for it. `taste` holds what each counts for at a
+bracket; Game Changers come by a number, not by a bonus.
+
+Is it a deck to play? `deck_odds_games --around B --games 240 --seed 2`: a deck around the commander of a stock deck, in that
+deck's seat of the same pods, the default bot in every seat. What the model gave them is from `--claims`, in the same pods.
+
+| bracket | won: the stock deck / the one built | the model gave them |
+|---|---|---|
+| 1 | 35.4 / 33.8 % | 31.7 / 34.0 % |
+| 2 | 35.4 / 39.6 % | 31.7 / 36.4 % |
+| 3 | 35.4 / 35.4 % | 31.7 / 38.3 % |
+| 4 | 35.4 / 35.8 % | 31.7 / 38.5 % |
+| 5 | 35.4 / 33.3 % | 31.7 / 36.4 % |
+
+- It plays like the lists people made for the same commanders. 240 pairs tell a difference of about 8 points from none, so
+  the order of the brackets in this table means nothing.
+- A higher bracket doesn't win more under this bot. What makes one is fast mana, tutors and combos, and the bot gets little
+  out of any of them (see "What it can't tell" above). The bracket is right by the rules of `bracket::check`, which a test
+  holds it to.
+- The model's number for such a deck is about right, though the deck was picked with it: it counts for little next to what
+  people play. That is not so for Improve, which goes by it alone (above), so that one still gives no number.
+
+Before the Game Changers had a number of their own, a bonus for them gave a bracket-3 deck none at all where the commander's
+lists had none, and a check that it is *of* the bracket failed.
+
 ## x74b: this branch's leftover fixes on the app's bot, one match; PROPOSE, 51.11 +- 1.80 (2026-12-25)
 
 No training. It takes the place of x68b, whose base was the client before the merge and which was never played. `.ladder/x74b/run.sh` holds the

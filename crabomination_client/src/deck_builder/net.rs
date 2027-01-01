@@ -185,6 +185,17 @@ impl Rating {
     }
 }
 
+/// A deck's chance in a Commander game against stock decks.
+pub(super) fn wins(deck: &Deck, cards: &Cards) -> f32 {
+    let [commanders, main] = [Part::Commander, Part::Main].map(|part| deck.makes(part, cards));
+    deck_odds::against_stock(score(&commanders, &main), POD)
+}
+
+pub(super) fn score(commanders: &[CardFactory], main: &[CardFactory]) -> f32 {
+    let [commanders, main] = [commanders, main].map(|makes| makes.iter().map(|make| card_def(*make)));
+    deck_odds::pod_score(commanders, main)
+}
+
 /// Whether there is a deck to improve on, rather than to finish. Of one that
 /// isn't, only the net has something to say.
 pub(super) fn is_whole(deck: &Deck) -> bool {

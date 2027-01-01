@@ -122,8 +122,9 @@ struct JobState {
     subscribed: bool,
     /// The latest progress message, replayed to a late subscriber.
     last: Option<ServerMsg>,
-    /// The answer once the search ends.
+    /// The answer once the search ends, and the move it names.
     done: Option<ServerMsg>,
+    pick: Option<GameAction>,
 }
 
 struct Shared {
@@ -181,7 +182,7 @@ fn spawn_job(state: &GameState, seat: usize, tx: std::sync::mpsc::Sender<ServerM
             if observer_shared.cancel.load(std::sync::atomic::Ordering::Relaxed) {
                 return false;
             }
-            let label = |a: &GameAction| imperative(&super::undo::action_label(&label_state, a));
+            let label = |a: &GameAction| super::say::say(&label_state, seat, a);
             let msg = ServerMsg::HintProgress {
                 label: label(&p.best),
                 card: action_card(&p.best),
@@ -197,7 +198,8 @@ fn spawn_job(state: &GameState, seat: usize, tx: std::sync::mpsc::Sender<ServerM
             st.last = Some(msg);
             true
         });
-        let answer = super::mcts::with_progress(observer, || hint_for(&state, seat));
+        let pick = super::mcts::with_progress(observer, || move_for(&state, seat));
+        let answer = told(&state, seat, pick.as_ref().map(Option::as_ref).map_err(|why| *why));
         if shared.cancel.load(std::sync::atomic::Ordering::Relaxed) {
             return;
         }
@@ -206,6 +208,7 @@ fn spawn_job(state: &GameState, seat: usize, tx: std::sync::mpsc::Sender<ServerM
             let _ = shared.tx.send(answer.clone());
         }
         st.done = Some(answer);
+        st.pick = pick.ok().flatten();
     };
     if super::steps::stepping() {
         // No thread for it: the match waits, as the one who asked does.
@@ -260,8 +263,8 @@ pub fn request(
 ) {
     let Some(tx) = seat_tx.get(seat).and_then(Option::as_ref) else { return };
     // Refusals (not your move, hints off, game over) answer at once.
-    if !hints_enabled() || state.is_game_over() || to_act(state) != seat || seat >= jobs.len() {
-        let _ = tx.send(hint_for(state, seat));
+    if let Err(why) = may_ask(state, seat) {
+        let _ = tx.send(told(state, seat, Err(why)));
         return;
     }
     let now = state_stamp(state);
@@ -276,24 +279,80 @@ pub fn request(
     }
 }
 
-/// The hint for `seat` in `state`.
-pub fn hint_for(state: &GameState, seat: usize) -> ServerMsg {
-    let none = |note: &str| ServerMsg::Hint { label: None, card: None, note: note.to_string() };
-    let Some(factory) = HINT_BOT.get() else { return none("hints are off on this server") };
-    if state.is_game_over() {
-        return none("the game is over");
+/// The hint for `seat` once it is there: from the job for this position, started now if
+/// there is none. Nobody is told.
+pub(super) fn quietly(
+    jobs: &mut [Option<HintJob>],
+    state: &GameState,
+    seat: usize,
+    seat_tx: &[Option<std::sync::mpsc::Sender<ServerMsg>>],
+) -> Result<Advice, &'static str> {
+    may_ask(state, seat)?;
+    let tx = seat_tx.get(seat).and_then(Option::as_ref).ok_or("nobody is there")?;
+    let now = state_stamp(state);
+    if jobs[seat].as_ref().is_none_or(|job| job.stamp != now) {
+        if let Some(old) = jobs[seat].take() {
+            old.cancel();
+        }
+        jobs[seat] = Some(spawn_job(state, seat, tx.clone(), false));
     }
-    if to_act(state) != seat {
-        return none("it isn't your move");
+    Ok(Advice(jobs[seat].as_ref().expect("there is one").shared.clone()))
+}
+
+/// A hint that may not be there yet.
+pub(super) struct Advice(std::sync::Arc<Shared>);
+
+impl Advice {
+    /// The move it names, when it is there; `None` if there is none, or it isn't wanted
+    /// any more.
+    pub(super) fn wait(&self, stop: &std::sync::atomic::AtomicBool) -> Option<GameAction> {
+        loop {
+            // A search that came to grief has let go of it: the seat's job and this are
+            // left. Looked at first, since one that is done has too.
+            let searched = std::sync::Arc::strong_count(&self.0) > 2;
+            {
+                let state = self.0.state.lock().unwrap();
+                if state.done.is_some() {
+                    return state.pick.clone();
+                }
+            }
+            let gone = [stop, &self.0.cancel].iter().any(|flag| flag.load(std::sync::atomic::Ordering::Relaxed));
+            if gone || !searched {
+                return None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
-    let mut bot = factory(state);
-    match bot.next_action(state, seat) {
-        Some(action) => ServerMsg::Hint {
-            label: Some(imperative(&super::undo::action_label(state, &action))),
-            card: action_card(&action),
-            note: String::new(),
-        },
-        None => none("the bot has nothing to suggest"),
+}
+
+/// Whether `seat` can be told a move now, or why not.
+fn may_ask(state: &GameState, seat: usize) -> Result<(), &'static str> {
+    if !hints_enabled() {
+        Err("hints are off on this server")
+    } else if state.is_game_over() {
+        Err("the game is over")
+    } else if to_act(state) != seat || seat >= state.players.len() {
+        Err("it isn't your move")
+    } else {
+        Ok(())
+    }
+}
+
+/// What the hint bot would do for `seat` in `state`.
+fn move_for(state: &GameState, seat: usize) -> Result<Option<GameAction>, &'static str> {
+    may_ask(state, seat)?;
+    let factory = HINT_BOT.get().ok_or("hints are off on this server")?;
+    Ok(factory(state).next_action(state, seat))
+}
+
+/// That as it is sent.
+fn told(state: &GameState, seat: usize, pick: Result<Option<&GameAction>, &str>) -> ServerMsg {
+    match pick {
+        Ok(Some(action)) => {
+            ServerMsg::Hint { label: Some(super::say::say(state, seat, action)), card: action_card(action), note: String::new() }
+        }
+        Ok(None) => ServerMsg::Hint { label: None, card: None, note: "the bot has nothing to suggest".into() },
+        Err(why) => ServerMsg::Hint { label: None, card: None, note: why.into() },
     }
 }
 

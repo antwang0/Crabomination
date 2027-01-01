@@ -30,6 +30,7 @@ pub mod gamepad;
 pub mod gizmos;
 pub mod glow;
 pub mod graveyard_casts;
+pub mod compare;
 pub mod hint_button;
 pub mod hover_tip;
 pub mod frame_pacing;

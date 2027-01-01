@@ -40,6 +40,7 @@ pub mod crossplay;
 pub mod cube;
 pub mod daily;
 pub mod decklist;
+pub mod deck_around;
 pub mod deck_helper;
 pub mod deck_value;
 pub mod deck_odds;

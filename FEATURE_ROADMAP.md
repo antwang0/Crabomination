@@ -921,6 +921,9 @@ Each a small targeted feature; sweep batch by batch.
 - ✅ **Better cards for a deck** — a swap at a time, by the deck net for a limited
   deck of the sets it knows and by how bots do (`crabomination::deck_upgrade`) for
   Commander and 60 cards.
+- ✅ **A deck around a card** — a commander's hundred at a bracket, or sixty for a pool, by what people play together
+  (`crabomination::deck_around`).
+- ✅ **Deck versions** — every save, what it changed and how it has done, and the way back (`deck_versions.rs`).
 - ✅ **Which art a card has** — any of its printings', from the deck builder
   (`crabomination_art::choose`; not in a browser).
 - ✅ **Scryfall-like card search** in the deck builder (`deck_builder/query.rs`):

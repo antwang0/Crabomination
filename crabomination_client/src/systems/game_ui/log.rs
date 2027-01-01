@@ -577,12 +577,13 @@ pub struct LogRow(pub u64);
 /// under it. `ComputedNode::size` is in physical px: read as logical, the
 /// log sat 45 % of the panel's height too low on a 1.45x display.
 ///
-/// The recap of the others' turns goes between the two (`systems::recap`).
+/// The recap of the others' turns (`systems::recap`) or your best moves
+/// (`systems::compare`) go between the two.
 pub fn position_log_below_opponents(
     panel_q: Query<&bevy::ui::ComputedNode, With<OpponentStatusPanel>>,
     mut recap_q: Query<
         (&bevy::ui::ComputedNode, &mut Node),
-        (With<crate::systems::recap::RecapPanel>, Without<GameLogOuterPanel>, Without<GameLogStub>, Without<crate::lesson::panel::LessonPanel>),
+        (With<crate::systems::recap::OverTheLog>, Without<GameLogOuterPanel>, Without<GameLogStub>, Without<crate::lesson::panel::LessonPanel>),
     >,
     mut log_q: Query<
         &mut Node,
@@ -597,7 +598,7 @@ pub fn position_log_below_opponents(
     // Panel sits at top:10; place the log (or its stub) 8px below its
     // bottom edge.
     let mut top = 10.0 + panel_h + 8.0;
-    if let Ok((recap, mut node)) = recap_q.single_mut() {
+    for (recap, mut node) in &mut recap_q {
         if node.top != Val::Px(top) {
             node.top = Val::Px(top);
         }

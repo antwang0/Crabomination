@@ -23,6 +23,7 @@ use crabomination::format::CommanderKind;
 
 use crate::deck_builder::ToBuild;
 use crate::deck_import::{ImportReport, import_deck};
+use crate::deck_versions::{self, VERSIONS};
 use crate::deck_tile::{DeckFace, colors_of, deck_tile};
 use crate::menu::{AppState, ImportedDeck, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode};
 use crate::theme::{
@@ -88,27 +89,38 @@ fn led_by(deck: &crabomination::decklist::DecklistParse) -> String {
 }
 
 /// Where decks are kept, `<config>/crabomination/decks`, or cubes
-/// (`crate::cubes`), in the same way.
+/// (`crate::cubes`) and the versions of a deck (`crate::deck_versions`), in the same way:
+/// a folder, and what its files end in.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) struct Shelf(std::path::PathBuf);
+pub(crate) struct Shelf(std::path::PathBuf, &'static str);
 
 const DECKS: &str = "decks";
+
+#[cfg(not(target_arch = "wasm32"))]
+fn ending(what: &str) -> &'static str {
+    if what == VERSIONS { "json" } else { "txt" }
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Shelf {
     #[cfg(not(test))]
     pub(crate) fn open(what: &str) -> Option<Shelf> {
-        Some(Shelf(dirs::config_dir()?.join("crabomination").join(what)))
+        Some(Shelf(dirs::config_dir()?.join("crabomination").join(what), ending(what)))
     }
 
     /// The real one is the player's.
     #[cfg(test)]
     pub(crate) fn open(what: &str) -> Option<Shelf> {
-        Some(Shelf(std::env::temp_dir().join(format!("crab-{what}-{}", std::process::id()))))
+        Some(Shelf(std::env::temp_dir().join(format!("crab-{what}-{}", std::process::id())), ending(what)))
     }
 
     fn file(&self, name: &str) -> std::path::PathBuf {
-        self.0.join(format!("{name}.txt"))
+        self.0.join(format!("{name}.{}", self.1))
+    }
+
+    /// What is kept under this name.
+    pub(crate) fn get(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.file(name)).ok()
     }
 
     /// Every deck, in no order.
@@ -117,7 +129,7 @@ impl Shelf {
         entries
             .flatten()
             .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "txt"))
+            .filter(|p| p.extension().is_some_and(|x| x == self.1))
             .filter_map(|path| {
                 let name = path.file_stem()?.to_str()?.to_string();
                 let text = std::fs::read_to_string(&path).ok()?;
@@ -130,12 +142,12 @@ impl Shelf {
     /// a list.
     pub(crate) fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.0)?;
-        let part = self.0.join(format!("{name}.txt.part"));
+        let part = self.0.join(format!("{name}.{}.part", self.1));
         std::fs::write(&part, text)?;
         std::fs::rename(&part, self.file(name))
     }
 
-    fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
+    pub(crate) fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
         std::fs::rename(self.file(from), self.file(to))
     }
 
@@ -164,7 +176,7 @@ impl TestShelf {
 #[cfg(test)]
 impl Drop for TestShelf {
     fn drop(&mut self) {
-        for shelf in [DECKS, crate::cubes::CUBES].into_iter().filter_map(Shelf::open) {
+        for shelf in [DECKS, VERSIONS, crate::cubes::CUBES].into_iter().filter_map(Shelf::open) {
             let _ = std::fs::remove_dir_all(shelf.0);
         }
     }
@@ -178,6 +190,10 @@ pub(crate) struct Shelf(String);
 impl Shelf {
     pub(crate) fn open(what: &str) -> Option<Shelf> {
         Some(Shelf(format!("{what}/")))
+    }
+
+    pub(crate) fn get(&self, name: &str) -> Option<String> {
+        crate::storage::load(&format!("{}{name}", self.0))
     }
 
     pub(crate) fn read(&self) -> Vec<SavedDeck> {
@@ -198,7 +214,7 @@ impl Shelf {
         }
     }
 
-    fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
+    pub(crate) fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
         let from = format!("{}{from}", self.0);
         self.write(to, &crate::storage::load(&from).unwrap_or_default())?;
         crate::storage::remove(&from);
@@ -248,6 +264,7 @@ pub(crate) fn save_new(name: &str, text: &str) -> std::io::Result<String> {
     }
     let name = unused(&file_safe(name), &existing);
     shelf()?.write(&name, text)?;
+    deck_versions::begin(&name, text);
     Ok(name)
 }
 
@@ -283,27 +300,35 @@ pub(crate) fn save_as(name: &str, text: &str, was: Option<&str>) -> Result<Strin
     if taken(&name, &others) {
         return Err(format!("You have another deck called \"{name}\"."));
     }
+    let before = was.and_then(find);
     let save = || {
         let shelf = shelf()?;
         // Renamed first: on a disk that can't tell "burn" from "Burn",
         // removing the old one afterwards would remove the new one.
-        if let Some(was) = was.filter(|was| *was != name && find(was).is_some()) {
-            shelf.rename(was, &name)?;
+        if let Some(before) = before.as_ref().filter(|before| before.name != name) {
+            shelf.rename(&before.name, &name)?;
+            deck_versions::rename(&before.name, &name);
         }
         shelf.write(&name, text)
     };
     save().map_err(|e| format!("Can't save it: {e}."))?;
+    match before {
+        Some(before) => deck_versions::add(&name, &before.text, text),
+        None => deck_versions::begin(&name, text),
+    }
     Ok(name)
 }
 
-/// Delete a saved deck.
+/// Delete a saved deck, and its versions.
 pub(crate) fn delete(deck: &SavedDeck) -> std::io::Result<()> {
-    shelf()?.remove(&deck.name)
+    shelf()?.remove(&deck.name)?;
+    deck_versions::remove(&deck.name);
+    Ok(())
 }
 
 /// The cards a list names, each with the board it is on, in a fixed order —
 /// two lists with the same key are the same deck however they were written.
-fn card_key(text: &str) -> Vec<(usize, &'static str)> {
+pub(crate) fn card_key(text: &str) -> Vec<(usize, &'static str)> {
     let parsed = crabomination::decklist::parse_decklist(text);
     let mut key: Vec<(usize, &'static str)> = [&parsed.commanders, &parsed.main, &parsed.sideboard]
         .into_iter()
@@ -390,6 +415,10 @@ pub(crate) struct PlayDeckRow(usize);
 /// Opens the deck in the deck builder.
 #[derive(Component)]
 pub(crate) struct EditDeckButton(usize);
+
+/// Opens it there on its versions.
+#[derive(Component)]
+pub(crate) struct DeckVersionsButton(usize);
 
 #[derive(Component)]
 pub(crate) struct NewDeckButton;
@@ -552,8 +581,8 @@ fn panel_button(
     ));
 }
 
-/// A deck's tile, to press and play, with an Edit under it and a Delete that
-/// asks once.
+/// A deck's tile, to press and play, with an Edit under it, its Versions, and a
+/// Delete that asks once.
 fn saved_tile(l: &mut ChildSpawnerCommands, f: &UiFonts, i: usize, listed: &ListedDeck, confirming: bool) {
     l.spawn(Node { width: Val::Px(TILE), flex_shrink: 0.0, ..column(4.0) }).with_children(|cell| {
         let name = &listed.deck.name;
@@ -565,7 +594,7 @@ fn saved_tile(l: &mut ChildSpawnerCommands, f: &UiFonts, i: usize, listed: &List
             None => name.clone(),
         }));
         cell.spawn(row(4.0)).with_children(|r| {
-            let mut side = |label: &str, bg: Color, marker: EditOrDelete| {
+            let mut side = |label: &str, bg: Color, marker: Side| {
                 let mut button = r.spawn((
                     Button,
                     Node {
@@ -581,19 +610,22 @@ fn saved_tile(l: &mut ChildSpawnerCommands, f: &UiFonts, i: usize, listed: &List
                     children![text(f, label, 12.0, theme::TEXT_PRIMARY)],
                 ));
                 match marker {
-                    EditOrDelete::Edit => button.insert(EditDeckButton(i)),
-                    EditOrDelete::Delete => button.insert(DeleteDeckButton(i)),
+                    Side::Edit => button.insert(EditDeckButton(i)),
+                    Side::Versions => button.insert(DeckVersionsButton(i)),
+                    Side::Delete => button.insert(DeleteDeckButton(i)),
                 };
             };
-            side("Edit", BUTTON_NEUTRAL_BG, EditOrDelete::Edit);
+            side("Edit", BUTTON_NEUTRAL_BG, Side::Edit);
+            side("Versions", BUTTON_NEUTRAL_BG, Side::Versions);
             let (label, bg) = if confirming { ("Delete?", BUTTON_DANGER_BG) } else { ("Delete", BUTTON_NEUTRAL_BG) };
-            side(label, bg, EditOrDelete::Delete);
+            side(label, bg, Side::Delete);
         });
     });
 }
 
-enum EditOrDelete {
+enum Side {
     Edit,
+    Versions,
     Delete,
 }
 
@@ -614,6 +646,7 @@ pub(crate) fn handle_saved_decks(
     mut keys: MessageReader<KeyboardInput>,
     play_q: Query<(&Interaction, &PlayDeckRow), Changed<Interaction>>,
     edit_q: Query<(&Interaction, &EditDeckButton), Changed<Interaction>>,
+    versions_q: Query<(&Interaction, &DeckVersionsButton), Changed<Interaction>>,
     new_q: Query<&Interaction, (Changed<Interaction>, With<NewDeckButton>)>,
     delete_q: Query<(&Interaction, &DeleteDeckButton), Changed<Interaction>>,
     close_q: Query<&Interaction, (Changed<Interaction>, With<CloseDecksButton>)>,
@@ -644,6 +677,13 @@ pub(crate) fn handle_saved_decks(
     }
     if new_q.iter().any(|i| *i == Interaction::Pressed) {
         *build = ToBuild::New;
+        next_state.set(AppState::DeckBuilder);
+        return;
+    }
+    if let Some((_, DeckVersionsButton(i))) = versions_q.iter().find(|(i, _)| **i == Interaction::Pressed)
+        && let Some(listed) = panel.decks.get(*i)
+    {
+        *build = ToBuild::Versions(listed.deck.clone());
         next_state.set(AppState::DeckBuilder);
         return;
     }

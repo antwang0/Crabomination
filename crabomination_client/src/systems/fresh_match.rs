@@ -67,6 +67,7 @@ pub fn forget_match(world: &mut World) {
         fresh::<systems::decision_ui::AutoOptionalAnswers>,
         fresh::<systems::decision_ui::TriggerOrders>,
         fresh::<systems::hint_button::SuggestedMove>,
+        fresh::<systems::compare::Moves>,
         fresh::<systems::takeback::RewindHold>,
         fresh::<systems::takeback::RewindSnap>,
         // What was open.

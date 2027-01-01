@@ -98,7 +98,8 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// [`ServerMsg::PutAside`], [`ClientMsg::TakeUp`]), and so can a table where
 /// something goes on: not while someone at the
 /// table has an older client, which couldn't agree to it. Likewise for a game
-/// that moves to another player's computer when its host leaves ([`HandOver`]).
+/// that moves to another player's computer when its host leaves ([`HandOver`]). The
+/// moves a player has beside each other ([`ClientMsg::CompareOptions`]).
 pub const PROTOCOL: u32 = 13;
 
 /// The oldest protocol this build can still play with. Raise it to
@@ -279,6 +280,9 @@ pub enum ClientMsg {
     /// "What would the bot do?" — answered with [`ServerMsg::Hint`] while
     /// the sender is the one to act (`server::hint`).
     RequestHint,
+    /// "What could I do?" — the best moves the seat has, answered with
+    /// [`ServerMsg::Options`], under the same terms as a hint.
+    CompareOptions,
     /// In-match chat: relayed to every seat and spectator as
     /// [`ServerMsg::Chat`] stamped with the sender's seat + display name.
     /// The server sanitizes (trims, strips control characters, clamps
@@ -1213,6 +1217,27 @@ pub enum ServerMsg {
         done: u32,
         budget: u32,
     },
+    /// The answer to [`ClientMsg::CompareOptions`]: the best moves there are, the best
+    /// first. They come a few times over as more is known, the last with `done`; none
+    /// of them, and why in `note`, when there is nothing to compare.
+    Options { options: Vec<OptionView>, done: bool, note: String },
+}
+
+/// One of the moves a player has ([`ServerMsg::Options`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OptionView {
+    /// "cast Shock on Old Tobias".
+    pub label: String,
+    /// The card it is about.
+    pub card: Option<CardId>,
+    /// The chance to win after it.
+    pub win: f32,
+    /// As good as the best, for all that can be told.
+    pub close: bool,
+    /// What the hint says to do.
+    pub hint: bool,
+    /// What the others most likely do then, a line each.
+    pub then: Vec<String>,
 }
 
 impl ServerMsg {
@@ -1233,7 +1258,7 @@ impl ServerMsg {
             | ServerMsg::Deals { .. }
             | ServerMsg::Around { .. }
             | ServerMsg::Invited { .. } => 12,
-            ServerMsg::AsideAsked { .. } | ServerMsg::PutAside { .. } | ServerMsg::HandOver { .. } => 13,
+            ServerMsg::AsideAsked { .. } | ServerMsg::PutAside { .. } | ServerMsg::HandOver { .. } | ServerMsg::Options { .. } => 13,
             _ => 0,
         }
     }

@@ -151,6 +151,21 @@ static LISTS: LazyLock<Lists> = LazyLock::new(|| {
     Lists { cards: cards.collect(), combos }
 });
 
+/// Whether the card is a Game Changer.
+pub(crate) fn is_changer(name: &str) -> bool {
+    LISTS.cards.get(name).is_some_and(|kind| matches!(kind, Listed::GameChanger | Listed::FastMana))
+}
+
+/// Every Game Changer.
+pub(crate) fn changers() -> impl Iterator<Item = &'static str> {
+    LISTS.cards.keys().copied().filter(|name| is_changer(name))
+}
+
+/// What the card makes a two-card combo with.
+pub(crate) fn makes_combos_with(name: &str) -> &'static [&'static str] {
+    LISTS.combos.get(name).map_or(&[], Vec::as_slice)
+}
+
 /// The bracket of a deck with the cards of these `names`, its commanders among
 /// them.
 pub fn check<'a>(names: impl IntoIterator<Item = &'a str>) -> Verdict {

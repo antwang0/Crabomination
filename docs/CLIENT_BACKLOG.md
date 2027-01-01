@@ -531,6 +531,27 @@ stand-in.
 - 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
 
+## Options, a deck around a card, deck versions (2027-01-01) — shipped, with residuals
+
+"Do 5, 8, 9", of twelve ideas. Still protocol 13, which no release speaks yet.
+
+1. **Compare my options** ✅ (`server/options.rs`, `server/say.rs`, client `systems/compare.rs`): a second press of Hint
+   asks for it. Each of the best three plays has a win chance from many deals of what can't be seen, and what the others
+   did most often after it. `ClientMsg::CompareOptions` is answered by `ServerMsg::Options`, more than once as it goes on
+   thinking. A play the numbers can't tell from the first says so (`OptionView::close`).
+2. **A deck around a card** ✅ (`crabomination/src/deck_around.rs`, client `deck_builder/around.rs`): out of the 6,375
+   Commander lists in `pod::target_decks`, those most like the card's own. For Commander and its kin at a bracket, and for
+   sixty cards of any pool. Measured in ML_NOTES, "A deck around a card".
+3. **Deck versions** ✅ (client `deck_versions.rs`, `deck_builder/versions.rs`): every save is kept beside the deck. A game in
+   the history knows its deck's cards (`MatchRecord::list`), so a version keeps its matches through a new name or a way
+   back; the bots' test of a deck is kept with its version too.
+
+Open:
+- Matches from before have no list, and count for no version.
+- A version of an online deck is told by the deck's name at the table: one sent from elsewhere under the name of a saved
+  deck counts for that one.
+- The sixty-card decks come from Commander lists, and know nothing of the tournament decks of a format.
+
 ## Eleven more, and nothing locked (2027-01-01) — shipped, with residuals
 
 "Do all except for achievements, I don't want anything blocked by unlocks." Still protocol 13, which no release speaks yet.

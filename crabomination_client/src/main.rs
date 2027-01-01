@@ -42,6 +42,7 @@ mod deck_import;
 mod deck_link;
 mod deck_picker;
 mod deck_tile;
+mod deck_versions;
 mod game;
 mod handover;
 mod house;
@@ -284,6 +285,7 @@ fn main() {
     let keybinds = keybinds::Keybinds::from_overrides(&cfg.keybinds);
     // A local match answers a Hint with the local pilot's own pick.
     crabomination::server::hint::set_hint_bot(menu::hint_bot);
+    crabomination::server::options::set_player(menu::weigher);
     let initial_stops = systems::phase_bar::StopConfig {
         my: gameplay.stops_my.clone(),
         opp: gameplay.stops_opp.clone(),
@@ -848,7 +850,11 @@ fn main() {
                 update_opponent_stats_rows,
                 update_opponent_panel_tint,
                 (systems::recap::toggle_recap, systems::recap::sync_recap).chain().after(systems::recap::follow_the_others),
-                (crate::systems::game_ui::fit_opponent_panel, position_log_below_opponents, fit_log_height, crate::systems::game_ui::toggle_game_log),
+                (
+                    crate::systems::game_ui::fit_opponent_panel,
+                    (position_log_below_opponents, fit_log_height).chain(),
+                    crate::systems::game_ui::toggle_game_log,
+                ),
                 update_hint,
                 update_phase_chart,
                 (press_log_buttons, draw_log_bar, draw_log).chain(),
@@ -1191,6 +1197,7 @@ fn main() {
         .init_resource::<systems::log_links::BoardPing>()
         .init_resource::<systems::log_links::LogFocus>()
         .init_resource::<systems::hint_button::SuggestedMove>()
+        .init_resource::<systems::compare::Moves>()
         .init_resource::<systems::win_swings::WinSwings>()
         .init_resource::<systems::modal_keys::ModalFocus>()
         .add_systems(Update, keybinds::update_key_labels)
@@ -1223,14 +1230,14 @@ fn main() {
             Update,
             (systems::intro::show_intro_once, systems::intro::close_intro).run_if(in_state(AppState::InGame)),
         )
-        // One-line tips on HUD chips and in the menu's History
-        // (`systems::hover_tip`); none outlives its screen. Holding J hides a decision prompt to show the board; a
-        // prompt names the card that asks.
+        // One-line tips on HUD chips, in the menu's History and in the deck builder
+        // (`systems::hover_tip`); none outlives its screen. Holding J hides a decision
+        // prompt to show the board; a prompt names the card that asks.
         .add_systems(
             Update,
             (
                 systems::hover_tip::show_hover_tips.run_if(|state: Res<State<AppState>>| {
-                    matches!(state.get(), AppState::InGame | AppState::Menu)
+                    matches!(state.get(), AppState::InGame | AppState::Menu | AppState::DeckBuilder)
                 }),
                 (
                     systems::modal_keys::peek_under_decision_modals,
@@ -1249,8 +1256,10 @@ fn main() {
                 systems::log_links::scroll_log_to_focus,
                 systems::log_links::fade_log_row_flash,
                 systems::thinking::sync_thinking_chip,
+                systems::compare::ask_for_moves,
                 systems::hint_button::request_hint,
                 systems::hint_button::sync_hint_banner,
+                systems::compare::sync_moves,
             )
                 .chain()
                 .run_if(in_state(AppState::InGame)),

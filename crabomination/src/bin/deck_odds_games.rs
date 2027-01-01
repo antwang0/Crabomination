@@ -24,6 +24,16 @@
 //! plays such decks against the same after that many
 //! [`crabomination::deck_upgrade`]s, and writes nothing: it says how many games
 //! the upgraded ones won, and how many the model gave them.
+//!
+//! ```text
+//! deck_odds_games --around 3 --games 400 --seed 1
+//! deck_odds_games --around 3 --show "Krenko, Mob Boss"
+//! ```
+//!
+//! does as much for the decks of [`crabomination::deck_around`] at that bracket:
+//! each is around a commander of a stock deck, and meets three stock decks in
+//! the same pods that the stock one does. `--show` prints one instead, and
+//! `--claims` only says what the model gives them, which takes no games.
 
 use std::io::Write;
 use std::sync::Mutex;
@@ -31,9 +41,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use crabomination::card::CardType;
 use crabomination::cube::{CardFactory, card_def, cube_deck, random_color_pair};
+use crabomination::deck_around::{self, Game, Wish};
 use crabomination::deck_odds;
 use crabomination::deck_upgrade::best_upgrade;
 use crabomination::draft::{DraftPod, DraftPool, PickAction, basic_land_factory, bot_pick};
+use crabomination::format::{CardPool, CommanderKind};
 use crabomination::fra_mode::SealedSet;
 use crabomination::fxhash::HashMap;
 use crabomination::mana::{Color, ColorSet};
@@ -289,6 +301,84 @@ fn pod_won(ours: &Deck, others: &[Deck], seat: usize, seed: u64) -> Option<bool>
     game.winner.map(|winner| winner == seat)
 }
 
+/// The deck around `make` at `bracket`.
+fn around(make: CardFactory, bracket: u8, luck: u64) -> Result<Deck, String> {
+    let game = Game::Command(CommanderKind::Commander, bracket);
+    let made = deck_around::build(Wish { around: make, game, beyond: true, luck })?;
+    Ok(Deck { commanders: made.commanders, main: made.main })
+}
+
+/// Print the deck around a card: for `pool` if there is one, else a commander's.
+fn show(name: &str, bracket: u8, pool: Option<String>, luck: u64) {
+    let make = crabomination::catalog::factory_by_name(name).expect("--show the name of a card");
+    let game = match pool {
+        Some(pool) => Game::Sixty(CardPool::named(&pool).expect("--pool Modern")),
+        None => Game::Command(CommanderKind::Commander, bracket),
+    };
+    let made = match deck_around::build(Wish { around: make, game, beyond: true, luck }) {
+        Ok(made) => made,
+        Err(why) => return println!("{why}"),
+    };
+    println!("{name}, led by {:?}: {:?}", made.commanders.iter().map(|f| card_def(*f).name).collect::<Vec<_>>(), deck_around::made_of(&made));
+    let mut counts: Vec<(u32, &str, usize)> = Vec::new();
+    for def in made.main.iter().map(|f| card_def(*f)) {
+        let mana = if def.is_land() { 99 } else { def.cost.cmc() };
+        match counts.iter_mut().find(|(_, name, _)| *name == def.name) {
+            Some((.., n)) => *n += 1,
+            None => counts.push((mana, def.name, 1)),
+        }
+    }
+    counts.sort_unstable();
+    println!("{}", counts.iter().map(|(_, name, n)| if *n == 1 { name.to_string() } else { format!("{n} {name}") }).collect::<Vec<_>>().join(", "));
+}
+
+fn pod_deck_score(deck: &Deck) -> f32 {
+    let defs = |cards: &[CardFactory]| cards.iter().map(|f| card_def(*f)).collect::<Vec<_>>();
+    deck_odds::pod_score(defs(&deck.commanders), defs(&deck.main))
+}
+
+/// The decks that are built around the stock decks' commanders, in their seats: how often
+/// each of the two wins, unless only the model's `claims` are wanted.
+fn try_around(cards: &Cards, stock: &[crabomination::pod::PodDeck], bracket: u8, (games, claims): (u32, bool), seed: u64, threads: u32) {
+    let next = AtomicU32::new(0);
+    // Games, those won by the stock deck and the one built, and the wins each was given.
+    let sum = Mutex::new([0f64; 5]);
+    let play = || {
+        loop {
+            let game = next.fetch_add(1, Ordering::Relaxed);
+            if game >= games {
+                break;
+            }
+            let own = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ u64::from(game).wrapping_mul(0xD1B5_4A32_D192_ED03);
+            let mut rng = StdRng::seed_from_u64(own);
+            let d = stock[rng.random_range(0..stock.len())];
+            let was = Deck { commanders: d.commanders.to_vec(), main: d.main.to_vec() };
+            let Ok(ours) = around(d.commanders[0], bracket, 0) else { continue };
+            let others: Vec<Deck> = (0..3).map(|_| commander_deck(cards, stock, &mut rng)).collect();
+            let (seat, played) = (rng.random_range(0..4usize), rng.random());
+            let table: Vec<f32> = others.iter().map(pod_deck_score).collect();
+            let given = |deck: &Deck| f64::from(deck_odds::odds(&[&[pod_deck_score(deck)], &table[..]].concat())[0]);
+            let won = |deck: &Deck| if claims { Some(false) } else { pod_won(deck, &others, seat, played) };
+            if let Some((stock, built)) = won(&was).zip(won(&ours)) {
+                let row = [1.0, f64::from(stock), f64::from(built), given(&was), given(&ours)];
+                let mut sum = sum.lock().expect("no worker panics");
+                sum.iter_mut().zip(row).for_each(|(all, this)| *all += this);
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            std::thread::Builder::new().stack_size(32 << 20).spawn_scoped(scope, play).expect("a thread");
+        }
+    });
+    let [n, rest @ ..] = sum.into_inner().expect("no worker panics");
+    let [was, is, given_was, given_is] = rest.map(|wins| 100.0 * wins / n.max(1.0));
+    if !claims {
+        println!("bracket {bracket}: {n} games, the stock deck won {was:.1} % and the one built {is:.1} %");
+    }
+    println!("bracket {bracket}: in {n} pods the model gave them {given_was:.1} % and {given_is:.1} %");
+}
+
 /// Decks against themselves after `times` upgrades. In a pod both meet the same
 /// others, a game each; in a duel they meet each other.
 fn try_upgrades(cards: &Cards, stock: &[crabomination::pod::PodDeck], pods: bool, times: u32, games: u32, seed: u64, threads: u32) {
@@ -312,10 +402,9 @@ fn try_upgrades(cards: &Cards, stock: &[crabomination::pod::PodDeck], pods: bool
                 let swaps: Vec<_> = was.iter().zip(&is).filter(|(a, b)| a != b).collect();
                 println!("{lead:?} {was:?}\n  {swaps:?}");
             }
-            let defs = |deck: &[CardFactory]| deck.iter().map(|f| card_def(*f)).collect::<Vec<_>>();
             let score = |deck: &Deck| match pods {
-                true => deck_odds::pod_score(defs(&deck.commanders), defs(&deck.main)),
-                false => deck_odds::duel_score(defs(&deck.main)),
+                true => pod_deck_score(deck),
+                false => deck_odds::duel_score(deck.main.iter().map(|f| card_def(*f))),
             };
             let (seat, played) = (rng.random_range(0..if pods { 4 } else { 2usize }), rng.random());
             let row = if pods {
@@ -352,14 +441,21 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
     let number = |name: &str, or: u32| arg(name).map_or(or, |v| v.parse().unwrap_or_else(|_| panic!("{name} wants a number")));
+    if let Some(name) = arg("--show") {
+        return show(&name, number("--around", 3) as u8, arg("--pool"), u64::from(number("--luck", 0)));
+    }
+    let (games, seed) = (number("--games", 1000), u64::from(number("--seed", 1)));
+    let threads = number("--threads", std::thread::available_parallelism().map_or(1, |n| n.get() as u32));
+    if arg("--around").is_some() {
+        let games = (games, args.iter().any(|a| a == "--claims"));
+        return try_around(&Cards::new(), &target_decks(), number("--around", 3) as u8, games, seed, threads);
+    }
     let kind = arg("--kind").expect("--kind pod|duel");
     let pods = match kind.as_str() {
         "pod" => true,
         "duel" => false,
         _ => panic!("--kind pod|duel"),
     };
-    let (games, seed) = (number("--games", 1000), u64::from(number("--seed", 1)));
-    let threads = number("--threads", std::thread::available_parallelism().map_or(1, |n| n.get() as u32));
     let cards = Cards::new();
     if let Some(times) = arg("--upgrades") {
         let times = times.parse().expect("--upgrades wants a number");

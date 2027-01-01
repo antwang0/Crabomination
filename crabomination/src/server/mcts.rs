@@ -1855,6 +1855,10 @@ pub struct SearchProgress {
 /// cancelled or the position moved on).
 pub type ProgressFn = Box<dyn FnMut(&SearchProgress) -> bool>;
 
+/// Sees what is done in a game that is played on ([`MctsBot::chance_in`]): who did
+/// what, and the game it was done in.
+pub(crate) type Watch<'a> = &'a mut dyn FnMut(&GameState, usize, &GameAction);
+
 thread_local! {
     /// The running search's observer on this (the coordinating) thread.
     /// Root-parallel workers never report; the coordinator does, between
@@ -2090,23 +2094,32 @@ impl MctsBot {
         )
     }
 
+    /// What it values a position by.
+    pub(crate) fn weights(&self) -> EvalWeights {
+        self.cfg.weights
+    }
+
     /// `seat`'s chances after `action`, by playing on once for each of `deals`: each
     /// of them another deal of what the seat doesn't see, and the same one for every
     /// action that is asked about. `None`: it can't be done.
     pub fn chance_after(&self, state: &GameState, seat: usize, action: &GameAction, deals: std::ops::Range<u64>) -> Option<f64> {
         let (mut sum, mut played) = (0.0, 0u32);
         for deal in deals {
-            let _pinned = PinnedStreams::install(deal);
-            let mut g = state.clone();
-            self.determinise(&mut g, seat, &mut StdRng::seed_from_u64(deal));
-            g.rng.reseed(deal);
-            if g.perform_action(action.clone()).is_err() {
-                return None;
-            }
-            sum += self.rollout(g, seat);
+            sum += self.chance_in(state, seat, action, deal, None)?;
             played += 1;
         }
         (played > 0).then(|| sum / f64::from(played))
+    }
+
+    /// [`chance_after`](Self::chance_after) in one deal. `watch` sees what everybody
+    /// does from there on, and what it was done to.
+    pub(crate) fn chance_in(&self, state: &GameState, seat: usize, action: &GameAction, deal: u64, watch: Option<Watch>) -> Option<f64> {
+        let _pinned = PinnedStreams::install(deal);
+        let mut g = state.clone();
+        self.determinise(&mut g, seat, &mut StdRng::seed_from_u64(deal));
+        g.rng.reseed(deal);
+        self.take_arm(&mut g, seat, action)?;
+        Some(self.rollout_watched(g, seat, None, watch))
     }
 
     /// Play `g` forward to the horizon and score it.
@@ -2116,7 +2129,11 @@ impl MctsBot {
 
     /// [`rollout`](Self::rollout), with `seat` casting no spell while the
     /// turn number is `hold` (the hold arm, [`MctsConfig::menu_hold_arm`]).
-    fn rollout_holding(&self, mut g: GameState, seat: usize, hold: Option<u32>) -> f64 {
+    fn rollout_holding(&self, g: GameState, seat: usize, hold: Option<u32>) -> f64 {
+        self.rollout_watched(g, seat, hold, None)
+    }
+
+    fn rollout_watched(&self, mut g: GameState, seat: usize, hold: Option<u32>, mut watch: Option<Watch>) -> f64 {
         timing::count(&timing::ROLLOUTS, 1);
         {
             let _t = timing::lap(&timing::DET_NS);
@@ -2236,6 +2253,9 @@ impl MctsBot {
                 // which is the condition the trait names for adopting.
                 let Some(step) = p.next_action_settled(&g, s) else { continue };
                 actions += 1;
+                if let Some(watch) = watch.as_mut() {
+                    watch(&g, s, &step.action);
+                }
                 let ok = match step.settled {
                     Some(next) => {
                         timing::count(&timing::SIM_SETTLED, 1);
@@ -3603,6 +3623,17 @@ impl MctsBot {
     fn arm_rollout(&self, state: &GameState, seat: usize, arm: &GameAction, hold: bool) -> Option<f64> {
         let mut g = state.clone();
         self.determinise(&mut g, seat, &mut draw_rng());
+        self.take_arm(&mut g, seat, arm)?;
+        if rollout_log() {
+            eprintln!("arm-rollout {arm:?}{}", if hold { " (hold)" } else { "" });
+        }
+        Some(self.rollout_holding(g, seat, hold.then_some(state.turn_number)))
+    }
+
+    /// Do `arm` in `g`, whose hidden zones are dealt, as far as the rollout's fresh
+    /// bots can go on from: they don't know that a declaration has been made, and would
+    /// make another. `None`: it can't be done.
+    fn take_arm(&self, g: &mut GameState, seat: usize, arm: &GameAction) -> Option<()> {
         // A spell or ability played while `seat`'s declaration is still due
         // (`menu_declare_fix`): resolve it first, or the rollout's heuristic
         // declares with it still on the stack and the flash blocker / kill
@@ -3610,7 +3641,7 @@ impl MctsBot {
         let settle = self.cfg.menu_declare_fix
             && !matches!(arm, GameAction::PassPriority)
             && !is_declaration(arm)
-            && declaration_due(&g, seat);
+            && declaration_due(g, seat);
         g.perform_action(arm.clone()).ok()?;
         if is_declaration(arm) {
             let step = g.step;
@@ -3631,10 +3662,7 @@ impl MctsBot {
                 }
             }
         }
-        if rollout_log() {
-            eprintln!("arm-rollout {arm:?}{}", if hold { " (hold)" } else { "" });
-        }
-        Some(self.rollout_holding(g, seat, hold.then_some(state.turn_number)))
+        Some(())
     }
 
     /// The round-51 fetch arms: search a pending `SearchLibrary` instead of

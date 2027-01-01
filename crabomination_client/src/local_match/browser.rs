@@ -187,6 +187,7 @@ fn scope() -> DedicatedWorkerGlobalScope {
 pub(crate) fn play() {
     std::panic::set_hook(Box::new(|panic| web_sys::console::error_1(&panic.to_string().into())));
     crabomination::server::hint::set_hint_bot(crate::menu::hint_bot);
+    crabomination::server::options::set_player(crate::menu::weigher);
     let given = |name: &str| js_sys::Reflect::get(&js_sys::global(), &name.into()).unwrap_or(JsValue::NULL);
     for file in js_sys::Array::from(&given("files")).iter().map(|file| js_sys::Array::from(&file)) {
         if let (Some(path), Ok(bytes)) = (file.get(0).as_string(), file.get(1).dyn_into::<js_sys::Uint8Array>()) {

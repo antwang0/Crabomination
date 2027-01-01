@@ -760,12 +760,13 @@ pub fn poll_net(
     mut rope: ResMut<RopeClock>,
     mut chess: ResMut<ChessClock>,
     // Paired: a system takes at most sixteen parameters.
-    (mut chat, mut pointed, mut showing, mut takeback, mut hint, mut link, mut seen, snapshot): (
+    (mut chat, mut pointed, mut showing, mut takeback, mut hint, mut moves, mut link, mut seen, snapshot): (
         ResMut<ChatInbox>,
         ResMut<crate::systems::pointing::Pointed>,
         ResMut<crate::systems::watching::Showing>,
         ResMut<crate::systems::takeback::Takeback>,
         ResMut<crate::systems::hint_button::SuggestedMove>,
+        ResMut<crate::systems::compare::Moves>,
         ResMut<ServerLink>,
         ResMut<crate::replay::seen::Seen>,
         Option<Res<crate::menu::LatestSnapshot>>,
@@ -901,6 +902,7 @@ pub fn poll_net(
             }
             ServerMsg::UndoPoints(points) => takeback.points = points,
             ServerMsg::Hint { label, card, note } => hint.receive(label, card, note, time.elapsed_secs()),
+            ServerMsg::Options { options, done, note } => moves.receive(options, done, note),
             ServerMsg::HintProgress { label, card, win, runner_up, done, budget } => {
                 hint.progress(&label, card, win, runner_up, done, budget);
             }
@@ -1976,6 +1978,7 @@ pub(crate) fn init_poll_resources(world: &mut World) {
     world.init_resource::<crate::systems::watching::Showing>();
     world.init_resource::<crate::systems::takeback::Takeback>();
     world.init_resource::<crate::systems::hint_button::SuggestedMove>();
+    world.init_resource::<crate::systems::compare::Moves>();
     world.init_resource::<crate::replay::seen::Seen>();
     world.init_resource::<Time>();
     world.init_resource::<crate::game::BlockingState>();

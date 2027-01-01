@@ -5,18 +5,39 @@
 //! The suggestion is the local pilot's own pick — the same search the bots
 //! play — so it takes as long as a bot's move; the banner says it is
 //! thinking meanwhile. It clears when the game moves on or after
-//! [`SHOW_SECS`].
+//! [`SHOW_SECS`]. Asked again while it stands, the best moves are shown beside
+//! each other ([`crate::systems::compare`]).
 
 use bevy::prelude::*;
 use crabomination::card::CardId;
-use crabomination::net::ClientMsg;
+use crabomination::net::{ClientMsg, ClientView};
 
-use crate::net_plugin::{CurrentView, NetOutbox};
+use crate::net_plugin::{CurrentView, NetOutbox, ServerLink};
 use crate::theme::{self, UiFonts};
 use crate::ui_button::{Button, Interaction};
 
 /// How long a suggestion stays up.
 pub const SHOW_SECS: f32 = 10.0;
+
+/// What a position is told from the next by: whatever somebody does changes one of
+/// these.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Position {
+    turn: (u32, usize, crabomination::game::TurnStep),
+    /// The stack, the cards on the table and how many of them are tapped.
+    table: [usize; 3],
+    hands: Vec<usize>,
+    asked: bool,
+}
+
+pub(crate) fn position(cv: &ClientView) -> Position {
+    Position {
+        turn: (cv.turn, cv.priority, cv.step),
+        table: [cv.stack.len(), cv.battlefield.len(), cv.battlefield.iter().filter(|p| p.tapped).count()],
+        hands: cv.players.iter().map(|p| p.hand.len()).collect(),
+        asked: cv.pending_decision.is_some(),
+    }
+}
 
 /// The hint asked for, or the one shown.
 #[derive(Resource, Default)]
@@ -30,7 +51,9 @@ pub struct SuggestedMove {
     pub at: f32,
     /// What the game looked like when it was asked: a suggestion for a
     /// position that has moved on is stale.
-    asked_in: Option<(u32, usize, crabomination::game::TurnStep)>,
+    asked_in: Option<Position>,
+    /// It was pressed again, for the best moves beside each other, which say as much.
+    pub seen: bool,
     /// The card last pinged, so a streamed leader that changes card pings
     /// the new one once.
     pinged: Option<CardId>,
@@ -64,7 +87,13 @@ impl SuggestedMove {
         self.card = card;
     }
 
+    /// Whether there is a move named, for the position `cv` shows.
+    pub fn stands(&self, cv: &ClientView) -> bool {
+        !self.waiting && self.text.starts_with("Suggested") && self.asked_in.as_ref() == Some(&position(cv))
+    }
+
     fn clear(&mut self) {
+        self.seen = false;
         self.waiting = false;
         self.text.clear();
         self.card = None;
@@ -93,7 +122,8 @@ pub fn request_hint(
 ) {
     let key = !text_input.typing() && binds.just_pressed(&keyboard, crate::keybinds::Action::Hint);
     let clicked = button.iter().any(|i| *i == Interaction::Pressed);
-    if !(key || clicked) || hint.waiting {
+    // The second time it is for the moves beside each other.
+    if !(key || clicked) || hint.waiting || std::mem::take(&mut hint.seen) {
         return;
     }
     let (Some(outbox), Some(cv)) = (outbox, view.0.as_ref()) else { return };
@@ -105,7 +135,7 @@ pub fn request_hint(
     hint.waiting = true;
     hint.text = "Thinking about your move…".to_string();
     hint.card = None;
-    hint.asked_in = Some((cv.turn, cv.priority, cv.step));
+    hint.asked_in = Some(position(cv));
 }
 
 /// Show (or clear) the banner, and ping the suggested card while it shows.
@@ -114,6 +144,9 @@ pub fn sync_hint_banner(
     time: Res<Time>,
     view: Res<CurrentView>,
     ui_fonts: Res<UiFonts>,
+    link: Res<ServerLink>,
+    binds: Res<crate::keybinds::Keybinds>,
+    moves: Res<crate::systems::compare::Moves>,
     mut hint: ResMut<SuggestedMove>,
     mut ping: ResMut<crate::systems::log_links::BoardPing>,
     banner: Query<Entity, With<HintBanner>>,
@@ -121,10 +154,13 @@ pub fn sync_hint_banner(
 ) {
     let now = time.elapsed_secs();
     // Stale once the position has moved on, or after a while.
-    let moved_on = view.0.as_ref().zip(hint.asked_in).is_some_and(|(cv, asked)| (cv.turn, cv.priority, cv.step) != asked);
-    if !hint.text.is_empty() && !hint.waiting && (moved_on || now - hint.at > SHOW_SECS) {
+    let moved_on = view.0.as_ref().zip(hint.asked_in.as_ref()).is_some_and(|(cv, asked)| position(cv) != *asked);
+    let told = now - hint.at > SHOW_SECS || moves.is_open();
+    if !hint.text.is_empty() && !hint.waiting && (moved_on || told) {
         hint.clear();
     }
+    let stands = view.0.as_ref().is_some_and(|cv| hint.stands(cv)) && link.speaks(13);
+    let said = if stands { format!("{}   ({} again: your best moves)", hint.text, binds.label(crate::keybinds::Action::Hint)) } else { hint.text.clone() };
     // Ping the suggested card: the answer's, and a streamed leader's each
     // time it changes card.
     if hint.is_changed()
@@ -139,8 +175,8 @@ pub fn sync_hint_banner(
         (true, None) => {}
         (false, Some(_)) => {
             for mut t in &mut text {
-                if t.0 != hint.text {
-                    t.0 = hint.text.clone();
+                if t.0 != said {
+                    t.0.clone_from(&said);
                 }
             }
         }
@@ -177,7 +213,7 @@ pub fn sync_hint_banner(
                     ))
                     .with_children(|chip| {
                         chip.spawn((
-                            Text::new(hint.text.clone()),
+                            Text::new(said.clone()),
                             ui_fonts.tf(14.0),
                             TextColor(theme::ACCENT_GOLD),
                             HintBannerText,
@@ -197,7 +233,7 @@ pub fn spawn_hint_button(p: &mut ChildSpawnerCommands, node: Node, tf: &impl Fn(
         theme::HoverTint::new(theme::BUTTON_NEUTRAL_BG),
         Button,
         HintButton,
-        crate::systems::hover_tip::HoverTip::new("What the bot would do now if it were you"),
+        crate::systems::hover_tip::HoverTip::new("What the bot would do now if it were you. Press it again for your best moves beside each other, and what the others would do then."),
     ))
     .with_children(|b| {
         b.spawn((Text::new(format!("Hint{key}")), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));

@@ -759,22 +759,22 @@ pub fn fit_log_height(
     ui_scale: Res<UiScale>,
     column: Query<&bevy::ui::ComputedNode, With<ControlColumn>>,
     mut log_q: Query<(&mut Node, &mut Visibility), With<GameLogOuterPanel>>,
-    mut recap_q: Query<&mut Node, (With<crate::systems::recap::RecapPanel>, Without<GameLogOuterPanel>)>,
+    mut recap_q: Query<&mut Node, (With<crate::systems::recap::OverTheLog>, Without<GameLogOuterPanel>)>,
 ) {
     let (Ok(window), Ok(column)) = (windows.single(), column.single()) else { return };
     let Ok((mut log, mut seen)) = log_q.single_mut() else { return };
     let Val::Px(top) = log.top else { return };
-    let column = (column.size().y * column.inverse_scale_factor() + 18.0).max(COLUMN_ROOM);
-    // The recap over the log has the first call on the room.
-    if let Ok(mut recap) = recap_q.single_mut()
-        && let Val::Px(top) = recap.top
-    {
+    let column = column.size().y * column.inverse_scale_factor() + 18.0;
+    // The recap over the log has the first call on the room, and all there is: it is not
+    // there for long enough to see the column grow and shrink.
+    for mut recap in &mut recap_q {
+        let Val::Px(top) = recap.top else { continue };
         let height = Val::Px((window.height() / ui_scale.0 - column - top).max(LOG_HEIGHT.0).round());
         if recap.max_height != height {
             recap.max_height = height;
         }
     }
-    let room = window.height() / ui_scale.0 - column - top;
+    let room = window.height() / ui_scale.0 - column.max(COLUMN_ROOM) - top;
     let height = Val::Px(room.clamp(LOG_HEIGHT.0, LOG_HEIGHT.1).round());
     if log.max_height != height {
         log.max_height = height;

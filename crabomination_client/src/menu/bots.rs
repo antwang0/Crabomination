@@ -267,11 +267,18 @@ pub(crate) fn adviser(state: &GameState) -> Box<dyn crabomination::server::Bot> 
 
 /// What plays on from a board to tell what somebody's chances are there
 /// (`MctsBot::chance_after`).
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn reader(fra: bool) -> crabomination::server::MctsBot {
     load_champion_once();
     let cfg = pilot(fra, fra && load_fra_net_once(), fra);
     crabomination::server::MctsBot::new(crabomination::server::MctsConfig { search_threads: 1, menu_threads: 1, ..cfg })
+}
+
+/// What plays on for the best moves beside each other (`server::options`).
+pub(crate) fn weigher(state: &GameState) -> crabomination::server::MctsBot {
+    if state.players.len() > 2 {
+        return crabomination::server::MctsBot::new(crabomination::server::MctsConfig::for_pod(256));
+    }
+    reader(crabomination::fra_mode::is_fra_game(state))
 }
 
 /// The bot a Hint asks (`server::hint`): the local pilot for the state's

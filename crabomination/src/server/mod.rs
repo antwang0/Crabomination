@@ -160,6 +160,8 @@ pub mod aside;
 pub mod handover;
 pub mod late;
 pub mod mistakes;
+pub mod options;
+mod say;
 mod deals;
 mod draft_table;
 mod event;
@@ -1031,6 +1033,8 @@ async fn play(
     // Hint searches per seat (`hint::HintJob`): prefetched when a human seat
     // comes to act, joined by its Hint key, cancelled once the game moves.
     let mut hint_jobs: Vec<Option<hint::HintJob>> = (0..n).map(|_| None).collect();
+    // And the moves that are weighed for a seat that asked for them.
+    let mut option_jobs: Vec<Option<options::Job>> = (0..n).map(|_| None).collect();
 
     // On its way to another host (`handover`), and what came in while that one
     // was given the game.
@@ -1042,6 +1046,7 @@ async fn play(
             pulse.note(&state);
         }
         hint::cancel_stale(&mut hint_jobs, &state);
+        options::cancel_stale(&mut option_jobs, &state);
         // A bot is to act: its thinking is on nobody's clock. The slice ran
         // on until the bots were done, and billed the human for all of it.
         if bots.get(awaited_seat(&state)).is_some_and(|b| b.is_some()) {
@@ -1877,6 +1882,7 @@ async fn play(
                 }
             }
             ClientMsg::RequestHint => hint::request(&mut hint_jobs, &state, seat, seat_tx),
+            ClientMsg::CompareOptions => options::request(&mut option_jobs, &mut hint_jobs, &state, seat, seat_tx),
             ClientMsg::Chat { text } => {
                 let (name, back) = (&state.players[seat].name, seat_tx[seat].as_ref());
                 talk::say(seat, name, &text, &mut pace[seat], back, seat_tx, spectator_tx);
@@ -3035,6 +3041,17 @@ mod tests {
             ServerMsg::Hint { label, card, .. } => {
                 assert_eq!(label.as_deref(), Some("play Forest"));
                 assert_eq!(card, Some(forest));
+            }
+            _ => unreachable!(),
+        }
+        // And beside it what else there is, in the end.
+        c0.tx.send(ClientMsg::CompareOptions).unwrap();
+        match next_where(&c0, |m| matches!(m, ServerMsg::Options { done: true, .. })) {
+            ServerMsg::Options { options, .. } => {
+                let said: Vec<&str> = options.iter().map(|one| one.label.as_str()).collect();
+                assert!(said.contains(&"play Forest") && said.contains(&"play nothing yet"), "{said:?}");
+                let hints: Vec<&str> = options.iter().filter(|one| one.hint).map(|one| one.label.as_str()).collect();
+                assert_eq!(hints, ["play Forest"]);
             }
             _ => unreachable!(),
         }

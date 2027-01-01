@@ -2502,7 +2502,7 @@ fn project_abilities_with_granted(
 /// CR 601.2b — the short text of each mode of a modal activated ability, in
 /// mode order. Empty when the body isn't modal. Drives the client's mode
 /// picker and, through it, `GameAction::ActivateAbility.mode`.
-fn ability_mode_labels(effect: &crate::effect::Effect) -> Vec<String> {
+pub(super) fn ability_mode_labels(effect: &crate::effect::Effect) -> Vec<String> {
     fn modal(e: &crate::effect::Effect) -> Option<&Vec<crate::effect::Effect>> {
         use crate::effect::Effect;
         match e {
@@ -3018,7 +3018,7 @@ fn specialise_target_noun(label: &'static str, effect: &Effect) -> Option<String
 /// generic target noun narrowed, structural wrappers seen through, and a
 /// de-camel-cased variant name instead of "Activate". Used for the
 /// client-facing `effect_label`.
-fn ability_effect_text(effect: &Effect) -> String {
+pub(super) fn ability_effect_text(effect: &Effect) -> String {
     if let Effect::AddMana { pool, .. } = effect
         && let Some(label) = mana_payload_label(pool)
     {

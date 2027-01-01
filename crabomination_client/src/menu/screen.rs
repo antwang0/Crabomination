@@ -597,13 +597,16 @@ fn own_decks(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
     d.spawn(row(8.0)).with_children(|r| {
         button(r, f, "Your Decks", Look::Plain, crate::saved_decks::SavedDecksButton);
         button(r, f, "Build a Deck", Look::Plain, crate::deck_builder::NewDeck::Empty);
-        button(r, f, "Paste a Decklist", Look::Plain, crate::deck_import::PasteDeckButton);
+        button(r, f, "Build Around a Card", Look::Plain, crate::deck_builder::NewDeck::Around);
     });
-    if NATIVE {
-        d.spawn(row(8.0)).with_children(|r| {
+    d.spawn(row(8.0)).with_children(|r| {
+        button(r, f, "Paste a Decklist", Look::Plain, crate::deck_import::PasteDeckButton);
+        if NATIVE {
             menu_field(r, f, fields, MenuField::DeckPath);
             button(r, f, "Open File", Look::Plain, crate::deck_import::ImportDeckButton);
-        });
+        }
+    });
+    if NATIVE {
         d.spawn(ui::note(f, "You can also paste the link to a deck on Archidekt, or drop a decklist file on this window."));
     }
 }
@@ -955,6 +958,13 @@ fn show_page(
 }
 
 impl MenuFields {
+    /// Play this from now on.
+    pub(crate) fn play_with(&mut self, format: MatchFormat) {
+        self.format = format;
+        self.pool = format.pool().unwrap_or(self.pool);
+        self.kind = format.commander().unwrap_or(self.kind);
+    }
+
     fn get(&self, which: MenuField) -> &String {
         match which {
             MenuField::PlayerName => &self.player_name,
