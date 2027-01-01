@@ -694,7 +694,7 @@ pub fn lost_in_the_maze() -> CardDefinition {
                     Effect::AddCounter {
                         what: Selector::MatchingAmong {
                             inner: std::sync::Arc::new(Selector::Target(0)),
-                            filter: SelectionRequirement::ControlledByOpponent,
+                            filter: SelectionRequirement::ControlledByYou.negate(),
                         },
                         kind: CounterType::Stun,
                         amount: Value::ONE,

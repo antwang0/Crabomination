@@ -452,7 +452,7 @@ pub fn indentured_djinn() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::EachPlayerDrawsUpToElseGainsLife { who: PlayerRef::EachOpponent, max: 3, life_per_card: 0 },
+            effect: Effect::EachPlayerDrawsUpToElseGainsLife { who: PlayerRef::EachOtherPlayer, max: 3, life_per_card: 0 },
         }],
         ..creature(
             "Indentured Djinn",
@@ -472,7 +472,7 @@ pub fn hired_giant() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::EachPlayerDoes {
-                who: PlayerRef::EachOpponent,
+                who: PlayerRef::EachOtherPlayer,
                 body: Box::new(crate::effect::shortcut::may_search(Effect::Search {
                     who: PlayerRef::You,
                     filter: R::Land,

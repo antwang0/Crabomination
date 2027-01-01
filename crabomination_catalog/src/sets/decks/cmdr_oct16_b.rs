@@ -209,7 +209,7 @@ pub fn legolas_master_archer() -> CardDefinition {
             heroic(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                    .with_filter(Predicate::CastSpellTargetsMatch(R::Creature.and(R::ControlledByOpponent))),
+                    .with_filter(Predicate::CastSpellTargetsMatch(R::Creature.and(R::ControlledByYou.negate()))),
                 effect: Effect::ApplyToTargets {
                     max_targets: 1,
                     min_targets: 0,

@@ -124,7 +124,7 @@ pub fn kraul_harpooner() -> CardDefinition {
                     body: Box::new(Effect::Fight {
                         attacker: Selector::This,
                         defender: target_filtered(
-                            R::Creature.and(R::HasKeyword(Keyword::Flying)).and(R::ControlledByOpponent),
+                            R::Creature.and(R::HasKeyword(Keyword::Flying)).and(R::ControlledByYou.negate()),
                         ),
                     }),
                 },

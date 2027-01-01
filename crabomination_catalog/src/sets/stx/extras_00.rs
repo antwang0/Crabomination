@@ -2201,7 +2201,7 @@ pub fn mage_duel() -> CardDefinition {
                 defender: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
             },
         ]),

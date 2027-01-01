@@ -225,7 +225,7 @@ pub fn gnawing_vermin() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::PumpPT {
-                    what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                    what: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                     power: Value::Const(-1),
                     toughness: Value::Const(-1),
                     duration: Duration::EndOfTurn,

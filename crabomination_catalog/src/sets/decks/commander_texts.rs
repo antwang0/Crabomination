@@ -40,6 +40,13 @@ fn not_charge(d: &mut CardDefinition, kind: CounterType) {
     }
 }
 
+/// "You don't control" where the duel definition says an opponent does: a teammate's is no more yours.
+fn not_yours(d: &mut CardDefinition) {
+    if let Some(printed) = crabomination_base::textrewrite::opponents_as_not_yours(d) {
+        *d = printed;
+    }
+}
+
 fn one_damage(to: Selector) -> Effect {
     dmg(to, Value::ONE)
 }
@@ -239,6 +246,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Ardent Plea", |d| d.triggered_abilities[1] = cascade(3)),
+        ("Artistic Process", not_yours),
         ("Assassin's Trophy", may_search),
         ("Atzocan Archer", |d| {
             if let Effect::MayDo { description, body } = &mut d.triggered_abilities[0].effect
@@ -285,6 +293,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             let drain = std::mem::replace(&mut t.effect, Effect::Noop);
             t.effect = Effect::MayDo { description: "Have that player lose 1 life?".into(), body: Box::new(drain) };
         }),
+        ("Blustersquall", not_yours),
         ("Bone Shredder", |d| {
             d.triggered_abilities[0].effect = Effect::Destroy {
                 what: tgt(R::Creature.and(R::Artifact.negate()).and(R::HasColor(Color::Black).negate())),
@@ -392,6 +401,13 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 *amount = Value::CardsDiscardedThisEffect;
             }
         }),
+        ("Conciliator's Duelist", |d| {
+            // "Each player loses 1 life", at once.
+            d.triggered_abilities[0].effect = Effect::Seq(vec![
+                crate::effect::shortcut::draw(1),
+                Effect::LoseLife { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::ONE },
+            ]);
+        }),
         ("Conclave Sledge-Captain", |d| {
             let grown = d.triggered_abilities[3].clone();
             for t in &mut d.triggered_abilities[..3] {
@@ -491,6 +507,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             d.as_turned_face_up = d.as_enters_effect.clone();
         }),
         ("Cursed Totem", |d| d.static_abilities[0].effect = StaticEffect::CreatureActivatedAbilitiesLockedInclMana),
+        ("Cyclonic Rift", not_yours),
         ("Damping Sphere", |d| {
             d.static_abilities = vec![
                 StaticAbility {
@@ -548,6 +565,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             let find = |to| Effect::Search { who: PlayerRef::You, filter: R::Creature, to };
             d.effect = your_choice_of([("Hand", find(ZoneDest::Hand(PlayerRef::You))), ("Graveyard", find(ZoneDest::Graveyard))]);
         }),
+        ("Disrupt Decorum", not_yours),
         ("Divergent Equation", |d| {
             // "Up to X target instant and/or sorcery cards from your graveyard."
             let card = R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery));
@@ -583,6 +601,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 ]);
             }
         }),
+        ("Electrickery", not_yours),
         ("Elite Spellbinder", |d| may_pick(&mut d.triggered_abilities[0].effect)),
         ("Embrace the Paradox", |d| {
             if let Effect::Seq(steps) = &mut d.effect
@@ -619,6 +638,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Enlisted Wurm", |d| d.triggered_abilities[0] = cascade(6)),
+        ("Epic Confrontation", not_yours),
         ("Erode", may_search),
         ("Expressive Iteration", |d| {
             // Hand, then bottom, then exile: with two cards there is none to exile.
@@ -718,6 +738,12 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 && let Some(Effect::DelayUntil { body, .. }) = steps.last_mut()
             {
                 **body = if_still_there();
+            }
+        }),
+        ("Grave Pact", |d| {
+            // "Each other player", a teammate too.
+            if let Effect::Sacrifice { who, .. } = &mut d.triggered_abilities[0].effect {
+                *who = Selector::Player(PlayerRef::EachOtherPlayer);
             }
         }),
         ("Grim Affliction", |d| {
@@ -934,6 +960,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 };
             }
         }),
+        ("Mizzium Mortars", not_yours),
         ("Mondronen Shaman", |d| back_is(d, Color::Red)),
         ("Mourning Patrol", |d| back_is(d, Color::White)),
         ("Muldrotha, the Gravetide", |d| {
@@ -1002,6 +1029,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 std::sync::Arc::make_mut(definition).card_types = vec![CardType::Creature];
             }
         }),
+        ("Omnath, Locus of Creation", not_yours),
         ("Oracle of Bones", tribute_as_it_enters),
         ("Oust", |d| {
             removal_first(d);
@@ -1074,6 +1102,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             d.triggered_abilities[0].effect = Effect::OptionalTargets { min: 0, body: Box::new(effect) };
         }),
         ("Pilgrim's Eye", may_search),
+        ("Plague Wind", not_yours),
         ("Planar Engineering", |d| {
             // One search for four, shuffled once.
             let Effect::Seq(v) = &mut d.effect else { unreachable!() };
@@ -1085,6 +1114,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             };
         }),
         ("Pongify", removal_first),
+        ("Pounce", not_yours),
         ("Practiced Offense", |d| {
             // CR 608.2d — "your choice of" is made as it resolves.
             if let Effect::Seq(steps) = &mut d.effect {
@@ -1097,6 +1127,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                     your_choice_of([("Double strike", grant(Keyword::DoubleStrike)), ("Lifelink", grant(Keyword::Lifelink))]);
             }
         }),
+        ("Prey Upon", not_yours),
         ("Prized Amalgam", |d| {
             d.triggered_abilities[0].event =
                 EventSpec::new(EventKind::EntersBattlefield, EventScope::FromYourGraveyardAnyPlayer).with_filter(
@@ -1319,6 +1350,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             eternalize.discard_cost = Some((R::Any, 1));
         }),
         ("Skyclave Apparition", |d| {
+            not_yours(d);
             // Its second ability is a trigger of its own: gone first, it still exiles.
             d.static_abilities.push(StaticAbility {
                 description: "When this creature leaves the battlefield, the exiled card's owner creates a token.",
@@ -1370,6 +1402,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             });
         }),
         ("Stony Silence", no_artifact_abilities),
+        ("Street Spasm", not_yours),
         ("Strixhaven Skycoach", may_search),
         ("Stubborn Denial", |d| {
             if let Effect::If { then, .. } = &mut d.effect {
@@ -1535,6 +1568,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             event.once_per_turn = false;
             event.filter = Some(Predicate::ValueEquals(Value::CardsCycledThisTurn(PlayerRef::You), Value::ONE));
         }),
+        ("Vandalblast", not_yours),
         ("Vapor Snag", removal_first),
         ("Vengevine", |d| {
             let third = Predicate::CreaturesCastThisTurnAtLeast { who: PlayerRef::You, at_least: Value::Const(3) };
@@ -1545,6 +1579,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         ("Village Messenger", |d| back_is(d, Color::Red)),
         ("Village Watch", |d| back_is(d, Color::Red)),
         ("Villagers of Estwald", |d| back_is(d, Color::Green)),
+        ("Voracious Hydra", not_yours),
         ("Vorinclex, Voice of Hunger", |d| {
             d.static_abilities[0].effect = StaticEffect::ExtraManaOnLandTap {
                 enchanted_only: false,

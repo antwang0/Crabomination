@@ -480,7 +480,7 @@ pub fn meteor_swarm() -> CardDefinition {
 
 /// "Creature you don't control."
 fn theirs() -> R {
-    R::Creature.and(R::ControlledByOpponent)
+    R::Creature.and(R::ControlledByYou.negate())
 }
 
 /// Maarika, Brutal Gladiator — {2}{B}{R}{G} 7/4 legendary Human Warrior. It

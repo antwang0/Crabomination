@@ -411,7 +411,7 @@ pub fn hunters_edge() -> CardDefinition {
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
                 amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },

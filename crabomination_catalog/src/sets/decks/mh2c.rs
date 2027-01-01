@@ -570,7 +570,7 @@ pub fn loathsome_curator() -> CardDefinition {
         triggered_abilities: vec![exploit(Effect::Destroy {
             what: target_filtered(
                 R::Creature
-                    .and(R::ControlledByOpponent)
+                    .and(R::ControlledByYou.negate())
                     .and(R::ManaValueAtMost(3)),
             ),
         })],

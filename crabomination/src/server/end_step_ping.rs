@@ -24,7 +24,7 @@ fn chips(e: &Effect) -> Option<bool> {
     };
     match who {
         Selector::Target(_) | Selector::TargetFiltered { .. } | Selector::Player(PlayerRef::Target(0)) => Some(true),
-        Selector::Player(PlayerRef::EachOpponent | PlayerRef::EachPlayer) => Some(false),
+        Selector::Player(PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer | PlayerRef::EachPlayer) => Some(false),
         _ => None,
     }
 }

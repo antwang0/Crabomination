@@ -51,7 +51,7 @@ pub fn bond_of_agony() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         additional_cost_pay_x_life: true,
         effect: Effect::LoseLife {
-            who: Selector::Player(PlayerRef::EachOpponent),
+            who: Selector::Player(PlayerRef::EachOtherPlayer),
             amount: Value::XFromCost,
         },
         ..Default::default()

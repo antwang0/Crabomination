@@ -174,7 +174,7 @@ pub fn councils_judgment() -> CardDefinition {
         cost: cost(&[generic(1), w(), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::WillOfTheCouncilExile {
-            filter: SelectionRequirement::Nonland.and(SelectionRequirement::ControlledByOpponent),
+            filter: SelectionRequirement::Nonland.and(SelectionRequirement::ControlledByYou.negate()),
         },
         ..Default::default()
     }

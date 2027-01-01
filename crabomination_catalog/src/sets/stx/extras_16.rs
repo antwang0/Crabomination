@@ -298,7 +298,7 @@ pub fn devouring_tendrils() -> CardDefinition {
                     slot: 1,
                     filter: SelectionRequirement::Creature
                         .or(SelectionRequirement::Planeswalker)
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
                 amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },

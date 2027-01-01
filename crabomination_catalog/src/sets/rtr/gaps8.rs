@@ -94,7 +94,7 @@ pub fn counterflux() -> CardDefinition {
         body: Box::new(Effect::If {
             cond: Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::ControlledByOpponent,
+                filter: R::ControlledByYou.negate(),
             },
             then: Box::new(Effect::CounterSpell {
                 what: Selector::TriggerSource,
@@ -108,7 +108,7 @@ pub fn counterflux() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::CantBeCountered],
         effect: Effect::CounterSpell {
-            what: target_filtered(R::IsSpellOnStack.and(R::ControlledByOpponent)),
+            what: target_filtered(R::IsSpellOnStack.and(R::ControlledByYou.negate())),
         },
         alternative_cost: Some(AlternativeCost {
             awaken: false,

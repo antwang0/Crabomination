@@ -636,7 +636,7 @@ pub fn titanic_brawl() -> CardDefinition {
             },
             defender: Selector::TargetFiltered {
                 slot: 1,
-                filter: R::Creature.and(R::ControlledByOpponent),
+                filter: R::Creature.and(R::ControlledByYou.negate()),
             },
         },
         ..Default::default()
@@ -3352,7 +3352,7 @@ pub fn thrash_threat() -> CardDefinition {
             },
             target: Selector::TargetFiltered {
                 slot: 1,
-                filter: (R::Creature.or(R::Planeswalker)).and(R::ControlledByOpponent),
+                filter: (R::Creature.or(R::Planeswalker)).and(R::ControlledByYou.negate()),
             },
         },
         split: Some(Box::new(crate::card::SplitCard {
@@ -4977,7 +4977,7 @@ pub fn ravager_wurm() -> CardDefinition {
                         attacker: Selector::This,
                         defender: Selector::TargetFiltered {
                             slot: 0,
-                            filter: R::Creature.and(R::ControlledByOpponent),
+                            filter: R::Creature.and(R::ControlledByYou.negate()),
                         },
                     }),
                 },

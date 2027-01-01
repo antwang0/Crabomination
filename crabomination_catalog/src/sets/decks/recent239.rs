@@ -414,7 +414,7 @@ pub fn bite_down_on_crime() -> CardDefinition {
                 source: Selector::Target(0),
                 target: Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature.and(R::ControlledByOpponent),
+                    filter: R::Creature.and(R::ControlledByYou.negate()),
                 },
             },
         ]),

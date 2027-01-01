@@ -991,7 +991,7 @@ pub fn urborg_syphon_mage() -> CardDefinition {
             ..act(
                 cost(&[generic(2), b()]),
                 Effect::DrainLifeLost {
-                    from: Selector::Player(PlayerRef::EachOpponent),
+                    from: Selector::Player(PlayerRef::EachOtherPlayer),
                     to: Selector::You,
                     amount: Value::Const(2),
                 },

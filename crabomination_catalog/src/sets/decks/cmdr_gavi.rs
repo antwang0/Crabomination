@@ -356,7 +356,7 @@ pub fn surly_badgersaur() -> CardDefinition {
                     min: 0,
                     body: Box::new(Effect::Fight {
                         attacker: Selector::This,
-                        defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                        defender: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                     }),
                 },
             ),

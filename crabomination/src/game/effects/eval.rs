@@ -7412,9 +7412,13 @@ impl GameState {
     fn seats_over_turn(&self, who: &crate::effect::PlayerRef, ctx: &EffectContext) -> Vec<usize> {
         use crate::effect::PlayerRef;
         let mut seats = self.resolve_players(who, ctx);
-        if matches!(who, PlayerRef::EachOpponent | PlayerRef::EachPlayer) {
+        if matches!(who, PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer | PlayerRef::EachPlayer) {
             let gone = |&p: &usize| {
-                !self.players[p].is_alive() && (matches!(who, PlayerRef::EachPlayer) || !self.same_team(p, ctx.controller))
+                !self.players[p].is_alive() && match who {
+                        PlayerRef::EachPlayer => true,
+                        PlayerRef::EachOtherPlayer => p != ctx.controller,
+                        _ => !self.same_team(p, ctx.controller),
+                    }
             };
             seats.extend((0..self.players.len()).filter(gone));
         }

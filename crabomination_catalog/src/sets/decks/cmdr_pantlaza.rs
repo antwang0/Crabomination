@@ -370,7 +370,7 @@ pub fn savage_stomp() -> CardDefinition {
             },
             Effect::Fight {
                 attacker: Selector::TargetFiltered { slot: 0, filter: yours(R::Creature) },
-                defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
+                defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByYou.negate()) },
             },
         ]),
         ..Default::default()

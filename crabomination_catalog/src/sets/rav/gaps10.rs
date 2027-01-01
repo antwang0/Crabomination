@@ -75,7 +75,7 @@ pub fn savra_queen_of_the_golgari() -> CardDefinition {
                     description: "Each other player sacrifices a creature?".into(),
                     amount: Value::Const(2),
                     body: Box::new(Effect::Sacrifice {
-                        who: Selector::Player(PlayerRef::EachOpponent),
+                        who: Selector::Player(PlayerRef::EachOtherPlayer),
                         count: Value::ONE,
                         filter: R::Creature,
                     }),

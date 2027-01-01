@@ -145,7 +145,7 @@ pub fn signature_slam() -> CardDefinition {
                     source: Selector::TriggerSource,
                     target: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature.and(R::ControlledByOpponent),
+                        filter: R::Creature.and(R::ControlledByYou.negate()),
                     },
                 }),
             },
@@ -444,7 +444,7 @@ pub fn stump_stomp() -> CardDefinition {
             },
             target: Selector::TargetFiltered {
                 slot: 1,
-                filter: R::Creature.or(R::Planeswalker).and(R::ControlledByOpponent),
+                filter: R::Creature.or(R::Planeswalker).and(R::ControlledByYou.negate()),
             },
         },
         back_face: Some(Box::new(mdfc_dual_tapland(
@@ -583,7 +583,7 @@ pub fn bridgeworks_battle() -> CardDefinition {
                     attacker: Selector::Target(0),
                     defender: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature.and(R::ControlledByOpponent),
+                        filter: R::Creature.and(R::ControlledByYou.negate()),
                     },
                 },
             ])),

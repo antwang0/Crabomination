@@ -58,7 +58,7 @@ pub fn forensic_researcher() -> CardDefinition {
                 tap_cost: true,
                 collect_evidence_cost: Some(3),
                 effect: Effect::Tap {
-                    what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                    what: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                 },
                 ..Default::default()
             },

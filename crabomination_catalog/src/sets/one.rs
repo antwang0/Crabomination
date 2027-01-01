@@ -1415,7 +1415,7 @@ pub fn infectious_bite() -> CardDefinition {
                 target: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
             },
             Effect::AddPoison {

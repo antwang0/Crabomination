@@ -1474,7 +1474,7 @@ pub fn horrific_assault() -> CardDefinition {
                 },
                 target: Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature.or(R::Planeswalker).and(R::ControlledByOpponent),
+                    filter: R::Creature.or(R::Planeswalker).and(R::ControlledByYou.negate()),
                 },
             },
             Effect::If {

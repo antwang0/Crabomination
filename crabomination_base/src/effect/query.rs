@@ -687,6 +687,7 @@ fn player_ref_selector(p: &PlayerRef) -> Option<&Selector> {
         | PlayerRef::CurrentVoter
         | PlayerRef::You
         | PlayerRef::EachOpponent
+        | PlayerRef::EachOtherPlayer
         | PlayerRef::EachPlayer
         | PlayerRef::EachTeammate
         | PlayerRef::EachPlayerWithoutMaxSpeed

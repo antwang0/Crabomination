@@ -5757,7 +5757,7 @@ pub fn ayula_queen_among_bears() -> CardDefinition {
                 },
                 Effect::Fight {
                     attacker: target_filtered(bear().and(R::Creature).and(R::ControlledByYou)),
-                    defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
+                    defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByYou.negate()) },
                 },
             ]),
         }],
@@ -7198,7 +7198,7 @@ pub fn mishra_lost_to_phyrexia() -> CardDefinition {
                     duration: Duration::EndOfTurn,
                 },
                 Effect::PumpPT {
-                    what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
+                    what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou.negate())),
                     power: Value::Const(-1),
                     toughness: Value::Const(-1),
                     duration: Duration::EndOfTurn,

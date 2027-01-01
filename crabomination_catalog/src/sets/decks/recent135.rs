@@ -336,7 +336,7 @@ pub fn curse_of_the_werefox() -> CardDefinition {
                         attacker: Selector::AttachedTo(std::sync::Arc::new(Selector::LastCreatedToken)),
                         defender: Selector::TargetFiltered {
                             slot: 0,
-                            filter: R::Creature.and(R::ControlledByOpponent),
+                            filter: R::Creature.and(R::ControlledByYou.negate()),
                         },
                     }),
                 }),

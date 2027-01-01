@@ -56,7 +56,10 @@ pub fn grave_betrayal() -> CardDefinition {
         cost: cost(&[generic(5), b(), b()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
+                what: Selector::TriggerSource,
+                filter: R::ControlledByYou.negate(),
+            }),
             effect: Effect::GraveBetrayalRegister,
         }],
         ..Default::default()

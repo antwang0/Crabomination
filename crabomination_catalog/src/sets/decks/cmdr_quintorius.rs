@@ -287,9 +287,9 @@ pub fn augusta_order_returned() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Flying, Keyword::Vigilance],
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
-            Effect::ExileFromGraveyard { who: PlayerRef::You, count: Value::ONE, filter: R::Any },
-            Effect::ForEachOpponent {
-                body: Box::new(Effect::ExileFromGraveyard { who: PlayerRef::Triggerer, count: Value::ONE, filter: R::Any }),
+            Effect::EachPlayerDoes {
+                who: PlayerRef::EachPlayer,
+                body: Box::new(Effect::ExileFromGraveyard { who: PlayerRef::You, count: Value::ONE, filter: R::Any }),
             },
             Effect::If {
                 cond: Predicate::SelectorExists(Selector::ExiledThisResolution { filter: R::Nonland }),

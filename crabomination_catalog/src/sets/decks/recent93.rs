@@ -29,7 +29,7 @@ pub fn galecaster_colossus() -> CardDefinition {
             tap_other_may_be_source: true,
             tap_other_filter: Some(R::HasCreatureType(CreatureType::Wizard)),
             effect: Effect::Move {
-                what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByOpponent)),
+                what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByYou.negate())),
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()

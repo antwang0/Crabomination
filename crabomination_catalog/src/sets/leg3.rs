@@ -765,7 +765,7 @@ pub fn syphon_soul() -> CardDefinition {
         "Syphon Soul",
         cost(&[generic(2), b()]),
         Effect::Seq(vec![
-            Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent), amount: Value::Const(2) },
+            Effect::DealDamage { to: Selector::Player(PlayerRef::EachOtherPlayer), amount: Value::Const(2) },
             Effect::GainLife { who: you(), amount: Value::DamageDealtThisResolution },
         ]),
     )

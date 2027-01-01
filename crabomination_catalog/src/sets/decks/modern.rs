@@ -32135,7 +32135,7 @@ pub fn khalni_ambush() -> CardDefinition {
             defender: Selector::TargetFiltered {
                 slot: 1,
                 filter: SelectionRequirement::Creature
-                    .and(SelectionRequirement::ControlledByOpponent),
+                    .and(SelectionRequirement::ControlledByYou.negate()),
             },
         },
         back_face: Some(Box::new(znr_mdfc_land("Khalni Territory", Color::Green))),
@@ -37103,7 +37103,7 @@ pub fn bushwhack() -> CardDefinition {
                 defender: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
             },
         ]),
@@ -61181,7 +61181,7 @@ pub fn shacklegeist() -> CardDefinition {
             )),
             effect: Effect::Tap {
                 what: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou.negate()),
                 ),
             },
             ..Default::default()
@@ -63235,7 +63235,7 @@ pub fn kogla_the_titan_ape() -> CardDefinition {
             etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Fight {
                 attacker: Selector::This,
                 defender: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou.negate()),
                 ),
             }) }),
             on_attack(Effect::Destroy {
@@ -63309,7 +63309,7 @@ pub fn mythos_of_illuna() -> CardDefinition {
                         then: Box::new(crate::effect::shortcut::up_to_one(Effect::Fight {
                             attacker: Selector::This,
                             defender: target_filtered(
-                                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou.negate()),
                             ),
                         })),
                         else_: Box::new(Effect::Noop),
@@ -63458,7 +63458,7 @@ pub fn gust_of_wind() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(
-                    SelectionRequirement::Nonland.and(SelectionRequirement::ControlledByOpponent),
+                    SelectionRequirement::Nonland.and(SelectionRequirement::ControlledByYou.negate()),
                 ),
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
@@ -65141,7 +65141,7 @@ pub fn go_for_blood() -> CardDefinition {
             defender: Selector::TargetFiltered {
                 slot: 1,
                 filter: SelectionRequirement::Creature
-                    .and(SelectionRequirement::ControlledByOpponent),
+                    .and(SelectionRequirement::ControlledByYou.negate()),
             },
         },
         ..Default::default()
@@ -66289,7 +66289,7 @@ pub fn ram_through() -> CardDefinition {
             to: Selector::TargetFiltered {
                 slot: 1,
                 filter: SelectionRequirement::Creature
-                    .and(SelectionRequirement::ControlledByOpponent),
+                    .and(SelectionRequirement::ControlledByYou.negate()),
             },
             amount: Value::PowerOf(std::sync::Arc::new(mine.clone())),
             excess_to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(1)))),
@@ -67103,7 +67103,7 @@ pub fn temur_charm() -> CardDefinition {
                     defender: Selector::TargetFiltered {
                         slot: 1,
                         filter: SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByOpponent),
+                            .and(SelectionRequirement::ControlledByYou.negate()),
                     },
                 },
             ]),
@@ -67307,7 +67307,7 @@ pub fn reckless_rage() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::DealDamage {
                 to: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou.negate()),
                 ),
                 amount: Value::Const(4),
             },

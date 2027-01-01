@@ -1323,7 +1323,7 @@ pub fn provoke() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::Untap {
-                what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                what: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                 up_to: None,
             },
             // "That creature blocks this turn if able" — any attacker, not the

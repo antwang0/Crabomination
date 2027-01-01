@@ -51975,6 +51975,11 @@ impl GameState {
                     .filter(|i| self.players[*i].is_alive())
                     .collect(),
             ),
+            PlayerRef::EachOtherPlayer => {
+                let mut all = self.resolve_players(&PlayerRef::EachPlayer, ctx);
+                all.retain(|&p| p != ctx.controller);
+                all
+            }
             PlayerRef::EachOpponentExceptTriggerer => {
                 // The trigger's own player: its source's damaged seat for a
                 // self-source trigger (Grenzo's Ruffians). On a "whenever a
@@ -52363,7 +52368,7 @@ impl GameState {
                     .into_iter()
                     .find(|i| self.players[*i].is_alive())
             }
-            PlayerRef::EachOpponentExceptTriggerer => {
+            PlayerRef::EachOpponentExceptTriggerer | PlayerRef::EachOtherPlayer => {
                 // Singular fallback — `resolve_players` returns the full set.
                 self.resolve_players(pref, ctx).first().copied()
             }

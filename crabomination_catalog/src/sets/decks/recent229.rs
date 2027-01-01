@@ -24,7 +24,7 @@ pub fn primal_might() -> CardDefinition {
     };
     let theirs = Selector::TargetFiltered {
         slot: 1,
-        filter: R::Creature.and(R::ControlledByOpponent),
+        filter: R::Creature.and(R::ControlledByYou.negate()),
     };
     CardDefinition {
         name: "Primal Might",
@@ -95,7 +95,7 @@ pub fn prizefight() -> CardDefinition {
     };
     let theirs = Selector::TargetFiltered {
         slot: 1,
-        filter: R::Creature.and(R::ControlledByOpponent),
+        filter: R::Creature.and(R::ControlledByYou.negate()),
     };
     CardDefinition {
         name: "Prizefight",

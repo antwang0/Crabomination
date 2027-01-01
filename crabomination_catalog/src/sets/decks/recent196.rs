@@ -72,7 +72,7 @@ pub fn throw_from_the_saddle() -> CardDefinition {
                 source: Selector::Target(0),
                 to: Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature.and(R::ControlledByOpponent),
+                    filter: R::Creature.and(R::ControlledByYou.negate()),
                 },
                 amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },

@@ -290,7 +290,7 @@ pub fn case_of_the_gateway_express() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: case_subtypes(),
         triggered_abilities: vec![etb(Effect::EachControlledCreatureDealsDamage {
-            to: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+            to: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
             amount: Value::ONE,
         })],
         case: Some(Box::new(CaseData {

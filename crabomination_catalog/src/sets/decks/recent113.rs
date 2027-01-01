@@ -609,7 +609,7 @@ pub fn savage_swipe() -> CardDefinition {
                 defender: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
             },
         ]),

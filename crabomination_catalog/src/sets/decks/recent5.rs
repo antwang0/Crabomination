@@ -721,7 +721,7 @@ pub fn savage_smash() -> CardDefinition {
                 defender: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
             },
         ]),
@@ -746,7 +746,7 @@ pub fn bite_down() -> CardDefinition {
                 slot: 1,
                 filter: SelectionRequirement::Creature
                     .or(SelectionRequirement::Planeswalker)
-                    .and(SelectionRequirement::ControlledByOpponent),
+                    .and(SelectionRequirement::ControlledByYou.negate()),
             },
         },
         ..Default::default()

@@ -121,3 +121,19 @@ pub fn rename_counter(def: &CardDefinition, from: CounterType, to: CounterType) 
     let json = serde_json::to_value(def).ok()?;
     serde_json::from_value(rewrite_json_words(json, &format!("{from:?}"), &format!("{to:?}"))).ok()
 }
+
+/// `def` with "an opponent controls" read as "you don't control", a teammate's included (CR 102.3).
+pub fn opponents_as_not_yours(def: &CardDefinition) -> Option<CardDefinition> {
+    fn walk(v: &mut serde_json::Value) {
+        use serde_json::Value;
+        match v {
+            Value::String(s) if s == "ControlledByOpponent" => *v = serde_json::json!({ "Not": "ControlledByYou" }),
+            Value::Array(a) => a.iter_mut().for_each(walk),
+            Value::Object(o) => o.values_mut().for_each(walk),
+            _ => {}
+        }
+    }
+    let mut json = serde_json::to_value(def).ok()?;
+    walk(&mut json);
+    serde_json::from_value(json).ok()
+}

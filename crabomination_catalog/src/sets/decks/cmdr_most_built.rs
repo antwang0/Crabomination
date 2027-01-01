@@ -938,7 +938,7 @@ pub fn deadpool_trading_card() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             sac_cost: true,
-            effect: Effect::Draw { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE },
+            effect: Effect::Draw { who: Selector::Player(PlayerRef::EachOtherPlayer), amount: Value::ONE },
             ..Default::default()
         }],
         ..legend(

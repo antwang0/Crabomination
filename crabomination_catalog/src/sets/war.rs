@@ -3184,7 +3184,7 @@ pub fn domris_ambush() -> CardDefinition {
                 source: Selector::Target(0),
                 target: Selector::TargetFiltered {
                     slot: 1,
-                    filter: (R::Creature.or(R::Planeswalker)).and(R::ControlledByOpponent),
+                    filter: (R::Creature.or(R::Planeswalker)).and(R::ControlledByYou.negate()),
                 },
             },
         ]),
@@ -3741,7 +3741,7 @@ pub fn tolsimir_friend_to_wolves() -> CardDefinition {
                             attacker: Selector::TriggerSource,
                             defender: Selector::TargetFiltered {
                                 slot: 0,
-                                filter: R::Creature.and(R::ControlledByOpponent),
+                                filter: R::Creature.and(R::ControlledByYou.negate()),
                             },
                         }),
                     },
@@ -5475,7 +5475,7 @@ pub fn domri_anarch_of_bolas() -> CardDefinition {
                     },
                     defender: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature.and(R::ControlledByOpponent),
+                        filter: R::Creature.and(R::ControlledByYou.negate()),
                     },
                 },
                 ..Default::default()

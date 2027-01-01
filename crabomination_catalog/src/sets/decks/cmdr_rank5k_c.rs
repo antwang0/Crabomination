@@ -427,13 +427,11 @@ pub fn splinter_aging_champion() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::Destroy { what: target_filtered(R::Creature.and(R::Tapped)) }),
             }),
-            // "Another target player": in a free-for-all every other player
-            // is an opponent.
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::Seq(vec![
                     draw(1),
-                    Effect::Draw { who: target_filtered(R::OpponentPlayer), amount: Value::ONE },
+                    Effect::Draw { who: target_filtered(R::Player.and(R::ControlledByYou.negate())), amount: Value::ONE },
                 ]),
             },
         ],

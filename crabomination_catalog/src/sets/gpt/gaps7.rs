@@ -116,7 +116,7 @@ pub fn orzhov_pontiff() -> CardDefinition {
             duration: Duration::EndOfTurn,
         },
         Effect::PumpPT {
-            what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
+            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou.negate())),
             power: Value::Const(-1),
             toughness: Value::Const(-1),
             duration: Duration::EndOfTurn,

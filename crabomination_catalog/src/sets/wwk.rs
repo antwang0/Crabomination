@@ -569,7 +569,7 @@ pub fn aether_tradewinds() -> CardDefinition {
                 target_filtered(R::Permanent.and(R::ControlledByYou)),
                 Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Permanent.and(R::ControlledByOpponent),
+                    filter: R::Permanent.and(R::ControlledByYou.negate()),
                 },
             ),
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

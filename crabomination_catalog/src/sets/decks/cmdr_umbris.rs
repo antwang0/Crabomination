@@ -474,15 +474,12 @@ pub fn toxrill_the_corrosive() -> CardDefinition {
     let shrink = (1..=15)
         .map(|n| StaticAbility {
             description: "Creatures you don't control get -1/-1 for each slime counter on them.",
-            effect: StaticEffect::AnthemForFilter {
-                filter: R::Creature.and(R::WithCounterAtLeast(CounterType::Slime, n)),
+            effect: StaticEffect::PumpPT {
+                applies_to: Selector::EachPermanent(
+                    R::Creature.and(R::WithCounterAtLeast(CounterType::Slime, n)).and(R::ControlledByYou.negate()),
+                ),
                 power: -1,
                 toughness: -1,
-                keywords: vec![],
-                opponents: true,
-                all_players: false,
-                only_your_turn: false,
-                scale_by_counters_on_self: None,
             },
         })
         .collect();
@@ -492,14 +489,14 @@ pub fn toxrill_the_corrosive() -> CardDefinition {
             TriggeredAbility {
                 event: each_step(TurnStep::End),
                 effect: Effect::AddCounter {
-                    what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
+                    what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou.negate())),
                     kind: CounterType::Slime,
                     amount: Value::ONE,
                 },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl)
-                    .with_filter(trigger_matches(R::WithCounter(CounterType::Slime))),
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
+                    .with_filter(trigger_matches(R::WithCounter(CounterType::Slime).and(R::ControlledByYou.negate()))),
                 effect: mint(token("Slug", 1, 1, vec![Color::Black], vec![CreatureType::Slug]), 1),
             },
         ],

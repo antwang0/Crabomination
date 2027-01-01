@@ -200,7 +200,7 @@ pub fn dragonborn_champion() -> CardDefinition {
 pub fn druid_of_purification() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerChoosesToDestroy {
-            filter: R::Artifact.or(R::Enchantment).and(R::ControlledByOpponent),
+            filter: R::Artifact.or(R::Enchantment).and(R::ControlledByYou.negate()),
             starting_with_you: true,
             may: true,
         })],

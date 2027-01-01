@@ -739,7 +739,7 @@ pub fn spinal_embrace() -> CardDefinition {
             cost(&[generic(3), u(), u(), b()]),
             Effect::Seq(vec![
                 Effect::Untap {
-                    what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                    what: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                     up_to: None,
                 },
                 Effect::GainControl {

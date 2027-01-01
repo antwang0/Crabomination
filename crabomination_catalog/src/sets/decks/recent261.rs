@@ -26,7 +26,7 @@ pub fn buried_in_the_garden() -> CardDefinition {
             to: target_filtered(R::Land),
         },
         triggered_abilities: vec![etb(Effect::ExileUntilSourceLeaves {
-            what: target_filtered(R::Nonland.and(R::ControlledByOpponent)),
+            what: target_filtered(R::Nonland.and(R::ControlledByYou.negate())),
             return_to: ExileReturnZone::Battlefield,
         })],
         static_abilities: vec![StaticAbility {

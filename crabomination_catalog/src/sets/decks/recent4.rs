@@ -229,7 +229,7 @@ pub fn syphon_mind() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::Discard {
-                who: Selector::Player(PlayerRef::EachOpponent),
+                who: Selector::Player(PlayerRef::EachOtherPlayer),
                 amount: Value::ONE,
                 random: false,
             },
@@ -803,7 +803,7 @@ pub fn hunt_the_weak() -> CardDefinition {
                 defender: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
             },
         ]),

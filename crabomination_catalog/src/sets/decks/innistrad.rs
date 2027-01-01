@@ -1961,7 +1961,7 @@ pub fn clear_shot() -> CardDefinition {
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
                 amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
@@ -2894,7 +2894,7 @@ pub fn wolf_strike() -> CardDefinition {
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
                 amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
@@ -5394,7 +5394,7 @@ pub fn duel_for_dominance() -> CardDefinition {
     };
     let theirs = Selector::TargetFiltered {
         slot: 1,
-        filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+        filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou.negate()),
     };
     CardDefinition {
         name: "Duel for Dominance",

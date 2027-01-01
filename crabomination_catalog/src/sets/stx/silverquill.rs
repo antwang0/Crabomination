@@ -122,7 +122,7 @@ pub fn closing_statement() -> CardDefinition {
                     what: target_filtered(
                         SelectionRequirement::Creature
                             .or(SelectionRequirement::Planeswalker)
-                            .and(SelectionRequirement::ControlledByOpponent),
+                            .and(SelectionRequirement::ControlledByYou.negate()),
                     ),
                 },
                 // "Put a +1/+1 counter on up to one target creature you

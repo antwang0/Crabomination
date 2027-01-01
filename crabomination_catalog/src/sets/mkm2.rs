@@ -1188,7 +1188,7 @@ pub fn anzrags_rampage() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::Destroy {
-                what: Selector::EachPermanent(R::Artifact.and(R::ControlledByOpponent)),
+                what: Selector::EachPermanent(R::Artifact.and(R::ControlledByYou.negate())),
             },
             Effect::ExileTopOfLibrary {
                 who: Selector::You,

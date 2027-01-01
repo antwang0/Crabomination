@@ -211,20 +211,13 @@ pub fn hidden_predators() -> CardDefinition {
 pub fn veiled_crocodile() -> CardDefinition {
     CardDefinition {
         state_trigger: Some(wakes_when(
-            Predicate::Any(vec![
-                Predicate::ValueAtMost(
-                    Value::HandSizeOf(PlayerRef::You),
-                    Value::Const(0),
-                ),
-                // "a player": any one opponent with an empty hand.
-                Predicate::ForAnyPlayer {
-                    who: PlayerRef::EachOpponent,
+            Predicate::ForAnyPlayer {
+                    who: PlayerRef::EachPlayer,
                     pred: Box::new(Predicate::ValueAtMost(
                         Value::HandSizeOf(PlayerRef::Triggerer),
                         Value::Const(0),
                     )),
                 },
-            ]),
             4,
             4,
             vec![CreatureType::Crocodile],

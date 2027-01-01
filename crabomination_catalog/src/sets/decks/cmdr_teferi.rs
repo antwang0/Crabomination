@@ -444,7 +444,8 @@ pub fn well_of_ideas() -> CardDefinition {
         triggered_abilities: vec![
             etb(draw(2)),
             TriggeredAbility {
-                event: draw_step(EventScope::OpponentControl),
+                event: draw_step(EventScope::AnyPlayer)
+                    .with_filter(Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::You)))),
                 effect: Effect::Draw { who: Selector::Player(PlayerRef::ActivePlayer), amount: Value::ONE },
             },
             TriggeredAbility { event: draw_step(EventScope::YourControl), effect: draw(2) },

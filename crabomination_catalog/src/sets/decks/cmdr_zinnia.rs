@@ -433,7 +433,7 @@ pub fn shield_broker() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::AddCounter {
-                what: target_filtered(R::Creature.and(R::ControlledByOpponent).and(R::IsCommander.negate())),
+                what: target_filtered(R::Creature.and(R::ControlledByYou.negate()).and(R::IsCommander.negate())),
                 kind: CounterType::Shield,
                 amount: Value::ONE,
             },

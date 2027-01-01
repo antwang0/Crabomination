@@ -1515,7 +1515,7 @@ pub fn in_garruks_wake() -> CardDefinition {
         CardType::Sorcery,
         Effect::Destroy {
             what: Selector::EachPermanent(
-                (R::Creature.or(R::Planeswalker)).and(R::ControlledByOpponent),
+                (R::Creature.or(R::Planeswalker)).and(R::ControlledByYou.negate()),
             ),
         },
     )

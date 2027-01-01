@@ -992,7 +992,7 @@ pub fn peel_from_reality() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             bounce(0, R::Creature.and(R::ControlledByYou)),
-            bounce(1, R::Creature.and(R::ControlledByOpponent)),
+            bounce(1, R::Creature.and(R::ControlledByYou.negate())),
         ]),
         ..Default::default()
     }

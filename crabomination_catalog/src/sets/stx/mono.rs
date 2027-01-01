@@ -957,7 +957,7 @@ pub fn transforming_flourish() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Artifact
                         .or(SelectionRequirement::Creature)
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 ),
             },
             Effect::If {

@@ -1844,7 +1844,7 @@ pub fn pheres_band_brawler() -> CardDefinition {
         triggered_abilities: vec![etb(crate::effect::shortcut::up_to_one(Effect::Fight {
             attacker: Selector::This,
             defender: target_filtered(
-                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou.negate()),
             ),
         }))],
         ..Default::default()
@@ -3901,7 +3901,7 @@ pub fn warbriar_blessing() -> CardDefinition {
         body: Box::new(Effect::Fight {
             attacker: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             defender: target_filtered(
-                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou.negate()),
             ),
         }),
     })];
@@ -6121,7 +6121,7 @@ pub fn the_triumph_of_anax() -> CardDefinition {
                     defender: Selector::TargetFiltered {
                         slot: 1,
                         filter: SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByOpponent),
+                            .and(SelectionRequirement::ControlledByYou.negate()),
                     },
                 }) },
             ),
@@ -6307,7 +6307,7 @@ pub fn calix_destinys_hand() -> CardDefinition {
                 effect: Effect::ExileUntilAnchorLeaves {
                     what: target_filtered(
                         (SelectionRequirement::Creature.or(SelectionRequirement::Enchantment))
-                            .and(SelectionRequirement::ControlledByOpponent),
+                            .and(SelectionRequirement::ControlledByYou.negate()),
                     ),
                     anchor: Selector::TargetFiltered {
                         slot: 1,

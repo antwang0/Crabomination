@@ -232,7 +232,7 @@ pub fn syphon_flesh() -> CardDefinition {
         cost(&[generic(4), b()]),
         Effect::Seq(vec![
             Effect::Sacrifice {
-                who: Selector::Player(PlayerRef::EachOpponent),
+                who: Selector::Player(PlayerRef::EachOtherPlayer),
                 count: Value::ONE,
                 filter: R::Creature,
             },

@@ -104,7 +104,7 @@ pub(super) fn each_sacrifices(who: &PlayerRef, body: &Effect, seat: &Selector) -
         }
         _ => None,
     };
-    if !matches!(who, PlayerRef::EachPlayer | PlayerRef::EachOpponent) {
+    if !matches!(who, PlayerRef::EachPlayer | PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer) {
         return None;
     }
     match body {

@@ -193,7 +193,7 @@ pub fn hunters_talent() -> CardDefinition {
                     },
                     target: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature.and(R::ControlledByOpponent),
+                        filter: R::Creature.and(R::ControlledByYou.negate()),
                     },
                 },
             },

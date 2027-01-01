@@ -888,7 +888,7 @@ pub fn smell_fear() -> CardDefinition {
                     },
                     defender: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature.and(R::ControlledByOpponent),
+                        filter: R::Creature.and(R::ControlledByYou.negate()),
                     },
                 },
             ])),
@@ -978,7 +978,7 @@ pub fn spreading_insurrection() -> CardDefinition {
         keywords: vec![Keyword::Storm],
         effect: Effect::Seq(vec![
             Effect::GainControl {
-                what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                what: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                 to: None,
                 duration: Duration::EndOfTurn,
             },

@@ -395,7 +395,7 @@ pub fn outmuscle() -> CardDefinition {
             },
             Effect::Fight {
                 attacker: Selector::Target(0),
-                defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
+                defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByYou.negate()) },
             },
         ]),
     )

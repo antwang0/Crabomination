@@ -372,7 +372,7 @@ pub fn ludevic_necro_alchemist() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
             effect: Effect::If {
-                cond: Predicate::PlayerLostLifeThisTurn { who: PlayerRef::EachOpponent },
+                cond: Predicate::PlayerLostLifeThisTurn { who: PlayerRef::EachOtherPlayer },
                 then: Box::new(Effect::EachPlayerDoes {
                     who: PlayerRef::ActivePlayer,
                     body: Box::new(Effect::MayDo {

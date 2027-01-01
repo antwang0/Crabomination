@@ -439,7 +439,7 @@ pub fn words_of_wisdom() -> CardDefinition {
         cost(&[generic(1), u()]),
         Effect::Seq(vec![
             draw(2),
-            Effect::Draw { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE },
+            Effect::Draw { who: Selector::Player(PlayerRef::EachOtherPlayer), amount: Value::ONE },
         ]),
     )
 }

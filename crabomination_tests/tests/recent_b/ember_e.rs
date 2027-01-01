@@ -281,3 +281,138 @@ fn cr_102_3_whom_each_opponent_skips() {
     assert_eq!(now, [4, 0, -2, -2]);
     assert!(!may_cast(&g, 0, catalog::mind_rot(), &[]) || may_cast(&g, 0, catalog::mind_rot(), &[face(1)]));
 }
+
+/// CR 102.3 — "creature you don't control" is a teammate's too: whatever says so may aim at one.
+#[test]
+fn cr_102_3_a_teammates_creature_isnt_yours() {
+    for def in [
+        catalog::prey_upon as Card, catalog::pounce, catalog::rabid_bite, catalog::epic_confrontation, catalog::savage_punch, catalog::hunt_the_weak,
+        catalog::bite_down, catalog::masters_rebuke, catalog::ram_through, catalog::clear_shot, catalog::savage_smash, catalog::prizefight,
+    ] {
+        let mut g = sides();
+        let (mine, ours) = (ready(&mut g, 0, catalog::craw_wurm()), ready(&mut g, 1, catalog::grizzly_bears()));
+        assert!(may_cast(&g, 0, def(), &[perm(mine), perm(ours)]), "{}", def().name);
+        assert!(!may_cast(&g, 0, def(), &[perm(mine), perm(mine)]), "{}", def().name);
+    }
+    for def in [catalog::cyclonic_rift as Card, catalog::blustersquall, catalog::electrickery, catalog::ugins_binding, catalog::spreading_insurrection] {
+        let mut g = sides();
+        let (mine, ours) = (ready(&mut g, 0, catalog::craw_wurm()), ready(&mut g, 1, catalog::grizzly_bears()));
+        assert!(may_cast(&g, 0, def(), &[perm(ours)]) && !may_cast(&g, 0, def(), &[perm(mine)]), "{}", def().name);
+    }
+}
+
+/// "Destroy all creatures you don't control" spares nobody's but yours.
+#[test]
+fn a_plague_wind_over_a_friend() {
+    for def in [catalog::plague_wind as Card, catalog::in_garruks_wake] {
+        let mut g = sides();
+        let all: Vec<_> = (0..4).map(|s| ready(&mut g, s, catalog::grizzly_bears())).collect();
+        cast(&mut g, def(), &[]);
+        settle(&mut g);
+        assert_eq!(all.iter().map(|&c| on_board(&g, c)).collect::<Vec<_>>(), [true, false, false, false], "{}", def().name);
+    }
+}
+
+/// Toxrill's slime, its shrink and its Slugs are for every creature that isn't its controller's.
+#[test]
+fn toxrill_slimes_a_friend() {
+    let mut g = sides();
+    ready(&mut g, 0, catalog::toxrill_the_corrosive());
+    let (mine, ours) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 1, catalog::grizzly_bears()));
+    end_step(&mut g, 0);
+    settle(&mut g);
+    assert_eq!((pt(&g, mine), pt(&g, ours)), ((2, 2), (1, 1)));
+    destroy(&mut g, ours);
+    assert_eq!(tokens(&g, 0).len(), 1);
+}
+
+/// "Each other player" is a teammate too, and never oneself. (the effect, a board per seat after it)
+#[test]
+fn each_other_player_is_a_friend_as_well() {
+    // Grave Pact, Shattergang Brothers and Savra take a creature of each.
+    let mut g = sides();
+    ready(&mut g, 0, catalog::grave_pact());
+    let all: Vec<_> = (0..4).map(|s| ready(&mut g, s, catalog::grizzly_bears())).collect();
+    destroy(&mut g, all[0]);
+    assert!(all.iter().all(|&c| !on_board(&g, c)));
+
+    let mut g = sides();
+    for s in 0..4 {
+        hand(&mut g, s, catalog::grizzly_bears());
+    }
+    cast(&mut g, catalog::syphon_mind(), &[]);
+    assert_eq!([0, 1, 2, 3].map(|s| cards(&g, s)), [4, 0, 0, 0]);
+
+    let mut g = sides();
+    let was = [0, 1, 2, 3].map(|s| life(&g, s));
+    cast(&mut g, catalog::syphon_soul(), &[]);
+    assert_eq!([0, 1, 2, 3].map(|s| life(&g, s) - was[s]), [6, -2, -2, -2]);
+
+    let mut g = sides();
+    let was = [0, 1, 2, 3].map(|s| cards(&g, s));
+    cast(&mut g, catalog::words_of_wisdom(), &[]);
+    assert_eq!([0, 1, 2, 3].map(|s| cards(&g, s) - was[s]), [2, 1, 1, 1]);
+
+    let mut g = sides();
+    cast(&mut g, catalog::syphon_flesh(), &[]);
+    assert!(tokens(&g, 0).is_empty(), "nobody had one");
+    for s in 0..4 {
+        ready(&mut g, s, catalog::grizzly_bears());
+    }
+    cast(&mut g, catalog::syphon_flesh(), &[]);
+    assert_eq!(tokens(&g, 0).len(), 3);
+}
+
+/// "Each player loses 1 life" and "each player exiles a card from their graveyard": a teammate isn't left out.
+#[test]
+fn each_player_is_everyone() {
+    let mut g = sides();
+    let was = [0, 1, 2, 3].map(|s| life(&g, s));
+    enters(&mut g, 0, catalog::conciliators_duelist());
+    assert_eq!([0, 1, 2, 3].map(|s| life(&g, s) - was[s]), [-1; 4]);
+
+    let mut g = sides();
+    for s in 0..4 {
+        bury(&mut g, s, catalog::grizzly_bears());
+    }
+    let ghost = ready(&mut g, 0, catalog::augusta_order_returned());
+    assert!(attack(&mut g, ghost, 2));
+    settle(&mut g);
+    assert_eq!((g.exile.len(), count(&g, ghost, PLUS)), (4, 4));
+}
+
+/// A Veiled Crocodile wakes when a teammate's hand is empty; an Extortionist hears a teammate cast from a graveyard.
+#[test]
+fn a_player_is_a_friend_too() {
+    let mut g = sides();
+    for s in [0, 2, 3] {
+        hand(&mut g, s, catalog::grizzly_bears());
+    }
+    let croc = cast(&mut g, catalog::veiled_crocodile(), &[]);
+    settle(&mut g);
+    assert_eq!(pt(&g, croc), (4, 4));
+
+    let mut g = sides();
+    ready(&mut g, 0, catalog::aerial_extortionist());
+    let was = cards(&g, 0);
+    let think = bury(&mut g, 1, catalog::think_twice());
+    flood(&mut g, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastFlashback { card_id: think, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+    crabomination::game::drain_stack(&mut g);
+    assert_eq!(cards(&g, 0), was + 1);
+}
+
+/// Grave Betrayal raises a teammate's dead as well.
+#[test]
+fn a_friend_betrayed() {
+    let mut g = sides();
+    ready(&mut g, 0, catalog::grave_betrayal());
+    let (mine, ours) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 1, catalog::grizzly_bears()));
+    for id in [mine, ours] {
+        destroy(&mut g, id);
+    }
+    end_step(&mut g, 0);
+    settle(&mut g);
+    assert!(!on_board(&g, mine) && g.battlefield_find(ours).is_some_and(|c| c.controller == 0));
+}

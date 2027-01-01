@@ -4664,7 +4664,7 @@ fn refills_library(eff: &Effect, own: bool) -> bool {
         | Effect::ShuffleEverythingOwnedIntoLibrary { who } => match who {
             P::EachPlayer => true,
             P::You => own,
-            P::EachOpponent => !own,
+            P::EachOpponent | P::EachOtherPlayer => !own,
             _ => false,
         },
         _ => false,
@@ -9885,7 +9885,7 @@ fn edict_payoff_has_no_victim(state: &GameState, seat: usize, source: CardId, de
             && d == description
         {
             then.any_nested(&|x| {
-                if let Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOpponent), filter: f, .. } = x {
+                if let Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer), filter: f, .. } = x {
                     filter.borrow_mut().get_or_insert_with(|| f.clone());
                 }
                 false
@@ -17053,11 +17053,11 @@ fn pick_crew_vehicle(state: &GameState, seat: usize) -> Option<GameAction> {
 fn ability_reach_amount(effect: &Effect) -> Option<i32> {
     use crate::effect::{PlayerRef, Selector, Value};
     match effect {
-        Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent), amount: Value::Const(n) }
-        | Effect::LoseLife { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::Const(n) }
-        | Effect::Drain { from: Selector::Player(PlayerRef::EachOpponent), amount: Value::Const(n), .. }
+        Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer), amount: Value::Const(n) }
+        | Effect::LoseLife { who: Selector::Player(PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer), amount: Value::Const(n) }
+        | Effect::Drain { from: Selector::Player(PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer), amount: Value::Const(n), .. }
         | Effect::DrainLifeLost {
-            from: Selector::Player(PlayerRef::EachOpponent),
+            from: Selector::Player(PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer),
             amount: Value::Const(n),
             ..
         } => {
@@ -30227,7 +30227,7 @@ fn mode_is_inert(state: &GameState, seat: usize, eff: &Effect) -> bool {
         // "Each opponent sacrifices a [filter]" — the filter is read from the
         // sacrificing player's side, so the perspective is the permanent's
         // own controller, and only an opponent's permanent can answer it.
-        Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOpponent), filter, .. } => {
+        Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer), filter, .. } => {
             !state.battlefield.iter().any(|c| {
                 c.controller != seat
                     && state.players[c.controller].is_alive()

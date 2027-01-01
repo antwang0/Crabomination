@@ -199,7 +199,7 @@ pub fn devoted_grafkeeper() -> CardDefinition {
                     ]),
                 ),
                 effect: Effect::Tap {
-                    what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                    what: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                 },
             },
         ],

@@ -270,7 +270,7 @@ pub fn behold_the_unspeakable() -> CardDefinition {
             (
                 1,
                 Effect::PumpPT {
-                    what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
+                    what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou.negate())),
                     power: Value::Const(-2),
                     toughness: Value::ZERO,
                     duration: Duration::UntilNextTurn,

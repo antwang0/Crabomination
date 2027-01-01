@@ -135,7 +135,7 @@ pub fn aggressive_biomancy() -> CardDefinition {
                 what: Selector::LastCreatedTokens,
                 body: Box::new(crate::effect::shortcut::up_to_one(Effect::Fight {
                     attacker: Selector::This,
-                    defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                    defender: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                 })),
             },
         ]),

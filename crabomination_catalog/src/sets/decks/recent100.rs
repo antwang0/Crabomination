@@ -210,7 +210,7 @@ pub fn masters_rebuke() -> CardDefinition {
             },
             target: Selector::TargetFiltered {
                 slot: 1,
-                filter: R::Creature.or(R::Planeswalker).and(R::ControlledByOpponent),
+                filter: R::Creature.or(R::Planeswalker).and(R::ControlledByYou.negate()),
             },
         },
         ..Default::default()

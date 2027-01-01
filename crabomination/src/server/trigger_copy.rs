@@ -19,7 +19,7 @@ fn worth_copying(e: &Effect) -> bool {
         | Effect::Search { who: PlayerRef::You, .. }
         | Effect::GainLife { who: Selector::You, .. }
         | Effect::AddCounter { what: Selector::This | Selector::EachPermanent(_), .. } => true,
-        Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent), .. } => true,
+        Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer), .. } => true,
         Effect::Seq(v) => v.iter().any(worth_copying),
         Effect::MayDo { body, .. } | Effect::Investigate { body } | Effect::OneSearch { body, .. } => worth_copying(body),
         _ => false,

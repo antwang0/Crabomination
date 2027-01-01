@@ -251,7 +251,7 @@ pub fn faunsbane_troll() -> CardDefinition {
                     attacker: Selector::This,
                     defender: Selector::TargetFiltered {
                         slot: 0,
-                        filter: R::Creature.and(R::ControlledByOpponent),
+                        filter: R::Creature.and(R::ControlledByYou.negate()),
                     },
                 },
             ]),
@@ -292,7 +292,7 @@ pub fn horned_loch_whale() -> CardDefinition {
             cost: cost(&[generic(1), u()]),
             card_types: vec![CardType::Instant],
             effect: Effect::Move {
-                what: target_filtered(R::IsAttacking.and(R::ControlledByOpponent)),
+                what: target_filtered(R::IsAttacking.and(R::ControlledByYou.negate())),
                 to: ZoneDest::Library {
                     who: PlayerRef::OwnerOfMoved,
                     pos: LibraryPosition::OwnerChoice,

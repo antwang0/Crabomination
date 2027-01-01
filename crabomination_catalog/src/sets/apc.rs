@@ -555,7 +555,7 @@ pub fn haunted_angel() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Exile { what: Selector::This },
                 Effect::CreateToken {
-                    who: PlayerRef::EachOpponent,
+                    who: PlayerRef::EachOtherPlayer,
                     count: Value::ONE,
                     definition: std::sync::Arc::new(crate::card::TokenDefinition {
                         name: "Angel".to_string(),

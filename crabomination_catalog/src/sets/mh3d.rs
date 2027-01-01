@@ -36,7 +36,7 @@ pub fn ugins_binding() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Devoid],
         effect: Effect::Move {
-            what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByOpponent)),
+            what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByYou.negate())),
             to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         triggered_abilities: vec![TriggeredAbility {
@@ -57,7 +57,7 @@ pub fn ugins_binding() -> CardDefinition {
                             body: Box::new(Effect::Move {
                                 what: Selector::EachMatching {
                                     zone: ZoneRef::Battlefield,
-                                    filter: R::Permanent.and(R::Nonland).and(R::ControlledByOpponent),
+                                    filter: R::Permanent.and(R::Nonland).and(R::ControlledByYou.negate()),
                                 },
                                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                             }),

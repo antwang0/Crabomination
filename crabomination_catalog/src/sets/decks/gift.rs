@@ -124,7 +124,7 @@ pub fn longstalk_brawl() -> CardDefinition {
         },
         defender: Selector::TargetFiltered {
             slot: 1,
-            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou.negate()),
         },
     };
     CardDefinition {

@@ -229,7 +229,7 @@ pub fn kelsien_the_plague() -> CardDefinition {
                     slot: 0,
                 },
                 Effect::DealDamage {
-                    to: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                    to: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                     amount: Value::ONE,
                 },
             ]),

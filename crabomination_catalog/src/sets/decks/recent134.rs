@@ -50,7 +50,7 @@ pub fn belunas_gatekeeper() -> CardDefinition {
             effect: Effect::Move {
                 what: target_filtered(
                     R::Creature
-                        .and(R::ControlledByOpponent)
+                        .and(R::ControlledByYou.negate())
                         .and(R::ManaValueAtMost(3)),
                 ),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

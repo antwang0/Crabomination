@@ -91,6 +91,7 @@ fn card_noun(req: &SelectionRequirement) -> Option<String> {
 fn player_words(who: &PlayerRef) -> Option<&'static str> {
     match who {
         PlayerRef::EachOpponent => Some("each opponent"),
+        PlayerRef::EachOtherPlayer => Some("each other player"),
         PlayerRef::EachPlayer => Some("each player"),
         PlayerRef::Target(_) => Some("target player"),
         PlayerRef::ControllerOf(_) => Some("its controller"),
@@ -256,6 +257,7 @@ pub(super) fn selector_words(what: &Selector) -> Option<String> {
             let whose = match who {
                 PlayerRef::You => "you control",
                 PlayerRef::EachOpponent => "your opponents control",
+                PlayerRef::EachOtherPlayer => "other players control",
                 PlayerRef::Target(_) => "target player controls",
                 _ => return None,
             };

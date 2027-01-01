@@ -163,7 +163,7 @@ pub fn affectionate_indrik() -> CardDefinition {
             body: Box::new(Effect::Fight {
             attacker: Selector::This,
             defender: target_filtered(
-                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou.negate()),
             ),
         }) })],
         ..Default::default()

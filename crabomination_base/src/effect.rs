@@ -43,6 +43,8 @@ pub enum PlayerRef {
     Target(u8),
     /// Each opponent of the controller.
     EachOpponent,
+    /// "Each other player": everyone but the controller, a teammate too (CR 102.3).
+    EachOtherPlayer,
     /// Every player in turn order.
     EachPlayer,
     /// CR 804.2 — every *other* seat on the controller's team ("target
@@ -194,6 +196,7 @@ impl PlayerRef {
         matches!(
             self,
             PlayerRef::EachOpponent
+                | PlayerRef::EachOtherPlayer
                 | PlayerRef::EachOpponentExceptTriggerer
                 | PlayerRef::OpponentsWhoVotedDifferently
                 | PlayerRef::OpponentsWhoVotedTheSame

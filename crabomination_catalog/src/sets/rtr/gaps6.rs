@@ -228,12 +228,12 @@ pub fn chemisters_trick() -> CardDefinition {
         name: "Chemister's Trick",
         cost: cost(&[u(), r()]),
         card_types: vec![CardType::Instant],
-        effect: base(target_filtered(R::Creature.and(R::ControlledByOpponent))),
+        effect: base(target_filtered(R::Creature.and(R::ControlledByYou.negate()))),
         alternative_cost: Some(AlternativeCost {
             awaken: false,
             mana_cost: cost(&[generic(3), u(), r()]),
             effect_override: Some(base(Selector::EachPermanent(
-                R::Creature.and(R::ControlledByOpponent),
+                R::Creature.and(R::ControlledByYou.negate()),
             ))),
             ..Default::default()
         }),

@@ -2669,7 +2669,7 @@ pub fn tovolars_huntmaster() -> CardDefinition {
                 defender: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
             },
             ..Default::default()
@@ -4129,7 +4129,7 @@ pub fn hard_hitting_question() -> CardDefinition {
                 slot: 1,
                 filter: SelectionRequirement::Creature
                     .or(SelectionRequirement::Planeswalker)
-                    .and(SelectionRequirement::ControlledByOpponent),
+                    .and(SelectionRequirement::ControlledByYou.negate()),
             },
             amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
         },
@@ -4664,7 +4664,7 @@ pub fn tail_swipe() -> CardDefinition {
                 defender: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
             },
         ]),
@@ -5845,7 +5845,7 @@ pub fn polliwallop() -> CardDefinition {
             to: Selector::TargetFiltered {
                 slot: 1,
                 filter: SelectionRequirement::Creature
-                    .and(SelectionRequirement::ControlledByOpponent),
+                    .and(SelectionRequirement::ControlledByYou.negate()),
             },
             amount: Value::Times(
                 std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
@@ -7230,7 +7230,7 @@ pub fn rabid_gnaw() -> CardDefinition {
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::ControlledByYou.negate()),
                 },
                 amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },

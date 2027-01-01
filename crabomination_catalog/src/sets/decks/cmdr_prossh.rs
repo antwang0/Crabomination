@@ -408,7 +408,7 @@ pub fn shattergang_brothers() -> CardDefinition {
         mana_cost: mana,
         sac_other_filter: Some((kind.clone(), 1)),
         sac_other_may_be_source: true,
-        effect: Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOpponent), count: Value::ONE, filter: kind },
+        effect: Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOtherPlayer), count: Value::ONE, filter: kind },
         ..Default::default()
     };
     CardDefinition {

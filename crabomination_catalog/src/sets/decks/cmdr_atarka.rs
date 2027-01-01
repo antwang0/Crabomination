@@ -246,7 +246,7 @@ pub fn foe_razer_regent() -> CardDefinition {
                 description: "Fight target creature you don't control?".into(),
                 body: Box::new(Effect::Fight {
                     attacker: Selector::This,
-                    defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                    defender: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                 }),
             }),
             TriggeredAbility {
@@ -296,7 +296,7 @@ pub fn frontier_siege() -> CardDefinition {
                         description: "Have it fight target creature you don't control?".into(),
                         body: Box::new(Effect::Fight {
                             attacker: Selector::TriggerSource,
-                            defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                            defender: target_filtered(R::Creature.and(R::ControlledByYou.negate())),
                         }),
                     },
                 }],

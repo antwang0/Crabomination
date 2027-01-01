@@ -139,7 +139,7 @@ pub fn bounce_chamber() -> CardDefinition {
         // all creatures); a tie is your choice.
         crate::effect::shortcut::choose_one_then(
             Selector::EachPermanent(R::HasLeastToughnessAmong(std::sync::Arc::new(
-                R::Creature.and(R::ControlledByOpponent),
+                R::Creature.and(R::ControlledByYou.negate()),
             ))),
             PlayerRef::You,
             Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },

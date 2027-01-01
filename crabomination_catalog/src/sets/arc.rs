@@ -195,7 +195,7 @@ pub fn embrace_my_diabolical_vision() -> CardDefinition {
             Effect::ShuffleHandAndGraveyardIntoLibrary { who: PlayerRef::EachPlayer },
             Effect::Draw { who: Selector::You, amount: Value::Const(7) },
             Effect::Draw {
-                who: Selector::Player(PlayerRef::EachOpponent),
+                who: Selector::Player(PlayerRef::EachOtherPlayer),
                 amount: Value::Const(4),
             },
         ]),

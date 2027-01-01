@@ -287,8 +287,8 @@ pub fn aerial_extortionist() -> CardDefinition {
                 effect: extort(),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::SpellNotCastFromHand },
+                event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer).with_filter(
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::SpellNotCastFromHand.and(R::ControlledByYou.negate()) },
                 ),
                 effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             },
