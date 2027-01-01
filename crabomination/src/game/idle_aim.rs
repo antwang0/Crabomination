@@ -2,9 +2,10 @@
 //! ("gains flying" on what flies, "tap" on what is tapped, "destroy" on what is
 //! indestructible). Pods; a duel keeps the picks its nets were trained on.
 
-use crate::card::{CardInstance, CounterType, Keyword, Zone};
-use crate::effect::{Effect, PlayerRef, Predicate, Selector};
+use crate::card::{CardId, CardInstance, CounterType, Keyword, Zone};
+use crate::effect::{Effect, PlayerRef, Predicate, Selector, Value};
 use crate::game::GameState;
+use crate::game::effects::EffectContext;
 use crate::game::types::Target;
 
 /// The keywords that do nothing twice.
@@ -40,6 +41,35 @@ impl GameState {
             .unwrap_or(opp)
     }
 
+    /// Pods: the player of whom `eff` counts the most for its controller's cards, life or tokens. `None` when it counts
+    /// nothing of a target player's, or costs its controller life by it (Corpse Augur).
+    pub(crate) fn player_it_counts_most(&self, eff: &Effect, seat: usize) -> Option<usize> {
+        fn counted(e: &Effect) -> Option<&Value> {
+            match e {
+                Effect::Seq(v) if v.iter().any(|e| matches!(e, Effect::LoseLife { who: Selector::You, .. })) => None,
+                Effect::Seq(v) => v.iter().find_map(counted),
+                Effect::TargetPlayerThen { then: body, .. } | Effect::ApplyToTargets { effect: body, max_targets: 1, .. } | Effect::MayDo { body, .. } => {
+                    counted(body)
+                }
+                Effect::GainLife { who: Selector::You, amount } | Effect::Draw { who: Selector::You, amount } => Some(amount),
+                Effect::CreateToken { who: PlayerRef::You, count, .. } => Some(count),
+                Effect::AddEnergy(amount) => Some(amount),
+                _ => None,
+            }
+        }
+        if !(self.players.len() > 2 && self.commander_game()) {
+            return None;
+        }
+        let amount = counted(eff).filter(|v| !matches!(v, Value::Const(_)))?;
+        let of = |q: usize| {
+            let ctx = EffectContext::for_ability(CardId(0), seat, Some(Target::Player(q)));
+            self.evaluate_value(amount, &ctx)
+        };
+        let worth: Vec<(i32, bool, usize)> = self.living_seats().map(|q| (of(q), !self.same_team(q, seat), q)).collect();
+        let least = worth.iter().map(|w| w.0).min()?;
+        worth.into_iter().max_by_key(|&(n, foe, q)| (n, foe, std::cmp::Reverse(q))).filter(|w| w.0 > least).map(|w| w.2)
+    }
+
     /// Whether `q` has any of the `ControlledBy` / `CardsInZone` a slot-0 player's `what` names. A hidden card may be anything.
     fn owns_any_of(&self, what: &Selector, q: usize) -> bool {
         match what {
@@ -58,18 +88,42 @@ impl GameState {
     fn idle_on_player(&self, eff: &Effect, q: usize) -> Option<bool> {
         match eff {
             Effect::Seq(v) => v.iter().filter_map(|e| self.idle_on_player(e, q)).reduce(|a, b| a && b),
-            Effect::TargetPlayerThen { then: body, .. } | Effect::ApplyToTargets { effect: body, .. } | Effect::MayDo { body, .. } => self.idle_on_player(body, q),
+            Effect::TargetPlayerThen { then: body, .. }
+            | Effect::ApplyToTargets { effect: body, .. }
+            | Effect::MayDo { body, .. }
+            | Effect::MayPickFromHand { body }
+            | Effect::If { then: body, .. } => self.idle_on_player(body, q),
             Effect::Sacrifice { who, filter, .. } | Effect::SacrificeHalf { who, filter, .. } if is_player_zero(who) => Some(
                 !self.battlefield.iter().any(|c| c.controller == q && self.evaluate_requirement_static_on(filter, c, q, None)),
             ),
-            Effect::Discard { who, .. } | Effect::DiscardHalf { who, .. } | Effect::DiscardChosen { from: who, .. } if is_player_zero(who) => {
+            Effect::PlayerExilesPermanents { who: PlayerRef::Target(0), filter, .. } => {
+                Some(!self.battlefield.iter().any(|c| c.controller == q && self.evaluate_requirement_static_on(filter, c, q, None)))
+            }
+            Effect::Discard { who, .. }
+            | Effect::DiscardHalf { who, .. }
+            | Effect::DiscardChosen { from: who, .. }
+            | Effect::DiscardChosenFromRevealed { from: who, .. }
+            | Effect::ExileChosenFromHand { from: who, .. }
+            | Effect::ExileChosenUntilSourceLeaves { from: who, .. }
+            | Effect::ExileFromHandTaxed { from: who, .. }
+            | Effect::ExileFromHand { who, .. }
+            | Effect::RevealRandomFromHand { who }
+            | Effect::LookAtHand { who }
+                if is_player_zero(who) =>
+            {
                 Some(self.players[q].hand.is_empty())
             }
+            // "Draw a card / add mana for each card in target opponent's hand."
+            Effect::RevealHand { who: PlayerRef::Target(0) }
+            | Effect::Draw { amount: Value::HandSizeOf(PlayerRef::Target(0)), .. }
+            | Effect::AddManaKeptThisTurnCount { amount: Value::HandSizeOf(PlayerRef::Target(0)), .. } => Some(self.players[q].hand.is_empty()),
             Effect::Mill { who, .. } | Effect::MillHalf { who, .. } if is_player_zero(who) => Some(self.players[q].library.is_empty()),
-            Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), .. } => Some(self.players[q].graveyard.is_empty()),
+            Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), .. } | Effect::ExileFromGraveyard { who: PlayerRef::Target(0), .. } => Some(self.players[q].graveyard.is_empty()),
             // "… all creatures target player controls", "… all cards from target player's graveyard".
             Effect::Tap { what } | Effect::Destroy { what } | Effect::DestroyNoRegen { what } | Effect::Exile { what } | Effect::SkipNextUntap { what }
-            | Effect::Move { what, .. } | Effect::PumpPT { what, .. } | Effect::DealDamage { to: what, .. }
+            | Effect::Move { what, .. } | Effect::PumpPT { what, .. } | Effect::DealDamage { to: what, .. } | Effect::LoseAllAbilities { what, .. }
+            | Effect::SetBasePT { what, .. } | Effect::ChooseOneAmong { what, .. } | Effect::ChooseSomeAmong { what, .. }
+            | Effect::MoveChosen { from: what, .. } | Effect::ForEach { selector: what, .. }
                 if matches!(what, Selector::ControlledBy { who: PlayerRef::Target(0), .. } | Selector::CardsInZone { who: PlayerRef::Target(0), .. }) =>
             {
                 Some(!self.owns_any_of(what, q))

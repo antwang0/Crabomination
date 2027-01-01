@@ -554,7 +554,17 @@ impl GameState {
         // An Aura says which side it is for in its bonus, not in its `Attach`: one
         // cast for free (cascade, a reanimated Aura's peers) went anywhere.
         let boon_aura = self.puts_a_boon(eff, avoid_source);
-        let prefer_friendly = boon_aura || eff.prefers_friendly_target();
+        // Pods: a player's gift (an extra turn, an emblem, mana) is its caster's, and what counts something of a
+        // player's ("draw a card for each creature card in target player's graveyard") wants whoever has most.
+        let pod = self.players.len() > 2 || self.commander_game();
+        if pod
+            && let Some(t) = self.player_it_counts_most(eff, controller).map(Target::Player)
+            && self.evaluate_requirement_static(req, &t, controller, avoid_source)
+            && self.check_target_legality(&t, controller).is_ok()
+        {
+            return Some(t);
+        }
+        let prefer_friendly = boon_aura || eff.prefers_friendly_target() || (pod && eff.gifts_player_slot(0, None));
         // Pods: a tap or "can't block" on the attack is for the attacked
         // player's blockers (`attack_clear.rs`).
         let clears = (!prefer_friendly).then(|| self.attacked_seat_to_clear(controller, eff)).flatten();
@@ -1497,6 +1507,8 @@ impl GameState {
                 // only on the opponent fallback.
                 let gift = || eff.player_slot_is_gift(slot) && eff.target_slot_optional(slot, mode);
                 let (first, second) = if hostile { (opp, controller) } else { (controller, opp) };
+                let most = (slot == 0 && mode.is_none()).then(|| self.player_it_counts_most(eff, controller)).flatten();
+                let (first, second) = most.map_or((first, second), |q| (q, if q == opp { controller } else { opp }));
                 let player_first = Target::Player(first);
                 let player_second = Target::Player(second);
                 // CR 601.2c — a divide effect's slots are one "any number of
@@ -1859,10 +1871,9 @@ impl GameState {
         slot: u8,
         mode: Option<usize>,
     ) -> bool {
-        (self.players[controller].hostile_player_targets
-            || self.players.len() > 2
-            || self.players.iter().any(|p| !p.commanders.is_empty()))
-            && (eff.player_slot_is_hostile(slot, mode) || self.sets_life_below(controller, eff))
+        let pod = self.players.len() > 2 || self.players.iter().any(|p| !p.commanders.is_empty());
+        (pod || self.players[controller].hostile_player_targets)
+            && (eff.player_slot_is_hostile(slot, mode) || self.sets_life_below(controller, eff) || (pod && eff.harms_player_slot(slot, mode)))
     }
 
     /// "Target player's life total becomes 20" is a gift to whoever has less (Blessed Wind).

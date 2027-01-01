@@ -360,3 +360,65 @@ fn a_bog_finds_a_graveyard() {
         }
     }
 }
+
+/// CR 601.2c — whose slot a headless caster fills: Persecute and Worst Fears are not for their own caster, and a cascaded
+/// Walk the Aeons is not for an opponent.
+#[test]
+fn a_headless_seat_keeps_the_gifts_and_sends_the_harm_away() {
+    let table = || {
+        let mut g = pod(4);
+        for d in [catalog::grizzly_bears(), catalog::sol_ring(), catalog::forest()] {
+            for s in [0, 3] {
+                ready(&mut g, s, d.clone());
+                hand(&mut g, s, d.clone());
+                bury(&mut g, s, d.clone());
+            }
+        }
+        g
+    };
+    let aims = |card: &CardDefinition, e: &Effect, want: bool| {
+        let g = table();
+        let mine = |t: Option<Target>| matches!(t, Some(Target::Player(0)));
+        assert_eq!(mine(g.auto_target_for_effect(e, 0)), want, "{} (one slot)", card.name);
+        assert_eq!(mine(g.auto_targets_for_effect_all_slots(e, 0, None).0), want, "{} (all slots)", card.name);
+    };
+    let harm: [Card; 10] = [
+        catalog::worst_fears,
+        catalog::persecute,
+        catalog::extract,
+        catalog::denying_wind,
+        catalog::abeyance,
+        catalog::orims_chant,
+        catalog::fatigue,
+        catalog::plagiarize,
+        catalog::turf_wound,
+        catalog::tunnel_vision,
+    ];
+    for def in harm {
+        aims(&def(), &def().effect, false);
+    }
+    let gifts: [Card; 5] =
+        [catalog::walk_the_aeons, catalog::karns_temporal_sundering, catalog::reminisce, catalog::learn_from_the_past, catalog::clear_the_mind];
+    for def in gifts {
+        aims(&def(), &def().effect, true);
+    }
+    for def in [catalog::fertilid as Card, catalog::radiant_lotus] {
+        let card = def();
+        aims(&card, &card.activated_abilities.last().unwrap().effect, true);
+    }
+}
+
+/// "Gain 3 life for each creature card in target player's graveyard" names whoever has the most of them.
+#[test]
+fn a_headless_count_names_the_fullest_seat() {
+    for rich in [1, 2, 3] {
+        let mut g = pod(4);
+        for _ in 0..3 {
+            bury(&mut g, rich, catalog::grizzly_bears());
+        }
+        bury(&mut g, 0, catalog::grizzly_bears());
+        let e = catalog::crypt_incursion().effect;
+        assert_eq!(g.auto_target_for_effect(&e, 0), Some(face(rich)));
+        assert_eq!(g.auto_targets_for_effect_all_slots(&e, 0, None).0, Some(face(rich)));
+    }
+}

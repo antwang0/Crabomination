@@ -14113,6 +14113,7 @@ impl Default for Effect {
     fn default() -> Self { Effect::Noop }
 }
 
+mod player_side;
 mod query;
 pub mod words;
 mod words_rare;
