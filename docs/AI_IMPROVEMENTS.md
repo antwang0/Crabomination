@@ -274,3 +274,9 @@ does: `-vf16-vp` (x76) won 58.0 +- 1.5 of its games against the client's pilot o
 against that in FRA. Averaging it with a second look by the net's players (x86) won 54.7 +- 1.4 against x83's. x83's check gained too little to
 prove in SOS (51.0 +- 1.2) and Cube (51.2 +- 1.2). x86's check won 56.2 +- 1.4 and 53.0 +- 1.2 there (x87).
 Modern and the college decks keep `-vf16-vp`, not measured.
+
+## Found while x69b was playing (2027-01-02)
+
+| # | Habit | How often | State |
+|---|---|---|---|
+| 55 | **The search equips a creature with what it already wears.** `decision_menu.rs` offers every artifact to every own creature, the wearer included; the scored bot's own picker (`pick_equip`) skips it. CR 701.3b: nothing happens, the mana is gone. When the equip is free the search can pick it forever: Warrior's Blades ({3}, {1} less per +1/+1 counter) on a creature with three counters took one turn to 38,000 moves and counting (x69b, seed 7402 deck 5, pair 1). The looping seat was the app's own pilot, winning 25 life to 3 | 9 of 44 equips in the 600 games of 2026-12-22 were such a repeat with nothing in between (4 games); one endless game in about 780 of x69b | **Open.** A duel in the app has no guard: `activation_cap.rs` is for Commander seats and doesn't count equips. Fix: no equip onto the present wearer, and a cap on free moves a turn, since two creatures could still pass a free item back and forth |
