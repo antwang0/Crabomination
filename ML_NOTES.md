@@ -12448,6 +12448,8 @@ Two changes to the machinery during the match, made before any score was read: a
 (7214-9 had one; the pair is left out, as in the ladder's own paired line; the scripts waited for five pairs and would have called the
 match incomplete), and while 7402-5, over 4 h long, held up the first six cells, idle processors played decks of the last three cells
 ahead. The rule is unchanged: if the match stops at six cells, those decks are not read.
+*Six cells, 2027-01-02:* 358 pairs, 49 sweeps to 54, **49.30 +- 2.78** (47.5 46.7 50.8 | 50.8 50.8 49.2). Above the 49.0 stop, so the second six
+are played. To be proposed it now needs about 54.7 there.
 
 *Tried and taken out the same day*: a rule keeping combat pumps out of a searched reply before the fight, made after the first three such
 replies averaged -20 points. Over the 13 replies it would have dropped by then, they gained 6.1 on average.
