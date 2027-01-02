@@ -39,7 +39,6 @@ REVIEWED = {
     "roll_one_die": RANDOM,
     "choose_seat_at_once": OFF_STACK,
     "ChooseUnchosenMode": "`unchosen_trigger_ask` parks a prompting seat's before this runs",
-    "ChooseSector": "no Commander card (Space Beleren)",
 }
 
 

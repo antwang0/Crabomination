@@ -34,7 +34,8 @@ impl GameState {
             let owned = self
                 .battlefield
                 .iter()
-                .filter(|c| c.controller == seat && self.evaluate_requirement_static(filter, &crate::game::Target::Permanent(c.id), seat, Some(src)))
+                .filter(|c| c.controller == seat && self.can_be_sacrificed(c.id) && !self.sacrifice_shielded(ctx, seat))
+                .filter(|c| self.evaluate_requirement_static(filter, &crate::game::Target::Permanent(c.id), seat, Some(src)))
                 .count();
             if owned == 0 {
                 continue;

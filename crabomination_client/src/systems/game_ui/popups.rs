@@ -1644,8 +1644,13 @@ pub fn spawn_helper_tap_modal(
                 _ => None,
             })
         })
+        // A Vehicle or a Mount is on the battlefield.
+        .or_else(|| cv.battlefield.iter().find(|c| c.id == spell_id).map(|c| c.name.clone()))
         .unwrap_or_default();
     let header = match (mechanic, state.cap) {
+        (crate::game::HelperMechanic::Crew | crate::game::HelperMechanic::Saddle, _) => {
+            format!("{} {name} — tap creatures:", mechanic.label())
+        }
         (crate::game::HelperMechanic::Conspire, _) => {
             format!("Cast {name} with conspire — tap two creatures that share a colour with it, and copy it:")
         }

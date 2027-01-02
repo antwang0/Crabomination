@@ -73,7 +73,13 @@ impl GameState {
         for c in self.battlefield.iter().filter(|c| {
             c.controller == p && self.computed_has_card_type(c, crate::card::CardType::Land) && keep(self, c)
         }) {
-            for a in &c.definition.activated_abilities {
+            // CR 305.7 — a land under a Blood Moon has its type's ability alone; a Chromatic Lantern's is one it has.
+            if !self.lost_all_abilities(c.id) {
+                for a in &c.definition.activated_abilities {
+                    effect_types(self, p, &a.effect, &mut out);
+                }
+            }
+            for a in self.granted_abilities_for(c.id) {
                 effect_types(self, p, &a.effect, &mut out);
             }
             if let Some(col) = c.chosen_color {

@@ -348,11 +348,19 @@ impl GameState {
                 return Err(e);
             }
         };
+        let wanted = exiled.clone();
         for id in exiled {
-            if let Some(c) = Self::take_card(&mut self.players[p].graveyard, id) {
-                self.note_exiled_from_graveyard(p, id, &mut events);
-                self.exile.push(c);
-            }
+            // CR 601.2h — one card pays one cost: for a delved one the engine picked, another.
+            let other = || self.players[p].graveyard.iter().map(|c| c.id).find(|c| !wanted.contains(c));
+            let id = match self.players[p].graveyard.iter().any(|c| c.id == id) {
+                true => id,
+                false => other().filter(|_| picks.is_none()).ok_or(GameError::SelectionRequirementViolated)?,
+            };
+            let Some(c) = Self::take_card(&mut self.players[p].graveyard, id) else {
+                return Err(GameError::SelectionRequirementViolated);
+            };
+            self.note_exiled_from_graveyard(p, id, &mut events);
+            self.exile.push(c);
         }
         for item in self.stack.iter_mut() {
             if let StackItem::Spell { card, .. } = item

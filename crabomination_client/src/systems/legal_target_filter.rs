@@ -390,6 +390,19 @@ fn evaluate_via_catalog(
     ctx: &BoardCtx,
 ) -> Option<bool> {
     use SelectionRequirement as R;
+    use crabomination::card::Keyword;
+    // What the view says a permanent is now comes first: a changeling, a painted or animated one.
+    match req {
+        R::HasCreatureType(ct) => {
+            return Some(perm.creature_subtypes.contains(ct) || perm.keywords.contains(&Keyword::Changeling));
+        }
+        R::HasColor(c) => return Some(perm.colors.contains(c)),
+        R::Multicolored => return Some(perm.colors.len() >= 2),
+        R::Colorless => return Some(perm.colors.is_empty()),
+        R::Monocolored => return Some(perm.colors.len() == 1),
+        R::SharesMostCommonColor => return Some(perm.colors.iter().any(|k| ctx.top_colors.contains(k))),
+        _ => {}
+    }
     let Some(def) = crabomination::catalog::lookup_by_name(&perm.name) else {
         // Unknown card → don't hide it from the highlight; the server's
         // check_target_legality will still reject the cast if it isn't
@@ -398,23 +411,13 @@ fn evaluate_via_catalog(
     };
     Some(match req {
         R::HasSupertype(st) => def.supertypes.contains(st),
-        R::HasCreatureType(ct) => def.subtypes.creature_types.contains(ct),
-        R::HasLandType(lt) => def.subtypes.land_types.contains(lt),
+        // A land of that type by print is one by the engine but under a Blood Moon; any other may have been made one.
+        R::HasLandType(lt) if def.subtypes.land_types.contains(lt) => true,
+        R::HasLandType(_) => return None,
         R::HasArtifactSubtype(a) => def.subtypes.artifact_subtypes.contains(a),
         R::HasEnchantmentSubtype(e) => def.subtypes.enchantment_subtypes.contains(e),
         R::ManaValueAtMost(n) => def.cost.cmc() <= *n,
         R::ManaValueAtLeast(n) => def.cost.cmc() >= *n,
-        // Use the card's full printed color set (mana cost + color indicator
-        // for tokens / DFC backs, and empty under Devoid) so hybrid ({W/B}),
-        // mono-hybrid ({2/R}) and Phyrexian pips and colored tokens all
-        // classify the same way the engine's `printed_colors()` does.
-        R::HasColor(c) => def.printed_colors().contains(c),
-        R::Multicolored => def.printed_colors().len() >= 2,
-        R::SharesMostCommonColor => {
-            def.printed_colors().iter().any(|k| ctx.top_colors.contains(k))
-        }
-        R::Colorless => def.printed_colors().is_empty(),
-        R::Monocolored => def.printed_colors().len() == 1,
         R::HasXInCost => def.cost.has_x(),
         R::IsBasicLand => def.is_land() && def
             .supertypes

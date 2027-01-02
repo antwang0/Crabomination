@@ -360,7 +360,10 @@ fn place_at(at: Vec2, tiles: &[Rect]) -> usize {
 }
 
 fn plain(order: &mut Vec<CardId>, card: CardId, place: usize) {
-    order.retain(|id| *id != card);
+    // One of them: a source with two triggers waiting is listed twice.
+    if let Some(at) = order.iter().position(|id| *id == card) {
+        order.remove(at);
+    }
     put(order, card, |_| true, place);
 }
 

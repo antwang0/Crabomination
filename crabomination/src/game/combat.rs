@@ -1734,12 +1734,19 @@ impl GameState {
         // CR 508.1d — a lure (Gideon Jura's +2): every creature able to attack
         // must, and at the lure. Can't be satisfied → no requirement, so this
         // runs only while the lured permanent is still an attackable walker.
+        // CR 508.1d — no requirement outweighs a restriction: a full cap, or one that attacks only alone.
+        let shut_out = |c: &crate::card::CardInstance| {
+            let solo = |id: CardId| computed_kw(id).has_kw(&Keyword::AttacksAlone);
+            !attacks.is_empty() && (solo(c.id) || attacks.iter().any(|a| solo(a.attacker)))
+                || self.attack_cap_leaves_no_room(p, c, computed_kw(c.id), &attacks, statics)
+        };
         if self.attack_lure_of(p).is_some() {
             had_to.extend(attacks.iter().map(|a| a.attacker));
             for c in &self.battlefield {
                 if c.controller == p
                     && self.computed_is_creature(c)
                     && able_to_attack(c)
+                    && !shut_out(c)
                     && !attacks.iter().any(|a| a.attacker == c.id)
                 {
                     return Err(attack_reject(line!(), GameError::CannotAttack(c.id)));
@@ -1766,6 +1773,7 @@ impl GameState {
                 c.controller == p
                     && self.computed_is_creature(c)
                     && able_to_attack(c)
+                    && !shut_out(c)
                     && !attacks.iter().any(|a| a.attacker == c.id)
             })
         {
@@ -1887,7 +1895,7 @@ impl GameState {
                     && !self.attacking.iter().any(|a| power(a.attacker) > power(c.id))
             };
             if let Some(c) = missing.iter().find(|c| {
-                let capped = all_bound && self.attack_cap_leaves_no_room(p, c, computed_kw(c.id), &attacks, statics);
+                let capped = all_bound && shut_out(c);
                 !(alone_excused(c) || okk_excused(c) || unpartnered(c) || friendless(c) || capped)
             }) {
                 return Err(attack_reject(line!(), GameError::CannotAttack(c.id)));
@@ -2042,7 +2050,26 @@ impl GameState {
             // Pay from the floating pool, auto-tapping mana sources for any
             // shortfall (rolled back atomically if unpayable).
             let tax_cost = crate::mana::cost(&[crate::mana::generic(total_tax)]);
-            if self.try_pay_with_auto_tap_queued(p, &tax_cost).is_err() {
+            // CR 508.1f — the attackers are tapped before the cost is paid: they make none of its mana.
+            let free = self
+                .attacks_dont_tap_while_untapped
+                .iter()
+                .any(|&(q, src)| q == p && self.battlefield_find(src).is_some_and(|c| !c.tapped));
+            let tapping: Vec<CardId> = attacks
+                .iter()
+                .map(|a| a.attacker)
+                .filter(|&id| !free && !computed_kw(id).has_kw(&Keyword::Vigilance))
+                // A Blood Pet's "sacrifice this: add {B}" doesn't mind.
+                .filter(|&id| {
+                    !self.battlefield_find(id).is_some_and(|c| {
+                        c.definition.activated_abilities.iter().any(|a| !a.tap_cost && crate::game::actions::is_mana_ability(&a.effect))
+                    })
+                })
+                .collect();
+            let held = self.hold_tapped(&tapping);
+            let paid = self.try_pay_with_auto_tap_queued(p, &tax_cost).is_ok();
+            self.let_go(&held);
+            if !paid {
                 return Err(attack_reject(line!(), GameError::CannotAttack(attacks[0].attacker)));
             }
         }
@@ -4760,19 +4787,10 @@ impl GameState {
         if assigned > total_power {
             return self.default_damage_split(total_power, lethals, has_trample);
         }
-        // Ordering rule: once a blocker is under-assigned, no later blocker
-        // (nor trample-over) may receive damage.
-        let mut earlier_all_lethal = true;
-        for (i, &(_, lethal)) in lethals.iter().enumerate() {
-            if !earlier_all_lethal && amounts[i] > 0 {
-                return self.default_damage_split(total_power, lethals, has_trample);
-            }
-            if amounts[i] < lethal {
-                earlier_all_lethal = false;
-            }
-        }
-        if total_power > assigned && !earlier_all_lethal {
-            // A trample-over leftover requires every blocker to be at lethal.
+        // CR 510.1c — divided among the blockers as its controller chooses, in no order.
+        let all_lethal = lethals.iter().zip(&amounts).all(|(&(_, lethal), &a)| a >= lethal);
+        if total_power > assigned && !all_lethal {
+            // CR 702.19b — a trample-over leftover requires every blocker to be at lethal.
             return self.default_damage_split(total_power, lethals, has_trample);
         }
         // CR 510.1d — all of the attacker's power must be assigned; without
@@ -6740,8 +6758,10 @@ impl GameState {
     /// CR 615 — total per-creature combat-damage reduction `p` gets from
     /// their untapped `ReduceCombatDamageToControllerWhileUntapped` permanents
     /// (Thunderstaff). Applies once per damaging creature, not once per point.
-    fn combat_damage_shaved_for(&self, p: usize) -> u32 {
-        self.battlefield
+    /// None of a source that can't be prevented (CR 615.12).
+    fn combat_damage_shaved_for(&self, p: usize, source: CardId) -> u32 {
+        let shaved: u32 = self
+            .battlefield
             .iter()
             .filter(|c| c.controller == p && !c.tapped)
             .flat_map(|c| self.live_statics(c).iter())
@@ -6751,7 +6771,12 @@ impl GameState {
                 }
                 _ => None,
             })
-            .sum()
+            .sum();
+        if shaved > 0 && self.combat_damage_unpreventable(source) { 0 } else { shaved }
+    }
+
+    fn combat_damage_unpreventable(&self, source: CardId) -> bool {
+        self.unpreventable_from(source)
     }
 
     /// CR 614.9 — the untapped creature `p` controls that absorbs an unblocked
@@ -6840,7 +6865,7 @@ impl GameState {
             AttackTarget::Player(p) => {
                 // CR 615 — per-creature combat-damage shaving from an untapped
                 // permanent the defender controls (Thunderstaff).
-                let shave = self.combat_damage_shaved_for(p);
+                let shave = self.combat_damage_shaved_for(p, atk.id);
                 let amount = amount.saturating_sub(shave);
                 if amount == 0 && shave > 0 {
                     return 0;
@@ -6876,7 +6901,7 @@ impl GameState {
                     let half = (amount / 2) as usize;
                     self.draw_n(atk.controller, half, events);
                     self.draw_n(p, half, events);
-                    if !self.prevention_off() {
+                    if !self.combat_damage_unpreventable(atk.id) {
                         events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
                         return 0;
                     }
@@ -6946,10 +6971,10 @@ impl GameState {
                         from_card: Some(atk.id),
                     });
                     let amount = (-applied).max(0) as u32;
-                    events.push(GameEvent::LifeLost {
-                        player: p,
-                        amount,
-                    });
+                    // CR 119.3 — no life lost, no "loses life" (Platinum Emperion).
+                    if amount > 0 {
+                        events.push(GameEvent::LifeLost { player: p, amount });
+                    }
                 }
                 // Mark the player damaged this turn (Bloodthirst, CR 702.54)
                 // and record the attacker (Spear of Heliod's targeting).
@@ -7701,7 +7726,8 @@ impl GameState {
             let defender = match atk.target {
                 crate::game::types::AttackTarget::Player(d) => Some(d),
                 crate::game::types::AttackTarget::Planeswalker(pw) => self.battlefield_find(pw).map(|c| c.controller),
-                crate::game::types::AttackTarget::Battle(b) => self.battlefield_find(b).and_then(|c| c.protected_by),
+                // Neither you nor your planeswalker, though you protect it (CR 508.1b).
+                crate::game::types::AttackTarget::Battle(_) => None,
             };
             let Some(d) = defender else { continue };
             for c in self.battlefield.iter().filter(|c| c.controller == d) {
@@ -7750,6 +7776,8 @@ impl GameState {
         );
         let mut total_tax = 0u32;
         for atk in attacks {
+            // War Tax — a symmetric per-attacker tax for the rest of the turn.
+            total_tax += self.attack_tax_this_turn;
             // The defending player whose statics apply, and whether the attack
             // is aimed at a planeswalker (so `protect_planeswalkers` gates it).
             let (defender, at_planeswalker) = match atk.target {
@@ -7757,11 +7785,8 @@ impl GameState {
                 crate::game::types::AttackTarget::Planeswalker(pw) => {
                     (self.battlefield_find(pw).map(|c| c.controller), true)
                 }
-                // The protector's attack taxes apply when attacking their
-                // battle; not a planeswalker for `protect_planeswalkers`.
-                crate::game::types::AttackTarget::Battle(b) => {
-                    (self.battlefield_find(b).and_then(|c| c.protected_by), false)
-                }
+                // A battle is neither "you" nor "a planeswalker you control" (CR 508.1b).
+                crate::game::types::AttackTarget::Battle(_) => (None, false),
             };
             let Some(d) = defender else { continue };
             // Forbidding Spirit — a temporary Propaganda tax on the defender
@@ -7770,8 +7795,6 @@ impl GameState {
             if matches!(atk.target, crate::game::types::AttackTarget::Player(_)) {
                 total_tax += self.players[d].attack_you_tax_until_your_turn;
             }
-            // War Tax — a symmetric per-attacker tax for the rest of the turn.
-            total_tax += self.attack_tax_this_turn;
             // Evaluate each `amount` with the defender as "you" and the tax
             // permanent as source, so dynamic taxes (Sphere of Safety) count
             // the defender's board.
@@ -7937,10 +7960,11 @@ impl GameState {
             // CR 603.2c — the batched, filtered kind (Aphelia): one fire per
             // damaged seat per step, keyed in the step's batch set under the
             // watcher's source and an index no printed trigger uses.
-            let batched: Vec<crate::game::types::DelayedTrigger> = self
+            let batched: Vec<(usize, crate::game::types::DelayedTrigger)> = self
                 .delayed_triggers
                 .iter()
-                .filter(|dt| {
+                .enumerate()
+                .filter(|(_, dt)| {
                     dt.controller == controller
                         && matches!(
                             &dt.kind,
@@ -7950,10 +7974,11 @@ impl GameState {
                                 })
                         )
                 })
-                .cloned()
+                .map(|(i, dt)| (i, dt.clone()))
                 .collect();
-            for dt in batched {
-                let key = (dt.source, usize::MAX, BatchSubject::Player(damaged_player));
+            for (nth, dt) in batched {
+                // Each activation's is its own (CR 603.7).
+                let key = (dt.source, usize::MAX - nth, BatchSubject::Player(damaged_player));
                 if self.combat_trigger_fired_this_step.contains(&key) {
                     continue;
                 }
@@ -8882,11 +8907,21 @@ impl GameState {
         if let Target::Player(p) = default_target {
             self.trigger_event_player_scratch = Some(p);
         }
-        for (kind_i, (trig_source, effect, controller, filter, bind_dealer, once)) in by_kind
-            .into_iter()
-            .enumerate()
-            .flat_map(|(i, bucket)| bucket.into_iter().map(move |e| (i, e)))
-        {
+        // CR 603.2c — which of its source's abilities of one kind each is, and how many equal ones come after it
+        // (two Essence Slivers), for the fire a later recipient adds to.
+        let ranks: SmallVec<[(usize, usize); 8]> = by_kind
+            .iter()
+            .flat_map(|b| {
+                b.iter().enumerate().map(|(i, e)| {
+                    let nth = b[..i].iter().filter(|o| o.0 == e.0).count();
+                    (nth, if b.len() == 1 { 0 } else { b[i + 1..].iter().filter(|o| o.0 == e.0 && o.1 == e.1).count() })
+                })
+            })
+            .collect();
+        for ((nth, twins), (kind_i, (trig_source, effect, controller, filter, bind_dealer, once))) in ranks.into_iter().zip(
+            by_kind.into_iter().enumerate().flat_map(|(i, bucket)| bucket.into_iter().map(move |e| (i, e))),
+        ) {
+            let ability = usize::MAX / 2 + kind_i * 4096 + nth;
             // CR 510.2 — "whenever ~ deals combat damage" names no recipient:
             // one event per dealer per step, amount the total. A later
             // recipient adds to the fire already on the stack.
@@ -8928,17 +8963,17 @@ impl GameState {
             // distinct players hit.
             let mut counts_players = false;
             let noncombat_key = (noncombat_batch && matches!(kinds[kind_i], EventKind::DealsDamage))
-                .then_some((trig_source, usize::MAX - 1, BatchSubject::NoncombatDealer(source)));
+                .then_some((trig_source, ability, BatchSubject::NoncombatDealer(source)));
             if let Some(key) = noncombat_key
                 && self.combat_trigger_fired_this_step.contains(&key)
             {
-                self.add_to_dealer_fire(trig_source, source, damage_amount, fires);
+                self.add_to_dealer_fire(trig_source, &effect, twins, source, damage_amount, fires);
                 continue;
             }
             if agnostic {
-                let key = (trig_source, once.map_or(usize::MAX - 1, |(i, _)| i), BatchSubject::Dealer(source));
+                let key = (trig_source, once.map_or(ability, |(i, _)| i), BatchSubject::Dealer(source));
                 if self.combat_trigger_fired_this_step.contains(&key) {
-                    self.add_to_dealer_fire(trig_source, source, damage_amount, fires);
+                    self.add_to_dealer_fire(trig_source, &effect, twins, source, damage_amount, fires);
                     continue;
                 }
                 self.combat_trigger_fired_this_step.push(key);
@@ -9129,9 +9164,17 @@ impl GameState {
     /// A recipient-agnostic damage fire already on the stack for `dealer`
     /// (CR 510.2 combat, CR 603.2c noncombat) takes a later recipient's
     /// damage instead of firing again.
-    fn add_to_dealer_fire(&mut self, trig_source: CardId, dealer: CardId, amount: u32, fires: usize) {
+    /// `twins` equal abilities of that source fired after this one.
+    fn add_to_dealer_fire(&mut self, trig_source: CardId, body: &Effect, twins: usize, dealer: CardId, amount: u32, fires: usize) {
         let dealer = Some(crate::game::effects::EntityRef::Permanent(dealer));
-        for si in self.latest_fires(fires, |source, by, _| source == trig_source && by == dealer) {
+        let is = |si: &StackItem, same: bool| {
+            matches!(si, StackItem::Trigger { source, trigger_source, effect, .. }
+                if *source == trig_source && *trigger_source == dealer && (!same || **effect == *body))
+        };
+        // One the push rewrote is known by its source alone.
+        let same = self.stack.iter().any(|si| is(si, true));
+        let skip = if same { twins * fires } else { 0 };
+        for si in self.stack.iter_mut().rev().filter(|si| is(si, same)).skip(skip).take(fires) {
             if let StackItem::Trigger { event_amount, x_value, .. } = si {
                 *event_amount += amount;
                 *x_value += amount;

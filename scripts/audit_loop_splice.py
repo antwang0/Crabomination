@@ -108,6 +108,10 @@ ALLOW = {
         "the arm returns it, and the cards after this one are its last member",
     ("CopyChapterOf", "&Effect::ReflexiveTrigger { body: Box::new(body) }"):
         "pushes a trigger; the chapter asks when that resolves",
+    ("pay_cumulative_upkeep", "&make"):
+        "an engine-built token mint for each opponent named",
+    ("pay_cumulative_upkeep", "&gain"):
+        "an engine-built life gain for each opponent named",
     ("apply_opening_hand_effects", "&body"):
         "before the game: `resolve_effect_driven` answers its asks where they stand",
     ("begin_the_game_from_command_zones", "&body"):

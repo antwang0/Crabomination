@@ -6119,6 +6119,16 @@ impl SelectionRequirement {
         }
     }
 
+    /// Does the filter ask for a spell on the stack ("counter target creature spell")?
+    pub fn mentions_the_stack(&self) -> bool {
+        match self {
+            Self::IsSpellOnStack => true,
+            Self::And(a, b) => a.mentions_the_stack() || b.mentions_the_stack(),
+            Self::Or(a, b) => a.mentions_the_stack() && b.mentions_the_stack(),
+            _ => false,
+        }
+    }
+
     /// CR 109.2 — "target creature", "target artifact", "target nonland …":
     /// the filter names a kind of permanent and no zone, so it is a permanent.
     /// "Target creature card from your graveyard" names its zone

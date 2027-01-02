@@ -5,6 +5,7 @@
 
 use super::GameState;
 use super::types::GameAction;
+use crate::decision::{Decision, DecisionAnswer};
 use crate::effect::Effect;
 
 /// The effect whose targets `action` announces, for the casts that ask here.
@@ -66,6 +67,45 @@ impl GameState {
             return false;
         };
         self.pose_extra_cast_target(&cast, &effect)
+    }
+
+    /// CR 700.2a — the mode of a "choose one" cast that came without one (a flashback, an escape, a menu's cast):
+    /// a person is asked, among those it can be cast for. True while the question waits: the engine's stand-in may not
+    /// be castable, and a refusal would take the question with it.
+    pub(crate) fn ask_cast_mode(&mut self, action: &mut GameAction) -> bool {
+        let p = self.priority.player_with_priority;
+        if !action.is_cast() || !self.poses_to_person(p) || !action.mode_slot().is_some_and(|m| m.is_none()) {
+            return false;
+        }
+        let Some(source) = action.cast_card_id() else { return false };
+        let effect = match action {
+            GameAction::CastSpell { .. } | GameAction::CastFlashback { .. } => {
+                self.find_card_anywhere(source).map(|c| c.definition.effect.clone())
+            }
+            _ => announced(self, action),
+        };
+        let Some(Effect::ChooseMode(modes)) = effect else { return false };
+        let aimed = action.targets().0.is_some();
+        let open: Vec<usize> = (0..modes.len())
+            .filter(|&i| if aimed { modes[i].requires_target() } else { self.trigger_mode_open(&modes[i], p, source) })
+            .collect();
+        let pick = match open[..] {
+            [] => return false,
+            [only] => only,
+            _ => {
+                let texts: Vec<Effect> = open.iter().map(|&i| modes[i].clone()).collect();
+                let ask = Decision::ChooseMode { source, num_modes: open.len(), mode_texts: crate::game::mode_texts(&texts) };
+                match self.rehearsed_answer(p, &ask) {
+                    _ if self.scratch.rehearsal.as_ref().is_some_and(|r| r.waits()) => return true,
+                    Some(DecisionAnswer::Mode(i)) => open[i.min(open.len() - 1)],
+                    _ => return false,
+                }
+            }
+        };
+        if let Some(slot) = action.mode_slot() {
+            *slot = Some(pick);
+        }
+        false
     }
 
     /// Whether `action` stopped to ask a person for its next target; for its first, only when it can't go without.

@@ -277,12 +277,67 @@ pub(super) fn spawn_name_card_modal(
         // CR 201.4a — say which namespace the choice is restricted to.
         let kind = restriction.map(|r| format!("{r} ")).unwrap_or_default();
         title(p, ui_fonts, &format!("{source_name} — choose a {kind}card name"));
+        // CR 201.4 — any card's name, not only one of those offered.
+        p.spawn(Node { align_self: AlignSelf::Stretch, ..default() }).with_children(|row| {
+            let hint = "Type any card's name";
+            let field = crate::ui_kit::TextField { text: String::new(), hint, max: 60, accepts: |c| !c.is_control() };
+            crate::ui_kit::text_field(row, ui_fonts, field, NameSearch);
+        });
+        let found = NameFinds { key: key.clone(), offered: suggestions.to_vec() };
+        p.spawn((Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(8.0), align_self: AlignSelf::Stretch, ..default() }, found))
+            .with_children(|c| name_buttons(c, ui_fonts, key, suggestions.iter().map(String::as_str)));
         column(p, |c| {
-            for name in suggestions.iter().take(8) {
-                spawn_choice(c, ui_fonts, key, name, DecisionAnswer::NamedCard(name.clone()), ChoiceLook::Info);
-            }
             spawn_choice(c, ui_fonts, key, "Name nothing", DecisionAnswer::NamedCard(String::new()), ChoiceLook::Quiet);
         });
+    });
+}
+
+/// How many names the prompt shows at once.
+const NAMES_SHOWN: usize = 8;
+
+/// The field a card's name is typed into.
+#[derive(Component)]
+pub struct NameSearch;
+
+/// The names to click: those `offered`, or what the [`NameSearch`] finds.
+#[derive(Component)]
+pub struct NameFinds {
+    key: DecisionKey,
+    offered: Vec<String>,
+}
+
+fn name_buttons<'a>(c: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, key: &DecisionKey, names: impl Iterator<Item = &'a str>) {
+    for name in names.take(NAMES_SHOWN) {
+        spawn_choice(c, ui_fonts, key, name, DecisionAnswer::NamedCard(name.to_string()), ChoiceLook::Info);
+    }
+}
+
+/// The name prompt's list follows what is typed.
+pub fn search_card_names(
+    mut commands: Commands,
+    ui_fonts: Res<UiFonts>,
+    mut focus: ResMut<crate::ui_kit::FieldFocus>,
+    fields: Query<(Entity, Ref<crate::ui_kit::TextField>), With<NameSearch>>,
+    lists: Query<(Entity, &NameFinds)>,
+    mut knew: Local<bool>,
+) {
+    let (Ok((entity, field)), Ok((list, finds))) = (fields.single(), lists.single()) else { return };
+    if field.is_added() {
+        focus.0 = Some(entity);
+    }
+    let knows = crate::deck_builder::cards_ready();
+    if !field.is_changed() && knows == *knew {
+        return;
+    }
+    *knew = knows;
+    let typed = field.text.trim();
+    let found = if typed.is_empty() { Vec::new() } else { crate::deck_builder::find_cards(typed, NAMES_SHOWN) };
+    commands.entity(list).despawn_children().with_children(|c| {
+        if typed.is_empty() {
+            name_buttons(c, &ui_fonts, &finds.key, finds.offered.iter().map(String::as_str));
+        } else {
+            name_buttons(c, &ui_fonts, &finds.key, found.into_iter());
+        }
     });
 }
 

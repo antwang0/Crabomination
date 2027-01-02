@@ -566,14 +566,15 @@ pub struct Recording {
 /// Read a record. A truncated last line (the client closed mid-write) is
 /// dropped, not an error.
 pub fn load(path: &Path) -> Result<Recording, String> {
-    let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut lines = BufReader::new(f).lines();
-    let first = lines.next().ok_or("empty record")?.map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // A last line cut short has no newline, and may end inside a character.
+    let mut lines = bytes.split_inclusive(|&b| b == b'\n').filter(|l| l.ends_with(b"\n"));
+    let first = lines.next().ok_or("empty record")?;
     #[derive(Deserialize)]
     struct Head {
         start: Start,
     }
-    let head: Head = serde_json::from_str(&first).map_err(|e| format!("start line: {e}"))?;
+    let head: Head = serde_json::from_slice(first).map_err(|e| format!("start line: {e}"))?;
     let s = head.start;
     if s.version != VERSION {
         return Err(format!("record version {} (this build reads {VERSION})", s.version));
@@ -581,16 +582,8 @@ pub fn load(path: &Path) -> Result<Recording, String> {
     let start = *s.state;
     start.rng.reseed(s.rng);
     let mut out = Vec::new();
-    let mut raw: Vec<String> = lines.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
-    // Only the final line may be cut short.
-    let last = raw.pop();
-    for (i, l) in raw.iter().enumerate() {
-        out.push(serde_json::from_str(l).map_err(|e| format!("line {}: {e}", i + 2))?);
-    }
-    if let Some(l) = last
-        && let Ok(line) = serde_json::from_str(&l)
-    {
-        out.push(line);
+    for (i, l) in lines.enumerate() {
+        out.push(serde_json::from_slice(l).map_err(|e| format!("line {}: {e}", i + 2))?);
     }
     Ok(Recording { players: s.players, human_seats: s.human_seats, table: s.table, start, lines: out })
 }
@@ -604,11 +597,42 @@ pub fn replay(
     mut each: impl FnMut(usize, &GameState, &Line),
 ) -> Result<GameState, String> {
     let mut state = rec.start.clone();
+    let mut backs = TakeBacks::of(rec);
     for (i, line) in rec.lines.iter().take(upto).enumerate() {
         each(i, &state, line);
-        apply_line(rec, i, line, &mut state)?;
+        backs.apply(rec, i, line, &mut state)?;
     }
     Ok(state)
+}
+
+/// The states a record's rewinds go back to, kept as a replay passes them: playing up to each anew doubles the work
+/// with every take-back.
+struct TakeBacks {
+    to: Vec<usize>,
+    kept: Vec<(usize, GameState)>,
+}
+
+impl TakeBacks {
+    fn of(rec: &Recording) -> Self {
+        let to = rec.lines.iter().filter_map(|l| if let Line::Rewind { to, .. } = l { Some(*to) } else { None }).collect();
+        Self { to, kept: Vec::new() }
+    }
+
+    /// [`apply_line`], each line in turn.
+    fn apply(&mut self, rec: &Recording, i: usize, line: &Line, state: &mut GameState) -> Result<Vec<GameEvent>, String> {
+        if self.to.contains(&i) {
+            self.kept.push((i, state.clone()));
+        }
+        if let Line::Rewind { to, rng } = line
+            && let Some(at) = self.kept.iter().position(|(l, _)| l == to)
+        {
+            state.rewind_to(self.kept[at].1.clone());
+            state.rng.reseed(*rng);
+            self.kept.truncate(at + 1);
+            return Ok(Vec::new());
+        }
+        apply_line(rec, i, line, state)
+    }
 }
 
 /// Apply line `i` to `state`, the state it was recorded in. Returns what
@@ -777,10 +801,11 @@ pub fn restore(
         }
     }
     let mut drifted = None;
+    let mut backs = TakeBacks::of(&rec);
     let mut lines = 0;
     for (i, line) in rec.lines.iter().enumerate() {
         let before = state.clone();
-        match apply_line(&rec, i, line, &mut state) {
+        match backs.apply(&rec, i, line, &mut state) {
             Ok(events) if stands[i] && !events.is_empty() => heard(&state, &events),
             Ok(_) => {}
             Err(e) => {

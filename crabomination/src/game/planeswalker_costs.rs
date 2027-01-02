@@ -29,6 +29,18 @@ impl GameState {
     /// of each only once every other is spent, so the fewest die for it.
     pub(crate) fn remove_loyalty_among(&mut self, p: usize, count: u32, events: &mut Vec<GameEvent>) {
         let mut left = count;
+        // A person says which planeswalker gives each.
+        while left > 0 {
+            let ids: Vec<CardId> = self.loyal_planeswalkers(p).into_iter().map(|(id, _)| id).collect();
+            let value = crate::decision::PickValue::Cost;
+            let said = self.person_picks(p, None, "Remove a loyalty counter from which planeswalker?", &ids, (1, 1), value);
+            let Some(&id) = said.as_ref().and_then(|v| v.first()) else { break };
+            if let Some(c) = self.battlefield_find_mut(id) {
+                c.remove_counters(CounterType::Loyalty, 1);
+            }
+            events.push(GameEvent::CounterRemoved { card_id: id, counter_type: CounterType::Loyalty, count: 1 });
+            left -= 1;
+        }
         for keep in [1, 0] {
             for (id, n) in self.loyal_planeswalkers(p) {
                 let take = n.saturating_sub(keep).min(left);

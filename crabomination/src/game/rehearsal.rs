@@ -31,6 +31,13 @@ pub(crate) struct Rehearsal {
     inline: bool,
 }
 
+impl Rehearsal {
+    /// Has a question come up that has no answer yet?
+    pub(crate) fn waits(&self) -> bool {
+        self.open.is_some()
+    }
+}
+
 impl GameState {
     /// Is a person at the table?
     pub(crate) fn poses_to_anyone(&self) -> bool {

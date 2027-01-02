@@ -3,7 +3,7 @@
 //! card read off the battlefield.
 
 use crate::card::{CardId, CardInstance};
-use crate::game::{GameState, is_colorless_by_cost};
+use crate::game::GameState;
 
 impl GameState {
     /// `c` counts as a `ct` for a size: its live types on the battlefield, as far
@@ -213,7 +213,7 @@ impl GameState {
                 let n = self.battlefield.iter().filter(|c| {
                     c.controller == card.controller
                         && self.computed_is_creature(c)
-                        && is_colorless_by_cost(&c.definition)
+                        && self.color_set_here(c).is_empty()
                 }).count() as i32;
                 (n, base_t)
             }

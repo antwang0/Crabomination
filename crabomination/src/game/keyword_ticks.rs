@@ -154,6 +154,7 @@ impl GameState {
                 }
             }
             KeywordTick::Echo(cost) => {
+                let cost = &self.echo_cost_now(id, seat, cost);
                 if self.seat_prompts(seat) {
                     return self.run_effect(&Effect::EchoPayOrSacrifice { mana_cost: cost.clone() }, ctx, events);
                 }
@@ -442,6 +443,10 @@ impl GameState {
                 .map(|c| c.id)
                 .collect()
         };
+        // "A land you don't control": a teammate's will do.
+        let not_mine = || -> Vec<CardId> {
+            self.battlefield.iter().filter(|c| c.controller != seat && self.is_land_now(c)).map(|c| c.id).collect()
+        };
         match cost {
             CumulativeUpkeepCost::Sacrifice(filter) => Some((
                 self.sacrifice_candidates(seat, filter, Some(id)).into_iter().filter(|&c| c != id).collect(),
@@ -452,7 +457,7 @@ impl GameState {
                 Some((self.players[seat].hand.iter().map(|c| c.id).collect(), per * n, "Choose what to discard"))
             }
             CumulativeUpkeepCost::GainControlOfLand => {
-                Some((theirs(&|g, c| g.is_land_now(c)), n, "Choose the lands to take"))
+                Some((not_mine(), n, "Choose the lands to take"))
             }
             CumulativeUpkeepCost::PutCounterOnOpponentCreature(_) => {
                 Some((theirs(&|g, c| g.computed_is_creature(c)), 1, "Choose the creature to put the first counter on"))
@@ -592,9 +597,10 @@ impl GameState {
                 ballot.sort_by_key(|&s| {
                     self.battlefield.iter().filter(|c| c.controller == s && self.computed_is_creature(c)).count()
                 });
-                let pick = self.name_seat(seat, id, &ballot, "Choose the opponent who creates the Survivors");
-                match pick {
-                    Some(opp) => {
+                // CR 702.24a — a choice for each age counter.
+                let picks = self.name_seats_for_each(seat, id, &ballot, n, "Choose the opponent who creates a Survivor");
+                match picks {
+                    picks if !picks.is_empty() => {
                         let survivor = crate::card::TokenDefinition {
                             name: "Survivor".into(),
                             power: 1,
@@ -607,16 +613,19 @@ impl GameState {
                             },
                             ..Default::default()
                         };
-                        let make = crate::effect::Effect::CreateToken {
-                            who: crate::effect::PlayerRef::You,
-                            count: crate::effect::Value::Const(n as i32),
-                            definition: std::sync::Arc::new(survivor),
-                        };
-                        let ctx = crate::game::effects::EffectContext::for_ability(id, opp, None);
-                        let _ = self.run_effect(&make, &ctx, events);
+                        let definition = std::sync::Arc::new(survivor);
+                        for (opp, n) in picks {
+                            let make = crate::effect::Effect::CreateToken {
+                                who: crate::effect::PlayerRef::You,
+                                count: crate::effect::Value::Const(n as i32),
+                                definition: definition.clone(),
+                            };
+                            let ctx = crate::game::effects::EffectContext::for_ability(id, opp, None);
+                            let _ = self.run_effect(&make, &ctx, events);
+                        }
                         true
                     }
-                    None => false,
+                    _ => false,
                 }
             }
             CumulativeUpkeepCost::OpponentGainsLife(per) => {
@@ -625,18 +634,20 @@ impl GameState {
                 let mut ballot: Vec<usize> =
                     (0..self.players.len()).filter(|&s| self.players[s].is_alive() && !self.same_team(seat, s)).collect();
                 ballot.sort_by_key(|&s| std::cmp::Reverse(self.players[s].life));
-                let pick = self.name_seat(seat, id, &ballot, "Choose the opponent who gains the life");
-                match pick {
-                    Some(opp) => {
-                        let gain = crate::effect::Effect::GainLife {
-                            who: crate::effect::Selector::You,
-                            amount: crate::effect::Value::Const((per * n) as i32),
-                        };
-                        let ctx = crate::game::effects::EffectContext::for_ability(id, opp, None);
-                        let _ = self.run_effect(&gain, &ctx, events);
+                let picks = self.name_seats_for_each(seat, id, &ballot, n, "Choose the opponent who gains the life");
+                match picks {
+                    picks if !picks.is_empty() => {
+                        for (opp, n) in picks {
+                            let gain = crate::effect::Effect::GainLife {
+                                who: crate::effect::Selector::You,
+                                amount: crate::effect::Value::Const((per * n) as i32),
+                            };
+                            let ctx = crate::game::effects::EffectContext::for_ability(id, opp, None);
+                            let _ = self.run_effect(&gain, &ctx, events);
+                        }
                         true
                     }
-                    None => false,
+                    _ => false,
                 }
             }
             CumulativeUpkeepCost::PutCounterOnOpponentCreature(kind) => {
@@ -679,9 +690,13 @@ impl GameState {
                 let mut cands: Vec<(std::cmp::Reverse<usize>, bool, CardId)> = self
                     .battlefield
                     .iter()
-                    .filter(|c| c.controller != seat && !self.same_team(seat, c.controller))
+                    .filter(|c| c.controller != seat)
                     .filter(|c| self.is_land_now(c))
-                    .map(|c| (std::cmp::Reverse(land_count(c.controller)), c.tapped, c.id))
+                    // An opponent's before a teammate's.
+                    .map(|c| {
+                        let theirs = if self.same_team(seat, c.controller) { 0 } else { 1 + land_count(c.controller) };
+                        (std::cmp::Reverse(theirs), c.tapped, c.id)
+                    })
                     .collect();
                 if cands.len() >= n as usize {
                     cands.sort_by_key(|&(lands, tapped, cid)| (!picks.contains(&cid), lands, tapped, cid));
@@ -710,6 +725,52 @@ impl GameState {
                 }
             }
         }
+    }
+
+    /// `n` times one of `seats`, by `seat`'s choice, each with how often; nobody asked: all on the first.
+    fn name_seats_for_each(&mut self, seat: usize, source: CardId, seats: &[usize], n: u32, prompt: &str) -> Vec<(usize, u32)> {
+        if seats.is_empty() {
+            return Vec::new();
+        }
+        if seats.len() == 1 || !self.poses_to_person(seat) {
+            return self.name_seat(seat, source, seats, prompt).map(|s| (s, n)).into_iter().collect();
+        }
+        let mut out: Vec<(usize, u32)> = Vec::new();
+        for _ in 0..n {
+            let s = self.name_seat(seat, source, seats, prompt).unwrap_or(seats[0]);
+            match out.iter_mut().find(|o| o.0 == s) {
+                Some(o) => o.1 += 1,
+                None => out.push((s, 1)),
+            }
+        }
+        out
+    }
+
+    /// What `id`'s echo costs as it resolves (CR 608.2): a waiver gone since is none, a life total is today's.
+    fn echo_cost_now(&self, id: CardId, seat: usize, was: &Option<crate::mana::ManaCost>) -> Option<crate::mana::ManaCost> {
+        if !matches!(was, Some(c) if c.symbols.is_empty())
+            && !self.battlefield_find(id).is_some_and(|c| c.definition.keywords.contains(&Keyword::EchoLifeTotal))
+        {
+            return was.clone();
+        }
+        let waived = self.battlefield.iter().any(|c| {
+            c.controller == seat
+                && self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::EchoCostsZero))
+        });
+        let Some(c) = self.battlefield_find(id).filter(|_| !waived) else { return was.clone() };
+        c.definition
+            .keywords
+            .iter()
+            .find_map(|k| match k {
+                Keyword::Echo(cost) => Some(Some(cost.clone())),
+                Keyword::EchoLifeTotal => {
+                    let life = self.effective_life(seat).max(0) as u32;
+                    Some(Some(crate::mana::cost(&[crate::mana::generic(life)])))
+                }
+                Keyword::EchoDiscard | Keyword::EchoSacrifice { .. } => Some(None),
+                _ => None,
+            })
+            .unwrap_or_else(|| was.clone())
     }
 
     /// The active player's unpaid echoes: permanents that came under their

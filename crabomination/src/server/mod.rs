@@ -1308,6 +1308,13 @@ fn play(
                     for handle in remote.iter().flatten().filter(|h| h.runner_seat() == seat) {
                         handle.attach(ch.tx.clone());
                     }
+                    // The table waits for them: what is left of their time.
+                    if let (Some((s, since)), Some(t)) = (rope, action_timeout)
+                        && s == seat
+                    {
+                        let left = rope_length(t, ran_out[seat], connected[seat]).saturating_sub(since.elapsed());
+                        let _ = ch.tx.send(ServerMsg::Rope { seconds: left.as_secs() as u32 });
+                    }
                     seat_tx[seat] = Some(ch.tx);
                     links[seat] = ch.link;
                     links_shown.clear();
@@ -1940,6 +1947,12 @@ fn events_seen_in(view: &crate::net::ClientView, events: &[GameEventWire]) -> Ve
             && !view.players.get(*player).is_some_and(|p| {
                 p.hand.iter().any(|c| matches!(c, HandCardView::Known(k) if k.id == *card_id))
             })
+        {
+            *card_id = NO_CARD;
+        }
+        // Exiled face down: whose name the view keeps back, the log doesn't tell either.
+        if let GameEventWire::PermanentExiled { card_id } = ev
+            && view.exile.iter().any(|c| c.id == *card_id && c.face_down && c.name == "Face-down card")
         {
             *card_id = NO_CARD;
         }

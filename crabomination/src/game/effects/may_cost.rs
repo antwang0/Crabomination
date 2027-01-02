@@ -73,6 +73,7 @@ impl GameState {
                     .iter()
                     .filter(|c| {
                         c.controller == p
+                            && self.can_be_sacrificed(c.id)
                             && self.evaluate_requirement_static(filter, &Target::Permanent(c.id), p, ctx.source)
                     })
                     .count();
@@ -81,7 +82,9 @@ impl GameState {
             // "Sacrifice another creature / an enchantment. If you do" with the
             // sacrifice remembered (Enigmatic Incarnation, Fire Lord Ozai).
             Effect::SacrificeAndRemember { who: PlayerRef::You, filter } => !self.battlefield.iter().any(|c| {
-                c.controller == p && self.evaluate_requirement_static(filter, &Target::Permanent(c.id), p, ctx.source)
+                c.controller == p
+                    && self.can_be_sacrificed(c.id)
+                    && self.evaluate_requirement_static(filter, &Target::Permanent(c.id), p, ctx.source)
             }),
             // CR 701.68b — blight needs a creature you control to take it.
             Effect::Blight { .. } => !self.battlefield.iter().any(|c| c.controller == p && self.permanent_is_creature(c.id)),
@@ -93,7 +96,7 @@ impl GameState {
             // "Pay N life" (written as the controller losing it — every MayDo
             // opening that way, censused 2026-12-08, is a payment): CR 119.4.
             Effect::LoseLife { who, amount: Value::Const(n) } if you(who) => {
-                self.players.get(p).is_none_or(|pl| i64::from(pl.life) < i64::from(*n))
+                !self.can_pay_life(p, (*n).max(0) as u32)
             }
             // "Remove N [kind] counters from this" — fewer than N on it.
             Effect::RemoveCounter { what: Selector::This, kind, amount: Value::Const(n) } => ctx

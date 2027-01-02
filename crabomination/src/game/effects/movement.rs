@@ -852,6 +852,11 @@ impl GameState {
         self.apply_prevention_shields_with(ent, amount, source, events, statics, true)
     }
 
+    /// [`Self::damage_is_unpreventable`] for a caller without a scan.
+    pub(crate) fn unpreventable_from(&self, source: crate::card::CardId) -> bool {
+        self.damage_is_unpreventable(Some(source), prevent_static_scan(self))
+    }
+
     /// CR 615.12 — can damage from `source` not be prevented right now: the
     /// turn flag, a `DamageCantBePrevented` static, Questing Beast's creature
     /// damage, or Excruciator's own. `statics` is [`prevent_static_scan`]'s.

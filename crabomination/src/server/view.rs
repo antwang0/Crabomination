@@ -1354,6 +1354,7 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
             .back_face
             .as_ref()
             .map(|b| b.name.to_string()),
+        back_is_land: card.definition.back_face.as_ref().is_some_and(|b| b.is_land()),
         back_needs_target: card
             .definition
             .back_face

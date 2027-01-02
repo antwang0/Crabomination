@@ -260,7 +260,7 @@ impl GameState {
             .collect();
         let options: &[crate::mana::Color] = if lacked.is_empty() { &crate::mana::Color::ALL } else { &lacked };
         let want = self.best_color_for_hand_among(ctx.controller, options);
-        let Some(color) = self.pose_color(ctx, options, want, effect) else { return Ok(()) };
+        let Some(color) = self.pose_color(ctx, &crate::mana::Color::ALL, want, effect) else { return Ok(()) };
         let land_type = super::basic_land_type_for(color);
         let duration_kind = self.effect_duration_for(duration, ctx.controller);
         for cid in lands {

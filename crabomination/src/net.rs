@@ -2303,6 +2303,9 @@ pub struct KnownCard {
     /// `PlayLand`.
     #[serde(default)]
     pub back_face_name: Option<String>,
+    /// The back is a land: played, not cast (Malakir Mire).
+    #[serde(default)]
+    pub back_is_land: bool,
     /// Whether the back face's effect takes a target. `needs_target`
     /// describes the *front* face only, so a flipped-MDFC cast must consult
     /// this flag to know whether to arm the targeting cursor before

@@ -548,11 +548,15 @@ impl GameState {
             return;
         };
         let me = ctx.controller;
-        let rider = self.auras_at_death.get(&src).and_then(|r| {
-            r.iter().map(|(id, _)| *id).find(|id| {
-                self.battlefield_find(*id).is_some_and(|c| c.controller == me && c.definition.is_equipment())
-            })
+        let mut riders: Vec<CardId> =
+            self.auras_at_death.get(&src).map(|r| r.iter().map(|(id, _)| *id).collect()).unwrap_or_default();
+        riders.retain(|&id| {
+            self.battlefield_find(id).is_some_and(|c| c.controller == me && c.definition.is_equipment())
+                && self.can_become_attached(id, &crate::game::types::Target::Permanent(host_id))
         });
+        let value = crate::decision::PickValue::Gain;
+        let said = self.person_picks(me, ctx.source, "Attach which Equipment?", &riders, (1, 1), value);
+        let rider = said.unwrap_or(riders).first().copied();
         if let Some(eq) = rider
             && let Some(c) = self.battlefield_find_mut(eq)
         {

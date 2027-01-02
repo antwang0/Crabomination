@@ -512,8 +512,12 @@ fn a_crawler_in_the_storm() {
             g.players[0].mana_pool.empty();
             g.players[0].mana_pool.add_colorless(mana);
             g.priority.player_with_priority = 0;
-            let act = GameAction::CastFromZoneWithoutPaying { card_id: dead, target: None, additional_targets: vec![], mode: None, x_value: None };
-            let ok = g.perform_action(act).is_ok();
+            let ways = [
+                GameAction::CastFlashback { card_id: dead, target: None, additional_targets: vec![], mode: None, x_value: None },
+                GameAction::CastSpellAlternative { card_id: dead, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None },
+                GameAction::CastFromZoneWithoutPaying { card_id: dead, target: None, additional_targets: vec![], mode: None, x_value: None },
+            ];
+            let ok = ways.into_iter().any(|w| g.clone().perform_action(w).is_ok());
             assert_eq!(ok, !sphere || mana == 3, "{mana} {sphere}");
         }
     }

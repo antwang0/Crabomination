@@ -232,6 +232,8 @@ impl GameState {
                     }
                     _ => true,
                 })
+                // CR 701.3b — nor what protection keeps off.
+                .filter(|&h| self.can_become_attached(att, &crate::game::types::Target::Permanent(h)))
                 .collect();
             let Some(&best) = legal.first() else { continue };
             let pick = if asks {

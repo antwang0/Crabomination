@@ -8561,6 +8561,14 @@ impl GameState {
                                 seen.push(i);
                             }
                         }
+                        // CR 700.2 — "choose two" is two: a person's short answer is made up from the card's own.
+                        // (With as many picks as modes it is "one or more".)
+                        if up_to.is_none() && !seen.is_empty() && picks.len() < modes.len() && self.poses_to_person(ctx.controller) {
+                            let repeats = picks.iter().enumerate().any(|(i, p)| picks[..i].contains(p));
+                            let more: Vec<u8> = in_range(picks).into_iter().filter(|p| repeats || !seen.contains(p)).collect();
+                            let short = picks.len().saturating_sub(seen.len());
+                            seen.extend(more.into_iter().take(short));
+                        }
                         if seen.is_empty() { in_range(picks) } else { seen }
                     }
                     _ => in_range(picks),
@@ -13042,7 +13050,7 @@ impl GameState {
                     return Ok(());
                 }
                 // A headless namer picks the densest name in the library.
-                let names = rank_names_by_frequency(self.players[victim].library.iter().map(|c| c.definition.name));
+                let names = self.names_to_offer(ctx.controller, self.players[victim].library.iter().map(|c| c.definition.name));
                 let Some(named) = self.name_a_card(ctx.controller, names, ctx, effect) else { return Ok(()) };
                 match self.players[victim].library.iter().position(|c| c.definition.name == named) {
                     Some(pos) => {
@@ -13065,7 +13073,7 @@ impl GameState {
                 if self.players[victim].library.is_empty() {
                     return Ok(());
                 }
-                let names = rank_names_by_frequency(self.players[victim].library.iter().map(|c| c.definition.name));
+                let names = self.names_to_offer(victim, self.players[victim].library.iter().map(|c| c.definition.name));
                 let Some(named) = self.name_a_card(victim, names, ctx, effect) else { return Ok(()) };
                 let card = self.players[victim].library.remove(0);
                 if card.definition.name == named {
@@ -19209,7 +19217,7 @@ impl GameState {
                     if self.players[p].hand.is_empty() {
                         continue;
                     }
-                    let names = rank_names_by_frequency(self.players[p].hand.iter().map(|c| c.definition.name));
+                    let names = self.names_to_offer(ctx.controller, self.players[p].hand.iter().map(|c| c.definition.name));
                     let Some(named) = self.name_a_card(ctx.controller, names, ctx, effect) else { return Ok(()) };
                     let mut ids: Vec<CardId> =
                         self.players[p].hand.iter().map(|c| c.id).collect();
@@ -19806,7 +19814,7 @@ impl GameState {
                     }
                 }
                 let best = (0..3).max_by_key(|i| tally[*i]).unwrap_or(0) as u8;
-                let answer = self.decider.decide(&Decision::ChooseModes {
+                let answer = self.decide_for(ctx.controller, &Decision::ChooseModes {
                     source: ctx.source.unwrap_or(CardId(0)),
                     num_modes: Sector::ALL.len(),
                     count: 1,
@@ -31533,7 +31541,7 @@ impl GameState {
                     keep_on_top: false,
                     gain_life_if_pick: None,
                     gain_life_greatest_power_rest: false,
-                    optional: false,
+                    optional: true,
                     picked_lands_to_battlefield: false,
                     rest_bottom_random: true, // "in a random order" (Ignis, Silverback Elder)
                     rest_to_exile: false,
@@ -32487,7 +32495,8 @@ impl GameState {
                 let Some(who) = who else { return Ok(()) };
                 // Heuristic feed: the target's nonland hand names, most
                 // common first, so bots strip the densest stack.
-                let suggestions = rank_names_by_frequency(
+                let suggestions = self.names_to_offer(
+                    ctx.controller,
                     self.players[who]
                         .hand
                         .iter()
@@ -32621,7 +32630,8 @@ impl GameState {
                 let Some(who) = who else { return Ok(()) };
                 // Feed the namer the target's nonland hand names — the hand is
                 // revealed, so the bot picks the densest stack to strip.
-                let suggestions = rank_names_by_frequency(
+                let suggestions = self.names_to_offer(
+                    ctx.controller,
                     self.players[who]
                         .hand
                         .iter()
@@ -32658,7 +32668,8 @@ impl GameState {
                 for (i, p) in seats.iter().copied().enumerate() {
                     // Heuristic feed: the seat's own library names, densest
                     // first — a bot guessing its own top card does best there.
-                    let suggestions = rank_names_by_frequency(
+                    let suggestions = self.names_to_offer(
+                        p,
                         self.players[p].library.iter().map(|c| c.definition.name),
                     );
                     let decision = Decision::NameCard {
@@ -32742,7 +32753,8 @@ impl GameState {
                     .unwrap_or_default();
                 // Heuristic feed: nonland names among the top N that will be
                 // revealed, most common first.
-                let suggestions = rank_names_by_frequency(
+                let suggestions = self.names_to_offer(
+                    p,
                     self.players[p]
                         .library
                         .iter()
@@ -33560,7 +33572,8 @@ impl GameState {
                 let Some(opp) = self.resolve_player(&PlayerRef::DefendingPlayer, ctx)
                     .or_else(|| self.default_hostile_opponent(ctx.controller))
                 else { return Ok(()) };
-                let names = rank_names_by_frequency(
+                let names = self.names_to_offer(
+                    ctx.controller,
                     self.players[opp].hand.iter().filter(|c| !c.definition.is_land()).map(|c| c.definition.name),
                 );
                 let Some(named) = self.name_a_card(ctx.controller, names, ctx, effect) else { return Ok(()) };
@@ -39001,7 +39014,17 @@ impl GameState {
                     self.draw_n(v, 2, events);
                     // "Up to four": never more than are there.
                     let most = self.players[ctx.controller].library.len().min(4);
-                    self.draw_n(ctx.controller, most, events);
+                    let ask = Decision::ChooseAmount {
+                        source: ctx.source.unwrap_or(CardId(0)),
+                        max: most as u32,
+                        prompt: "Trade Secrets: draw up to four cards".to_string(),
+                        kind: AmountKind::Upside,
+                    };
+                    let n = match self.rehearsed_answer(ctx.controller, &ask) {
+                        Some(DecisionAnswer::Amount(n)) => (n as usize).min(most),
+                        _ => most,
+                    };
+                    self.draw_n(ctx.controller, n, events);
                 }
                 self.clear_answer_log();
                 Ok(())
@@ -43235,7 +43258,12 @@ impl GameState {
                             })
                             .collect()
                     } else {
-                        self.players[ctx.controller].library.iter().collect()
+                        let mut deck: Vec<_> = self.players[ctx.controller].library.iter().collect();
+                        // Not in the order they lie.
+                        if self.poses_to_person(ctx.controller) {
+                            deck.sort_by_key(|c| c.definition.name);
+                        }
+                        deck
                     };
                 let suggestions = rank_names_by_frequency(pool.iter().map(|c| c.definition.name));
                 // CR 201.4a — narrow the namespace when the card restricts it
@@ -43743,7 +43771,8 @@ impl GameState {
                 // hands (best guess at what they'd want to cast).
                 use crate::decision::Decision;
                 let caster = ctx.controller;
-                let suggestions = rank_names_by_frequency(
+                let suggestions = self.names_to_offer(
+                    caster,
                     self.players
                         .iter()
                         .enumerate()
@@ -48124,6 +48153,7 @@ impl GameState {
                         target: crate::game::types::PreventionTarget::Player(seat),
                         source: Some(tgt),
                         one_event: true,
+                        combat_only: true,
                         mint_mites_for: Some(ctx.controller),
                         ..Default::default()
                     });
@@ -49280,6 +49310,8 @@ impl GameState {
                         }
                         n as u32
                     };
+                    // A person picks any set that reaches it, or none (CR 701.59a: "may").
+                    let floor = if self.poses_to_person(p) { 0 } else { floor };
                     let Some(chosen) = self.ask_seat_cards(
                         p,
                         format!(
@@ -53080,8 +53112,10 @@ impl GameState {
                 for ent in self.resolve_selector(who, ctx) {
                     let EntityRef::Player(p) = ent else { continue };
                     let mut manifested = 0u32;
-                    for _ in 0..n {
-                        let Some(cid) = self.players[p].hand.first().map(|c| c.id) else { break };
+                    let held: Vec<CardId> = self.players[p].hand.iter().map(|c| c.id).collect();
+                    let k = (n as usize).min(held.len());
+                    let asked = self.person_picks(p, ctx.source, "Manifest which cards?", &held, (k, k), PickValue::Cost);
+                    for cid in asked.unwrap_or_else(|| held[..k].to_vec()) {
                         self.manifest_card(cid, p, ctx, events);
                         manifested += 1;
                     }
@@ -54028,7 +54062,7 @@ impl GameState {
                             self.pay_mana_cost_with_picks(payer, &mc, picks, events);
                         if paid_mana {
                             true
-                        } else if self.effective_life(payer) >= *life as i32 {
+                        } else if self.can_pay_life(payer, *life) {
                             self.pay_life_cost(payer, *life);
                             true
                         } else {
@@ -54087,8 +54121,9 @@ impl GameState {
                         // Ward—Pay N life. CR 119.4 forbids paying more
                         // life than you have, so insufficient life means
                         // payment fails.
+                        // CR 119.8 — nor while it can't lose any.
                         let n = *n as i32;
-                        if self.effective_life(payer) >= n {
+                        if self.can_pay_life(payer, n as u32) {
                             self.pay_life_cost(payer, n as u32);
                             true
                         } else {
@@ -54100,7 +54135,7 @@ impl GameState {
                         // check the life half first (no rollback needed),
                         // then attempt the mana half.
                         let life = *n as i32;
-                        if self.effective_life(payer) < life {
+                        if !self.can_pay_life(payer, life as u32) {
                             false
                         } else {
                             let saved_priority = self.priority.player_with_priority;
@@ -54223,14 +54258,16 @@ impl GameState {
                         // -1/-1 counters on a creature they control. Auto-pay
                         // picks their highest-toughness creature so the body
                         // is likeliest to survive; unpayable with none.
-                        let pick = self
+                        let mut ids: Vec<CardId> = self
                             .battlefield
                             .iter()
-                            .filter(|c| {
-                                c.controller == payer && self.computed_is_creature(c)
-                            })
-                            .max_by_key(|c| self.computed_permanent(c.id).map(|cp| cp.toughness).unwrap_or(0))
-                            .map(|c| c.id);
+                            .filter(|c| c.controller == payer && self.computed_is_creature(c))
+                            .map(|c| c.id)
+                            .collect();
+                        ids.sort_by_key(|&id| std::cmp::Reverse(self.computed_permanent(id).map_or(0, |cp| cp.toughness)));
+                        // CR 701.68a — whoever blights says which creature.
+                        let said = self.person_pays_with(payer, "Blight which creature?", &ids, 1);
+                        let pick = said.unwrap_or(ids).first().copied();
                         if let Some(cid) = pick {
                             // CR 614.16 — a cost that puts counters is a
                             // placement (Vizier of Remedies shaves it).
@@ -54250,42 +54287,13 @@ impl GameState {
                         }
                     }
                     WardCost::CollectEvidence(n) => {
-                        // Ward—Collect evidence N (CR 701.59): the warding player
-                        // exiles cards with total MV ≥ N from their graveyard.
-                        // Auto-pay exiles the cheapest qualifying set; unpayable
-                        // if the graveyard can't reach the threshold.
-                        if self.graveyard_can_collect_evidence(payer, *n) {
-                            let mut gy: Vec<(CardId, u32)> = self.players[payer]
-                                .graveyard
-                                .iter()
-                                .map(|c| (c.id, c.definition.cost.cmc()))
-                                .collect();
-                            gy.sort_by_key(|&(_, mv)| mv);
-                            let mut acc = 0u32;
-                            let mut to_exile = Vec::new();
-                            for (id, mv) in gy {
-                                if acc >= *n {
-                                    break;
-                                }
-                                acc += mv;
-                                to_exile.push(id);
-                            }
-                            for id in to_exile {
-                                if let Some(card) = Self::take_card(
-                                    &mut self.players[payer].graveyard, id,
-                                ) {
-                                    self.exile.push(card);
-                                    self.players[payer].cards_exiled_this_turn += 1;
-                                    events.push(GameEvent::PermanentExiled { card_id: id });
-                                }
-                            }
-                            events.push(GameEvent::EvidenceCollected {
-                                player: payer,
-                            });
-                            true
-                        } else {
-                            false
+                        // Ward—Collect evidence N (CR 701.59), by the payer the casts share.
+                        let can = self.graveyard_can_collect_evidence(payer, *n);
+                        if can {
+                            let mut evs = self.collect_evidence_from_graveyard(payer, *n);
+                            events.append(&mut evs);
                         }
+                        can
                     }
                     WardCost::DamageFromSource(n) => {
                         // "…unless [player] has [this] deal N damage to them"
@@ -54526,7 +54534,7 @@ impl GameState {
                             .and_then(|sid| self.source_power_lki(sid))
                             .map(|p| p.max(0))
                             .unwrap_or(0);
-                        if self.effective_life(payer) >= n {
+                        if self.can_pay_life(payer, n as u32) {
                             self.pay_life_cost(payer, n as u32);
                             true
                         } else {

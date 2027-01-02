@@ -1008,7 +1008,9 @@ pub fn handle_game_input(
                 // old in-main gate so a stray click on a sorcery during
                 // combat doesn't spam server rejections.
                 let instant_speed = card.card_types.contains(&CardType::Instant)
-                    || (is_flipped && cv.back_castable_hand.contains(&card.id));
+                    || (is_flipped && cv.back_castable_hand.contains(&card.id))
+                    // Flash, its own or given: the engine says so.
+                    || !is_flipped && cv.castable_hand.contains(&card.id);
                 if in_main || instant_speed {
                     if card.card_types.contains(&CardType::Land) {
                         if is_flipped {
@@ -1016,6 +1018,8 @@ pub fn handle_game_input(
                         } else {
                             outbox.submit(GameAction::PlayLand(card.id));
                         }
+                    } else if has_back && is_flipped && card.back_is_land {
+                        outbox.submit(GameAction::PlayLandBack(card.id));
                     } else if has_back && is_flipped {
                         // Non-land MDFC played via its back face (the engine's
                         // `cast_spell_back_face` swaps the definition before
@@ -1126,8 +1130,9 @@ pub fn handle_game_input(
         // (rare — most commanders are vanilla legendaries) fall back to
         // the targeting prompt the same way `CastSpell` does. Foreign
         // command zones aren't clickable.
-        if in_main && activate
+        if activate
             && let Some((game_id, cz_card)) = hovered_command_zone.iter().next()
+            && (in_main || cv.castable_command.contains(&game_id.0))
             && cz_card.owner == your_seat
             && let Some(card) = cv.players[your_seat].command.iter().find_map(|h| {
                 if let crabomination::net::HandCardView::Known(k) = h && k.id == game_id.0 {

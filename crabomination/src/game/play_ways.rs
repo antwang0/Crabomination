@@ -187,6 +187,11 @@ impl GameState {
 
     fn hand_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
         let (card_id, def) = (c.id, &c.definition);
+        // A spell with a land on its back (Malakir Rebirth).
+        if let Some(back) = def.back_face.as_ref().filter(|b| b.is_land() && !def.is_land()) {
+            let act = GameAction::PlayLandBack(card_id);
+            self.offer(template, c, WayZone::Hand, format!("Play {} as a land", back.name), false, act.clone(), act, out);
+        }
         self.ninjutsu_ways(template, seat, c, WayZone::Hand, out);
         self.mutate_ways(template, seat, c, WayZone::Hand, out);
         if let Some(cost) = def.has_entwine() {
@@ -434,8 +439,11 @@ impl GameState {
     /// The untapped creatures (CR 702.51), or artifacts for improvise (702.126), that can help pay for `card`.
     fn convoke_helpers(&self, seat: usize, card: &CardInstance) -> Vec<CardId> {
         let kw = &card.definition.keywords;
-        let (convoke, improvise) = (kw.has_kw(&Keyword::Convoke), kw.has_kw(&Keyword::Improvise));
-        self.battlefield
+        let convoke = kw.has_kw(&Keyword::Convoke) || self.spell_granted_convoke(seat, card);
+        let improvise = kw.has_kw(&Keyword::Improvise);
+        let needs: Vec<crate::mana::Color> =
+            crate::mana::Color::ALL.into_iter().filter(|&k| card.definition.cost.pips_of(k) > 0).collect();
+        let mut out: Vec<CardId> = self.battlefield
             .iter()
             .filter(|b| (convoke || improvise) && b.controller == seat && !b.tapped)
             .filter(|b| {
@@ -443,7 +451,10 @@ impl GameState {
                     || improvise && self.computed_has_card_type(b, crate::card::CardType::Artifact)
             })
             .map(|b| b.id)
-            .collect()
+            .collect();
+        // Those that pay a colored pip first, so that the fewest that pay is not too many.
+        out.sort_by_key(|&id| !self.computed_permanent(id).is_some_and(|cp| needs.iter().any(|&k| cp.colors.contains(k))));
+        out
     }
 
     /// CR 702.49 — one way for each unblocked attacker it can come in for.
@@ -699,7 +710,8 @@ impl GameState {
             .map(|c| c.id)
             .collect();
         // CR 702.66b — a card pays for {1}, so no more of them than the cost has generic mana.
-        let generic = (def.cost.generic_total() + def.cost.has_x() as u32 * 20) as usize;
+        let tax = if self.players[seat].command.iter().any(|k| k.id == card.id) { self.commander_tax_for(card).0 } else { 0 };
+        let generic = (def.cost.generic_total() + tax + def.cost.has_x() as u32 * 20) as usize;
         Some((ids, own.map_or(generic, |x| x.max.map_or(usize::MAX, |m| m as usize))))
     }
 

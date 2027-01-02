@@ -79,7 +79,7 @@ impl GameState {
             let kind = OptionalKind::PayMana { cost: Some(cost.clone()), purpose: PayFor::Payoff };
             let Some(yes) = self.ask_seat_bool(&mut cursor, p, label, id, effect, kind) else { return };
             if yes {
-                let x = self.madness_x(p, cost);
+                let x = self.madness_x(p, id, cost);
                 let Some(aim) = self.ask_cast_aim(&mut cursor, &spell, p, x.unwrap_or(0), effect) else { return };
                 self.clear_answer_log();
                 aim.is_some_and(|aim| self.cast_for_madness(p, id, cost, life, x, aim, events))
@@ -98,10 +98,13 @@ impl GameState {
 
     /// CR 107.3 — a madness {X} cost (From Under the Floorboards): X is the
     /// largest value the payer can afford.
-    pub(crate) fn madness_x(&self, p: usize, cost: &ManaCost) -> Option<u32> {
-        cost.has_x().then(|| {
-            (1..=20u32).take_while(|&x| self.could_pay_cost(p, &cost.with_x_value(x))).last().unwrap_or(0)
-        })
+    pub(crate) fn madness_x(&self, p: usize, card: CardId, cost: &ManaCost) -> Option<u32> {
+        // CR 601.2f — of what it comes to, a Sphere of Resistance counted.
+        let bill = |x: u32| match self.find_card_anywhere(card) {
+            Some(c) => self.immediate_cast_bill(c, p, crate::card::Zone::Exile, cost, 0, (None, &[]), x),
+            None => cost.with_x_value(x),
+        };
+        cost.has_x().then(|| (1..=20u32).take_while(|&x| self.could_pay_cost(p, &bill(x))).last().unwrap_or(0))
     }
 
     /// Pay `cost` and `life` and cast the exiled `card_id`; false, with the

@@ -260,7 +260,10 @@ impl PendingCast {
     /// activated ability — on the battlefield. If not, it resolved or moved.
     fn still_there(&self, cv: &ClientView) -> bool {
         let id = cast_action_card_id(&self.action);
-        cv.battlefield.iter().any(|c| c.id == id)
+        // Foretold, plotted, on an Adventure, or a companion outside the game.
+        let off_board = cv.exile.iter().any(|c| c.id == id) || matches!(self.action, GameAction::CompanionToHand(_));
+        off_board
+            || cv.battlefield.iter().any(|c| c.id == id)
             || cv.players.iter().find(|p| p.seat == cv.your_seat).is_some_and(|me| {
                 me.hand.iter().chain(&me.command).any(|h| h.id() == id) || me.graveyard.iter().any(|g| g.id == id)
             })
@@ -1725,6 +1728,33 @@ pub fn cast_action_card_id(action: &GameAction) -> crabomination::card::CardId {
         | GameAction::CastSpellWaterbend { card_id, .. }
         | GameAction::CastSpellSpliced { card_id, .. }
         | GameAction::CastRoomDoor { card_id, .. } => *card_id,
+        GameAction::CastSpellEntwine { card_id, .. }
+        | GameAction::CastForetold { card_id, .. }
+        | GameAction::CastMutate { card_id, .. }
+        | GameAction::CastAftermath { card_id, .. }
+        | GameAction::CastSpellCasualty { card_id, .. }
+        | GameAction::CastSpellSacrificeReduce { card_id, .. }
+        | GameAction::CastSpellSquad { card_id, .. }
+        | GameAction::CastSpellMultikicked { card_id, .. }
+        | GameAction::CastSpellReplicate { card_id, .. }
+        | GameAction::CastSpellConspire { card_id, .. }
+        | GameAction::CastSpellConvokeDelve { card_id, .. }
+        | GameAction::CastFlashbackTap { card_id, .. }
+        | GameAction::CastFromZoneWithoutPaying { card_id, .. }
+        | GameAction::CastFaceDown { card_id } => *card_id,
+        // What is paid for with the card still in hand (CR 116.2, 702).
+        GameAction::Suspend { card_id }
+        | GameAction::SuspendX { card_id, .. }
+        | GameAction::Foretell { card_id }
+        | GameAction::Plot { card_id }
+        | GameAction::Cycle { card_id, .. }
+        | GameAction::Landcycle { card_id }
+        | GameAction::Reinforce { card_id, .. }
+        | GameAction::ActivateDiscardAbility { card_id }
+        | GameAction::CompanionToHand(card_id) => *card_id,
+        GameAction::Ninjutsu { ninja, .. } => *ninja,
+        GameAction::Crew { vehicle, .. } => *vehicle,
+        GameAction::Saddle { mount, .. } => *mount,
         // Activations pay mana too, and their source is the permanent on
         // the battlefield rather than a card in hand.
         GameAction::ActivateAbility { card_id, .. }

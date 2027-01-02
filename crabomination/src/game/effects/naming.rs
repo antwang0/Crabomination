@@ -8,6 +8,31 @@ use crate::game::effects::EffectContext;
 use crate::game::types::PendingEffectState;
 
 impl GameState {
+    /// The names a "choose a card name" prompt offers `namer`. A headless seat's are `hidden`, read out of hands and
+    /// libraries, densest first. A person's are what they could know: cards in public zones, the opponents' first, then
+    /// their own deck's by name. Any other name they type.
+    pub(super) fn names_to_offer<'a>(&'a self, namer: usize, hidden: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+        if !self.poses_to_person(namer) {
+            return super::rank_names_by_frequency(hidden);
+        }
+        let theirs = |seat: usize| !self.same_team(seat, namer);
+        let seen = self
+            .battlefield
+            .iter()
+            .chain(self.exile.iter())
+            .chain(self.players.iter().flat_map(|p| p.graveyard.iter()))
+            .filter(|c| !c.face_down && !c.is_token && !c.definition.is_basic());
+        let (opposing, mine): (Vec<_>, Vec<_>) = seen.partition(|c| theirs(c.owner));
+        let mut names = super::rank_names_by_frequency(opposing.iter().map(|c| c.definition.name));
+        let me = &self.players[namer];
+        let mut own: Vec<&str> = mine.iter().map(|c| c.definition.name).collect();
+        own.extend(me.hand.iter().chain(me.library.iter()).map(|c| c.definition.name));
+        own.sort_unstable();
+        own.dedup();
+        names.extend(own.into_iter().filter(|n| !names.iter().any(|m| m == n)).map(str::to_string).collect::<Vec<_>>());
+        names
+    }
+
     /// `namer`'s card name; a headless seat takes the first of `suggestions`.
     /// `None`: the question is parked, and `effect` runs again once answered.
     pub(super) fn name_a_card(

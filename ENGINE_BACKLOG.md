@@ -198,6 +198,29 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
+## LANDED 2027-01-02 (`modern_decks` two-hundred-sixty-seventh, `01WRuXc64X` routine) — code nobody had read, read
+
+Claimed: pod seeds 38200-38299; tests `recent_b::birch_{a..f}`. Three rounds of read-only reviewers over effect arms, the stack, the layers, cast and combat paths, the server and the client; each finding was
+traced to a card in the catalog, checked against the code, fixed and tested.
+
+- ✅ **CR 603.6e:** Oblivion Ring's return, and its kin's, is a trigger (`Effect::ReturnExiledAs`), hushed by Hushbringer; "until this leaves" stays immediate.
+- ✅ **CR 615.12:** "prevent 1 of that damage" and Thunderstaff's shave asked nothing of "can't be prevented". Energy Field, The Wanderer and umbra armor shield what they say.
+- ✅ **CR 601.2h: one permanent paid twice.** What a cost taps or sacrifices makes none of its mana: crew, saddle, conspire, attack taxes, equip, craft (`hold_tapped`, `sole_sacrifices`).
+- ✅ **CR 305.7 / 113.10b under a strip:** Steam Vents under Blood Moon made no mana; what a Squirrel Nest or a later Equipment gives stays; Drana and Linvala, Marvin and Manascape Refractor borrow nothing from a Frog.
+- ✅ **CR 608.2b:** Dismiss fizzles when its spell has gone, a Spree mode or a fused right half does nothing to a target that gained hexproof.
+- ✅ **CR 603.2c:** two damage triggers of one source were one (Essence Sliver beside another, two Equipment); Aphelia's two activations fire twice.
+- ✅ **CR 613.8:** Porcelain Gallery, Starfield of Nyx, Sedge Sliver, Leyline of Singularity, Ray of Frost, a suspected or ring-bearing Mutavault read types and colours as they are; Codsworth gave two wards; Mindwhisker shrank a teammate's.
+- ✅ **CR 508.1b:** attacking a battle isn't attacking its protector: no Propaganda. **CR 510.1c:** damage is divided in no order.
+- ✅ **CR 702.34a:** Lier's flashback beside mayhem or jump-start. A flashback, an escape or a menu's cast of a modal spell asks its mode (`ask_cast_mode`).
+- ✅ **What a person was never asked:** a defeated Siege's spell, Trade Secrets' "up to four", a sector, cost picks in some twenty arms. "Choose two" answered with one is made up to two, and asks for no third target.
+- ✅ **A person naming a card was shown hidden ones** (the hand a Cabal Therapy was about to open, the library's top): `names_to_offer`. The prompt takes any name typed.
+- ✅ **Server:** restoring a journal doubled its work with every take-back; a reconnecting player hears what is left of their rope; a cut last line no longer loses the record.
+- 💡 **Method:** a reviewer told "name a card, trace it, or don't report it" was right nine times in ten.
+- Open, traced and not fixed: two triggers of one source can't be ordered between themselves (the answer is ids, `apply_trigger_order`); Coat of Arms and Sliver Legion miss type changes gathered after them
+  (Gideon Blackblade, Undercover Skrull); a suspect under an earlier strip keeps no menace (CR 613.7); Mirror Box reads printed names (Spy Kit); Sheltering Prayers and Stature read printed lands and power;
+  Sunglasses of Urza on hybrid pips; Hojo on reinforce; `decision_menu`'s `perms` lists no order when a source repeats, and its attacks name one opponent (bot-moving, needs the gate).
+- **Gates:** GATES_HERE
+
 ## LANDED 2027-01-01 (`modern_decks` two-hundred-sixty-sixth, `01WRuXc4pD` routine) — what a teammate is, and whom a headless seat aims a player's spell at
 
 Claimed: pod seeds 38100-38199; tests `recent_b::{ember_{a..f},playtest_za}`.

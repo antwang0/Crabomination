@@ -500,6 +500,49 @@ impl GameState {
         }
     }
 
+    /// CR 601.2h — `ids` a cost is about to tap, or that attack: marked tapped while its mana is made, so none of them
+    /// makes it. What was untapped comes back for [`Self::let_go`].
+    pub(crate) fn hold_tapped(&mut self, ids: &[crate::card::CardId]) -> Vec<crate::card::CardId> {
+        let held: Vec<_> = ids.iter().copied().filter(|&id| self.battlefield_find(id).is_some_and(|c| !c.tapped)).collect();
+        for &id in &held {
+            if let Some(c) = self.battlefield.find_by_id_mut(id) {
+                c.tapped = true;
+            }
+        }
+        held
+    }
+
+    pub(crate) fn let_go(&mut self, held: &[crate::card::CardId]) {
+        for &id in held {
+            if let Some(c) = self.battlefield.find_by_id_mut(id) {
+                c.tapped = false;
+            }
+        }
+    }
+
+    /// The permanents a "sacrifice N" among `costs` can't do without: no mana ability may eat them first.
+    pub(crate) fn sole_sacrifices(&self, p: usize, costs: &[crate::card::AdditionalCastCost]) -> Vec<crate::card::CardId> {
+        let mut out = Vec::new();
+        for c in costs {
+            if let crate::card::AdditionalCastCost::SacrificePermanent { filter, count } = c {
+                let ids: Vec<_> = self
+                    .battlefield
+                    .iter()
+                    .filter(|c| {
+                        c.controller == p
+                            && self.sacrificeable_for_cost(c)
+                            && self.evaluate_requirement_static_on(filter, c, p, None)
+                    })
+                    .map(|c| c.id)
+                    .collect();
+                if ids.len() <= *count as usize {
+                    out.extend(ids);
+                }
+            }
+        }
+        out
+    }
+
     /// [`Self::sacrificeable_for_cost`] by id; false off the battlefield.
     pub(crate) fn sacrificeable_for_cost_id(&self, id: crate::card::CardId) -> bool {
         self.battlefield_find(id).is_some_and(|c| self.sacrificeable_for_cost(c))

@@ -2,7 +2,7 @@
 //! opponent's graveyard, hand, and library for any number of cards with that
 //! name and exile them."
 
-use super::{EffectContext, rank_names_by_frequency};
+use super::EffectContext;
 use crate::card::{CardId, SelectionRequirement};
 use crate::decision::{Decision, DecisionAnswer, PickValue};
 use crate::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
@@ -33,7 +33,8 @@ impl GameState {
                 // library stack — a bot naming blind still strips the deck's
                 // best four-of.
                 let pl = &self.players[victim];
-                let suggestions = rank_names_by_frequency(
+                let suggestions = self.names_to_offer(
+                    me,
                     pl.graveyard
                         .iter()
                         .chain(pl.library.iter())
