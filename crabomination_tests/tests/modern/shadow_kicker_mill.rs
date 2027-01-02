@@ -474,6 +474,7 @@ fn admonition_angel_landfall_exiles_until_it_leaves() {
         "bear exiled by the landfall trigger");
     let mut events = Vec::new();
     g.sacrifice_one(angel, 0, &mut events);
+    drain_stack(&mut g);
     assert!(g.battlefield_find(bear).is_some(), "bear returns when the Angel leaves");
 }
 

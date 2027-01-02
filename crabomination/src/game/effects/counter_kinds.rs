@@ -56,7 +56,7 @@ impl GameState {
 
     /// The distinct kinds among `p`'s permanents matching `filter`, each
     /// paired with the first permanent carrying it.
-    fn counter_kinds_among(&self, p: usize, filter: &SelectionRequirement) -> Vec<(CounterKind, CardId)> {
+    pub(super) fn counter_kinds_among(&self, p: usize, filter: &SelectionRequirement) -> Vec<(CounterKind, CardId)> {
         let mut out: Vec<(CounterKind, CardId)> = Vec::new();
         for c in self.battlefield.iter().filter(|c| c.controller == p) {
             if !self.evaluate_requirement_on_card(filter, c, p) {

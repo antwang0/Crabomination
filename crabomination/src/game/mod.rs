@@ -1752,6 +1752,9 @@ pub struct TurnRegistries {
     /// damage to each seat this turn (Suffocation). Cleared at cleanup.
     #[serde(default)]
     pub(crate) last_red_spell_damager: Vec<(usize, usize)>,
+    /// Artifacts, tokens among them, put into a graveyard from the battlefield (Ichor Shade). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) artifacts_to_graveyard_this_turn: u32,
     /// Seats that may tap lands they don't control for mana (Piracy). Cleared at cleanup.
     #[serde(default)]
     pub(crate) pirates: Vec<usize>,
@@ -2935,6 +2938,9 @@ pub struct ResolutionScratch {
     /// it stays combat damage (CR 614.9). Written only on a reroute.
     #[serde(skip)]
     pub(crate) in_combat_redirect: bool,
+    /// Set while damage a replacement or a shield sent elsewhere is dealt there: it was doubled once (CR 614.5).
+    #[serde(skip)]
+    pub(crate) redirected_scaled: bool,
     /// CR 707.9a — the color every spell copy made just now is
     /// (`Effect::CopiesAreColor`); written only around its body.
     #[serde(skip)]
@@ -5374,6 +5380,10 @@ pub(crate) struct ResolvingSpell {
     pub squad_count: u32,
     /// `CardData::cast_snow_mana`, for the same reason.
     pub cast_snow_mana: u8,
+    #[serde(default)]
+    pub cast_treasure_mana: u8,
+    #[serde(default)]
+    pub cast_artifact_mana: u8,
     /// `CardData::cost_tapped`, for the same reason.
     pub cost_tapped: Option<CardId>,
     /// CR 707.10 — the decisions a copy of it inherits (`spell_copy`).
@@ -11285,10 +11295,10 @@ impl GameState {
             || !self.staggered_damage_players.is_empty()
             || self.damage_becomes_this_turn.is_some()
             || self.damage_to_players_bonus_this_turn > 0
-            || self.players.iter().any(|p| p.double_your_source_damage_this_turn || p.red_source_damage_bonus_this_turn > 0)
+            || self.players.iter().any(|p| p.double_your_source_damage_this_turn > 0 || p.red_source_damage_bonus_this_turn > 0)
             || self.players.iter().any(|p| {
-                p.triple_your_source_damage_to_opponents_this_turn
-                    || p.double_your_source_damage_to_opponents_this_turn
+                p.triple_your_source_damage_to_opponents_this_turn > 0
+                    || p.double_your_source_damage_to_opponents_this_turn > 0
             })
             // The board half is a whole-battlefield walk over a definition-only
             // predicate, asked per damage event; the zone memoizes it.
@@ -11686,26 +11696,27 @@ impl GameState {
         // Quest for Pure Flame — the source's controller doubles all damage
         // their sources deal this turn (CR 614.5, any permanent or player).
         if let Some((src_ctrl, _)) = &source_info
-            && self.players[*src_ctrl].double_your_source_damage_this_turn
+            && self.players[*src_ctrl].double_your_source_damage_this_turn > 0
         {
-            d += 1;
+            d += u32::from(self.players[*src_ctrl].double_your_source_damage_this_turn);
         }
         // Isengard Unleashed — ×3 to the source controller's opponents and
         // their permanents.
         if let Some((src_ctrl, _)) = &source_info
-            && self.players[*src_ctrl].triple_your_source_damage_to_opponents_this_turn
+            && self.players[*src_ctrl].triple_your_source_damage_to_opponents_this_turn > 0
             && affected.is_some_and(|p| !self.same_team(*src_ctrl, p))
         {
-            mul = mul.saturating_mul(3);
+            let times = self.players[*src_ctrl].triple_your_source_damage_to_opponents_this_turn;
+            mul = mul.saturating_mul(3u32.saturating_pow(times.into()));
         }
         // Goblin Goliath — ×2 to the source controller's opponents, players
         // only.
         if let Some((src_ctrl, _)) = &source_info
-            && self.players[*src_ctrl].double_your_source_damage_to_opponents_this_turn
+            && self.players[*src_ctrl].double_your_source_damage_to_opponents_this_turn > 0
             && let EntityRef::Player(p) = ent
             && !self.same_team(*src_ctrl, p)
         {
-            d += 1;
+            d += u32::from(self.players[*src_ctrl].double_your_source_damage_to_opponents_this_turn);
         }
         // Neriv, Heart of the Storm — a creature you control that entered this
         // turn deals double damage (combat and noncombat alike).
@@ -23904,20 +23915,21 @@ impl GameState {
             .find(|c| c.id == card_id)
             .and_then(|c| self.cycling_cost_of(seat, c))
             .ok_or(GameError::CardNotInHand(card_id))?;
-        if !self.cost_life_payable(seat, life_cost) {
+        // Gavi's first cycle each turn, New Perspectives's seven-card hand:
+        // "you may pay {0} rather than pay the cycling cost", whatever that is.
+        let free = self.cycling_is_free(seat);
+        if !free && !self.cost_life_payable(seat, life_cost) {
             return Err(GameError::InsufficientLife);
         }
         // "Cycling—Sacrifice a land" (Edge of Autumn): unpayable without one.
         if let Some(f) = &sac
+            && !free
             && !self.battlefield.iter().any(|c| {
                 c.controller == seat && self.evaluate_requirement_static(f, &Target::Permanent(c.id), seat, None)
             })
         {
             return Err(GameError::CardNotInHand(card_id));
         }
-        // Gavi's first cycle each turn, New Perspectives's seven-card hand:
-        // "you may pay {0} rather than pay the cycling cost".
-        let free = self.cycling_is_free(seat);
         let life_cost = if free { 0 } else { life_cost };
         // An {X} in the cost (Shark Typhoon's {X}{1}{U}) is paid as `x` generic.
         let x = x_value.unwrap_or(0);
@@ -23975,6 +23987,11 @@ impl GameState {
             .iter()
             .any(|c| c.id == tid && self.computed_is_creature(c))
         {
+            return Err(GameError::InvalidTarget);
+        }
+        // CR 602.2b / 601.2c — "target creature": hexproof, shroud, protection.
+        self.check_target_legality(&target, seat)?;
+        if self.ability_target_has_protection(&target, card_id) {
             return Err(GameError::InvalidTarget);
         }
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
@@ -25950,6 +25967,8 @@ impl GameState {
                     // for an ability that then does nothing (CR 608.2b) —
                     // Demonmail Hauberk ate its own target.
                     .filter(|c| c.controller == p && c.id != equipment && c.id != target)
+                    // CR 118.3 — nor one that can't be sacrificed (Angel of Jubilation).
+                    .filter(|c| self.sacrificeable_for_cost(c))
                     .map(|c| c.id)
                     .filter(|id| {
                         self.evaluate_requirement_static(
@@ -26551,7 +26570,8 @@ impl GameState {
         {
             return Err(GameError::InvalidTarget); // blocked — illegal
         }
-        let cost = self.ninjutsu_total(p, ninja).ok_or(GameError::CardNotInHand(ninja))?;
+        let mut cost = self.ninjutsu_total(p, ninja).ok_or(GameError::CardNotInHand(ninja))?;
+        self.phyrexianize_for_payer(p, &mut cost);
         // CR 602.2b — mana abilities may be activated while paying, so the
         // cost auto-taps like every other one. Paying out of the pool alone
         // made the ability unreachable for a seat that doesn't pre-float.
@@ -26597,6 +26617,7 @@ impl GameState {
         // CR 702.49a — ninjutsu is an activated ability.
         events.push(GameEvent::AbilityActivated {
             source: ninja,
+            player: Some(p),
             exhaust: false,
             adapt: false,
             tap_cost: false,
@@ -31534,6 +31555,7 @@ impl GameState {
             // you activate an ability" sees it (Rings of Brighthearth ruling).
             GameEvent::AbilityActivated {
                 source: card_id,
+                player: Some(p),
                 exhaust: false,
                 adapt: false,
                 tap_cost: false,

@@ -1048,7 +1048,6 @@ impl SecondPass {
         let mut g = Flags::default();
         for e in effects {
             match &e.affected {
-                AffectedPermanents::CardMatchPowerGated { .. } => g.power = true,
                 // "Goblin creatures": an animated Mutavault is one.
                 AffectedPermanents::AllWithCreatureType { .. } => {
                     g.type_lord = true;
@@ -1061,7 +1060,9 @@ impl SecondPass {
                 {
                     g.card_type_filtered = true
                 }
-                AffectedPermanents::CardMatch { requirement, .. } => {
+                AffectedPermanents::CardMatch { requirement, .. }
+                | AffectedPermanents::CardMatchPowerGated { requirement, .. } => {
+                    g.power |= matches!(e.affected, AffectedPermanents::CardMatchPowerGated { .. });
                     // One walk for the leaf families a pass 2 can feed.
                     let bits = requirement_leaf_bits(requirement);
                     g.card_type_filtered |= bits & leaf::CARD_TYPE != 0;
@@ -1713,11 +1714,13 @@ fn compute_permanent_pass(
                 let mv = card.definition.cost.cmc() as i32;
                 set_pt = Some((mv, mv));
                 set_power_only = None;
+                set_toughness_only = None;
             }
             Modification::SetPowerToughnessToLoyalty => {
                 let n = card.counter_count(crate::card::CounterType::Loyalty) as i32;
                 set_pt = Some((n, n));
                 set_power_only = None;
+                set_toughness_only = None;
             }
             // Rewritten by the gather; one that reaches here sets nothing.
             Modification::SetPowerToughnessLive(_) => {}
@@ -2264,7 +2267,20 @@ fn affected_includes_gated(
             if requirement_mentions_other_than_source(requirement) && source == card.id {
                 return false;
             }
-            requirement_matches_card(requirement, card, *source_controller)
+            // CR 613.1d — "creature" is one now: a crewed Vehicle, an animated Gideon.
+            requirement_matches_card_typed(
+                requirement,
+                card,
+                *source_controller,
+                &LeafReads {
+                    types: computed_types,
+                    ctypes: gate_types.map(|t| (t, changeling_types)),
+                    colors: gate_colors,
+                    keywords: gate_keywords.map(|kws| (kws, stripped)),
+                    land_types: gate_land_types,
+                    supertypes: gate_supertypes,
+                },
+            )
         }
     }
 }

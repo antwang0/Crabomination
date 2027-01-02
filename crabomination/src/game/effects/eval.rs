@@ -324,7 +324,7 @@ impl GameState {
                 | ManaSymbol::Phyrexian(c)
                 | ManaSymbol::MonoHybrid(_, c)
                 | ManaSymbol::ColorlessHybrid(c) => matches(c),
-                ManaSymbol::Hybrid(a, b) => matches(a) || matches(b),
+                ManaSymbol::Hybrid(a, b) | ManaSymbol::PhyrexianHybrid(a, b) => matches(a) || matches(b),
                 _ => false,
             })
             .count() as i32;
@@ -2206,15 +2206,7 @@ impl GameState {
             Value::PermanentsPutIntoGraveyardThisTurn => (self.permanents_to_graveyard_this_turn as usize)
                 .max(self.deaths.graveyard_from_battlefield_this_turn.len())
                 as i32,
-            Value::ArtifactsToGraveyardFromBattlefieldThisTurn => self
-                .players
-                .iter()
-                .flat_map(|p| p.graveyard.iter())
-                .filter(|c| {
-                    self.computed_has_card_type(c, crate::card::CardType::Artifact)
-                        && self.deaths.graveyard_from_battlefield_this_turn.contains(&c.id)
-                })
-                .count() as i32,
+            Value::ArtifactsToGraveyardFromBattlefieldThisTurn => self.turn.artifacts_to_graveyard_this_turn as i32,
             // CR 406.3a — a face-down card has no mana value anyone can read.
             Value::GreatestManaValueInExile => self
                 .exile
@@ -2851,7 +2843,9 @@ impl GameState {
                     .collect();
                 ids.iter()
                     .filter_map(|id| self.computed_permanent(*id))
-                    .fold(0i32, |a, cp| a.saturating_add(cp.toughness.max(0)))
+                    // CR 107.1b — one below 0 takes from the total.
+                    .fold(0i32, |a, cp| a.saturating_add(cp.toughness))
+                    .max(0)
             }
             Value::TotalPowerControlled => {
                 let ids: Vec<_> = self
@@ -2862,7 +2856,8 @@ impl GameState {
                     .collect();
                 ids.iter()
                     .filter_map(|id| self.computed_permanent(*id))
-                    .fold(0i32, |a, cp| a.saturating_add(cp.power.max(0)))
+                    .fold(0i32, |a, cp| a.saturating_add(cp.power))
+                    .max(0)
             }
             Value::SourceCrewerCount => ctx
                 .source
@@ -3659,10 +3654,10 @@ impl GameState {
                 let n = self.find_card_anywhere(id).map(|c| c.cast_desert_mana);
                 i32::from(n.or_else(|| self.resolving_spell(id).map(|s| s.cast_desert_mana)).unwrap_or(0))
             }),
-            Value::TreasureManaSpentToCastSource => ctx
-                .source
-                .and_then(|id| self.find_card_anywhere(id))
-                .map_or(0, |c| i32::from(c.cast_treasure_mana)),
+            Value::TreasureManaSpentToCastSource => ctx.source.map_or(0, |id| {
+                let n = self.find_card_anywhere(id).map(|c| c.cast_treasure_mana);
+                i32::from(n.or_else(|| self.resolving_spell(id).map(|s| s.cast_treasure_mana)).unwrap_or_default())
+            }),
             Value::SnowManaSpentToCastSource => ctx.source.map_or(0, |id| {
                 let n = self.find_card_anywhere(id).map(|c| c.cast_snow_mana);
                 i32::from(n.or_else(|| self.resolving_spell(id).map(|s| s.cast_snow_mana)).unwrap_or(0))
@@ -3673,10 +3668,10 @@ impl GameState {
                 }
                 _ => 0,
             },
-            Value::ArtifactManaSpentToCastSource => ctx
-                .source
-                .and_then(|id| self.find_card_anywhere(id))
-                .map_or(0, |c| i32::from(c.cast_artifact_mana)),
+            Value::ArtifactManaSpentToCastSource => ctx.source.map_or(0, |id| {
+                let n = self.find_card_anywhere(id).map(|c| c.cast_artifact_mana);
+                i32::from(n.or_else(|| self.resolving_spell(id).map(|s| s.cast_artifact_mana)).unwrap_or_default())
+            }),
             Value::CardTypesAmongPermanentsAndGraveyard(who) => {
                 let Some(p) = self.resolve_player(who, ctx) else { return 0 };
                 let mut kinds: Vec<&crate::card::CardType> = Vec::new();
@@ -5901,17 +5896,8 @@ impl GameState {
                 .any(|c| self.evaluate_requirement_on_card_inner(filter, c, ctx.controller)),
             Predicate::DistinctCounterKindsAmongCreaturesAtLeast { who, at_least } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return false };
-                let mut kinds = crate::fxhash::HashSet::default();
-                for c in self.battlefield.iter().filter(|c| {
-                    c.controller == p && self.computed_is_creature(c)
-                }) {
-                    for (kind, n) in &c.counters {
-                        if *n > 0 {
-                            kinds.insert(*kind);
-                        }
-                    }
-                }
-                kinds.len() as u32 >= *at_least
+                // CR 122.1b — a keyword counter is a kind of counter.
+                self.counter_kinds_among(p, &SelectionRequirement::Creature).len() as u32 >= *at_least
             }
             Predicate::PermanentsSacrificedThisTurnAtLeast { who, at_least } => {
                 let n = self.evaluate_value(at_least, ctx).max(0) as u32;
@@ -6828,9 +6814,9 @@ impl GameState {
                     .iter()
                     .filter_map(|a| self.battlefield_find(a.attacker).map(|c| (a.attacker, c.controller)))
                     .filter(|(_, ctrl)| *ctrl == p)
-                    .filter_map(|(id, _)| self.computed_permanent(id).map(|cp| cp.power.max(0)))
+                    .filter_map(|(id, _)| self.computed_permanent(id).map(|cp| cp.power))
                     .fold(0i32, i32::saturating_add);
-                total as u32 >= *at_least
+                total.max(0) as u32 >= *at_least
             }
             Predicate::AttackedWithCountAtLeast { who, at_least } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return false };

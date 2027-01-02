@@ -19542,6 +19542,10 @@ pub fn parallax_tide() -> CardDefinition {
     use crate::card::{ActivatedAbility, ExileReturnZone, Keyword};
     CardDefinition {
         name: "Parallax Tide",
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "What it exiled is answered by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Enchantment],
         keywords: vec![Keyword::Fading(5)],
@@ -45259,6 +45263,10 @@ pub fn skyclave_apparition() -> CardDefinition {
     use crate::card::ExileReturnZone;
     CardDefinition {
         name: "Skyclave Apparition",
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "What it exiled is answered by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         cost: cost(&[generic(1), w(), w()]),
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {

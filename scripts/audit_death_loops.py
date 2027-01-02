@@ -20,7 +20,7 @@ CALL = re.compile(r"self\.(sacrifice_by|sacrifice_one|destroy_permanent)\(")
 LOOP = re.compile(r"^(\s*)for (.+?) in (.*)\{\s*$")
 # (file, enclosing fn) -> why the loop is not one event, or closes the group itself.
 REVIEWED = {
-    ("effects/mod.rs", "run_effects", "for &cid in &picked {"): "a payoff resolves after each sacrifice",
+    ("effects/mod.rs", "run_effects", "for (i, &cid) in picked.iter().enumerate() {"): "a payoff resolves after each sacrifice",
     (
         "mod.rs",
         "process_attacking_token_cleanup",

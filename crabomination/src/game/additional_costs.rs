@@ -131,10 +131,12 @@ impl GameState {
     /// Whether `p` can pay what `card` owes besides mana, cast for `x_value`.
     pub(crate) fn printed_costs_payable(&mut self, p: usize, card: CardId, x_value: Option<u32>, named: usize) -> bool {
         let Some(c) = self.find_card_anywhere(card) else { return true };
-        if c.definition.additional_cast_cost.is_empty() {
+        let taxed = self.static_sacrifice_cast_cost(&c.definition.cost);
+        if c.definition.additional_cast_cost.is_empty() && taxed.is_none() {
             return true;
         }
         let mut costs = c.definition.additional_cast_cost.clone();
+        costs.extend(taxed);
         // Nobody is asked: one payable option is enough here.
         for c in costs.iter_mut() {
             if let AdditionalCastCost::OneOf(options) = c

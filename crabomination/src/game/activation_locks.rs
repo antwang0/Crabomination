@@ -49,7 +49,8 @@ impl GameState {
         let perm = self.battlefield.find_by_id(source);
         let name = match perm {
             Some(c) => c.battlefield_name(),
-            None => match self.players.get(p).and_then(|pl| pl.hand.iter().find(|c| c.id == source)) {
+            // In a hand, or (commander ninjutsu, CR 702.49d) the command zone.
+            None => match self.players.get(p).and_then(|pl| pl.hand.iter().chain(pl.command.iter()).find(|c| c.id == source)) {
                 Some(c) => c.definition.name,
                 None => return Ok(()),
             },
@@ -288,6 +289,7 @@ impl GameState {
         }
         events.push(super::GameEvent::AbilityActivated {
             source,
+            player: Some(p),
             exhaust: false,
             adapt: false,
             tap_cost: false,

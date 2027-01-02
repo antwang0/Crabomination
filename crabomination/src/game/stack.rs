@@ -2965,7 +2965,7 @@ impl GameState {
             StackItem::Spell {
                 card,
                 caster,
-                target,
+                mut target,
                 additional_targets,
                 mode,
                 x_value,
@@ -2999,6 +2999,8 @@ impl GameState {
                         cast_cave_mana: card.cast_cave_mana,
                         squad_count: card.squad_count,
                         cast_snow_mana: card.cast_snow_mana,
+                        cast_treasure_mana: card.cast_treasure_mana,
+                        cast_artifact_mana: card.cast_artifact_mana,
                         cost_tapped: card.cost_tapped,
                         cast_choices: crate::game::spell_copy::CastChoices::of(&card),
                         counters: card.counters.iter().map(|(kind, n)| (*kind, *n)).collect(),
@@ -3016,7 +3018,7 @@ impl GameState {
                             && c.owner == card.owner
                             && self.computed_is_creature(c)
                             && !self.permanent_has_creature_type(c.id, crate::card::CreatureType::Human)
-                    });
+                    }) && self.spell_target_legal(&card, caster, &Target::Permanent(host_id)).is_ok();
                     if legal_host {
                         let mut incoming = card;
                         incoming.mutate_onto = None;
@@ -3083,6 +3085,17 @@ impl GameState {
                         self.check_state_based_actions_into(&mut events);
                         return Ok(events);
                     }
+                }
+
+                // CR 702.103e, 608.3b — a bestowed Aura whose target became illegal (hexproof, no
+                // creature any more) stops being bestowed and enters as the creature it is.
+                if card.bestowed
+                    && let Some(t @ Target::Permanent(tid)) = &target
+                    && self.battlefield_find(*tid).is_some()
+                    && (!self.permanent_is_creature(*tid) || self.spell_target_legal(&card, caster, t).is_err())
+                {
+                    card.bestowed = false;
+                    target = None;
                 }
 
                 // CR 716 / 702.183 — while cast as its Adventure/Omen half the
@@ -4260,6 +4273,8 @@ impl GameState {
         // CR 725.1d — the turn skips straight to the cleanup step, a banked
         // end step included.
         self.additional_end_steps = 0;
+        self.steps_after_phase.clear();
+        self.after_those_steps = None;
         self.step = TurnStep::End;
         self.advance_step(events)
     }
@@ -4293,12 +4308,15 @@ impl GameState {
         self.pending_permanent_deaths.clear();
         let mut events = Vec::new();
         while let Some(item) = self.stack.pop() {
-            if let StackItem::Spell { card, .. } = item
-                && !card.is_token
-            {
-                let cid = card.id;
-                self.exile_off_stack(*card);
-                events.push(GameEvent::PermanentExiled { card_id: cid });
+            match item {
+                StackItem::Spell { card, .. } if !card.is_token => {
+                    let cid = card.id;
+                    self.exile_off_stack(*card);
+                    events.push(GameEvent::PermanentExiled { card_id: cid });
+                }
+                // CR 603.8 — off the stack, a state trigger may trigger again.
+                StackItem::Trigger { source, activated: false, .. } => self.rearm_state_triggers(source),
+                _ => {}
             }
         }
         self.check_state_based_actions_into(&mut events);
@@ -5898,10 +5916,10 @@ impl GameState {
                 pl.attacked_by_assassins_of = 0;
             }
             // Quest for Pure Flame's turn-scoped source-damage doubling.
-            pl.double_your_source_damage_this_turn = false;
+            pl.double_your_source_damage_this_turn = 0;
             pl.red_source_damage_bonus_this_turn = 0;
-            pl.triple_your_source_damage_to_opponents_this_turn = false;
-            pl.double_your_source_damage_to_opponents_this_turn = false;
+            pl.triple_your_source_damage_to_opponents_this_turn = 0;
+            pl.double_your_source_damage_to_opponents_this_turn = 0;
             pl.exiles_uncast_creatures_this_turn = false;
             pl.exiles_uncast_nontokens_this_turn = false;
             // Turf Wound's land-play lock is turn-scoped.
@@ -6767,6 +6785,9 @@ impl GameState {
         }
         clear_turn!(self.artifact_damage_to_players_this_turn);
         clear_turn!(self.red_noncombat_damage_this_turn);
+        if self.turn.artifacts_to_graveyard_this_turn > 0 {
+            self.turn.artifacts_to_graveyard_this_turn = 0;
+        }
         clear_turn!(self.cant_become_monarch_this_turn);
         clear_turn!(self.attack_locks);
         clear_turn!(self.block_locks);
@@ -9572,6 +9593,15 @@ impl GameState {
         };
         for id in pw_dead {
             events.push(GameEvent::PlaneswalkerDied { card_id: id });
+            // CR 700.4 — one that is a creature too (an animated Gideon) dies as one.
+            if self.permanent_is_creature(id) {
+                if let Some(c) = self.battlefield.find_by_id(id) {
+                    self.died_card_snapshots.insert(id, self.lki_clone(c));
+                }
+                events.push(GameEvent::CreatureDied { card_id: id });
+                events.append(&mut self.remove_to_graveyard_with_triggers(id));
+                continue;
+            }
             self.remove_from_battlefield_to_graveyard_raw(id);
         }
 
@@ -10563,6 +10593,10 @@ impl GameState {
                 self.permanents_to_graveyard_this_turn =
                     self.permanents_to_graveyard_this_turn.saturating_add(1);
                 self.deaths.graveyard_from_battlefield_this_turn.insert(id);
+                // Counted as it goes: a token is nowhere by the time Ichor Shade asks.
+                if was_artifact {
+                    self.turn.artifacts_to_graveyard_this_turn = self.turn.artifacts_to_graveyard_this_turn.saturating_add(1);
+                }
                 if card.definition.is_land() {
                     self.turn.land_died_seats |= 1u64.checked_shl(card.controller as u32).unwrap_or(0);
                 }

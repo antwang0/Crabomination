@@ -3218,6 +3218,8 @@ pub enum GameEvent {
     /// Uncaring).
     AbilityActivated {
         source: CardId,
+        /// Who activated it; `None`: the source's controller.
+        player: Option<usize>,
         exhaust: bool,
         adapt: bool,
         tap_cost: bool,

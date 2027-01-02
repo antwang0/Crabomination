@@ -3546,6 +3546,7 @@ impl Effect {
             | Effect::PreventNextEventFromChosenSourceAnywhere { .. }
             | Effect::ReturnRandomExiledWithSource
             | Effect::ReturnOtherLinkedExiles
+            | Effect::ReturnExiledAs { .. }
             | Effect::GoblinGame
             | Effect::EachPlayerKeepsOneOfEachColorDiscardsRest
             | Effect::EachPlayerReturnsALandOfEachBasicType => false,

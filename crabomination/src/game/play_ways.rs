@@ -470,7 +470,10 @@ impl GameState {
     fn mutate_ways(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
         let Some(cost) = c.definition.mutate.as_ref() else { return };
         for b in self.battlefield.iter().filter(|b| {
-            b.owner == seat && self.computed_is_creature(b) && !self.permanent_has_creature_type(b.id, CreatureType::Human)
+            b.owner == seat
+                && self.computed_is_creature(b)
+                && !self.permanent_has_creature_type(b.id, CreatureType::Human)
+                && self.spell_target_legal(c, seat, &Target::Permanent(b.id)).is_ok()
         }) {
             for on_top in [true, false] {
                 let act = GameAction::CastMutate { card_id: c.id, target: b.id, on_top, x_value: None };
@@ -714,7 +717,12 @@ impl GameState {
                 let fits = |h: &&CardInstance| h.id != card.id && self.evaluate_requirement_on_card(f, h, seat);
                 self.players[seat].hand.iter().filter(fits).map(|h| h.id).collect()
             }
-            None => self.battlefield.iter().filter(|b| b.controller == seat && self.computed_is_creature(b)).map(|b| b.id).collect(),
+            None => self
+                .battlefield
+                .iter()
+                .filter(|b| b.controller == seat && self.computed_is_creature(b) && self.sacrificeable_for_cost(b))
+                .map(|b| b.id)
+                .collect(),
         }
     }
 

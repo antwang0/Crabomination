@@ -1073,7 +1073,7 @@ pub struct PlayerData {
     /// CR 614.5 — "sources you control deal double damage this turn" (Quest
     /// for Pure Flame). Read in `scale_damage_to`, reset at the turn boundary.
     #[serde(default)]
-    pub double_your_source_damage_this_turn: bool,
+    pub double_your_source_damage_this_turn: u8,
     /// The Flame of Keld's chapter III — this player's red sources deal this
     /// much extra damage to any permanent or player this turn (CR 614.1a).
     #[serde(default)]
@@ -1081,11 +1081,11 @@ pub struct PlayerData {
     /// Isengard Unleashed — this player's sources deal triple damage to their
     /// opponents and opponents' permanents this turn. Cleared at cleanup.
     #[serde(default)]
-    pub triple_your_source_damage_to_opponents_this_turn: bool,
+    pub triple_your_source_damage_to_opponents_this_turn: u8,
     /// Goblin Goliath — this player's sources deal double damage to their
     /// opponents (players only) this turn. Cleared at cleanup.
     #[serde(default)]
-    pub double_your_source_damage_to_opponents_this_turn: bool,
+    pub double_your_source_damage_to_opponents_this_turn: u8,
     /// Hallowed Moonlight — until end of turn a creature that wasn't cast is
     /// exiled instead of entering, for every player. Cleared at cleanup.
     #[serde(default)]
@@ -2149,10 +2149,10 @@ impl Player {
             dealt_combat_damage_to_player_this_turn: false,
             freerunning_unlocked_this_turn: false,
             attacked_by_assassins_of: 0,
-            double_your_source_damage_this_turn: false,
+            double_your_source_damage_this_turn: 0,
             red_source_damage_bonus_this_turn: 0,
-            triple_your_source_damage_to_opponents_this_turn: false,
-            double_your_source_damage_to_opponents_this_turn: false,
+            triple_your_source_damage_to_opponents_this_turn: 0,
+            double_your_source_damage_to_opponents_this_turn: 0,
             exiles_uncast_creatures_this_turn: false,
             exiles_uncast_nontokens_this_turn: false,
             committed_crime_this_turn: false,

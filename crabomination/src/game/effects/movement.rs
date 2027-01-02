@@ -1904,11 +1904,11 @@ impl GameState {
         }
         for (dst, amt) in redirected {
             if self.battlefield_find(dst).is_some() {
-                self.deal_damage_to_from(EntityRef::Permanent(dst), amt, source, events);
+                self.deal_redirected(EntityRef::Permanent(dst), amt, source, events);
             }
         }
         for (seat, amt) in redirected_players {
-            self.deal_damage_to_from(EntityRef::Player(seat), amt, source, events);
+            self.deal_redirected(EntityRef::Player(seat), amt, source, events);
         }
         // Deflecting Palm's "deals that much damage to that source's
         // controller". The reflected damage is its own event (source: the
@@ -2036,6 +2036,13 @@ impl GameState {
         if self.scratch.damage_unpreventable_in_effect != off {
             self.scratch.damage_unpreventable_in_effect = off;
         }
+    }
+
+    /// CR 614.5 / 614.9 — damage already doubled on its way elsewhere lands on `ent` at that size.
+    fn deal_redirected(&mut self, ent: EntityRef, amount: u32, source: Option<crate::card::CardId>, events: &mut Vec<GameEvent>) {
+        let was = std::mem::replace(&mut self.scratch.redirected_scaled, true);
+        self.deal_damage_to_from(ent, amount, source, events);
+        self.scratch.redirected_scaled = was;
     }
 
     pub fn deal_damage_to_from(
@@ -2366,12 +2373,13 @@ impl GameState {
         // shield soaks the already-scaled total (CR 616 lets the affected
         // player order the replacements — double-then-halve is the common
         // pick and keeps the event single-pass here).
-        let amount = if combat { amount } else { self.scale_damage_asking(source, ent, amount) };
+        let combat_or_moved = combat || self.scratch.redirected_scaled;
+        let amount = if combat_or_moved { amount } else { self.scale_damage_asking(source, ent, amount) };
         // Desperate Gambit — "the next time that source would deal damage this
         // turn, it deals double that damage instead". One-shot per entry.
         // Combat damage took it in `attached_combat_damage_doubling`.
         let gambits = source
-            .filter(|_| !combat)
+            .filter(|_| !combat_or_moved)
             .map_or(0, |s| self.turn.double_next_damage_from.iter().filter(|&&d| d == s).count());
         let amount = if gambits > 0 {
             self.turn.doubles_spent.extend(source);
@@ -2383,7 +2391,7 @@ impl GameState {
         // CR 614.5 — Solphim, Mayhem Dominus: a noncombat-only doubler scoped
         // to "a source you control" hitting an opponent / their permanent.
         // Applied here (not in `scale_damage_to`) so combat damage is exempt.
-        let amount = if combat {
+        let amount = if combat_or_moved {
             amount
         } else {
             let n = self.noncombat_damage_doublers_for(source, ent);
@@ -2391,10 +2399,11 @@ impl GameState {
         };
         // Taii Wakeen's {X}, {T} — "it deals that much damage plus X instead",
         // scoped to the activating seat's sources and to this turn.
-        let amount = if combat || self.turn.noncombat_damage_bonus_this_turn.is_empty() {
+        let amount = if combat_or_moved || self.turn.noncombat_damage_bonus_this_turn.is_empty() {
             amount
         } else {
-            let ctrl = source.and_then(|s| self.computed_permanent(s).map(|cp| cp.controller));
+            // A spell's too, and an ability's whose source has left (CR 109.5).
+            let ctrl = from_controller;
             let bonus: u32 = self
                 .turn
                 .noncombat_damage_bonus_this_turn
@@ -2434,7 +2443,7 @@ impl GameState {
             && amount > 0
             && let Some(owner) = self.creature_redirects_damage_to_controller(tgt)
         {
-            self.deal_damage_to_from(EntityRef::Player(owner), amount, source, events);
+            self.deal_redirected(EntityRef::Player(owner), amount, source, events);
             return;
         }
         // CR 615 — Sekki, Seasons' Guide: prevent the damage, trading that
@@ -2474,7 +2483,7 @@ impl GameState {
         // "…deals that much damage plus N instead" (Aether Revolt) — additive,
         // opponent-scoped, applied after the doublers. Only when damage is
         // actually being dealt (amount > 0), so a 0 stays 0.
-        let amount = if amount > 0 && !combat {
+        let amount = if amount > 0 && !combat_or_moved {
             amount.saturating_add(self.noncombat_damage_bonus_for(source, ent))
         } else {
             amount
@@ -2610,6 +2619,14 @@ impl GameState {
         let source_denies_regen = source.is_some_and(|s| self.damage_denies_regen_eot.contains(&s));
         match ent {
             EntityRef::Player(p) => {
+                // CR 614.1 — the damage-to-a-player replacements (The
+                // Mindskinner, Crumbling Sanctuary, Delaying Shield,
+                // Nefarious Lich), before anything remembers damage that is
+                // then never dealt (614.6); combat damage takes the same walk.
+                if self.replace_damage_to_player(p, amount, from_controller, source, events) {
+                    return;
+                }
+                let dealer = from_controller;
                 // Bloodthirst (CR 702.54) window: any damage to a player
                 // (combat or not, incl. infect→poison) marks them damaged
                 // this turn.
@@ -2651,13 +2668,6 @@ impl GameState {
                     if is_creature && !self.players[p].creatures_that_damaged_me_this_turn.contains(&src) {
                         self.players[p].creatures_that_damaged_me_this_turn.push(src);
                     }
-                }
-                // CR 614.1 — the damage-to-a-player replacements (The
-                // Mindskinner, Crumbling Sanctuary, Delaying Shield,
-                // Nefarious Lich); combat damage takes the same walk.
-                let dealer = source.and_then(|src| self.battlefield_find(src).map(|c| c.controller));
-                if self.replace_damage_to_player(p, amount, dealer, source, events) {
-                    return;
                 }
                 // Phyrexian Unlife — at ≤ 0 life all damage lands as poison.
                 let unlife_infect = self.players[p].life <= 0 && self.player_unlife_active(p);
@@ -3102,8 +3112,10 @@ impl GameState {
             return Some(ctrl);
         }
         // The currently-resolving instant/sorcery whose controller grants
-        // spells lifelink (stamped in `resolve_top_of_stack`).
-        self.resolving_spell_lifelink_seat
+        // spells lifelink (stamped in `resolve_top_of_stack`), when it is what
+        // deals the damage: a Rabid Bite's is its creature's (CR 702.15b).
+        let by_the_spell = source.is_some() && self.scratch.resolving_source.as_ref().map(|r| r.0) == source;
+        self.resolving_spell_lifelink_seat.filter(|_| by_the_spell)
     }
 
     /// True if a "that spell gains [keyword]" grant is riding the stack item
@@ -3495,6 +3507,7 @@ impl GameState {
             }
             // CR 608.2h — leaving creature-ness is last-known (an animated land counts).
             let was_creature = self.computed_is_creature(&self.battlefield[pos]);
+            let was_artifact = self.computed_has_card_type(&self.battlefield[pos], crate::card::CardType::Artifact);
             if !matches!(resolved_dest, ZoneDest::Battlefield { .. }) {
                 let controller = self.battlefield[pos].controller;
                 self.note_permanent_left_battlefield(controller, was_creature);
@@ -3559,6 +3572,9 @@ impl GameState {
             // Second Sunrise's restore set — battlefield → graveyard moves.
             if matches!(resolved_dest, ZoneDest::Graveyard) {
                 self.deaths.graveyard_from_battlefield_this_turn.insert(cid);
+                if was_artifact {
+                    self.turn.artifacts_to_graveyard_this_turn = self.turn.artifacts_to_graveyard_this_turn.saturating_add(1);
+                }
                 if card.definition.is_land() {
                     self.turn.land_died_seats |= 1u64.checked_shl(card.controller as u32).unwrap_or(0);
                 }
@@ -4399,7 +4415,9 @@ impl GameState {
                     || r.source != crate::replacement::ReplacementSource::Card(id)
             });
         }
-        self.return_linked_exiles(id, events);
+        if !self.push_leave_return(id) {
+            self.return_linked_exiles(id, events);
+        }
         self.end_source_bound_grants(id);
         self.refresh_fetch_grants_for(id);
         // CR 702.26 — permanents phased out "until [this] leaves the
@@ -4562,7 +4580,6 @@ impl GameState {
         except: &[CardId],
         events: &mut Vec<GameEvent>,
     ) {
-        use crate::card::ExileReturnZone;
         let linked: Vec<CardId> = self
             .exile
             .iter()
@@ -4575,6 +4592,40 @@ impl GameState {
             })
             .map(|c| c.id)
             .collect();
+        self.return_exiled_cards(source, linked, events);
+    }
+
+    /// CR 603.6e — `id` left the battlefield and says "when this leaves the battlefield, return the exiled card"
+    /// (Oblivion Ring, Fiend Hunter): that trigger goes on the stack. `false` for an "until this leaves" exile,
+    /// which ends at once (CR 610.3). Hushed with a creature's death under a Hushbringer.
+    fn push_leave_return(&mut self, id: CardId) -> bool {
+        use crate::effect::StaticEffect;
+        if !self.exile.iter().any(|c| c.exiled_by.is_some_and(|l| l.source == id && l.monarch_guard.is_none())) {
+            return false;
+        }
+        let Some(was) = self.departed_snapshot(id) else { return false };
+        if !self.live_statics(was).iter().any(|sa| matches!(sa.effect, StaticEffect::ExileReturnIsLeaveTrigger)) {
+            return false;
+        }
+        let (controller, creature) = (was.controller, was.definition.is_creature());
+        let died = self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == id));
+        let mut cards = Vec::new();
+        for c in self.exile.iter_mut() {
+            if let Some(l) = c.exiled_by.filter(|l| l.source == id && l.monarch_guard.is_none()) {
+                c.exiled_by = None;
+                cards.push((c.id, l.return_to));
+            }
+        }
+        if !(creature && died && super::super::actions::creature_dies_triggers_suppressed(self)) {
+            let effect = crate::effect::Effect::ReturnExiledAs { cards };
+            self.push_stack(TriggerPush::new(id, controller, effect).build());
+        }
+        true
+    }
+
+    /// `linked`, exiled by `source`, return (or are paid for) as their links say.
+    pub(crate) fn return_exiled_cards(&mut self, source: CardId, linked: Vec<CardId>, events: &mut Vec<GameEvent>) {
+        use crate::card::ExileReturnZone;
         let mut tokens: Vec<(usize, (&'static str, crate::card::CreatureType, crate::mana::Color), i32)> = Vec::new();
         for cid in linked {
             let Some(pos) = self.exile.iter().position(|c| c.id == cid) else {

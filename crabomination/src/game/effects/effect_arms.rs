@@ -179,7 +179,7 @@ pub(super) fn arm_group(effect: &Effect) -> u8 {
         E::Vote { .. } | E::WillOfTheCouncilOnCards { .. } | E::BottomCardToGraveyardThenDeploy { .. }
         | E::EachPlayerChoosesToDestroy { .. } | E::EachPlayerDestroysChosenFromLeftNeighbor { .. }
         | E::WillOfTheCouncilExile { .. } | E::ExileChosenFromHandOrGraveyard { .. } | E::ExileSameNameAsTarget { .. }
-        | E::ExileUntilSourceLeaves { .. } | E::ExileUntilAnchorLeaves { .. } | E::ReturnOtherLinkedExiles { .. }
+        | E::ExileUntilSourceLeaves { .. } | E::ExileUntilAnchorLeaves { .. } | E::ReturnOtherLinkedExiles { .. } | E::ReturnExiledAs { .. }
         | E::EachPlayerExilesChosenUntilSourceLeaves { .. } | E::ExileAnyNumberUntilSourceLeaves { .. }
         | E::ExileUntilOpponentMonarch { .. } | E::Tap { .. } | E::SetSaddled { .. } | E::PlayerTapsUntapped { .. }
         | E::GrantExtraPlusOneCountersThisTurn { .. } | E::GrantExtraCountersThisTurn { .. }

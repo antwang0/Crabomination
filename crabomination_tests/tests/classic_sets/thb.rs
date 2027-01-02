@@ -4318,7 +4318,7 @@ fn storm_herald_returns_auras_then_exiles_eot() {
 }
 
 /// Allure of the Unknown: reveals the top six, the opponent exiles the best
-/// nonland (with a free may-play of its own), the rest go to your hand.
+/// nonland and casts it free there and then (CR 608.2g), the rest go to your hand.
 #[test]
 fn allure_of_the_unknown_exiles_nonland_rest_to_hand() {
     let mut g = two_player_game();
@@ -4335,9 +4335,7 @@ fn allure_of_the_unknown_exiles_nonland_rest_to_hand() {
         card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Allure of the Unknown");
     drain_stack(&mut g);
-    let bear = g.exile.iter().find(|c| c.definition.name == "Grizzly Bears")
-        .expect("the best nonland was exiled");
-    assert_eq!(bear.may_play_until.as_ref().unwrap().player, 1, "the opponent may cast the exiled card");
+    assert!(g.battlefield.iter().any(|c| c.definition.name == "Grizzly Bears" && c.controller == 1), "the best nonland, cast by the opponent");
     // Allure left hand on cast (-1); the other five revealed cards entered hand (+5).
     assert_eq!(g.players[0].hand.len(), hand_before - 1 + 5, "the rest went to your hand");
 }

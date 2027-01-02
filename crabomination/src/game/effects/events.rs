@@ -1291,9 +1291,13 @@ fn event_matches_spec_rest(
             let Some(target) = event_card(event) else { return false; };
             if target == source.id { return false; }
             let died = matches!(event, GameEvent::CreatureDied { .. } | GameEvent::PermanentDied { .. });
-            let subject_controller = state
-                .battlefield_find(target)
-                .map(|c| c.controller)
+            // CR 701.21a — a sacrifice is by whoever controlled it, whoever's graveyard it is in.
+            let sacrificed = match event {
+                GameEvent::CreatureSacrificed { who, .. } | GameEvent::PermanentSacrificed { who, .. } => Some(*who),
+                _ => None,
+            };
+            let subject_controller = sacrificed
+                .or_else(|| state.battlefield_find(target).map(|c| c.controller))
                 // CR 603.10a — a death is read as it last was: a stolen creature
                 // was its thief's, whoever's graveyard it is in.
                 .or_else(|| {
@@ -1684,6 +1688,10 @@ pub(crate) fn trigger_that_player(state: &GameState, event: &GameEvent) -> Optio
 pub(crate) fn event_actor(state: &GameState, event: &GameEvent) -> Option<usize> {
     if let Some(p) = event_player(event) {
         return Some(p);
+    }
+    // CR 602.2 — whoever activated it, a permanent "any player may activate" included.
+    if let GameEvent::AbilityActivated { player: Some(p), .. } = event {
+        return Some(*p);
     }
     // CR 602.1 — an ability whose cost exiled its own card from a graveyard
     // (embalm, eternalize, scavenge, encore) was activated by that card's
@@ -2297,13 +2305,13 @@ mod tests {
             E::LandPlayed { player: 0, card_id: c, played: true, from_hand: true },
             E::SpellCast { player: 0, card_id: c, face: CastFace::Front },
             E::SpellTargetChanged { card_id: c, new_target: Target::Player(1) },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
-            E::AbilityActivated { source: c, exhaust: true, adapt: false, tap_cost: true, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: true, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: true, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 2, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: true, paid: 0, ninjutsu: false, mana: true, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: true, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, player: None, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, player: None, exhaust: true, adapt: false, tap_cost: true, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, player: None, exhaust: false, adapt: true, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, player: None, exhaust: false, adapt: false, tap_cost: false, sacrificed: true, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, player: None, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 2, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, player: None, exhaust: false, adapt: false, tap_cost: false, sacrificed: true, paid: 0, ninjutsu: false, mana: true, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, player: None, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: true, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
             E::ManaAdded { player: 0, color: crate::mana::Color::Green, source: Some(c) },
             E::ColorlessManaAdded { player: 0, source: None },
             E::PermanentEntered { card_id: c },

@@ -3431,8 +3431,10 @@ impl GameState {
         // rejected declaration never costs mana.
         let mut block_tax_by_controller: crate::game::types::SmallIdMap<usize, (u32, u32)> =
             Default::default();
-        for &(blocker_id, attacker_id) in &assignments {
-            let (mana, life) = self.block_tax_for(blocker_id);
+        for (i, &(blocker_id, attacker_id)) in assignments.iter().enumerate() {
+            // CR 509.1d — a creature that blocks two is taxed once.
+            let again = assignments[..i].iter().any(|a| a.0 == blocker_id);
+            let (mana, life) = if again { (0, 0) } else { self.block_tax_for(blocker_id) };
             let mana = mana + self.assignment_block_tax(blocker_id, attacker_id);
             if mana == 0 && life == 0 {
                 continue;
@@ -3464,7 +3466,10 @@ impl GameState {
         // that blocker's controller's pool with auto-tap for the shortfall.
         {
             let mut owed: crate::game::types::SmallIdMap<usize, u32> = Default::default();
-            for &(blocker_id, _) in &assignments {
+            for (i, &(blocker_id, _)) in assignments.iter().enumerate() {
+                if assignments[..i].iter().any(|a| a.0 == blocker_id) {
+                    continue;
+                }
                 let Some(seat) = self.battlefield_find(blocker_id).map(|c| c.controller) else {
                     continue;
                 };

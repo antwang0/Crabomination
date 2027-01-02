@@ -225,16 +225,6 @@ ALLOW = {
         "answer log (`answer_already_acted_on`), which a spliced tail would "
         "double-count. Both catalog bodies are `Effect::Untap`, i.e. "
         "choiceless, so nothing is reachable through it today",
-    ("SacrificeAnyNumber", "per_each"):
-        "OPEN by the CATALOG, the same judgement `ForEachOpponent` used to "
-        "carry: all six `per_each` bodies are choiceless today (draw, "
-        "counters, drain, life), so no tail is reachable. The sacrifices are "
-        "inline zone moves rather than an `Effect`, so the fix when one "
-        "stops being choiceless is to HOIST every sacrifice ahead of every "
-        "payoff — which is what CR 608.2 says the printed text does anyway — "
-        "after which the tail is a plain `Seq` of `per_each`. ⚠ That hoist "
-        "moves `Value::SacrificedCount` inside `per_each` from 1..n to n; no "
-        "card reads it there today (Last-Ditch Effort's `per_each` is Noop)",
 }
 
 

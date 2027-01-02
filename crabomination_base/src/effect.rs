@@ -8377,6 +8377,9 @@ pub enum Effect {
     /// exiled, every other card still linked to the source (bar this
     /// resolution's `LastMoved`) returns as its link says (CR 610.3).
     ReturnOtherLinkedExiles,
+    /// "When this leaves the battlefield, return the exiled card(s)" (Oblivion Ring, Fiend Hunter):
+    /// what was exiled with it as it left, each as its link said (CR 603.6e). Pushed by `on_left_battlefield`.
+    ReturnExiledAs { cards: Vec<(crate::card::CardId, crate::card::ExileReturnZone)> },
     /// CR 603.6e — exile any number of your other `filter` permanents until this
     /// leaves (Lumbering Battlement), each linked like `ExileUntilSourceLeaves`.
     /// `shelter` (Glorious Protector): headless exiles only what the stack

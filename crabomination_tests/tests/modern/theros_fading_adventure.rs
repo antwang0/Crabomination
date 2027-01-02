@@ -189,6 +189,7 @@ fn parallax_tide_exiles_land_and_returns_it_tapped_when_it_fades() {
     g.process_fading_vanishing();
     g.process_fading_vanishing();
     assert!(g.battlefield_find(tide).is_none(), "Tide sacrificed by Fading");
+    drain_stack(&mut g);
     let returned = g.battlefield_find(opp_land).expect("land returned");
     assert_eq!(returned.controller, 1, "returns under owner's control");
     assert!(returned.tapped, "returns tapped");

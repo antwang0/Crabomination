@@ -229,7 +229,7 @@ impl GameState {
                         .battlefield
                         .iter()
                         .filter(|c| {
-                            c.controller != card.controller
+                            !self.same_team(c.controller, card.controller)
                                 && self.color_set_here(c).contains(color)
                         })
                         .count() as i32,
@@ -488,7 +488,7 @@ impl GameState {
                 let mut seen: crate::fxhash::HashSet<crate::card::CardType> =
                     crate::fxhash::HashSet::default();
                 for (i, player) in self.players.iter().enumerate() {
-                    if i == card.controller { continue; }
+                    if self.same_team(i, card.controller) { continue; }
                     for c in &player.graveyard {
                         for ct in &c.definition.card_types { seen.insert(ct.clone()); }
                     }
@@ -546,7 +546,7 @@ impl GameState {
                     .players
                     .iter()
                     .enumerate()
-                    .filter(|(i, _)| *i != card.controller)
+                    .filter(|(i, _)| !self.same_team(*i, card.controller))
                     .map(|(_, p)| p.hand.len())
                     .max()
                     .unwrap_or(0) as i32;
