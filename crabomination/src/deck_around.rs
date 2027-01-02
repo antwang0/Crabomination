@@ -882,7 +882,8 @@ mod tests {
         let elf = of(T::Elf);
         let spell = |c: &CardDefinition| c.is_instant() || c.is_sorcery();
         let enchantment = |c: &CardDefinition| c.card_types.contains(&crate::card::CardType::Enchantment);
-        let cases: [(&str, usize, &dyn Fn(&CardDefinition) -> bool); 4] = [
+        type Is<'a> = &'a dyn Fn(&CardDefinition) -> bool;
+        let cases: [(&str, usize, Is); 4] = [
             ("Krenko, Mob Boss", 20, &goblin),
             ("Lathril, Blade of the Elves", 20, &elf),
             ("Talrand, Sky Summoner", 30, &spell),

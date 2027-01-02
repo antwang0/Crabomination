@@ -597,6 +597,9 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     // Planechase, while the die may be rolled (`update_roll_button`).
                     p.spawn((hidden.clone(), BackgroundColor(go), HoverTint::new(go), Button, super::buttons::MomirButton))
                         .with_child(caption("Make a Creature".into(), 14.0));
+                    // A loop was played through (`systems::loops`).
+                    p.spawn((hidden.clone(), BackgroundColor(go), HoverTint::new(go), Button, crate::systems::loops::RepeatButton))
+                        .with_child(caption("Repeat That...".into(), 14.0));
                     p.spawn((hidden, BackgroundColor(go), HoverTint::new(go), Button, super::buttons::RollButton))
                         .with_child((crate::mana_text::mana_text("", 13.0, theme::TEXT_PRIMARY), super::buttons::RollLabel));
 

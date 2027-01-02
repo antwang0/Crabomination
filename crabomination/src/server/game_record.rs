@@ -48,6 +48,9 @@
 //!   ([`super::stand_in`]), and when they are back: it changes what an action
 //!   does
 //! - `{"clocks": {left_ms}}` the chess clocks, when one is handed over
+//! - `{"repeats": true}` where a loop that was played once is repeated
+//!   ([`super::loops`]), and `false` where that is over: a film of the game
+//!   shows what came of it, and not each round
 //! - `{"restored": {}}` in a journal, where a server picked the match up
 
 use std::cell::RefCell;
@@ -437,10 +440,22 @@ pub(crate) fn after_action(state: &GameState, seat: usize, pending: Option<(u64,
 
 /// A search weighed `arms` for `seat` and settled on `arms[pick]`: each
 /// move, its rollouts and their mean. Replays skip the line.
+/// Whoever asked to hear of it does ([`super::why`]).
 pub(crate) fn searched<'a>(seat: usize, pick: usize, arms: impl Iterator<Item = (&'a GameAction, u32, f64)>) {
+    if !active() && !super::why::listening() {
+        return;
+    }
+    let arms: super::why::Arms = arms.map(|(a, n, q)| (a.clone(), n, (q * 1e4).round() / 1e4)).collect();
+    super::why::tell(&arms);
     if active() {
-        let arms: Vec<_> = arms.map(|(a, n, q)| (a, n, (q * 1e4).round() / 1e4)).collect();
         write_line(&serde_json::json!({ "search": { "seat": seat, "pick": pick, "arms": arms } }));
+    }
+}
+
+/// A loop is repeated from here on, or no more ([`super::loops`]).
+pub(crate) fn repeats(on: bool) {
+    if active() {
+        write_line(&serde_json::json!({ "repeats": on }));
     }
 }
 
@@ -559,6 +574,8 @@ pub enum Line {
         look: Look,
     },
     Clocks { left_ms: Vec<Option<u64>> },
+    /// A loop that was played once is repeated from here on, or no more.
+    Repeats(bool),
     Restored {},
 }
 
@@ -685,7 +702,7 @@ pub(super) fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut Gam
             player.name.clone_from(name);
             player.look.clone_from(look);
         }
-        Line::Search { .. } | Line::Clocks { .. } | Line::Restored {} => {}
+        Line::Search { .. } | Line::Clocks { .. } | Line::Repeats(_) | Line::Restored {} => {}
     }
     Ok(events)
 }

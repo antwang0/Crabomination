@@ -383,4 +383,8 @@ impl Bot for PracticeBot {
         (self.attacked, self.blocked) = (0, 0);
         self.answers.rewound();
     }
+
+    fn plays_to_win(&self) -> bool {
+        false
+    }
 }

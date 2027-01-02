@@ -351,6 +351,8 @@ impl Board {
             }
             g.players[seat].life = side.life;
             g.players[seat].poison_counters = side.poison;
+            // They are asked what there is to choose, as in any game.
+            g.players[seat].wants_ui = true;
             for card in side.zone(Zone::Battlefield) {
                 let def = card_def(find(card)?);
                 if !def.is_permanent() {
@@ -570,6 +572,23 @@ Battlefield
         let krenko = board.sides[0].zone(Zone::Battlefield).iter().position(|card| card.name.starts_with("Krenko")).unwrap();
         board.remove(0, Zone::Battlefield, krenko);
         assert!(board.text().contains("1 Bonesplitter\n") && board.text().contains("1 Pacifism\n"), "{}", board.text());
+    }
+
+    /// A board that was dealt chose for its players: the creature that Pestermite taps, and
+    /// whether it does.
+    #[test]
+    fn its_players_are_asked() {
+        let text = "You: 20 life\nBattlefield\n3 Island\nHand\n1 Pestermite\nOpponent: 20 life\nBattlefield\n2 Grizzly Bears";
+        let mut g = Board::read(text).unwrap().deal().unwrap();
+        g.players[0].smart_tap = true;
+        let card_id = g.players[0].hand[0].id;
+        g.perform_action(GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        for _ in 0..4 {
+            if g.pending_decision.is_none() {
+                g.perform_action(GameAction::PassPriority).unwrap();
+            }
+        }
+        assert_eq!(g.pending_decision.as_ref().map(|asked| asked.acting_player()), Some(0));
     }
 
     /// The opponent plays their turn from it, and ours begins with a card to draw.

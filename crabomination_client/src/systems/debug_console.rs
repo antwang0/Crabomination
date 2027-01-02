@@ -174,12 +174,15 @@ pub fn sync_debug_console_ui(
     suggestions_root_q: Query<Entity, With<DebugSuggestionsRoot>>,
     mut commands: Commands,
 ) {
-    if state.open && existing.is_empty() {
-        spawn_panel(&mut commands, &ui_fonts, &state);
-    } else if !state.open {
+    if !state.open {
+        // Nothing below is there any more: what is asked of it after this crashed the game.
         for e in &existing {
             commands.entity(e).despawn();
         }
+        return;
+    }
+    if existing.is_empty() {
+        spawn_panel(&mut commands, &ui_fonts, &state);
     }
     if !state.is_changed() {
         return;
@@ -536,5 +539,35 @@ pub fn handle_debug_console_suggestions(
             Interaction::Hovered => *bg = BackgroundColor(theme::BUTTON_NEUTRAL_HOT),
             Interaction::None => *bg = BackgroundColor(theme::BUTTON_NEUTRAL_BG),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Closing it took its list of names away and then asked for a new one,
+    /// which crashed the game.
+    #[test]
+    fn it_opens_and_closes() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<DebugConsoleState>()
+            .init_resource::<UiFonts>()
+            .add_systems(Update, sync_debug_console_ui);
+        let shown = |app: &mut App, open: bool, name: &str| {
+            *app.world_mut().resource_mut::<DebugConsoleState>() =
+                DebugConsoleState { open, card_name: name.into(), card_input_focused: open };
+            app.update();
+            app.update();
+            let world = app.world_mut();
+            let rows = world.query::<&DebugSuggestion>().iter(world).count();
+            (world.query::<&DebugConsoleRoot>().iter(world).count(), rows)
+        };
+        assert_eq!(shown(&mut app, false, ""), (0, 0));
+        assert_eq!(shown(&mut app, true, ""), (1, 0));
+        assert!(shown(&mut app, true, "Pestermite").1 > 0);
+        assert_eq!(shown(&mut app, false, "Pestermite"), (0, 0));
+        assert_eq!(shown(&mut app, true, "Pestermite").0, 1);
     }
 }

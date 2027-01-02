@@ -1095,6 +1095,7 @@ pub fn take_back_for_screenshot(
                 waiting: vec![cv.your_seat],
                 deadline: time.elapsed_secs_f64() + 30.0,
                 answered: false,
+                repeat: None,
             });
             *step = 1;
         }

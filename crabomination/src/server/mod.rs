@@ -21,7 +21,7 @@ use crate::card::CardId;
 use crate::game::types::StackItem;
 use crate::game::{GameAction, GameState, TurnStep};
 use crate::net::{
-    AbsentSeat, ClientMsg, DebugAction, GameEventWire, HandOver, HandOverAnswer, Mark, ServerMsg, TableSettings,
+    AbsentSeat, ClientMsg, DebugAction, GameEventWire, HandOver, HandOverAnswer, LoopNews, LoopView, Mark, ServerMsg, TableSettings,
 };
 use crate::snapshot::GameSnapshot;
 
@@ -161,6 +161,8 @@ pub mod handover;
 pub mod late;
 pub mod mistakes;
 pub mod options;
+pub mod loops;
+pub mod why;
 mod say;
 mod deals;
 mod draft_table;
@@ -183,6 +185,7 @@ mod zone_picks;
 mod divide_damage;
 mod mode_life;
 pub mod encode;
+pub mod endless;
 pub mod decision;
 pub mod encode_table;
 pub mod card_tokens;
@@ -1035,6 +1038,13 @@ async fn play(
     let mut hint_jobs: Vec<Option<hint::HintJob>> = (0..n).map(|_| None).collect();
     // And the moves that are weighed for a seat that asked for them.
     let mut option_jobs: Vec<Option<options::Job>> = (0..n).map(|_| None).collect();
+    // What a player can ask about, and what is being worked out for them.
+    let mut notes = Notes::default();
+    let mut why_jobs: Vec<Option<why::Asking>> = (0..n).map(|_| None).collect();
+    // The loop that each seat was told it can repeat (`loops`), and the one that is
+    // being repeated. Meanwhile nobody else does anything.
+    let mut offered: Vec<Option<LoopView>> = vec![None; n];
+    let mut again: Option<loops::Run> = None;
 
     // On its way to another host (`handover`), and what came in while that one
     // was given the game.
@@ -1045,6 +1055,34 @@ async fn play(
         if let Some(pulse) = &pulse {
             pulse.note(&state);
         }
+        if let Some(run) = &mut again {
+            let going = run.go_on(&mut state, &mut bots);
+            last_progress_at = Instant::now();
+            if let loops::Going::Over(why) = going {
+                let run = again.take().expect("looked at above");
+                end_loop(&state, &run, why.as_deref(), &mut history, seat_tx, spectator_tx);
+                notes.watch.repeated(&state, history.latest());
+                publish_snapshot(&state, &snapshot_sink);
+                if state.is_game_over() {
+                    broadcast_match_over(&state, &mut bots, seat_tx, spectator_tx);
+                    return capture_outcome(&state);
+                }
+            } else {
+                if run.is_due(&state) {
+                    let (by, done, times) = (run.again.of.seat, run.again.done, run.again.times);
+                    broadcast_views(&state, seat_tx, spectator_tx);
+                    send_to_all(ServerMsg::Loop(LoopNews::Going { by, done, times }), seat_tx, spectator_tx);
+                }
+                steps::breathe().await;
+                if held.is_empty() {
+                    match merged_rx.try_recv() {
+                        Ok(msg) => held.push_back(msg),
+                        Err(mpsc::TryRecvError::Empty) => continue,
+                        Err(mpsc::TryRecvError::Disconnected) => return capture_outcome(&state),
+                    }
+                }
+            }
+        }
         hint::cancel_stale(&mut hint_jobs, &state);
         options::cancel_stale(&mut option_jobs, &state);
         // A bot is to act: its thinking is on nobody's clock. The slice ran
@@ -1054,9 +1092,11 @@ async fn play(
         }
         tell_deals(&mut deals, &state, history.latest(), seat_tx, spectator_tx);
         if asked.is_none()
+            && again.is_none()
             && drive_bots(
                 &mut state,
                 &mut bots,
+                &mut notes,
                 (&mut deals, history.latest()),
                 seat_tx,
                 spectator_tx,
@@ -1074,6 +1114,7 @@ async fn play(
         // the engine keeps for people, nor on a turn its player controls.
         // Unless they stopped for what has come in.
         if asked.is_none()
+            && again.is_none()
             && held.is_empty()
             && let actor = awaited_seat(&state)
             && chairs.has_bot(actor)
@@ -1119,7 +1160,21 @@ async fn play(
         }
         // The bots are done: the position a human now waits on is settled.
         hint::cancel_stale(&mut hint_jobs, &state);
-        hint::prefetch(&mut hint_jobs, &state, |s| bots[s].is_none(), seat_tx);
+        if again.is_none() {
+            hint::prefetch(&mut hint_jobs, &state, |s| bots[s].is_none(), seat_tx);
+            // Whoever it is on may have gone round in a loop.
+            let on = awaited_seat(&state);
+            if connected[on] && bots[on].is_none() {
+                notes.watch.look(&state, on, |seat| bots[seat].is_some());
+            }
+            for (seat, offered) in offered.iter_mut().enumerate() {
+                let now = notes.watch.found().filter(|found| found.seat == seat && seat == on && asked.is_none()).map(|found| &found.view);
+                if offered.as_ref() != now {
+                    *offered = now.cloned();
+                    send_to(seat, ServerMsg::Loop(LoopNews::Offer(offered.clone())), seat_tx);
+                }
+            }
+        }
 
         // A seat whose reconnect grace ran out concedes, unless the players
         // still at it have had a bot sit down there. Not while every human is
@@ -1523,6 +1578,7 @@ async fn play(
                     seat_tx[seat] = Some(ch.tx);
                     links[seat] = ch.link;
                     links_shown.clear();
+                    offered[seat] = None;
                     if !connected[seat] {
                         connected[seat] = true;
                         connected_humans += 1;
@@ -1640,11 +1696,17 @@ async fn play(
                 {
                     continue;
                 }
+                if again.is_some() && !matches!(action, GameAction::Concede) {
+                    if deliberate {
+                        report_error(seat, "a loop is being repeated", seat_tx);
+                    }
+                    continue;
+                }
                 // Paused for a take-back. A concession is legal at any time
                 // (CR 104.3a), and ends the request.
-                if asked.is_some() {
+                if let Some(a) = &asked {
                     if !matches!(action, GameAction::Concede) {
-                        report_error(seat, "a take-back is waiting for an answer", seat_tx);
+                        report_error(seat, &waits(a), seat_tx);
                         continue;
                     }
                     let reason = format!("{} conceded", state.players[seat].name);
@@ -1669,7 +1731,12 @@ async fn play(
                 let asked_before = (action_timeout.is_some() && matches!(action, GameAction::SubmitDecision(_)))
                     .then(|| state.clone())
                     .filter(|s| s.pending_decision.is_some());
-                let applied = handle_action(&mut state, seat, action, point, seat_tx, spectator_tx);
+                let mark = point.map(|id| ServerMsg::UndoMark { id });
+                notes.watch.note(&state, seat, &action);
+                let applied = handle_action(&mut state, seat, action, mark, seat_tx, spectator_tx);
+                if !applied.accepted() {
+                    notes.watch.forget(applied == Applied::Rejected);
+                }
                 // An answer the engine took by asking again (a short
                 // mulligan bottoming) is no move, and buys no time.
                 let same_move =
@@ -1716,8 +1783,12 @@ async fn play(
                 }
             }
             ClientMsg::RequestUndo { to } => {
-                if asked.is_some() {
-                    report_error(seat, "a take-back is already waiting for an answer", seat_tx);
+                if let Some(a) = &asked {
+                    report_error(seat, &waits(a), seat_tx);
+                    continue;
+                }
+                if again.is_some() {
+                    report_error(seat, "a loop is being repeated", seat_tx);
                     continue;
                 }
                 let Some((point, before)) = history.peek(seat, to) else {
@@ -1746,6 +1817,7 @@ async fn play(
                     let to = point.id;
                     if take_back(&mut state, &mut history, &mut bots, seat, Some(to), seat_tx, spectator_tx) {
                         deals.rewound(&state, to);
+                        notes.watch.taken_back(to);
                         chairs.set_up(&mut state, &bots);
                         paying.fill(false);
                         rope = None;
@@ -1756,9 +1828,11 @@ async fn play(
                 }
                 let a = undo::Asked {
                     by: seat,
-                    to: point.id,
-                    label: point.label.clone(),
-                    saw: undo::seen_since(point, before, &state),
+                    what: undo::For::TakeBack {
+                        to: point.id,
+                        label: point.label.clone(),
+                        saw: undo::seen_since(point, before, &state),
+                    },
                     waiting,
                     deadline: Instant::now() + undo::ASK_FOR,
                 };
@@ -1792,8 +1866,16 @@ async fn play(
                 }
                 // Everyone allowed it.
                 let a = asked.take().expect("matched above");
-                if take_back(&mut state, &mut history, &mut bots, a.by, Some(a.to), seat_tx, spectator_tx) {
-                    deals.rewound(&state, a.to);
+                let to = match a.what {
+                    undo::For::TakeBack { to, .. } => to,
+                    undo::For::Repeat(of, times) => {
+                        again = Some(begin_loop(&state, *of, times, &mut history, seat_tx, spectator_tx));
+                        continue;
+                    }
+                };
+                if take_back(&mut state, &mut history, &mut bots, a.by, Some(to), seat_tx, spectator_tx) {
+                    deals.rewound(&state, to);
+                    notes.watch.taken_back(to);
                     chairs.set_up(&mut state, &bots);
                     paying.fill(false);
                     last_progress_at = Instant::now();
@@ -1805,12 +1887,14 @@ async fn play(
             ClientMsg::Debug(_) if table.is_some_and(|t| !t.allow_cheats) => {
                 report_error(seat, "cheats are off at this table", seat_tx);
             }
+            ClientMsg::Debug(_) if again.is_some() => report_error(seat, "a loop is being repeated", seat_tx),
             ClientMsg::Debug(_) if asked.is_some() => {
-                report_error(seat, "a take-back is waiting for an answer", seat_tx);
+                report_error(seat, &waits(asked.as_ref().expect("looked at just now")), seat_tx);
             }
             ClientMsg::Debug(debug) => {
                 let what = describe_debug(&debug);
                 if apply_debug(&mut state, seat, debug, seat_tx, spectator_tx) {
+                    notes.watch.start_over();
                     // Allowed, but not in secret.
                     if table.is_some() {
                         let text = format!("{} cheated: {what}", state.players[seat].name);
@@ -1886,6 +1970,55 @@ async fn play(
             }
             ClientMsg::RequestHint => hint::request(&mut hint_jobs, &state, seat, seat_tx),
             ClientMsg::CompareOptions => options::request(&mut option_jobs, &mut hint_jobs, &state, seat, seat_tx),
+            ClientMsg::AskWhy { id } => {
+                if let Some(tx) = &seat_tx[seat] {
+                    notes.whys.ask(&mut why_jobs[seat], id, seat, tx);
+                }
+            }
+            ClientMsg::RepeatLoop { times: 0 } => {
+                if let Some(run) = again.take_if(|run| run.again.of.seat == seat) {
+                    end_loop(&state, &run, Some("stopped"), &mut history, seat_tx, spectator_tx);
+                    notes.watch.repeated(&state, history.latest());
+                    publish_snapshot(&state, &snapshot_sink);
+                }
+            }
+            ClientMsg::RepeatLoop { times } => {
+                if let Some(a) = &asked {
+                    report_error(seat, &waits(a), seat_tx);
+                    continue;
+                }
+                let here = again.is_none() && awaited_seat(&state) == seat;
+                let Some(of) = notes.watch.found().filter(|found| here && found.seat == seat).cloned() else {
+                    report_error(seat, "there is no loop to repeat now", seat_tx);
+                    continue;
+                };
+                // As for a take-back: the others have a say, and bots are asked each time
+                // round.
+                let others = (0..n).filter(|&i| i != seat && bots[i].is_none() && !state.players[i].eliminated);
+                let too_old = |&i: &usize| links[i].as_ref().is_some_and(|link| link.protocol() < 13);
+                if let Some(away) = others.clone().find(|&i| !connected[i]) {
+                    let name = &state.players[away].name;
+                    report_error(seat, &format!("{name} is away — repeating a loop waits for everyone at the table"), seat_tx);
+                    continue;
+                }
+                if let Some(old) = others.clone().find(too_old) {
+                    let name = &state.players[old].name;
+                    report_error(seat, &format!("{name}'s version of the game can't be asked about loops yet"), seat_tx);
+                    continue;
+                }
+                let waiting: Vec<usize> = others.collect();
+                let times = times.min(of.view.most);
+                rope = None;
+                stop_clock(&mut clock_since, &mut clock_left, seat_tx);
+                if waiting.is_empty() {
+                    again = Some(begin_loop(&state, of, times, &mut history, seat_tx, spectator_tx));
+                    continue;
+                }
+                let what = undo::For::Repeat(Box::new(of), times);
+                let a = undo::Asked { by: seat, what, waiting, deadline: Instant::now() + undo::ASK_FOR };
+                send_to_all(a.message(), seat_tx, spectator_tx);
+                asked = Some(a);
+            }
             ClientMsg::Chat { text } => {
                 let (name, back) = (&state.players[seat].name, seat_tx[seat].as_ref());
                 talk::say(seat, name, &text, &mut pace[seat], back, seat_tx, spectator_tx);
@@ -2150,6 +2283,7 @@ fn publish_snapshot(state: &GameState, sink: &Option<SnapshotSink>) {
 async fn drive_bots(
     state: &mut GameState,
     bots: &mut [Option<Box<dyn Bot>>],
+    notes: &mut Notes,
     (deals, point): (&mut deals::Deals, u64),
     seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
     spectator_tx: &[mpsc::Sender<ServerMsg>],
@@ -2161,6 +2295,9 @@ async fn drive_bots(
     let mut budget: usize = BOT_TICK_BUDGET;
     let mut budget_turn = state.turn_number;
     let_bots_talk(state, bots, seat_tx, spectator_tx);
+    // Whether somebody is there who could ask about it.
+    let people = seat_tx.iter().any(Option::is_some);
+    let may_ask = people && hint::hints_enabled();
     loop {
         let mut any_acted = false;
         for seat in 0..bots.len() {
@@ -2172,6 +2309,10 @@ async fn drive_bots(
             // A bot knows only its own seat, so it plays the other one as
             // plainly as it can; without it the match stood still.
             let (actor, awaited) = (expected_actor(state, &GameAction::PassPriority), awaited_seat(state));
+            let may_ask = may_ask && bot.plays_to_win();
+            if may_ask {
+                why::listen();
+            }
             let next = if awaited == actor {
                 let seen = state.as_seen_by(seat);
                 bot.next_action(seen.as_ref().unwrap_or(state), seat)
@@ -2179,16 +2320,30 @@ async fn drive_bots(
                 (awaited == seat).then(|| controlled_move(state, actor))
             };
             drop(pinned);
+            let found = why::heard();
             let Some(action) = next else {
                 continue;
             };
             let action = deals.keep(state, seat, action);
+            let id = if may_ask { notes.whys.note(state, seat, &action, found) } else { None };
+            let watched = people && !loops::is_nothing(&action);
+            if watched {
+                notes.watch.note(state, seat, &action);
+            }
             // Only count the action if it actually changed state. A rejected
             // action (wrong priority, illegal move, etc.) must not count as
             // progress — otherwise the loop burns the entire budget retrying
             // the same failing action.
             let began = Instant::now();
-            if handle_action(state, seat, action, None, seat_tx, spectator_tx).accepted() {
+            let mark = id.map(|id| ServerMsg::BotMove { id, seat });
+            let applied = handle_action(state, seat, action, mark, seat_tx, spectator_tx);
+            if !applied.accepted() {
+                id.into_iter().for_each(|id| notes.whys.strike(id));
+                if watched {
+                    notes.watch.forget(applied == Applied::Rejected);
+                }
+            }
+            if applied.accepted() {
                 *moved = Some(began);
                 tell_deals(deals, state, point, seat_tx, spectator_tx);
                 publish_snapshot(state, snapshot_sink);
@@ -2450,20 +2605,20 @@ impl Applied {
 
 /// Apply one action and broadcast results.
 ///
-/// `mark`: the undo point kept for it, marked in every stream ahead of what
-/// the action sends (`ServerMsg::UndoMark`) — when it changes the state, so a
-/// rejected action leaves no mark.
+/// `mark`: what every stream says ahead of what the action sends, such as
+/// the undo point kept for it (`ServerMsg::UndoMark`) — when it changes the
+/// state, so a rejected action leaves no mark.
 fn handle_action(
     state: &mut GameState,
     seat: usize,
     action: GameAction,
-    mark: Option<u64>,
+    mut mark: Option<ServerMsg>,
     seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
     spectator_tx: &[mpsc::Sender<ServerMsg>],
 ) -> Applied {
-    let send_mark = || {
-        if let Some(id) = mark {
-            send_to_all(ServerMsg::UndoMark { id }, seat_tx, spectator_tx);
+    let mut send_mark = || {
+        if let Some(mark) = mark.take() {
+            send_to_all(mark, seat_tx, spectator_tx);
         }
     };
     // CR 104.3a — a concession is legal at any time, by the conceding seat,
@@ -2622,8 +2777,75 @@ fn decline_take_back(
     spectator_tx: &[mpsc::Sender<ServerMsg>],
 ) {
     if let Some(a) = asked.take() {
-        send_to_all(ServerMsg::UndoDeclined { by: a.by, reason }, seat_tx, spectator_tx);
+        send_to_all(a.declined(reason), seat_tx, spectator_tx);
     }
+}
+
+/// Why nothing can be done now, while the table is asked something.
+fn waits(asked: &undo::Asked) -> String {
+    format!("{} is waiting for an answer", asked.what.name())
+}
+
+/// What is kept of a match for its players to ask about: why the bots did what they did,
+/// and whether somebody goes round in a loop.
+#[derive(Default)]
+struct Notes {
+    whys: why::Notebook,
+    watch: loops::Watch,
+}
+
+/// What is taken back with it.
+fn repeated(times: u32) -> String {
+    format!("repeated a loop {}", loops::so_often(times))
+}
+
+/// `of` is repeated from `state` on. The whole of it is one thing to take back.
+fn begin_loop(
+    state: &GameState,
+    of: loops::Loop,
+    times: u32,
+    history: &mut undo::UndoHistory,
+    seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
+    spectator_tx: &[mpsc::Sender<ServerMsg>],
+) -> loops::Run {
+    let id = history.record(of.seat, repeated(times), state.clone());
+    game_record::undo_point(id);
+    game_record::repeats(true);
+    send_to_all(ServerMsg::UndoMark { id }, seat_tx, spectator_tx);
+    loops::Run::new(of, times)
+}
+
+/// That is over, and the table sees what came of it. `why`: what kept it from going on.
+fn end_loop(
+    state: &GameState,
+    run: &loops::Run,
+    why: Option<&str>,
+    history: &mut undo::UndoHistory,
+    seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
+    spectator_tx: &[mpsc::Sender<ServerMsg>],
+) {
+    let (by, done) = (run.again.of.seat, run.again.done);
+    let said = loops::summed_up(&state.players[by].name, &run.again, why);
+    if why.is_some() {
+        history.relabel(history.latest(), if done > 0 { repeated(done) } else { "began a loop again".into() });
+    }
+    game_record::repeats(false);
+    broadcast_views(state, seat_tx, spectator_tx);
+    send_to_all(ServerMsg::Loop(LoopNews::Over { by, said }), seat_tx, spectator_tx);
+    send_undo_points(history, seat_tx);
+}
+
+/// Play `action` with nobody hearing of it: one of very many, whose sum they see.
+fn quiet_action(state: &mut GameState, seat: usize, action: GameAction) -> Result<(), String> {
+    let rec = game_record::before_action(state, &action);
+    let result = state.perform_action(action);
+    game_record::after_action(state, seat, rec, game_record::Outcome::of(&result));
+    let Ok(events) = result else { return Err("it couldn't go on".into()) };
+    let wire = crate::net::wire_events(&events);
+    replay::log_events(state, &wire);
+    undo::note_seen(state, &wire);
+    undo::note_exiled(state, &events);
+    Ok(())
 }
 
 /// Send each human seat its undo points.
@@ -3278,6 +3500,199 @@ mod tests {
         }
     }
 
+    /// Kiki-Jiki and a Pestermite, whose copy untaps him, in front of seat 0.
+    fn with_a_combo() -> (GameState, CardId, CardId) {
+        let mut state = two_player_game();
+        for seat in 0..2 {
+            for _ in 0..10 {
+                state.add_card_to_library(seat, catalog::forest());
+            }
+        }
+        let card = |name: &str| crate::cube::card_def(crate::decklist::find_card(name).expect("it is there")).clone();
+        let kiki = state.add_card_to_battlefield(0, card("Kiki-Jiki, Mirror Breaker"));
+        let mite = state.add_card_to_battlefield(0, card("Pestermite"));
+        state.clear_sickness(kiki);
+        // They choose for themselves what it is that the copy untaps.
+        state.players[0].wants_ui = true;
+        (state, kiki, mite)
+    }
+
+    /// Seat 0 goes round once, by hand, and is offered to do it again.
+    fn once_round(c: &ClientChannel, others: &[&ClientChannel], kiki: CardId, mite: CardId) -> crate::net::LoopView {
+        let pass = || ClientMsg::SubmitAuto(GameAction::PassPriority);
+        c.tx.send(ClientMsg::SubmitAction(GameAction::ActivateAbility {
+            card_id: kiki,
+            ability_index: 0,
+            target: Some(crate::game::Target::Permanent(mite)),
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        }))
+        .unwrap();
+        loop {
+            match c.rx.recv_timeout(Duration::from_secs(20)).expect("the match goes on") {
+                ServerMsg::Loop(LoopNews::Offer(Some(offer))) => return offer,
+                ServerMsg::View(view) | ServerMsg::Update { view, .. } => {
+                    if let Some(asked) = view.pending_decision.as_ref().filter(|d| d.acting_player == 0) {
+                        use crate::decision::DecisionAnswer;
+                        let answer = match &asked.decision {
+                            Some(crate::net::DecisionWire::ChooseTarget { .. }) => DecisionAnswer::Target(crate::game::Target::Permanent(kiki)),
+                            Some(crate::net::DecisionWire::OptionalTrigger { .. }) => DecisionAnswer::Bool(true),
+                            _ => DecisionAnswer::Amount(0),
+                        };
+                        c.tx.send(ClientMsg::SubmitAction(GameAction::SubmitDecision(answer))).unwrap();
+                    } else if view.pending_decision.is_none() && !view.stack.is_empty() {
+                        match view.priority {
+                            0 => c.tx.send(pass()).unwrap(),
+                            other => others.get(other - 1).into_iter().for_each(|other| other.tx.send(pass()).unwrap()),
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn mites(view: &crate::net::ClientView) -> usize {
+        view.battlefield.iter().filter(|card| card.name == "Pestermite").count()
+    }
+
+    /// The view after the loop, and what was said of it.
+    fn it_is_over(c: &ClientChannel) -> (crate::net::ClientView, String) {
+        let mut last = None;
+        loop {
+            match c.rx.recv_timeout(Duration::from_secs(60)).expect("the loop ends") {
+                ServerMsg::View(view) | ServerMsg::Update { view, .. } => last = Some(*view),
+                ServerMsg::Loop(LoopNews::Over { by: 0, said }) => return (last.expect("it is shown"), said),
+                _ => {}
+            }
+        }
+    }
+
+    /// A combo is played once and then said how often. The whole of it is one thing to
+    /// take back, and one step of the game's film.
+    #[test]
+    fn a_loop_is_repeated_as_often_as_was_said() {
+        let dir = std::env::temp_dir().join(format!("crab-loop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (state, kiki, mite) = with_a_combo();
+        let (s0, c0) = seat_pair();
+        let records = dir.clone();
+        let game = move || {
+            game_record::record_this_thread_in(records);
+            run_match(state, vec![SeatOccupant::Human(s0), SeatOccupant::Bot(Box::new(HeuristicBot::new()))])
+        };
+        let handle = thread::Builder::new().stack_size(64 * 1024 * 1024).spawn(game).unwrap();
+        drain_initial(&c0);
+        c0.tx.send(ClientMsg::RepeatLoop { times: 5 }).unwrap();
+        next_where(&c0, |m| matches!(m, ServerMsg::ActionError(why) if why.contains("no loop")));
+        let offer = once_round(&c0, &[], kiki, mite);
+        assert_eq!(offer.each, ["1 more Pestermite"]);
+        c0.tx.send(ClientMsg::RepeatLoop { times: 30 }).unwrap();
+        let (view, said) = it_is_over(&c0);
+        assert_eq!(mites(&view), 32);
+        assert!(said.starts_with("P0 repeated it 30 times"), "{said}");
+        // It can be done again, and still when it was taken back, for that is how a wrong
+        // number is put right.
+        c0.tx.send(ClientMsg::RepeatLoop { times: 1 }).unwrap();
+        assert_eq!(mites(&it_is_over(&c0).0), 33);
+        for (what, left) in [("repeated a loop once", 32), ("repeated a loop 30 times", 2)] {
+            c0.tx.send(ClientMsg::RequestUndo { to: None }).unwrap();
+            let (label, view) = rewound_view(&c0);
+            assert_eq!((label.as_str(), mites(&view)), (what, left));
+        }
+        c0.tx.send(ClientMsg::RepeatLoop { times: 5 }).unwrap();
+        assert_eq!(mites(&it_is_over(&c0).0), 7);
+        // Without the round that was played there is nothing to repeat.
+        let undone = || {
+            c0.tx.send(ClientMsg::RequestUndo { to: None }).unwrap();
+            mites(&rewound_view(&c0).1)
+        };
+        while undone() > 1 {}
+        c0.tx.send(ClientMsg::RepeatLoop { times: 5 }).unwrap();
+        next_where(&c0, |m| matches!(m, ServerMsg::ActionError(why) if why.contains("no loop")));
+        c0.tx.send(ClientMsg::SubmitAction(GameAction::Concede)).unwrap();
+        next_where(&c0, |m| matches!(m, ServerMsg::MatchOver { .. }));
+        drop(c0);
+        handle.join().unwrap();
+
+        let file = std::fs::read_dir(&dir).unwrap().next().expect("a record").unwrap().path();
+        let mut rec = game_record::load(&file).unwrap();
+        let rewind = rec.lines.iter().position(|line| matches!(line, game_record::Line::Rewind { .. })).unwrap();
+        let film = film::develop(&rec, |_, _| true);
+        assert!(film.cut.is_none(), "{:?}", film.cut);
+        let most = |film: &film::Film| film.steps.iter().map(|step| step.frame.battlefield.len()).max();
+        assert_eq!(most(&film), Some(2), "what was taken back is not in it");
+        rec.lines.truncate(rewind);
+        let film = film::develop(&rec, |_, _| true);
+        assert!(film.cut.is_none() && most(&film) == Some(34), "{:?}", film.cut);
+        assert!(film.steps.len() < 12, "{} steps", film.steps.len());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The others at the table have a say: until they allow it nothing happens.
+    #[test]
+    fn a_loop_with_another_player_asks_them() {
+        let (state, kiki, mite) = with_a_combo();
+        let ((s0, c0), (s1, c1)) = (seat_pair(), seat_pair());
+        let game = move || run_match(state, vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)]);
+        let handle = thread::Builder::new().stack_size(64 * 1024 * 1024).spawn(game).unwrap();
+        drain_initial(&c0);
+        drain_initial(&c1);
+        once_round(&c0, &[&c1], kiki, mite);
+        for accept in [false, true] {
+            c0.tx.send(ClientMsg::RepeatLoop { times: 4 }).unwrap();
+            match next_where(&c1, |m| matches!(m, ServerMsg::Loop(LoopNews::Asked { .. }))) {
+                ServerMsg::Loop(LoopNews::Asked { by: 0, times: 4, what, waiting, .. }) => {
+                    assert_eq!((waiting, what.plays.len()), (vec![1], 1));
+                }
+                other => panic!("{other:?}"),
+            }
+            c1.tx.send(ClientMsg::SubmitAction(GameAction::PassPriority)).unwrap();
+            next_where(&c1, |m| matches!(m, ServerMsg::ActionError(why) if why == "a loop is waiting for an answer"));
+            c1.tx.send(ClientMsg::RespondUndo { accept }).unwrap();
+            let said = match next_where(&c1, |m| matches!(m, ServerMsg::Loop(LoopNews::Over { .. }))) {
+                ServerMsg::Loop(LoopNews::Over { said, .. }) => said,
+                _ => unreachable!(),
+            };
+            assert_eq!(said.contains("P1 declined"), !accept, "{said}");
+            assert_eq!(said.contains("repeated it 4 times"), accept, "{said}");
+        }
+        drop((c0, c1));
+        handle.join().unwrap();
+    }
+
+    /// A bot's move comes with a number, and that is what it can be asked about by.
+    #[test]
+    fn a_bot_says_why() {
+        hint::set_hint_bot(|_| Box::new(HeuristicBot::new()));
+        let mut state = two_player_game();
+        (state.active_player_idx, state.priority.player_with_priority) = (1, 1);
+        state.players[0].life = 2;
+        for _ in 0..3 {
+            state.add_card_to_battlefield(1, catalog::mountain());
+        }
+        state.add_card_to_hand(1, catalog::shock());
+        state.add_card_to_hand(1, catalog::gray_ogre());
+        let (s0, c0) = seat_pair();
+        let bot = MctsBot::new(MctsConfig { iterations: 64, ..MctsConfig::default() });
+        let game = move || run_match(state, vec![SeatOccupant::Human(s0), SeatOccupant::Bot(Box::new(bot))]);
+        let handle = thread::Builder::new().stack_size(64 * 1024 * 1024).spawn(game).unwrap();
+        let ServerMsg::BotMove { id, seat: 1 } = next_where(&c0, |m| matches!(m, ServerMsg::BotMove { .. })) else { panic!("seat 1") };
+        c0.tx.send(ClientMsg::AskWhy { id }).unwrap();
+        match next_where(&c0, |m| matches!(m, ServerMsg::Why(_))) {
+            ServerMsg::Why(why) => {
+                assert!(why.done && why.id == id && why.options.iter().filter(|one| one.hint).count() == 1, "{why:?}");
+                assert!(why.options.len() > 1, "{why:?}");
+            }
+            _ => unreachable!(),
+        }
+        c0.tx.send(ClientMsg::AskWhy { id: 9_999 }).unwrap();
+        next_where(&c0, |m| matches!(m, ServerMsg::Why(why) if why.note.contains("too long ago")));
+        drop(c0);
+        handle.join().unwrap();
+    }
+
     /// Two people at a table, seat 0 having played a Forest and asked for
     /// it back: both channels, the request heard by both.
     fn asked_table() -> (ClientChannel, ClientChannel, thread::JoinHandle<MatchOutcome>, CardId) {
@@ -3514,7 +3929,7 @@ mod tests {
         let before: Vec<CardId> = (0..40).map(|_| state.add_card_to_library(0, catalog::island())).collect();
         scramble_card_ids(&mut state);
         let after: Vec<CardId> = state.players[0].library.iter().map(|c| c.id).collect();
-        assert_ne!(after, before.iter().copied().collect::<Vec<_>>());
+        assert_ne!(after, before);
         assert_ne!(after, before.iter().rev().copied().collect::<Vec<_>>());
         let sorted = |mut v: Vec<CardId>| {
             v.sort_unstable();

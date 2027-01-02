@@ -531,6 +531,51 @@ stand-in.
 - 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
 
+## Repeat a loop, ask a bot why, endless puzzles (2027-01-02) — shipped, with residuals
+
+"Do 1, 10, 12", of twelve ideas. Still protocol 13, which no release speaks yet.
+
+1. **Repeat a loop** ✅ (`server/loops.rs`, client `systems/loops.rs`): the match keeps what was done this turn, and looks
+   whenever a player is at rest whether they are back where they were with nothing used up (`Watch::look`). Then
+   `LoopNews::Offer` brings up **Repeat That**, which says what a round is and what comes of one. `RepeatLoop { times }`
+   plays it: the same actions, each about the same card if it is as it was, and otherwise about the newest like it (Kiki-Jiki
+   copies another Pestermite every time). It goes on in slices of 50 ms between the other messages, is shown between two
+   rounds only, stops at whatever differs, and is one undo point. Taken back, it is offered again
+   (`Watch::taken_back`): that is how a wrong number is put right. Other people allow it first, by the take-back's way (`undo::For::Repeat`). In the record it
+   is between two `repeats` lines, and one step of a film.
+2. **Ask a bot why** ✅ (`server/why.rs`, client `systems/why.rs`): a bot's search tells what it found of each move
+   (`game_record::searched`), and the match keeps that with the position for the last 80 moves. `BotMove { id }` comes before a
+   move's events, so the log's line about it gets a **Why?**. A bot that doesn't search has its moves weighed when it is
+   asked, as Hint's second press does for ours (`options::weigh`). A card that the asker hasn't seen isn't named
+   (`why::Eyes`). Off where hints are, and for an opponent that doesn't play to win the whole game
+   (`Bot::plays_to_win`): the lessons' and the puzzles'.
+3. **Endless puzzles** ✅ (`server/endless.rs`, client `systems/puzzles/endless.rs`): a board by level and number. Creatures,
+   lands and tricks are drawn, the life is set to the most that still loses, and a full search of the turn checks that
+   there is a way, against the best blocks, and that the obvious turns (attack with everything, tricks before or after) have none.
+   Tries are counted and not timed, so a number is the same board on every computer. The first few hundred of each level are
+   in `server/endless/*.txt` (`bot_puzzles --endless hard --list --many 100 --threads 4`). When a card in them, the search
+   or how lands are tapped changes, `--endless hard --check` names the boards that are no puzzles any more; new ones go in
+   their lines. Any other number is made on a thread, the
+   next one while this one is played. `endless::Defender` blocks.
+
+Fixed on the way:
+- A board that was set up chose for its player: what a trigger targets, and whether it does ("may"). `Board::deal` didn't
+  mark its players as ones who are asked (`its_players_are_asked`).
+- A pile of 370 tokens stood like a tower before the other side of the table (`stack_stagger`, now no taller than a library).
+- The ability menu of a card opened under the large picture of it, which waits now until the menu is closed.
+- Closing the debug console crashed the game (`sync_debug_console_ui`). Something asked of a panel that is gone already
+  ends our own builds only now; a published one writes it down and goes on (`went_wrong` in `main.rs`).
+- Nobody online saw that another player wanted to take something back: the banner with Allow and Decline was made anew every
+  frame, and one isn't shown before it has been measured (`sync_asked_banner`, and `net_plugin` marked `TakebackState` changed
+  each frame). It was so since banners make room for each other in a small window.
+
+Open:
+- 🟡 A loop is only seen when it brings its player back to rest in the same step. One that needs a pass of the turn, or that
+  another player has a part in, isn't.
+- 🟡 In a browser a puzzle beyond the list is made a board at a time on the page's own thread, which stalls it for up to two
+  seconds each.
+- A replay doesn't show why a bot did something, though its record has the search (`{"search": …}`). `Eyes::open` is for that.
+
 ## Commander draft online, the champions, combos (2027-01-02) — shipped, with residuals
 
 "2, 4, 6", of twelve ideas. Still protocol 13, which no release speaks yet.

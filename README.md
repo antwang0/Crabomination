@@ -125,6 +125,11 @@ joining games.
   Commander with four at the table.
 - **Hint** (**Q**) shows what a strong bot would do in your place. Press it again to see your
   best three plays, each with its chance to win and what the others would probably do next.
+- **Why?**, on a bot's line in the game log, shows what else the bot could have done there
+  and how it rated each. **Earlier** and **Later** go from move to move.
+- **Repeat That** comes up when you have been through a loop once: say how many times to do
+  it again, up to 999, and it is played out. Other players are asked first, it stops if
+  something gets in the way, and **Undo** takes all of it back.
 - Hold **Alt** over a card for a large view of it, with the official rulings on it.
 - A **controller** does everything but type: the left stick moves a pointer, the
   D-pad goes from card to card or button to button, and **Start** lists the rest. The
@@ -199,8 +204,14 @@ a deck of yours has beaten at best stays on it.
 
 ### Puzzles
 
-**Puzzles** has boards where the bots once went wrong, to find the right play on. Two
-more kinds are your own:
+**Puzzles** has boards where the bots once went wrong, to find the right play on.
+
+**Win This Turn** has boards that the computer sets up, as many as you like: you have a few
+creatures, lands and cards in hand, and they can only block. Each was checked: there is a way
+to win at once, and attacking with everything isn't it. There are three levels, and every
+board has a number, which is the same board for everyone. **Show a Way** tells how it's done.
+
+Two more kinds are your own:
 
 - **Your Mistakes**: after a game against a bot, **Find Your Mistakes** goes through
   what you did. At each choice it plays on many times from what you did and from what

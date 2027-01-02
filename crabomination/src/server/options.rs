@@ -412,7 +412,7 @@ pub fn set_player(factory: PlayerFactory) {
     let _ = PLAYER.set(factory);
 }
 
-fn player(state: &GameState) -> MctsBot {
+pub(super) fn player(state: &GameState) -> MctsBot {
     match PLAYER.get() {
         Some(factory) => factory(state),
         None if state.players.len() > 2 => MctsBot::new(MctsConfig::for_pod(256)),
@@ -471,8 +471,7 @@ pub fn request(
     let stop = Arc::new(AtomicBool::new(false));
     jobs[seat] = Some(Job { stamp, stop: stop.clone() });
     let state = state.clone();
-    let alone = super::steps::stepping();
-    let run = move || {
+    aside(move |threads, time| {
         let hint = advice.wait(&stop);
         if stop.load(Ordering::Relaxed) {
             return;
@@ -488,20 +487,26 @@ pub fn request(
             };
             let _ = tx.send(ServerMsg::Options { options: options.iter().map(view).collect(), done, note: String::new() });
         };
-        // Half of the machine, and the rest is for what is on the screen.
-        let threads = if alone { 1 } else { std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 4)) };
-        let scales = Scales { player: &|| player(&state), threads, time: TIME };
+        let scales = Scales { player: &|| player(&state), threads, time };
         match weigh(&state, seat, hint.as_ref(), &scales, &stop, &mut |options| tell(options, false)) {
             Some(options) => tell(&options, true),
             None if stop.load(Ordering::Relaxed) => {}
             None => drop(tx.send(nothing("there is only one thing to do"))),
         }
-    };
-    if alone {
-        run();
-    } else {
-        let _ = std::thread::Builder::new().name("options".into()).stack_size(ENGINE_STACK_BYTES).spawn(run);
+    });
+}
+
+/// Do `work` beside the match, with as many threads and as much time as it may take; where
+/// there is only the one thread, at once.
+pub(super) fn aside(work: impl FnOnce(usize, Duration) + Send + 'static) {
+    if super::steps::stepping() {
+        work(1, TIME);
+        return;
     }
+    // Half of the machine, and the rest is for what is on the screen.
+    let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 4));
+    let thread = std::thread::Builder::new().name("options".into()).stack_size(ENGINE_STACK_BYTES);
+    let _ = thread.spawn(move || work(threads, TIME));
 }
 
 #[cfg(test)]

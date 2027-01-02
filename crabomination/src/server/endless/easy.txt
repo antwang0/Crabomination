@@ -1,0 +1,300 @@
+5 | Suntail Hawk; 2 Island; Plains | Artful Dodge; Rally the Peasants | 1 | Wind Drake; Wall of Stone
+2 | Satyr Hoplite; Goblin Piker; 3 Mountain; Island | Brimstone Volley; Shock | 8 | Wall of Air
+4 | Pulse Tracker; Carrion Feeder; 2 Forest; Swamp | Predator's Strike; Prey Upon | 5 | White Knight
+1 | Silhana Ledgewalker; Tormented Soul; Swamp; Forest | Bump in the Night; Savage Swipe | 5 | Wall of Stone; Centaur Courser
+3 | Tormented Soul; Goblin Chieftain; Mountain; Swamp | Collateral Damage; Infuriate | 4 | Giant Spider
+6 | Dragon Hatchling; Borderland Marauder; 2 Mountain | Lightning Bolt; Lightning Strike | 4 | Grizzly Bears
+5 | Invisible Stalker; Prodigal Sorcerer; Island; Swamp | Jump; Distortion Strike | 3 | Typhoid Rats
+2 | Dragon Hatchling; 3 Mountain; 2 Swamp | Lightning Strike; Uncaged Fury | 6 | Coral Merfolk
+3 | Centaur Courser; Llanowar Elves; 2 Forest; Island | Unsummon; Rabid Bite | 3 | Coral Merfolk
+1 | Carrion Feeder; Strangleroot Geist; Swamp; Forest | Unholy Strength; Berserk | 6 | Canopy Spider; Air Elemental
+1 | Wind Drake; Leonin Skyhunter; Island; 4 Plains | Inspired Charge; Vapor Snag | 5 | Canopy Spider; Black Knight
+6 | Borderland Marauder; Mountain; Forest | Brute Force; Falter | 3 | Silvercoat Lion; Centaur Courser
+4 | Monastery Swiftspear; Mogg Fanatic; 2 Mountain | Flame Slash; Infuriate | 5 | Wind Drake; White Knight
+1 | Akroan Crusader; Mountain; Island | Flame Slash; Artful Dodge | 1 | Craw Wurm; White Knight
+3 | Blood Artist; Wingsteed Rider; Swamp | Bone Splinters; Swords to Plowshares | 3 | Wind Drake; Silvercoat Lion
+3 | Goblin Piker; 2 Swamp; Mountain | Brute Strength; Disfigure | 5 | Typhoid Rats
+6 | Furnace Whelp; Mogg Fanatic; Mountain; Plains | Flame Slash; Gods Willing | 3 | Air Elemental; Canopy Spider
+5 | Charging Badger; Forest | Swords to Plowshares; Might of Old Krosa | 1 | Youthful Knight; Canopy Spider
+4 | Basking Rootwalla; Phantom Warrior; Forest; Island | Prey Upon; Rancor | 4 | Wall of Air; Hill Giant
+5 | Soulbright Flamekin; Raging Goblin; 3 Mountain | Act of Treason; Assault Strobe | 3 | Wall of Air
+1 | Borderland Marauder; 3 Mountain; Swamp | Brute Strength; Fling | 6 | Centaur Courser; Wall of Stone
+3 | Monastery Swiftspear; Phantom Warrior; 2 Mountain; Island | Lightning Strike; Soul's Fire | 5 | Wind Drake
+3 | Goblin Piker; Garruk's Companion; Mountain; Forest | Thud; Lava Spike | 6 | Coral Merfolk
+4 | Centaur Courser; 2 Forest; 2 Plains | Larger Than Life; Invigorate | 4 | Craw Wurm
+1 | Triton Shorestalker; Garruk's Companion; Forest; Island | Might of Old Krosa; Unsummon | 7 | Typhoid Rats; Wall of Stone
+3 | Furnace Whelp; 2 Swamp; Mountain | Brute Strength; Disfigure | 5 | Coral Merfolk
+5 | Nantuko Husk; 2 Swamp; 2 Mountain | Doom Blade; Madcap Skills | 5 | White Knight; Serra Angel
+3 | Furnace Whelp; 3 Forest | Larger Than Life; Savage Swipe | 8 | Youthful Knight; Giant Spider
+6 | Centaur Courser; Young Wolf; Forest; Island | Ranger's Guile; Vapor Snag | 3 | Canopy Spider
+2 | Goblin Chieftain; Kiln Fiend; 2 Mountain | Flame Slash; Reckless Charge | 12 | Air Elemental
+4 | Furnace Whelp; 2 Mountain; 2 Island | Uncaged Fury; Falter | 8 | Black Knight
+1 | Garruk's Companion; Forest; 2 Plains | Savage Swipe; Rally the Peasants | 4 | Coral Merfolk
+5 | Bloodthrone Vampire; 2 Mountain; Swamp | Thud; Act of Treason | 3 | Craw Wurm; Youthful Knight
+5 | Garruk's Companion; 3 Forest; Swamp | Predator's Strike; Invigorate | 4 | Typhoid Rats; Wind Drake
+5 | Wind Drake; Akroan Crusader; Mountain; Island | Dream's Grip; Shock | 4 | Wall of Stone; Grizzly Bears
+5 | Ember Hauler; Forest; Mountain | Mutagenic Growth; Madcap Skills | 7 | Wall of Air
+1 | Seeker of the Way; Forest; Plains | Predator's Strike; Larger Than Life | 1 | Centaur Courser; Hill Giant
+1 | Wild Mongrel; Aquamoeba; Forest; 2 Island | Savage Swipe; Larger Than Life | 7 | Youthful Knight
+6 | Furnace Whelp; Goblin Fireslinger; 3 Mountain; 3 Island | Brimstone Volley; Fireblast | 6 | Giant Spider
+5 | Wingsteed Rider; 2 Forest | Larger Than Life; Groundswell | 7 | Coral Merfolk; Hill Giant
+4 | Triton Shorestalker; Goblin Chieftain; 2 Mountain; 3 Island | Brimstone Volley; Soul's Fire | 6 | Coral Merfolk
+3 | Phantom Warrior; 2 Forest; Island | Groundswell; Rabid Bite | 4 | Silvercoat Lion
+1 | Wind Drake; Island; Plains | Artful Dodge; Vapor Snag | 3 | Youthful Knight
+2 | Invisible Stalker; Elite Vanguard; Island | Unsummon; Vapor Snag | 2 | Craw Wurm; Giant Spider
+1 | Goblin Piker; Charging Badger; 3 Mountain; 2 Forest | Brute Strength; Act of Treason | 6 | Fortress Crab; Air Elemental
+4 | Charging Badger; Basking Rootwalla; Forest; Mountain | Giant Growth; Brute Force | 6 | Coral Merfolk; Youthful Knight
+3 | Seeker of the Way; 2 Island; 2 Plains | Distortion Strike; Inspired Charge | 4 | Wall of Air
+5 | Akroan Crusader; Borderland Marauder; 2 Mountain | Brute Force; Madcap Skills | 6 | Black Knight
+6 | Dragon Hatchling; Prodigal Sorcerer; Mountain; 2 Island | Shock; Brute Strength | 4 | Coral Merfolk
+1 | Carrion Feeder; Blood Artist; Swamp; 2 Mountain | Rite of Consumption; Infuriate | 3 | Canopy Spider; Coral Merfolk
+4 | Invisible Stalker; Forest | Vines of Vastwood; Berserk | 2 | Serra Angel
+5 | Grizzly Bears; Forest; Plains | Predator's Strike; Giant Growth | 3 | Fog Bank
+2 | Mogg Fanatic; Pulse Tracker; 2 Mountain | Temur Battle Rage; Infuriate | 6 | White Knight
+5 | Silhana Ledgewalker; 3 Mountain | Madcap Skills; Lava Spike | 7 | Hill Giant
+4 | Garruk's Companion; Seeker of the Way; Forest; Plains | Holy Strength; Mutagenic Growth | 6 | Wind Drake
+2 | Triton Shorestalker; Monastery Swiftspear; Mountain | Lightning Bolt; Artful Dodge | 4 | White Knight; Wall of Stone
+4 | Spikeshot Goblin; Goblin Chieftain; 2 Swamp; Mountain | Rite of Consumption; Shock | 4 | Giant Spider
+6 | Raging Goblin; Elite Vanguard; Mountain; 2 Plains | Soul's Fire; Rally the Peasants | 3 | Wall of Air
+4 | Dragon Hatchling; Hill Giant; 3 Mountain; Swamp | Act of Treason; Burst Lightning | 6 | Canopy Spider
+2 | Goblin Piker; Spikeshot Goblin; 2 Mountain | Madcap Skills; Temur Battle Rage | 2 | Air Elemental; Youthful Knight
+6 | Invisible Stalker; Phantom Warrior; Forest; Island | Vapor Snag; Predator's Strike | 6 | Youthful Knight
+3 | Satyr Hoplite; Kiln Fiend; 3 Mountain | Infuriate; Temur Battle Rage | 18 | Hill Giant
+3 | Wind Drake; Elite Vanguard; 3 Island; 2 Plains | Frost Breath; Mighty Leap | 6 | Serra Angel
+2 | Strangleroot Geist; Wild Mongrel; 2 Forest | Might of Old Krosa; Savage Swipe | 4 | Fog Bank; Fortress Crab
+2 | Triton Shorestalker; 2 Forest | Vines of Vastwood; Rancor | 5 | Wall of Stone
+3 | Invisible Stalker; Goblin Piker; 2 Mountain | Falter; Infuriate | 4 | Giant Spider
+5 | Fencing Ace; Soulbright Flamekin; Mountain | Shock; Assault Strobe | 4 | Fog Bank
+5 | Aquamoeba; Basking Rootwalla; 2 Forest; 2 Island | Invigorate; Unsummon | 5 | Hill Giant
+2 | Triton Shorestalker; 5 Forest; Island | Frost Breath; Invigorate | 5 | Black Knight; Wall of Stone
+5 | Wingsteed Rider; Phantom Warrior; Island; 2 Plains | Swords to Plowshares; Frost Breath | 4 | Grizzly Bears; Giant Spider
+2 | Llanowar Elves; Silhana Ledgewalker; 2 Forest; Swamp | Giant Growth; Larger Than Life | 8 | Giant Spider
+4 | Centaur Courser; Basking Rootwalla; Forest; Mountain | Mutagenic Growth; Reckless Charge | 5 | Air Elemental
+2 | Wild Mongrel; Wind Drake; Forest | Berserk; Distortion Strike | 4 | Air Elemental
+2 | Silhana Ledgewalker; Centaur Courser; 3 Forest | Invigorate; Vines of Vastwood | 6 | Hill Giant
+3 | White Knight; Nantuko Husk; 3 Plains | Swords to Plowshares; Mighty Leap | 5 | Wall of Air
+3 | Centaur Courser; 4 Forest; 2 Plains | Inspired Charge; Larger Than Life | 6 | Canopy Spider
+2 | Goblin Piker; Garruk's Companion; Forest; Mountain | Groundswell; Savage Swipe | 4 | Hill Giant
+1 | Wild Mongrel; Garruk's Companion; 3 Forest; 2 Plains | Giant Growth; Inspired Charge | 5 | Canopy Spider; Hill Giant
+2 | Ember Hauler; Mountain; Island | Madcap Skills; Dream's Grip | 5 | Wall of Stone
+2 | Basking Rootwalla; Blood Artist; 2 Forest | Larger Than Life; Berserk | 1 | Fortress Crab; Wall of Stone
+1 | Raging Goblin; Satyr Hoplite; Forest | Flame Slash; Mutagenic Growth | 3 | Silvercoat Lion
+6 | Dragon Hatchling; Vampire Aristocrat; Swamp; Mountain | Lightning Bolt; Unholy Strength | 5 | Giant Spider
+5 | Akroan Crusader; Mountain; 2 Island | Brute Force; Uncaged Fury | 1 | Typhoid Rats
+5 | Goldmeadow Harrier; Invisible Stalker; 2 Island; 2 Plains | Artful Dodge; Rally the Peasants | 6 | Coral Merfolk
+4 | Goblin Piker; Borderland Marauder; Mountain | Brute Force; Lava Spike | 5 | Canopy Spider
+1 | Goblin Fireslinger; 2 Mountain; Island | Brute Strength; Flame Slash | 2 | Centaur Courser; Silvercoat Lion
+4 | Borderland Marauder; 2 Mountain; Forest | Soul's Fire; Trumpet Blast | 3 | White Knight
+6 | Ember Hauler; Dragon Hatchling; Mountain; 2 Swamp | Flame Slash; Temur Battle Rage | 4 | Canopy Spider
+5 | Llanowar Elves; Centaur Courser; Forest | Groundswell; Ranger's Guile | 3 | Typhoid Rats
+5 | White Knight; Kiln Fiend; 2 Mountain; Plains | Falter; Assault Strobe | 16 | Giant Spider
+2 | White Knight; Wingsteed Rider; 2 Swamp | Bump in the Night; Bone Splinters | 5 | Wall of Stone; Centaur Courser
+5 | White Knight; Monastery Swiftspear; Mountain; 2 Plains | Infuriate; Rally the Peasants | 5 | Fortress Crab
+3 | Blood Artist; Goblin Piker; 2 Swamp; 3 Mountain | Act of Treason; Doom Blade | 3 | Typhoid Rats; Fortress Crab
+3 | White Knight; Fencing Ace; 3 Island; Plains | Inspired Charge; Frost Breath | 4 | Silvercoat Lion; Grizzly Bears
+4 | Centaur Courser; 2 Forest; Swamp | Larger Than Life; Prey Upon | 3 | Craw Wurm
+5 | Prodigal Sorcerer; Aquamoeba; 2 Mountain; Island | Brute Force; Frost Breath | 4 | Coral Merfolk
+6 | Garruk's Companion; Forest; Plains | Vines of Vastwood; Predator's Strike | 5 | Typhoid Rats
+6 | Silhana Ledgewalker; Goldmeadow Harrier; Forest; Plains | Rancor; Gods Willing | 4 | Black Knight
+2 | Suntail Hawk; 3 Plains; 2 Swamp | Gods Willing; Inspired Charge | 3 | Air Elemental; Typhoid Rats
+1 | Strangleroot Geist; Charging Badger; Forest | Mutagenic Growth; Jump | 3 | Wind Drake
+1 | Hill Giant; Kiln Fiend; Island; Mountain | Vapor Snag; Distortion Strike | 5 | Centaur Courser; Silvercoat Lion
+1 | Monastery Swiftspear; Soulbright Flamekin; 2 Mountain; Swamp | Act of Treason; Brute Force | 5 | Canopy Spider
+5 | Tormented Soul; Invisible Stalker; Swamp | Unholy Strength; Bump in the Night | 5 | Serra Angel
+4 | White Knight; 2 Forest | Berserk; Savage Swipe | 8 | Youthful Knight
+4 | Suntail Hawk; Seeker of the Way; 3 Island; Plains | Holy Strength; Frost Breath | 6 | Silvercoat Lion
+4 | Wind Drake; Nantuko Husk; Island; Swamp | Dream's Grip; Unsummon | 2 | Wind Drake; Typhoid Rats
+1 | Centaur Courser; Garruk's Companion; Forest | Might of Old Krosa; Ranger's Guile | 1 | Fortress Crab; Typhoid Rats
+3 | Furnace Whelp; Elite Vanguard; 3 Mountain | Shock; Soul's Fire | 6 | Craw Wurm
+2 | Elite Vanguard; Wingsteed Rider; 2 Forest; 2 Plains | Rally the Peasants; Groundswell | 7 | Grizzly Bears
+2 | Silhana Ledgewalker; Wild Mongrel; 2 Forest | Berserk; Giant Growth | 10 | Typhoid Rats
+1 | Aquamoeba; Borderland Marauder; Mountain; 2 Island | Dream's Grip; Madcap Skills | 6 | Typhoid Rats; Centaur Courser
+3 | Satyr Hoplite; Mountain; Island | Flame Slash; Distortion Strike | 3 | Craw Wurm; White Knight
+5 | Accorder Paladin; Blood Artist; Swamp; 2 Plains | Bump in the Night; Mighty Leap | 9 | Black Knight
+4 | Phantom Warrior; Silhana Ledgewalker; Forest | Vapor Snag; Giant Growth | 6 | Grizzly Bears
+3 | Goldmeadow Harrier; Island; 2 Plains | Dream's Grip; Rally the Peasants | 1 | Fog Bank
+6 | Tormented Soul; 4 Plains; Swamp | Rally the Peasants; Mighty Leap | 5 | Youthful Knight
+5 | Strangleroot Geist; Pulse Tracker; Forest; 2 Swamp | Might of Old Krosa; Larger Than Life | 5 | Centaur Courser
+5 | Raging Goblin; Nantuko Husk; 2 Mountain | Lava Spike; Falter | 4 | Fortress Crab
+5 | Borderland Marauder; Mountain; Island | Jump; Burst Lightning | 5 | Grizzly Bears
+4 | Invisible Stalker; Pulse Tracker; Swamp | Bump in the Night; Bone Splinters | 5 | Black Knight; Centaur Courser
+4 | Charging Badger; Forest; 2 Mountain | Giant Growth; Brimstone Volley | 4 | White Knight
+3 | Dragon Hatchling; Mountain; Island | Artful Dodge; Brute Force | 3 | Youthful Knight; Black Knight
+1 | Goldmeadow Harrier; Borderland Marauder; 2 Mountain; 2 Plains | Gods Willing; Trumpet Blast | 3 | Coral Merfolk; Serra Angel
+1 | Hill Giant; Goblin Piker; Mountain; 2 Island | Trumpet Blast; Brute Force | 5 | Coral Merfolk
+4 | Dragon Hatchling; 4 Mountain | Act of Treason; Brute Force | 6 | Silvercoat Lion
+1 | Invisible Stalker; Pulse Tracker; Swamp | Unholy Strength; Vapor Snag | 4 | Air Elemental; Fog Bank
+6 | Akroan Crusader; Monastery Swiftspear; Mountain | Shock; Reckless Charge | 3 | Centaur Courser
+6 | Centaur Courser; 2 Forest; 2 Mountain | Soul's Fire; Larger Than Life | 4 | Hill Giant
+1 | Charging Badger; Mountain; 2 Forest | Madcap Skills; Lava Spike | 4 | Silvercoat Lion
+1 | Triton Shorestalker; Mountain; 2 Island | Distortion Strike; Lightning Strike | 5 | Giant Spider
+1 | Akroan Crusader; 2 Mountain; Island | Flame Slash; Act of Treason | 2 | Canopy Spider
+5 | Fencing Ace; Raging Goblin; Mountain; 2 Plains | Brimstone Volley; Temur Battle Rage | 6 | Black Knight
+3 | Furnace Whelp; 5 Mountain | Act of Treason; Fling | 10 | Silvercoat Lion
+3 | Furnace Whelp; Mountain | Infuriate; Shock | 5 | Coral Merfolk
+3 | Seeker of the Way; Zulaport Cutthroat; 2 Plains | Mighty Leap; Holy Strength | 6 | Coral Merfolk
+4 | Kiln Fiend; Wingsteed Rider; 3 Mountain | Burst Lightning; Soul's Fire | 6 | Fortress Crab
+2 | Suntail Hawk; Fabled Hero; Island | Vapor Snag; Distortion Strike | 8 | Silvercoat Lion; Fog Bank
+1 | Furnace Whelp; Tormented Soul; 3 Mountain; Swamp | Act of Treason; Lightning Strike | 8 | Air Elemental; Fortress Crab
+6 | Tormented Soul; Blood Artist; Swamp | Artful Dodge; Unholy Strength | 3 | Giant Spider
+5 | Strangleroot Geist; Furnace Whelp; Forest; 2 Mountain | Might of Old Krosa; Trumpet Blast | 8 | Hill Giant
+5 | Suntail Hawk; White Knight; Island; Plains | Artful Dodge; Swords to Plowshares | 2 | Wall of Air; Fog Bank
+5 | Wingsteed Rider; Plains | Gods Willing; Swords to Plowshares | 3 | Serra Angel; Coral Merfolk
+5 | Goblin Fireslinger; Kiln Fiend; 4 Mountain; 2 Plains | Fireblast; Act of Treason | 6 | Typhoid Rats
+6 | Vampire Aristocrat; Blood Artist; 2 Swamp; Mountain | Tragic Slip; Brute Strength | 8 | Craw Wurm
+2 | Fencing Ace; Fabled Hero; 2 Plains | Holy Strength; Mighty Leap | 10 | Silvercoat Lion
+5 | Blood Artist; Phantom Warrior; Swamp; Island | Rite of Consumption; Distortion Strike | 3 | Giant Spider; Fog Bank
+1 | Prodigal Sorcerer; Vampire Aristocrat; 2 Island; Swamp | Jump; Frost Breath | 5 | Craw Wurm; Canopy Spider
+5 | Grizzly Bears; Raging Goblin; 5 Mountain; Forest | Soul's Fire; Fireblast | 5 | Wind Drake
+4 | Furnace Whelp; Goblin Piker; Mountain | Infuriate; Reckless Charge | 5 | Centaur Courser; Craw Wurm
+2 | Spikeshot Goblin; Basking Rootwalla; Mountain; 5 Forest | Fireblast; Collateral Damage | 4 | Youthful Knight
+6 | Prodigal Sorcerer; Furnace Whelp; Mountain | Jump; Infuriate | 6 | Wall of Stone; Black Knight
+1 | Vampire Aristocrat; 2 Plains | Gods Willing; Holy Strength | 3 | Fortress Crab
+3 | Monastery Swiftspear; Garruk's Companion; 4 Forest; 2 Mountain | Invigorate; Fireblast | 8 | Youthful Knight
+1 | Leonin Skyhunter; Island | Unsummon; Distortion Strike | 3 | Grizzly Bears; Youthful Knight
+3 | Suntail Hawk; Forest | Vines of Vastwood; Mutagenic Growth | 3 | Silvercoat Lion; Craw Wurm
+2 | Soulbright Flamekin; Mountain; 2 Plains | Assault Strobe; Falter | 2 | Black Knight
+6 | Monastery Swiftspear; 2 Mountain | Madcap Skills; Lightning Bolt | 5 | Air Elemental
+5 | Dragon Hatchling; Furnace Whelp; 3 Mountain | Madcap Skills; Lightning Bolt | 8 | Grizzly Bears; Giant Spider
+3 | Spikeshot Goblin; Hill Giant; Mountain; Island | Assault Strobe; Vapor Snag | 3 | Wall of Stone
+1 | Charging Badger; Triton Shorestalker; Island; Forest | Jump; Distortion Strike | 3 | Canopy Spider
+1 | Furnace Whelp; 2 Forest; 2 Mountain | Rabid Bite; Fling | 6 | Typhoid Rats
+1 | Raging Goblin; Akroan Crusader; Mountain; 3 Plains | Brimstone Volley; Rally the Peasants | 6 | Giant Spider
+5 | Blood Artist; Strangleroot Geist; Forest; Swamp | Larger Than Life; Vines of Vastwood | 4 | Silvercoat Lion; White Knight
+5 | Dragon Hatchling; Forest; 3 Mountain | Invigorate; Flame Slash | 5 | Centaur Courser; Hill Giant
+5 | Hill Giant; Phantom Warrior; Mountain; Island | Lava Spike; Temur Battle Rage | 5 | Fortress Crab
+1 | Fencing Ace; Kiln Fiend; 2 Mountain | Flame Slash; Temur Battle Rage | 2 | Canopy Spider; Fortress Crab
+6 | Goblin Fireslinger; Wild Mongrel; 2 Mountain; Forest | Lightning Strike; Infuriate | 7 | Wall of Stone
+6 | Centaur Courser; Young Wolf; 2 Forest; Island | Groundswell; Invigorate | 5 | Giant Spider
+4 | Borderland Marauder; Pulse Tracker; Swamp; Mountain | Bump in the Night; Temur Battle Rage | 4 | Black Knight; Wall of Stone
+1 | Tormented Soul; Swamp | Disfigure; Unholy Strength | 3 | Hill Giant
+1 | Fabled Hero; Suntail Hawk; 2 Swamp; 2 Plains | Inspired Charge; Tragic Slip | 3 | Coral Merfolk
+3 | Leonin Skyhunter; 3 Forest; 3 Plains | Inspired Charge; Larger Than Life | 8 | Craw Wurm; Centaur Courser
+2 | Carrion Feeder; Nantuko Husk; Island; Swamp | Dream's Grip; Distortion Strike | 5 | White Knight; Giant Spider
+3 | Tormented Soul; Centaur Courser; Swamp | Disfigure; Bump in the Night | 4 | Fortress Crab; Craw Wurm
+1 | Blood Artist; Swamp | Unholy Strength; Holy Strength | 2 | Silvercoat Lion
+2 | Soulbright Flamekin; Triton Shorestalker; 5 Mountain; Island | Soul's Fire; Trumpet Blast | 7 | Serra Angel; Air Elemental
+4 | Invisible Stalker; 3 Mountain; Island | Fling; Brute Strength | 8 | White Knight
+3 | Aquamoeba; 2 Swamp; 2 Island | Frost Breath; Rite of Consumption | 3 | Hill Giant
+1 | Seeker of the Way; 3 Plains; Mountain | Gods Willing; Rally the Peasants | 6 | Canopy Spider
+3 | Invisible Stalker; Swamp | Bump in the Night; Distortion Strike | 4 | White Knight
+6 | Seeker of the Way; Goldmeadow Harrier; Mountain; 3 Plains | Burst Lightning; Soul's Fire | 6 | Wind Drake
+2 | Tormented Soul; Forest | Rancor; Savage Swipe | 3 | Fortress Crab; Centaur Courser
+4 | Wind Drake; Aquamoeba; Island; 4 Plains | Distortion Strike; Inspired Charge | 8 | Centaur Courser; Typhoid Rats
+2 | Furnace Whelp; 3 Mountain | Act of Treason; Thud | 2 | Canopy Spider; Air Elemental
+2 | Charging Badger; Silhana Ledgewalker; Forest; Island | Jump; Giant Growth | 5 | Fortress Crab
+1 | Dragon Hatchling; 2 Mountain; Forest | Madcap Skills; Flame Slash | 4 | Typhoid Rats
+5 | Carrion Feeder; Swamp; Island | Jump; Tragic Slip | 1 | White Knight; Wall of Stone
+3 | Triton Shorestalker; Aquamoeba; Forest; Island | Savage Swipe; Rancor | 3 | Centaur Courser
+1 | Pulse Tracker; Bloodthrone Vampire; Mountain | Collateral Damage; Reckless Charge | 5 | Wall of Air
+2 | Ember Hauler; Soulbright Flamekin; 2 Mountain; 2 Forest | Thud; Trumpet Blast | 6 | Fog Bank
+4 | Nantuko Husk; Strangleroot Geist; 2 Forest | Rabid Bite; Mutagenic Growth | 5 | Youthful Knight; Coral Merfolk
+3 | Invisible Stalker; Elite Vanguard; Plains; 2 Island | Gods Willing; Mighty Leap | 3 | Wall of Air; Wall of Stone
+6 | Pulse Tracker; Bloodthrone Vampire; Swamp; 2 Plains | Unholy Strength; Doom Blade | 4 | Serra Angel
+4 | Garruk's Companion; Wild Mongrel; Forest | Groundswell; Prey Upon | 3 | Craw Wurm; Grizzly Bears
+6 | Borderland Marauder; Mountain; Forest | Madcap Skills; Temur Battle Rage | 6 | Wall of Stone
+6 | Leonin Skyhunter; Centaur Courser; Forest | Berserk; Ranger's Guile | 7 | Typhoid Rats
+2 | Blood Artist; Borderland Marauder; 3 Mountain | Madcap Skills; Brute Force | 9 | Wind Drake
+3 | Blood Artist; Bloodthrone Vampire; 2 Swamp; 2 Forest | Doom Blade; Invigorate | 6 | Grizzly Bears
+3 | Basking Rootwalla; Spikeshot Goblin; Forest | Ranger's Guile; Assault Strobe | 2 | Silvercoat Lion
+5 | Akroan Crusader; Ember Hauler; 2 Mountain; Island | Uncaged Fury; Dream's Grip | 3 | Youthful Knight; Coral Merfolk
+1 | Kiln Fiend; Soulbright Flamekin; Forest; 2 Mountain | Rabid Bite; Brimstone Volley | 5 | Fog Bank; Centaur Courser
+4 | Strangleroot Geist; Wind Drake; 2 Forest | Might of Old Krosa; Larger Than Life | 4 | Serra Angel
+1 | Suntail Hawk; Mountain; 4 Plains | Inspired Charge; Lightning Bolt | 6 | Wall of Stone; Hill Giant
+1 | Monastery Swiftspear; Basking Rootwalla; Forest | Might of Old Krosa; Vines of Vastwood | 3 | Grizzly Bears
+5 | Llanowar Elves; Garruk's Companion; 3 Swamp; Forest | Disfigure; Invigorate | 5 | White Knight; Giant Spider
+1 | Ember Hauler; Leonin Skyhunter; 2 Mountain; Plains | Brute Strength; Lightning Strike | 7 | Grizzly Bears; Typhoid Rats
+3 | Tormented Soul; 2 Swamp; Plains | Disfigure; Rally the Peasants | 3 | Youthful Knight; Hill Giant
+5 | Centaur Courser; Suntail Hawk; 2 Forest; Plains | Rabid Bite; Berserk | 5 | White Knight; Serra Angel
+3 | Grizzly Bears; Invisible Stalker; Forest | Berserk; Rancor | 3 | Craw Wurm
+2 | Goblin Piker; 2 Mountain; 3 Plains | Rally the Peasants; Brute Strength | 5 | Silvercoat Lion
+5 | Tormented Soul; Spikeshot Goblin; 4 Mountain; Swamp | Uncaged Fury; Lightning Strike | 7 | Centaur Courser
+5 | Phantom Warrior; Swamp; Island | Vapor Snag; Tragic Slip | 3 | Fortress Crab; Coral Merfolk
+4 | Kiln Fiend; Goblin Piker; 2 Mountain; Plains | Flame Slash; Brimstone Volley | 5 | Wall of Stone; Grizzly Bears
+4 | Borderland Marauder; Island; Mountain | Distortion Strike; Artful Dodge | 4 | Coral Merfolk
+6 | Invisible Stalker; Forest; Island | Ranger's Guile; Jump | 2 | Wind Drake
+6 | Zulaport Cutthroat; Blood Artist; Swamp; Island | Bone Splinters; Vapor Snag | 3 | Wall of Stone
+1 | Satyr Hoplite; Raging Goblin; 2 Mountain; 2 Island | Frost Breath; Lava Spike | 5 | Silvercoat Lion
+5 | Dragon Hatchling; 3 Mountain | Madcap Skills; Collateral Damage | 6 | Wall of Air; Silvercoat Lion
+3 | Mogg Fanatic; Goblin Chieftain; 2 Forest | Groundswell; Rabid Bite | 3 | Canopy Spider; Youthful Knight
+1 | Triton Shorestalker; Seeker of the Way; Island | Dream's Grip; Distortion Strike | 5 | Wall of Air; Silvercoat Lion
+4 | Goblin Fireslinger; Akroan Crusader; 2 Swamp; 2 Mountain | Uncaged Fury; Bone Splinters | 2 | Craw Wurm; Wall of Air
+2 | Kiln Fiend; Blood Artist; 2 Mountain; 2 Swamp | Madcap Skills; Brute Strength | 8 | Craw Wurm; Youthful Knight
+5 | Prodigal Sorcerer; Vampire Aristocrat; Swamp; Island | Artful Dodge; Doom Blade | 5 | Black Knight; Typhoid Rats
+5 | Zulaport Cutthroat; Aquamoeba; 3 Swamp | Bone Splinters; Doom Blade | 3 | Silvercoat Lion; Air Elemental
+5 | Borderland Marauder; Soulbright Flamekin; 2 Mountain; 2 Swamp | Burst Lightning; Soul's Fire | 7 | Grizzly Bears
+3 | Wingsteed Rider; Mountain; Plains | Gods Willing; Reckless Charge | 7 | Centaur Courser
+3 | Aquamoeba; Furnace Whelp; 3 Mountain | Brute Strength; Flame Slash | 7 | Giant Spider
+6 | Basking Rootwalla; Soulbright Flamekin; Forest; Mountain | Temur Battle Rage; Might of Old Krosa | 3 | Serra Angel
+5 | Ember Hauler; Centaur Courser; 4 Mountain; 2 Forest | Fireblast; Lightning Strike | 7 | Canopy Spider
+2 | Goblin Piker; Akroan Crusader; 3 Forest; 3 Mountain | Invigorate; Trumpet Blast | 3 | Grizzly Bears; White Knight
+6 | Triton Shorestalker; Mountain; 2 Island | Lightning Strike; Burst Lightning | 4 | Serra Angel; Fog Bank
+5 | Phantom Warrior; Satyr Hoplite; 2 Mountain | Reckless Charge; Lava Spike | 8 | Wall of Stone; Silvercoat Lion
+2 | Charging Badger; Silhana Ledgewalker; 3 Mountain; 2 Forest | Soul's Fire; Temur Battle Rage | 3 | Fortress Crab
+5 | Centaur Courser; 2 Forest; Plains | Prey Upon; Mighty Leap | 5 | Wind Drake; Typhoid Rats
+6 | Furnace Whelp; 2 Mountain; Plains | Gods Willing; Uncaged Fury | 4 | Black Knight; Air Elemental
+6 | Strangleroot Geist; 3 Forest | Berserk; Rabid Bite | 3 | Wall of Air
+6 | Hill Giant; Soulbright Flamekin; Mountain; Plains | Mighty Leap; Flame Slash | 5 | Fortress Crab
+5 | Grizzly Bears; Akroan Crusader; 2 Forest | Giant Growth; Prey Upon | 4 | Serra Angel; Wall of Stone
+2 | Hill Giant; Satyr Hoplite; 2 Mountain; 2 Swamp | Act of Treason; Burst Lightning | 6 | Air Elemental; Giant Spider
+6 | Ember Hauler; Elite Vanguard; 2 Mountain; Plains | Brimstone Volley; Holy Strength | 5 | Youthful Knight; Giant Spider
+1 | Goblin Chieftain; Phantom Warrior; 2 Mountain; 2 Island | Trumpet Blast; Thud | 4 | Grizzly Bears
+5 | Spikeshot Goblin; Kiln Fiend; Mountain; 2 Plains | Mighty Leap; Collateral Damage | 9 | White Knight
+2 | Furnace Whelp; Mountain; 2 Island | Artful Dodge; Soul's Fire | 3 | Wind Drake
+5 | Silhana Ledgewalker; Goblin Chieftain; 4 Mountain | Brimstone Volley; Flame Slash | 8 | Fog Bank
+4 | Silhana Ledgewalker; Triton Shorestalker; Forest; 2 Island | Frost Breath; Giant Growth | 5 | Black Knight
+5 | Nantuko Husk; 2 Plains; Swamp | Holy Strength; Mighty Leap | 5 | Youthful Knight; Wall of Stone
+3 | Garruk's Companion; Wind Drake; Forest; 2 Island | Berserk; Frost Breath | 6 | Fog Bank
+5 | Pulse Tracker; Mountain; Swamp | Burst Lightning; Falter | 3 | Giant Spider
+3 | Phantom Warrior; Prodigal Sorcerer; Plains; Island | Holy Strength; Swords to Plowshares | 4 | Canopy Spider; Coral Merfolk
+2 | Suntail Hawk; Akroan Crusader; 3 Mountain; Plains | Temur Battle Rage; Act of Treason | 2 | Wall of Stone; Youthful Knight
+2 | Goldmeadow Harrier; Island; Plains | Artful Dodge; Unsummon | 1 | Giant Spider
+2 | Centaur Courser; Swamp; 2 Forest | Rabid Bite; Disfigure | 3 | Grizzly Bears
+4 | Triton Shorestalker; Suntail Hawk; Island; Plains | Holy Strength; Vapor Snag | 4 | Grizzly Bears
+5 | Aquamoeba; 2 Mountain; 2 Island | Act of Treason; Burst Lightning | 6 | Grizzly Bears; Serra Angel
+3 | Phantom Warrior; Invisible Stalker; Forest; 3 Island | Frost Breath; Larger Than Life | 7 | Hill Giant
+6 | Tormented Soul; Basking Rootwalla; 3 Forest; Swamp | Invigorate; Berserk | 10 | Black Knight
+4 | Furnace Whelp; 2 Mountain; 2 Island | Falter; Act of Treason | 7 | Air Elemental; Fortress Crab
+2 | Aquamoeba; Basking Rootwalla; Forest; Island | Prey Upon; Rabid Bite | 1 | Hill Giant; Wall of Stone
+6 | Leonin Skyhunter; Blood Artist; Plains | Gods Willing; Holy Strength | 3 | Craw Wurm
+1 | Tormented Soul; Zulaport Cutthroat; Swamp | Unholy Strength; Gods Willing | 4 | Serra Angel
+3 | Strangleroot Geist; Llanowar Elves; 3 Forest; 2 Plains | Predator's Strike; Invigorate | 8 | Serra Angel
+5 | Furnace Whelp; Fabled Hero; 2 Mountain | Collateral Damage; Assault Strobe | 7 | Canopy Spider
+1 | Zulaport Cutthroat; Tormented Soul; 3 Swamp | Unholy Strength; Doom Blade | 4 | Hill Giant; Air Elemental
+4 | Seeker of the Way; Island; Plains | Swords to Plowshares; Distortion Strike | 4 | Grizzly Bears; Black Knight
+2 | Kiln Fiend; Elite Vanguard; 4 Mountain | Infuriate; Act of Treason | 11 | Craw Wurm; Wall of Stone
+4 | Zulaport Cutthroat; Nantuko Husk; Swamp | Bone Splinters; Vapor Snag | 3 | Typhoid Rats
+5 | Garruk's Companion; Centaur Courser; Forest; Mountain | Mutagenic Growth; Flame Slash | 8 | Canopy Spider
+2 | Phantom Warrior; Spikeshot Goblin; Mountain; 2 Island | Temur Battle Rage; Brute Strength | 5 | Wind Drake; Giant Spider
+4 | Ember Hauler; Monastery Swiftspear; 2 Mountain | Infuriate; Lightning Strike | 7 | Centaur Courser
+1 | Spikeshot Goblin; Furnace Whelp; 2 Forest; 2 Mountain | Giant Growth; Soul's Fire | 10 | Black Knight
+2 | Triton Shorestalker; Phantom Warrior; 2 Mountain; Island | Falter; Temur Battle Rage | 5 | Black Knight
+6 | Akroan Crusader; Spikeshot Goblin; 4 Mountain; Plains | Act of Treason; Brute Strength | 7 | Canopy Spider
+5 | Goblin Chieftain; Soulbright Flamekin; 3 Mountain; Swamp | Brimstone Volley; Lava Spike | 10 | Craw Wurm
+2 | Goblin Chieftain; Borderland Marauder; Mountain; 2 Island | Falter; Act of Treason | 5 | Typhoid Rats; Canopy Spider
+6 | Hill Giant; 2 Mountain; Plains | Uncaged Fury; Act of Treason | 3 | Giant Spider; Centaur Courser
+1 | Wingsteed Rider; White Knight; Forest | Prey Upon; Berserk | 4 | Giant Spider
+3 | Furnace Whelp; Accorder Paladin; 3 Mountain; 2 Plains | Act of Treason; Lightning Strike | 9 | Serra Angel; Giant Spider
+2 | Seeker of the Way; Goblin Piker; 3 Mountain; Plains | Mighty Leap; Brute Strength | 5 | Air Elemental; Centaur Courser
+4 | Soulbright Flamekin; Mountain; 2 Plains | Act of Treason; Mighty Leap | 1 | Fortress Crab; Fog Bank
+1 | Aquamoeba; Fencing Ace; 2 Island; 2 Plains | Dream's Grip; Inspired Charge | 2 | Centaur Courser; Giant Spider
+4 | Ember Hauler; Soulbright Flamekin; Swamp; Mountain | Lava Spike; Bump in the Night | 8 | Coral Merfolk
+2 | Charging Badger; Wind Drake; Forest | Vapor Snag; Rancor | 4 | Silvercoat Lion
+2 | Blood Artist; Swamp; 3 Plains | Inspired Charge; Unholy Strength | 2 | Wind Drake
+4 | White Knight; Goblin Piker; Mountain; 2 Plains | Trumpet Blast; Act of Treason | 6 | Coral Merfolk
+5 | Leonin Skyhunter; 3 Forest | Predator's Strike; Prey Upon | 5 | Fortress Crab
+4 | Elite Vanguard; Raging Goblin; 3 Mountain; 3 Plains | Act of Treason; Fireblast | 5 | Wall of Air
+5 | Zulaport Cutthroat; Phantom Warrior; Island; Swamp | Jump; Distortion Strike | 4 | Fortress Crab
+5 | Furnace Whelp; Swamp | Bump in the Night; Lightning Bolt | 5 | Typhoid Rats; Grizzly Bears
+3 | Borderland Marauder; Goblin Chieftain; Forest; Mountain | Larger Than Life; Brute Force | 3 | Coral Merfolk; Air Elemental
+1 | Invisible Stalker; 3 Island; 3 Plains | Inspired Charge; Frost Breath | 3 | Craw Wurm
+4 | Soulbright Flamekin; Basking Rootwalla; Forest | Savage Swipe; Assault Strobe | 5 | White Knight
+6 | Akroan Crusader; Furnace Whelp; 2 Forest; Mountain | Lightning Bolt; Predator's Strike | 5 | Grizzly Bears; Serra Angel
+2 | Charging Badger; Invisible Stalker; 2 Forest; Island | Predator's Strike; Ranger's Guile | 5 | Wall of Air
+5 | Raging Goblin; Aquamoeba; 2 Mountain; Island | Burst Lightning; Lightning Strike | 6 | Air Elemental
+6 | Borderland Marauder; Wind Drake; Mountain; Island | Burst Lightning; Unsummon | 4 | Youthful Knight
+4 | Wingsteed Rider; 2 Swamp | Bump in the Night; Bone Splinters | 5 | Typhoid Rats; Youthful Knight
+6 | Carrion Feeder; 2 Swamp; Forest | Doom Blade; Berserk | 2 | Centaur Courser
+3 | Hill Giant; Goblin Piker; 3 Mountain; Swamp | Shock; Brimstone Volley | 9 | Craw Wurm
+5 | Wild Mongrel; 2 Forest | Giant Growth; Larger Than Life | 4 | Canopy Spider
+3 | Young Wolf; Spikeshot Goblin; Forest; Mountain | Prey Upon; Madcap Skills | 4 | Wind Drake

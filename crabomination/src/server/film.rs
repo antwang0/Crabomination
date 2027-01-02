@@ -42,6 +42,8 @@ pub struct Reel<F> {
     since: Vec<GameEventWire>,
     /// How many spells and abilities were waiting then.
     stack: usize,
+    /// A loop goes round again and again: nothing is a step until it is over.
+    round: bool,
 }
 
 #[derive(Clone)]
@@ -53,7 +55,7 @@ struct Place {
 
 impl<F> Default for Reel<F> {
     fn default() -> Self {
-        Self { steps: Vec::new(), marks: Vec::new(), since: Vec::new(), stack: 0 }
+        Self { steps: Vec::new(), marks: Vec::new(), since: Vec::new(), stack: 0, round: false }
     }
 }
 
@@ -72,17 +74,33 @@ impl<F> Reel<F> {
             self.steps.truncate(place.steps);
             self.since.clone_from(&place.since);
             self.stack = place.stack;
+            self.round = false;
+        }
+    }
+
+    /// A loop that was played once is repeated from here on, or no more. All that comes
+    /// of it is one step, and nobody has to hear each round of it.
+    pub fn repeats(&mut self, on: bool, stack: usize, frame: impl FnOnce() -> F) {
+        self.round = on;
+        if !on {
+            self.stack = stack;
+            self.steps.push(Step { events: std::mem::take(&mut self.since), frame: frame() });
         }
     }
 
     /// `events` happened. What they led to is yet to be [seen](Self::see).
     pub fn hear(&mut self, events: impl IntoIterator<Item = GameEventWire>) {
-        self.since.extend(events);
+        if !self.round {
+            self.since.extend(events);
+        }
     }
 
     /// The game is at `frame` now, where `stack` spells and abilities wait.
     /// The first frame is a step whatever led to it.
     pub fn see(&mut self, stack: usize, frame: impl FnOnce() -> F) {
+        if self.round {
+            return;
+        }
         if self.steps.is_empty() || stack != self.stack || self.since.iter().any(worth_seeing) {
             self.stack = stack;
             self.steps.push(Step { events: std::mem::take(&mut self.since), frame: frame() });
@@ -153,6 +171,10 @@ pub fn develop(rec: &Recording, mut going: impl FnMut(usize, usize) -> bool) -> 
             agreed.retain(|turn| turn < to);
             continue;
         }
+        if let Line::Repeats(on) = line {
+            reel.repeats(*on, state.stack.len(), || state.clone());
+            continue;
+        }
         match game_record::apply_line(rec, i, line, &mut state) {
             Ok(events) => {
                 reel.hear(wire_events(&events));
@@ -173,6 +195,10 @@ pub fn develop(rec: &Recording, mut going: impl FnMut(usize, usize) -> bool) -> 
         if matches!(line, Line::Turn(_)) {
             agreed.push(i);
         }
+    }
+    // The game was over before the loop was.
+    if reel.round {
+        reel.repeats(false, state.stack.len(), || state.clone());
     }
     Film { steps: reel.steps, cut }
 }

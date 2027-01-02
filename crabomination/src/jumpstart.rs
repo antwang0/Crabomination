@@ -258,7 +258,7 @@ mod tests {
             assert_eq!(pack.len(), PACK, "{}", theme.name);
             let mut seen = std::collections::HashSet::new();
             for card in pack[..12].iter().map(|f| card_def(*f)) {
-                if crate::color_identity::color_identity(&card).iter().any(|color| color != theme.color) || !seen.insert(card.name) {
+                if crate::color_identity::color_identity(card).iter().any(|color| color != theme.color) || !seen.insert(card.name) {
                     wrong.push(format!("{} in {}", card.name, theme.name));
                 }
             }

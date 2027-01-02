@@ -1051,6 +1051,55 @@ fn run_positions(profiles: &[String], dir: &str) {
     }
 }
 
+/// Set up boards as the client does, and say what there is to them; or with `--list` only
+/// the line of each, for `server/endless/*.txt`. `--check`: which of those are no puzzles.
+fn endless(level: &str, args: &[String]) {
+    use crabomination::server::endless::{Level, Maker, flaw, from_list, make, short};
+    let level = *Level::ALL.iter().find(|one| one.label().eq_ignore_ascii_case(level)).expect("easy, medium or hard");
+    let number = |name: &str, or: u32| {
+        args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map_or(or, |n| n.parse().expect("a number"))
+    };
+    let (from, threads) = (number("--from", 1), number("--threads", 1) as usize);
+    if args.iter().any(|a| a == "--check") {
+        let [next, seen, flawed] = [from, 0, 0].map(std::sync::atomic::AtomicU32::new);
+        let count = |of: &std::sync::atomic::AtomicU32| of.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let work = || {
+            loop {
+                let at = count(&next);
+                let Some(board) = from_list(level, at) else { return };
+                count(&seen);
+                if let Some(why) = flaw(level, &board) {
+                    count(&flawed);
+                    println!("{} {at}: {why}", level.label());
+                }
+            }
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                let _ = std::thread::Builder::new().stack_size(256 << 20).spawn_scoped(scope, work);
+            }
+        });
+        println!("{}: {} boards, {} of them no puzzles", level.label(), seen.into_inner(), flawed.into_inner());
+        return;
+    }
+    for at in from..from + number("--many", 10) {
+        if args.iter().any(|a| a == "--list") {
+            let never = std::sync::atomic::AtomicBool::new(false);
+            println!("{}", short(&make(level, at, threads, &never).expect("it goes on until there is one").board));
+            continue;
+        }
+        let began = std::time::Instant::now();
+        let mut maker = Maker::new(level, at);
+        let puzzle = loop {
+            if let Some(puzzle) = maker.step() {
+                break puzzle;
+            }
+        };
+        println!("{}{:.1} s {} boards tried {} things", puzzle.board.text(), began.elapsed().as_secs_f32(), maker.tried, maker.spent);
+        println!("  {}\n", puzzle.way.join("\n  "));
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
@@ -1063,6 +1112,7 @@ fn main() {
              bot_puzzles --action-gap GAMES [--probe N] [--sample P] [--threads T] [--seed S] [--scored-rollouts] [MCTS PROFILE]\n\
              bot_puzzles --crn-census GAMES [--probe N] [--arms A] [--sample P] [--threads T] [--seed S] [MCTS PROFILE]\n\
              bot_puzzles --menu-census GAMES [--threads T] [--seed S] [MCTS PROFILE]\n\
+             bot_puzzles --endless easy|medium|hard [--from N] [--many N] [--list | --check] [--threads T]   (the boards of `server::endless`, and how long they take)\n\
              bot_puzzles --policy-agree GAMES [--threads T] [--seed S] [TEACHER]  (CRAB_NET's policy head)\n\n\
              PROFILE: pass (null control) | policy (CRAB_NET's policy head) | dflt | fixes | net67 | net67-fixes | mcts-dflt-256 | mcts-net67-256 |\n\
              \x20        mcts-net67-256-fixes (the client's limited pilot before 2026-11-02) |\n\
@@ -1072,6 +1122,9 @@ fn main() {
              --certify reports which candidates are real puzzles. CRAB_NET overrides the champion."
         );
         return;
+    }
+    if let Some(level) = args.iter().position(|a| a == "--endless").and_then(|i| args.get(i + 1)) {
+        return endless(level, &args);
     }
     // The net profiles read the champion out of a slot; without it they
     // silently degrade to the heuristic, which would make a net column

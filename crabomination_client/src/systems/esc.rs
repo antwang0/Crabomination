@@ -72,6 +72,8 @@ pub enum EscSurface {
     ExileBrowser,
     /// The take-back list.
     UndoHistory,
+    /// How often to repeat a loop.
+    Repeat,
     /// The reactions.
     Reactions,
     /// The deals to offer.
@@ -138,6 +140,7 @@ pub struct EscSurfaceStates<'w, 's> {
     graveyard: Res<'w, crate::game::GraveyardBrowserState>,
     exile: Res<'w, crate::game::ExileBrowserState>,
     undo_history: Res<'w, crate::systems::takeback::UndoHistoryOpen>,
+    loops: Res<'w, crate::systems::loops::Loops>,
     reactions: Res<'w, crate::systems::reactions::ReactionMenu>,
     deals: Res<'w, crate::systems::deals::DealMenu>,
     alt_cast: Res<'w, crate::game::AltCastState>,
@@ -199,6 +202,7 @@ impl EscSurfaceStates<'_, '_> {
             (S::GraveyardBrowser, self.graveyard.open),
             (S::ExileBrowser, self.exile.open),
             (S::UndoHistory, self.undo_history.0),
+            (S::Repeat, self.loops.open),
             (S::Reactions, self.reactions.open),
             (S::Deals, self.deals.open),
             (S::Picker, any_picker),
@@ -251,6 +255,7 @@ pub(crate) mod tests {
             .init_resource::<crate::game::GraveyardBrowserState>()
             .init_resource::<crate::game::ExileBrowserState>()
             .init_resource::<crate::systems::takeback::UndoHistoryOpen>()
+            .init_resource::<crate::systems::loops::Loops>()
             .init_resource::<crate::systems::reactions::ReactionMenu>()
             .init_resource::<crate::systems::deals::DealMenu>()
             .init_resource::<crate::game::AltCastState>()
@@ -330,6 +335,7 @@ pub(crate) mod tests {
             S::GraveyardBrowser,
             S::ExileBrowser,
             S::UndoHistory,
+            S::Repeat,
             S::Reactions,
             S::Deals,
             S::Picker,
@@ -345,6 +351,6 @@ pub(crate) mod tests {
         // contract every consumer relies on.
         assert_eq!(declared.first(), Some(&S::PauseMenu), "the pause surface closes first");
         assert_eq!(declared.last(), Some(&S::CameraFocus), "view state yields to everything");
-        assert_eq!(declared.len(), 15, "a new surface needs a precedence position and a test row");
+        assert_eq!(declared.len(), 16, "a new surface needs a precedence position and a test row");
     }
 }

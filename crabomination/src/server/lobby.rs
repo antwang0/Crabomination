@@ -1574,6 +1574,8 @@ impl LobbyManager {
             | ClientMsg::AnswerDeal { .. }
             | ClientMsg::RequestHint
             | ClientMsg::CompareOptions
+            | ClientMsg::AskWhy { .. }
+            | ClientMsg::RepeatLoop { .. }
             | ClientMsg::BotAnswer { .. }
             | ClientMsg::Debug(_) => LobbyOutcome::default(),
         }

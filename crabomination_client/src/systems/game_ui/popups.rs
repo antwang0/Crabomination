@@ -1889,6 +1889,7 @@ pub struct Pickers<'w> {
     reactions: Res<'w, crate::systems::reactions::ReactionMenu>,
     lesson: Option<Res<'w, crate::lesson::Lesson>>,
     puzzle: Option<Res<'w, crate::systems::puzzles::PuzzleRun>>,
+    loops: Option<Res<'w, crate::systems::loops::Loops>>,
 }
 
 impl Pickers<'_> {
@@ -1912,12 +1913,14 @@ impl Pickers<'_> {
 
     /// Whether the keyboard is a menu's: one of those, or the reactions, which
     /// are about no card and stay open whatever the game does. Or the guided
-    /// game's, waiting for its Next.
+    /// game's, waiting for its Next; or a puzzle's verdict, or how often to repeat a
+    /// loop.
     pub fn menu_has_keys(&self) -> bool {
         self.menu_open()
             || self.reactions.has_keys()
             || self.lesson.as_ref().is_some_and(|l| l.has_keys())
             || self.puzzle.as_ref().is_some_and(|p| p.is_judged())
+            || self.loops.as_ref().is_some_and(|l| l.open)
     }
 
     /// Close whatever is open. Compares before it writes: a changed state

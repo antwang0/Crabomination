@@ -291,6 +291,12 @@ pub trait Bot: Send {
     fn says(&mut self, _state: &GameState, _seat: usize) -> Option<&'static str> {
         None
     }
+
+    /// Whether it plays to win the game, so that the chances of winning it tell why it did
+    /// something (`server::why`). Not one that does as it is told, or plays for a turn.
+    fn plays_to_win(&self) -> bool {
+        true
+    }
 }
 
 /// A bot's step, with an optional settled state — the pre-committed result of

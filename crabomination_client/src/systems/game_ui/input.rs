@@ -15,6 +15,7 @@ pub struct GameInputResources<'w> {
     pub flipped_hand: ResMut<'w, crate::game::FlippedHandCards>,
     pub card_names: ResMut<'w, crate::game::CardNames>,
     shared: Option<Res<'w, crate::shared_screen::SharedScreen>>,
+    bot_moves: Res<'w, crate::systems::why::BotMoves>,
     pub report: ResMut<'w, crate::systems::report::ReportState>,
     pub debug_console: ResMut<'w, crate::systems::debug_console::DebugConsoleState>,
     pub chat: ResMut<'w, crate::systems::chat::ChatInputState>,
@@ -99,11 +100,17 @@ pub fn handle_game_input(
         }
         check_reveal_wire(&server_events.0, reveal);
         let both = view.0.as_ref().filter(|_| r.shared.is_some() && !server_events.0.is_empty());
-        let lines = match both.map(|cv| crate::shared_screen::for_both(card_names, cv)) {
-            Some((names, cv)) => log_lines(&server_events.0, &names, Some(&cv)),
-            None => log_lines(&server_events.0, card_names, view.0.as_ref()),
+        let both = both.map(|cv| crate::shared_screen::for_both(card_names, cv));
+        let (names, seen) = match &both {
+            Some((names, cv)) => (names, Some(cv)),
+            None => (&*card_names, view.0.as_ref()),
         };
-        lines.into_iter().for_each(|line| log.push_line(line));
+        for (events, why) in r.bot_moves.apart(&server_events.0) {
+            let lines = log_lines(events, names, seen);
+            let why = why.filter(|_| !lines.is_empty());
+            lines.into_iter().for_each(|line| log.push_line(line));
+            log.say_why(why);
+        }
     }
 
     let Some(cv) = &view.0 else { return };

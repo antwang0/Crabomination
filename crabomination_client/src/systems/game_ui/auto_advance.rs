@@ -139,6 +139,7 @@ pub fn auto_advance_p0(
     blocking: Res<BlockingState>,
     hold: Res<crate::systems::takeback::RewindHold>,
     takeback: Res<crate::systems::takeback::Takeback>,
+    loops: Res<crate::systems::loops::Loops>,
     time: Res<Time>,
     mut gate: Local<PassGate>,
 ) {
@@ -151,7 +152,7 @@ pub fn auto_advance_p0(
     // it to them, or it is passed straight away.
     if hold.holds(outbox.deliberate_count()) { return; }
     // Paused while the table decides a take-back: the server refuses actions.
-    if takeback.asked.is_some() { return; }
+    if takeback.asked.is_some() || loops.is_going() { return; }
     // Any pending decision suspends normal step advancement. If it's our
     // decision, the dedicated decision UI submits the answer; if it's an
     // opponent's, we just wait. Spamming `PassPriority` every frame here

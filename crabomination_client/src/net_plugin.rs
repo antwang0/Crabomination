@@ -708,6 +708,9 @@ impl Plugin for SinglePlayerPlugin {
             .init_resource::<ChatInbox>()
             .init_resource::<crate::systems::pointing::Pointed>()
             .init_resource::<crate::systems::watching::Showing>()
+            .init_resource::<crate::systems::why::BotMoves>()
+            .init_resource::<crate::systems::why::Why>()
+            .init_resource::<crate::systems::loops::Loops>()
             .add_systems(PreUpdate, poll_net)
             // Reconnect runs only when a reconnectable match's link has dropped.
             .add_systems(Update, maybe_reconnect.run_if(|r: Res<ResumeInfo>| r.down.is_some()))
@@ -771,19 +774,24 @@ pub fn poll_net(
         ResMut<crate::replay::seen::Seen>,
         Option<Res<crate::menu::LatestSnapshot>>,
     ),
-    (active_format, speed, mut commands): (
+    (active_format, speed, mut commands, mut bot_moves, mut why, mut loops): (
         Option<Res<crate::systems::game_over::ActiveMatchFormat>>,
         Option<Res<crate::systems::animate::AnimationSpeed>>,
         Commands,
+        ResMut<crate::systems::why::BotMoves>,
+        ResMut<crate::systems::why::Why>,
+        ResMut<crate::systems::loops::Loops>,
     ),
     time: Res<Time>,
     mut blocking: ResMut<crate::game::BlockingState>,
     mut log: ResMut<crate::game::GameLog>,
 ) {
     let Some(inbox) = inbox else { return };
+    bot_moves.next_frame(events.0.len());
     events.0.clear();
     let (drained, disconnected) = inbox.drain();
-    let mut queue = std::mem::take(&mut takeback.held);
+    // Left alone when it is empty: a take marks it changed, every frame.
+    let mut queue = if takeback.held.is_empty() { default() } else { std::mem::take(&mut takeback.held) };
     // Someone watching is shown the game at a pace they can follow.
     let watching = view.0.as_ref().is_some_and(|cv| cv.your_seat == crabomination::net::SPECTATOR_SEAT);
     let speed = speed.map_or(1.0, |s| s.0);
@@ -890,7 +898,7 @@ pub fn poll_net(
             ServerMsg::UndoRequested { by, label, saw, seconds, waiting } => {
                 rope.deadline = None;
                 let deadline = time.elapsed_secs_f64() + seconds as f64;
-                let asked = crate::systems::takeback::Asked { by, label, saw, waiting, deadline, answered: false };
+                let asked = crate::systems::takeback::Asked { by, label, saw, waiting, deadline, answered: false, repeat: None };
                 takeback.ask(asked, &view, &mut log);
             }
             ServerMsg::UndoDeclined { by, reason } => takeback.declined(by, &reason, &view, &mut log),
@@ -903,6 +911,9 @@ pub fn poll_net(
             ServerMsg::UndoPoints(points) => takeback.points = points,
             ServerMsg::Hint { label, card, note } => hint.receive(label, card, note, time.elapsed_secs()),
             ServerMsg::Options { options, done, note } => moves.receive(options, done, note),
+            ServerMsg::BotMove { id, .. } => bot_moves.hear(events.0.len(), id),
+            ServerMsg::Why(answer) => why.hear(answer),
+            ServerMsg::Loop(news) => loops.hear(news, &mut takeback, &view, &mut log, time.elapsed_secs_f64()),
             ServerMsg::HintProgress { label, card, win, runner_up, done, budget } => {
                 hint.progress(&label, card, win, runner_up, done, budget);
             }
@@ -1979,6 +1990,9 @@ pub(crate) fn init_poll_resources(world: &mut World) {
     world.init_resource::<crate::systems::takeback::Takeback>();
     world.init_resource::<crate::systems::hint_button::SuggestedMove>();
     world.init_resource::<crate::systems::compare::Moves>();
+    world.init_resource::<crate::systems::why::BotMoves>();
+    world.init_resource::<crate::systems::why::Why>();
+    world.init_resource::<crate::systems::loops::Loops>();
     world.init_resource::<crate::replay::seen::Seen>();
     world.init_resource::<Time>();
     world.init_resource::<crate::game::BlockingState>();
@@ -2132,6 +2146,7 @@ mod tests {
                 waiting: vec![1],
                 deadline: 0.0,
                 answered: false,
+                repeat: None,
             });
             until(&mut a, |w| w.resource::<ResumeInfo>().down.is_none().then_some(()));
             assert!(a.resource::<crate::systems::takeback::Takeback>().asked.is_none());
@@ -2216,7 +2231,7 @@ mod tests {
         use bevy::ecs::system::RunSystemOnce;
         use crate::systems::hint_button::SuggestedMove;
         use crate::systems::takeback::{Asked, Takeback};
-        let open = Asked { by: 1, label: "cast Opt".into(), saw: vec![], waiting: vec![0], deadline: 60.0, answered: false };
+        let open = Asked { by: 1, label: "cast Opt".into(), saw: vec![], waiting: vec![0], deadline: 60.0, answered: false, repeat: None };
         let asked_again = ServerMsg::UndoRequested {
             by: 1,
             label: "cast Opt".into(),

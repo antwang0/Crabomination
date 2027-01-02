@@ -1369,7 +1369,7 @@ pub fn fade_in_hover_preview(
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn hover_card_preview(
     mut commands: Commands,
-    (keyboard, binds): (Res<ButtonInput<KeyCode>>, Res<crate::keybinds::Keybinds>),
+    (keyboard, binds, abilities): (Res<ButtonInput<KeyCode>>, Res<crate::keybinds::Keybinds>, Res<crate::game::AbilityMenuState>),
     time: Res<Time<Real>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     hovered_cards: Query<(&CardFrontTexture, Option<&GameCardId>, &GlobalTransform), (With<Card>, With<CardHovered>)>,
@@ -1402,6 +1402,10 @@ pub fn hover_card_preview(
     let hovered = window.cursor_position().filter(|_| !alt_held && !ui_cards.on_large()).and_then(|cursor| {
         if let Some((card, rect)) = ui_cards.hovered() {
             return Some((card.path.clone(), Some(card.name.clone()), card.id, rect));
+        }
+        // What there is to do with it is open beside it, and would be covered.
+        if abilities.card_id.is_some() {
+            return None;
         }
         let (texture, card_id, at) = hovered_cards.iter().next()?;
         let card_id = card_id.map(|g| g.0);
@@ -1739,7 +1743,7 @@ pub fn low_life_vignette(
         .as_ref()
         .filter(|cv| cv.game_over.is_none())
         .and_then(|cv| cv.players.iter().find(|p| p.seat == cv.your_seat))
-        .is_some_and(|p| p.life <= LOW_LIFE_THRESHOLD);
+        .is_some_and(|p| p.life <= LOW_LIFE_THRESHOLD && p.life < p.starting_life);
 
     match (low, existing.iter_mut().next()) {
         (true, Some((_, mut border))) => {

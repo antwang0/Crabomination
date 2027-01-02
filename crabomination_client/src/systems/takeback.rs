@@ -37,7 +37,7 @@ use std::collections::{HashMap, VecDeque};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
-use crabomination::net::{ClientMsg, ClientView, ServerMsg, UndoPointView};
+use crabomination::net::{ClientMsg, ClientView, LoopView, ServerMsg, UndoPointView};
 use serde::{Deserialize, Serialize};
 
 use crate::card::{Card, DrawCardAnimation, HandSlideAnimation, PlayCardAnimation, TapAnimation};
@@ -144,6 +144,8 @@ pub struct Asked {
     pub deadline: f64,
     /// This seat has answered it.
     pub answered: bool,
+    /// It isn't a take-back: a loop, to be repeated so often (`systems::loops`).
+    pub repeat: Option<(u32, LoopView)>,
 }
 
 impl Takeback {
@@ -153,7 +155,12 @@ impl Takeback {
         let again = self.asked.as_ref().filter(|a| a.by == asked.by && a.label == asked.label);
         let answered = again.is_some_and(|a| a.answered);
         if again.is_none() {
-            log.push_colored(format!("⟲ {} asked to take back: {}", who(view, asked.by), asked.label), theme::TEXT_INFO);
+            let whom = who(view, asked.by);
+            let line = match asked.repeat {
+                Some(_) => format!("⟲ {whom} asked to {}", asked.label),
+                None => format!("⟲ {whom} asked to take back: {}", asked.label),
+            };
+            log.push_colored(line, theme::TEXT_INFO);
         }
         self.asked = Some(Asked { answered, ..asked });
     }
@@ -418,6 +425,15 @@ pub fn asked_line(a: &Asked, cv: &ClientView, now: f64) -> String {
     let left = (a.deadline - now).max(0.0).ceil() as u32;
     let names: Vec<String> = a.waiting.iter().map(|&s| seat_label(&cv.players, cv.your_seat, s)).collect();
     let waiting = format!("waiting for {}", names.join(", "));
+    if let Some((_, what)) = &a.repeat {
+        let (who, asks) = match a.by == cv.your_seat {
+            true => ("You".to_string(), "asked"),
+            false => (seat_label(&cv.players, cv.your_seat, a.by), "asks"),
+        };
+        let each = if what.each.is_empty() { String::new() } else { format!(" (each time {})", what.each.join(", ")) };
+        let waiting = if a.waiting.contains(&cv.your_seat) && !a.answered { String::new() } else { format!(" — {waiting}") };
+        return format!("↻ {who} {asks} to {}: {}{each}{waiting} · {left}s", a.label, what.plays.join(", "));
+    }
     if a.by == cv.your_seat {
         return format!("⟲ You asked to take back: {} — {waiting} · {left}s", a.label);
     }
@@ -430,17 +446,28 @@ pub fn asked_line(a: &Asked, cv: &ClientView, now: f64) -> String {
     }
 }
 
+/// What the banner up for a request shows: who asks for what, what this seat
+/// can do about it, and whether the window is narrow.
+#[derive(Clone, PartialEq)]
+pub struct AskedFor(usize, String, Option<bool>, bool);
+
 /// Put the banner up while a request waits — with Allow and Decline for a
 /// seat it asks, Withdraw for the seat asking — and count it down.
+///
+/// It is put up once. A new one each frame is never seen: it is unseen until
+/// it was placed ([`TopBanner`](crate::systems::top_banners::TopBanner)).
 pub fn sync_asked_banner(
     mut commands: Commands,
     takeback: Res<Takeback>,
     view: Res<CurrentView>,
     time: Res<Time>,
     fonts: Res<UiFonts>,
+    (windows, scale): (Query<&Window>, Option<Res<UiScale>>),
     existing: Query<Entity, With<AskedBanner>>,
     mut texts: Query<&mut Text, With<AskedBannerText>>,
+    mut shown: Local<Option<AskedFor>>,
 ) {
+    use crate::systems::top_banners::{NARROW, Question, spawn_questions};
     let (Some(a), Some(cv)) = (&takeback.asked, &view.0) else {
         for e in &existing {
             commands.entity(e).despawn();
@@ -448,7 +475,11 @@ pub fn sync_asked_banner(
         return;
     };
     let line = asked_line(a, cv, time.elapsed_secs_f64());
-    if !takeback.is_changed() && !existing.is_empty() {
+    let width = windows.iter().next().map_or(f32::MAX, |w| w.width() / scale.map_or(1.0, |s| s.0));
+    let asks_us = a.waiting.contains(&cv.your_seat) && !a.answered;
+    let ours = if a.by == cv.your_seat { Some(false) } else { asks_us.then_some(true) };
+    let show = Some(AskedFor(a.by, a.label.clone(), ours, width < NARROW));
+    if *shown == show && !existing.is_empty() {
         for mut t in &mut texts {
             if t.0 != line {
                 t.0 = line.clone();
@@ -459,60 +490,17 @@ pub fn sync_asked_banner(
     for e in &existing {
         commands.entity(e).despawn();
     }
-    let buttons: &[(&str, bool, Color)] = if a.by == cv.your_seat {
-        &[("Withdraw", false, theme::BUTTON_NEUTRAL_BG)]
-    } else if a.waiting.contains(&cv.your_seat) && !a.answered {
-        &[("Allow", true, theme::BUTTON_PRIMARY_BG), ("Decline", false, theme::BUTTON_DANGER_BG)]
-    } else {
-        &[]
+    let buttons = match ours {
+        Some(false) => vec![("Withdraw", theme::BUTTON_NEUTRAL_BG, AnswerButton(false))],
+        Some(true) => vec![
+            ("Allow", theme::BUTTON_PRIMARY_BG, AnswerButton(true)),
+            ("Decline", theme::BUTTON_DANGER_BG, AnswerButton(false)),
+        ],
+        None => vec![],
     };
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(86.0),
-                left: Val::Px(0.0),
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            AskedBanner,
-                    crate::systems::top_banners::TopBanner { rank: crate::systems::top_banners::Rank::Question, rest: 86.0 },
-            crate::systems::game_ui::InGameRoot,
-            Pickable::IGNORE,
-            GlobalZIndex(theme::layer::BANNER_URGENT),
-        ))
-        .with_children(|row| {
-            row.spawn((
-                Node {
-                    column_gap: Val::Px(10.0),
-                    align_items: AlignItems::Center,
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
-                    ..default()
-                },
-                BackgroundColor(theme::hud_bg()),
-            ))
-            .with_children(|bar| {
-                bar.spawn((Text::new(line), AskedBannerText, fonts.tf(15.0), TextColor(theme::TEXT_INFO), Pickable::IGNORE));
-                for &(label, accept, bg) in buttons {
-                    bar.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                            ..default()
-                        },
-                        BackgroundColor(bg),
-                        HoverTint::new(bg),
-                        AnswerButton(accept),
-                    ))
-                    .with_children(|b| {
-                        b.spawn((Text::new(label), fonts.tf(14.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
-                    });
-                }
-            });
-        });
+    let question = Question { text: line, line: AskedBannerText, buttons };
+    spawn_questions(&mut commands, &fonts, AskedBanner, width < NARROW, vec![question]);
+    *shown = show;
 }
 
 /// Answer a request: the banner's buttons, or — with take-backs off — a
@@ -527,7 +515,7 @@ pub fn answer_take_backs(
     let (Some(cv), Some(outbox)) = (&view.0, outbox) else { return };
     let Some(a) = &takeback.asked else { return };
     let mine = a.by == cv.your_seat || (a.waiting.contains(&cv.your_seat) && !a.answered);
-    let off = store.0.gameplay.takebacks == TakebackMode::Off && a.by != cv.your_seat;
+    let off = store.0.gameplay.takebacks == TakebackMode::Off && a.by != cv.your_seat && a.repeat.is_none();
     let pressed = buttons.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, b)| b.0);
     let Some(accept) = pressed.or(off.then_some(false)) else { return };
     if !mine {
@@ -827,7 +815,41 @@ mod tests {
     }
 
     fn opt_asked(by: usize, waiting: Vec<usize>) -> Asked {
-        Asked { by, label: "cast Opt".into(), saw: vec!["1 draw".into()], waiting, deadline: 12.2, answered: false }
+        Asked { by, label: "cast Opt".into(), saw: vec!["1 draw".into()], waiting, deadline: 12.2, answered: false, repeat: None }
+    }
+
+    /// The banner for a request stays the one it is until something else is
+    /// asked. Put up anew every frame, as it was whenever a message was looked
+    /// for, it was never seen, and nobody could allow anything.
+    #[test]
+    fn the_banner_stays_up_while_it_waits() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<Takeback>()
+            .insert_resource(CurrentView(Some(demo_view(0))))
+            .init_resource::<UiFonts>()
+            .add_systems(Update, sync_asked_banner);
+        let up = |app: &mut App| {
+            app.world_mut().resource_mut::<Takeback>().set_changed();
+            app.update();
+            let world = app.world_mut();
+            let banners: Vec<Entity> = world.query_filtered::<Entity, With<AskedBanner>>().iter(world).collect();
+            let mut answers: Vec<bool> = world.query::<&AnswerButton>().iter(world).map(|b| b.0).collect();
+            answers.sort();
+            (banners, answers)
+        };
+        assert_eq!(up(&mut app), (vec![], vec![]));
+        app.world_mut().resource_mut::<Takeback>().asked = Some(opt_asked(1, vec![0]));
+        let first = up(&mut app);
+        assert_eq!((first.0.len(), first.1.clone()), (1, vec![false, true]), "allow it or not");
+        assert_eq!(up(&mut app), first);
+        app.world_mut().resource_mut::<Takeback>().asked.as_mut().unwrap().answered = true;
+        let answered = up(&mut app);
+        assert!(answered.0 != first.0 && answered.1.is_empty(), "nothing more to press");
+        app.world_mut().resource_mut::<Takeback>().asked = Some(opt_asked(0, vec![1]));
+        assert_eq!(up(&mut app).1, [false], "ours can be withdrawn");
+        app.world_mut().resource_mut::<Takeback>().asked = None;
+        assert!(up(&mut app).0.is_empty());
     }
 
     /// The banner says who asks to take back what, what it showed them, who

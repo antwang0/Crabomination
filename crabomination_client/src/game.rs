@@ -21,6 +21,8 @@ pub struct LogEntry {
     /// The event's primary card, when one was resolvable — lets the log
     /// row preview it on hover (`ui_card_hover`).
     pub card: Option<crate::systems::ui_card_hover::UiCardHover>,
+    /// It is what a bot did, and which of its moves (`systems::why`).
+    pub why: Option<u64>,
     /// The text *without* any `×N` repeat suffix, plus the current repeat
     /// count, used to coalesce a run of identical event lines (#7). Kept
     /// private — callers read `text`.
@@ -147,6 +149,16 @@ impl GameLog {
         }
     }
 
+    /// The line pushed last is about move `why` of a bot's, if that is one and it said
+    /// anything.
+    pub fn say_why(&mut self, why: Option<u64>) {
+        if let (Some(why), Some(last)) = (why, self.entries.back_mut())
+            && !last.divider
+        {
+            last.why.get_or_insert(why);
+        }
+    }
+
     /// Insert a turn-divider row (#5). Always a fresh entry — it breaks
     /// any in-progress coalescing run, so events from different turns
     /// never merge across the boundary.
@@ -177,6 +189,7 @@ impl GameLog {
             card,
             count: 1,
             seq,
+            why: None,
         });
         while self.entries.len() > GAME_LOG_CAP {
             self.entries.pop_front();

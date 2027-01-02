@@ -234,6 +234,8 @@ pub enum NetMode {
     Replay,
     /// A board that somebody set up (`crate::boards`).
     Board(std::sync::Arc<crabomination::board::Board>),
+    /// A board that the computer made (`systems::puzzles::endless`).
+    Endless(std::sync::Arc<crate::systems::puzzles::endless::Made>),
     /// A choice of the player's own game to try again: its file (`crate::mistakes`).
     #[cfg(not(target_arch = "wasm32"))]
     Mistake(String),
@@ -1129,6 +1131,16 @@ pub fn start_net_session_from_menu(world: &mut World) {
             world.insert_resource(crate::systems::puzzles::PuzzleRun { active });
             let bots = Bots::resumed(&state, bot_strength(world));
             play(world, LocalMatch { state, seat: Some(0), second: None, bots });
+        }
+        NetMode::Endless(made) => {
+            let Ok(mut state) = made.board.deal() else { return crate::net_plugin::leave_match(world, "That board can't be played.".into()) };
+            name_seats(&mut state, Some(&menu_player_name(world)), "Bot");
+            // It starts at this much: "2 −18" and the red edge of low life would
+            // tell of something that didn't happen.
+            state.players.iter_mut().for_each(|p| p.starting_life = p.life);
+            let active = Some(crate::systems::puzzles::ActivePuzzle::endless(made, &state));
+            world.insert_resource(crate::systems::puzzles::PuzzleRun { active });
+            play(world, LocalMatch { state, seat: Some(0), second: None, bots: Bots::Blocker });
         }
         #[cfg(not(target_arch = "wasm32"))]
         NetMode::Mistake(file) => {

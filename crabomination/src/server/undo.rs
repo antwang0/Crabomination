@@ -36,7 +36,7 @@ use web_time::Instant;
 
 use crate::card::CardId;
 use crate::game::{GameAction, GameEvent, GameState, TurnStep};
-use crate::net::{GameEventWire, ServerMsg, UndoPointView};
+use crate::net::{GameEventWire, LoopNews, ServerMsg, UndoPointView};
 use crate::server::mcts::PinnedStreams;
 
 /// The most points a match keeps.
@@ -97,6 +97,13 @@ impl UndoHistory {
         id
     }
 
+    /// Point `id` is for something else than was thought: a loop that was stopped.
+    pub fn relabel(&mut self, id: u64, label: String) {
+        if let Some((point, _)) = self.points.iter_mut().find(|(p, _)| p.id == id) {
+            point.label = label;
+        }
+    }
+
     /// Drop point `id` — its action was rejected and changed nothing.
     pub fn discard(&mut self, id: u64) {
         self.points.retain(|(p, _)| p.id != id);
@@ -149,14 +156,35 @@ impl UndoHistory {
 /// more.
 pub const ASK_FOR: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(30) };
 
-/// A take-back waiting on the table's consent: `by`'s point `to`.
-#[derive(Clone, Debug)]
+/// What the table is asked to allow.
+#[derive(Clone)]
+pub enum For {
+    /// To take back to the asker's point `to`.
+    TakeBack {
+        to: u64,
+        label: String,
+        /// What it would undo that was seen ([`seen_since`]).
+        saw: Vec<String>,
+    },
+    /// To repeat a loop so many times.
+    Repeat(Box<super::loops::Loop>, u32),
+}
+
+impl For {
+    /// "a take-back", for who can't do anything else meanwhile.
+    pub fn name(&self) -> &'static str {
+        match self {
+            For::TakeBack { .. } => "a take-back",
+            For::Repeat(..) => "a loop",
+        }
+    }
+}
+
+/// `by` waits for the table to allow something.
+#[derive(Clone)]
 pub struct Asked {
     pub by: usize,
-    pub to: u64,
-    pub label: String,
-    /// What it would undo that was seen ([`seen_since`]).
-    pub saw: Vec<String>,
+    pub what: For,
     /// The human seats still to answer.
     pub waiting: Vec<usize>,
     pub deadline: Instant,
@@ -165,12 +193,19 @@ pub struct Asked {
 impl Asked {
     /// The request as the table hears it, with the time left.
     pub fn message(&self) -> ServerMsg {
-        ServerMsg::UndoRequested {
-            by: self.by,
-            label: self.label.clone(),
-            saw: self.saw.clone(),
-            seconds: self.deadline.saturating_duration_since(Instant::now()).as_secs_f32().ceil() as u32,
-            waiting: self.waiting.clone(),
+        let seconds = self.deadline.saturating_duration_since(Instant::now()).as_secs_f32().ceil() as u32;
+        let (by, waiting) = (self.by, self.waiting.clone());
+        match &self.what {
+            For::TakeBack { label, saw, .. } => ServerMsg::UndoRequested { by, label: label.clone(), saw: saw.clone(), seconds, waiting },
+            For::Repeat(of, times) => ServerMsg::Loop(LoopNews::Asked { by, times: *times, what: of.view.clone(), seconds, waiting }),
+        }
+    }
+
+    /// That it wasn't allowed, and why.
+    pub fn declined(&self, reason: String) -> ServerMsg {
+        match &self.what {
+            For::TakeBack { .. } => ServerMsg::UndoDeclined { by: self.by, reason },
+            For::Repeat(..) => ServerMsg::Loop(LoopNews::Over { by: self.by, said: format!("The loop isn't repeated: {reason}") }),
         }
     }
 }

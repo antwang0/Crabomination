@@ -3035,7 +3035,7 @@ fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
                 println!("{k:5}  -- seat {seat} is {} now", if flags.manual_mana { "its player's" } else { "a bot's" });
             }
             Line::Sits { seat, name, .. } => println!("{k:5}  -- {name} takes seat {seat}"),
-            Line::Clocks { .. } => {}
+            Line::Clocks { .. } | Line::Repeats(_) => {}
             Line::Turn(p) => println!(
                 "{k:5}  == turn {}, seat {} active; life {:?}, hands {:?}, libraries {:?}",
                 p.turn, p.active, p.life, p.hand, p.library

@@ -48,6 +48,7 @@ pub mod keymap_panel;
 pub mod keyword_label;
 pub mod legal_target_filter;
 pub mod log_links;
+pub mod loops;
 pub mod lobby_ui;
 pub mod numbers;
 pub mod overlay_fit;
@@ -72,6 +73,7 @@ pub mod ui_card_hover;
 pub mod recap;
 pub mod rulings;
 pub mod watching;
+pub mod why;
 pub mod why_not;
 pub mod win_swings;
 

@@ -14,10 +14,12 @@
 //! at what, which creatures attacked and blocked, which abilities were
 //! activated — and the final board, so a rejected submission never counts.
 //!
-//! Two other kinds have the same banner and verdict: a board that somebody set
-//! up with a goal (`crate::boards`), and a choice of the player's own game to
-//! be made again (`crate::mistakes`, which judges it).
+//! Three other kinds have the same banner and verdict: a board that somebody set
+//! up with a goal (`crate::boards`), a choice of the player's own game to be
+//! made again (`crate::mistakes`, which judges it), and the boards that the
+//! computer makes ([`endless`]).
 
+pub mod endless;
 mod titles;
 
 use std::collections::BTreeSet;
@@ -32,6 +34,7 @@ use crate::colors::Tone;
 use crate::menu::{AppState, MatchFormat, NetMode, PendingNetMode};
 use crate::net_plugin::{CurrentView, LatestServerEvents};
 use crate::systems::modal_keys::StartHere;
+use crate::systems::top_banners::{Rank, TopBanner};
 use crate::theme::{self, HoverTint, UiFonts};
 use crate::ui_button::{Button, Interaction};
 use crate::ui_kit::{self as ui, body, button, column, note, pick, text, Look, Pick};
@@ -155,6 +158,8 @@ enum Which {
     Listed(&'static str, &'static str),
     /// One that somebody set up: what there is to do on it.
     Board(String),
+    /// One that the computer made, and how it is won once that was asked.
+    Endless(std::sync::Arc<endless::Made>, endless::Way),
     /// A choice of the player's own, to be made again.
     #[cfg(not(target_arch = "wasm32"))]
     Mistake(crate::mistakes::Trial),
@@ -200,6 +205,23 @@ impl ActivePuzzle {
         })
     }
 
+    /// A run of one that the computer made, which begins as `state`.
+    pub fn endless(made: std::sync::Arc<endless::Made>, state: &crabomination::game::GameState) -> Self {
+        ActivePuzzle {
+            checks: vec![(Check::Wins, lower(made.board.goal.label()))],
+            start_turn: state.turn_number,
+            horizon: made.board.horizon().unwrap_or(0),
+            which: Which::Endless(made, endless::Way::default()),
+            facts: Facts::default(),
+            result: None,
+        }
+    }
+
+    /// The one that the computer made, if this is one.
+    fn made(&self) -> Option<&endless::Made> {
+        if let Which::Endless(made, _) = &self.which { Some(made) } else { None }
+    }
+
     /// `trial` judges it, unless the game is over before.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn of_mistake(trial: crate::mistakes::Trial) -> Self {
@@ -223,9 +245,13 @@ impl ActivePuzzle {
         if let Which::Mistake(trial) = &mut self.which { Some(trial) } else { None }
     }
 
-    /// How far it is: the banner is drawn once for each.
-    fn phase(&self) -> u8 {
+    /// How far it is: the banner is drawn once for each. `waits`: another one is
+    /// being made.
+    fn phase(&self, waits: bool) -> u8 {
         let judged = if self.result.is_some() { JUDGED } else { 0 };
+        if let Which::Endless(_, way) = &self.which {
+            return judged + u8::from(way.is_asked()) + u8::from(way.steps().is_some()) + if waits { WAITS } else { 0 };
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(trial) = self.trial() {
             return judged + trial.phase();
@@ -266,8 +292,10 @@ pub fn track_puzzle(
     }
     if cv.game_over.is_some() || cv.turn > p.start_turn.saturating_add(p.horizon) {
         let missed = p.missed(cv);
-        if let (Which::Listed(id, _), true) = (&p.which, missed.is_empty()) {
-            solved.add(id);
+        match &p.which {
+            Which::Listed(id, _) if missed.is_empty() => solved.add(id),
+            Which::Endless(made, _) if missed.is_empty() => solved.add(&made.title()),
+            _ => {}
         }
         p.result = Some(missed);
     }
@@ -278,7 +306,7 @@ pub fn track_puzzle(
 const SOLVED_STORAGE_KEY: &str = "puzzles_solved";
 
 /// The puzzles the player has solved, by [`Blunder::id`]: their places change
-/// as the benchmark grows.
+/// as the benchmark grows. Those that the computer made are in it by title.
 #[derive(Resource)]
 pub struct Solved(BTreeSet<String>);
 
@@ -290,7 +318,11 @@ impl Default for Solved {
 
 impl Solved {
     fn has(&self, item: &Blunder) -> bool {
-        self.0.contains(item.id)
+        self.has_title(item.id)
+    }
+
+    fn has_title(&self, title: &str) -> bool {
+        self.0.contains(title)
     }
 
     fn add(&mut self, id: &str) {
@@ -359,15 +391,21 @@ fn lower(label: &str) -> String {
     letters.next().map(|first| first.to_lowercase().chain(letters).collect()).unwrap_or_default()
 }
 
-/// `prompt`'s question as a sentence begins.
-fn question(prompt: &str) -> String {
-    let asked = split_prompt(prompt).0;
-    let mut letters = asked.chars();
+/// Words as a sentence begins.
+fn upper(words: &str) -> String {
+    let mut letters = words.chars();
     letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+/// `prompt`'s question.
+fn question(prompt: &str) -> String {
+    upper(split_prompt(prompt).0)
 }
 
 /// [`ActivePuzzle::phase`] from which the verdict is up.
 const JUDGED: u8 = 4;
+/// Added to it while the next one is being made.
+const WAITS: u8 = 16;
 
 /// The question, or [`PuzzleVerdict`]: as it is in this phase.
 #[derive(Component)]
@@ -387,6 +425,10 @@ pub enum VerdictButton {
     List,
     /// To the page where it was set up.
     Board,
+    /// The computer's next one.
+    Endless(crabomination::server::endless::Level, u32),
+    /// How this one of the computer's is won.
+    Way,
     /// The player's next mistake: its file.
     #[cfg(not(target_arch = "wasm32"))]
     NextMistake(String),
@@ -401,18 +443,22 @@ struct Says {
     line: String,
     color: Color,
     under: String,
+    /// What to do, one after another.
+    steps: Vec<String>,
     /// Where to go from there. The first is what most want.
     ways: Vec<(VerdictButton, &'static str)>,
 }
 
-/// What it says about `p`, with those of the list in `solved`.
-fn says(p: &ActivePuzzle, solved: &Solved) -> Says {
+/// What it says about `p`, with those of the list in `solved`. `waits`: the one that
+/// is being made.
+fn says(p: &ActivePuzzle, solved: &Solved, waits: Option<String>) -> Says {
     let gold = theme::ACCENT_GOLD;
     match (&p.which, &p.result) {
         (Which::Listed(id, prompt), None) => Says {
             line: format!("{}. Find the right play.", titles::title(id)),
             color: gold,
             under: format!("{}.", question(prompt)),
+            steps: vec![],
             ways: vec![],
         },
         (Which::Listed(id, prompt), Some(missed)) => {
@@ -436,10 +482,48 @@ fn says(p: &ActivePuzzle, solved: &Solved) -> Says {
                     (true, None) => format!("That was the last one. You have solved all {}.", items.len()),
                     _ => format!("{} of {} solved", solved.among(&items), items.len()),
                 },
+                steps: vec![],
                 ways,
             }
         }
-        (Which::Board(asks), None) => Says { line: format!("{asks}."), color: gold, under: String::new(), ways: vec![] },
+        (Which::Endless(made, _), None) => Says {
+            line: format!("{}: win this turn.", made.title()),
+            color: gold,
+            under: "All they can do is block.".into(),
+            steps: vec![],
+            ways: vec![(VerdictButton::Way, "Show a Way")],
+        },
+        (Which::Endless(made, way), Some(missed)) => {
+            let (right, title) = (missed.is_empty() && !way.is_asked(), made.title());
+            let next = endless::next(solved, made.level, made.number);
+            let steps = way.steps().unwrap_or_default();
+            let mut ways = vec![(VerdictButton::Again, "Try Again"), (VerdictButton::List, "All Puzzles")];
+            if !way.is_asked() {
+                ways.insert(1, (VerdictButton::Way, "Show a Way"));
+            }
+            ways.insert(usize::from(!right && !way.is_asked()), (VerdictButton::Endless(made.level, next), "Next Puzzle"));
+            let line = match (way.is_asked(), way.steps()) {
+                (true, None) => format!("{title}: looking for a way…"),
+                (true, Some([])) => format!("{title}: no way was found."),
+                (true, Some(_)) => format!("{title}: a way to win."),
+                _ if right => format!("{title} solved."),
+                _ => "Not quite: there is a way to win this turn.".into(),
+            };
+            Says {
+                line,
+                color: if way.is_asked() { gold } else if right { theme::text_good() } else { theme::text_danger() },
+                under: match waits {
+                    Some(title) => format!("Making {title}. That can take a minute…"),
+                    None if steps.iter().any(|step| step.starts_with("they")) => "There is one against any other block, too.".into(),
+                    None => String::new(),
+                },
+                steps: steps.to_vec(),
+                ways,
+            }
+        }
+        (Which::Board(asks), None) => {
+            Says { line: format!("{asks}."), color: gold, under: String::new(), steps: vec![], ways: vec![] }
+        }
         (Which::Board(asks), Some(missed)) => {
             let right = missed.is_empty();
             let mut ways = vec![(VerdictButton::Again, "Try Again"), (VerdictButton::Board, "Back to the Board")];
@@ -448,12 +532,12 @@ fn says(p: &ActivePuzzle, solved: &Solved) -> Says {
             }
             let line = if right { "Solved.".into() } else { format!("Not quite: the goal was to {}.", missed.join(", ")) };
             let color = if right { theme::text_good() } else { theme::text_danger() };
-            Says { line, color, under: asks.clone(), ways }
+            Says { line, color, under: asks.clone(), steps: vec![], ways }
         }
         #[cfg(not(target_arch = "wasm32"))]
         (Which::Mistake(trial), None) => {
             let ways = if trial.is_judging() { vec![] } else { vec![(VerdictButton::Answer, "Show the Answer")] };
-            Says { line: format!("{}.", trial.title()), color: gold, under: trial.asks(), ways }
+            Says { line: format!("{}.", trial.title()), color: gold, under: trial.asks(), steps: vec![], ways }
         }
         #[cfg(not(target_arch = "wasm32"))]
         (Which::Mistake(trial), Some(_)) => {
@@ -471,16 +555,20 @@ fn says(p: &ActivePuzzle, solved: &Solved) -> Says {
                 false if trial.told => gold,
                 false => theme::text_danger(),
             };
-            Says { line, color, under, ways }
+            Says { line, color, under, steps: vec![], ways }
         }
     }
 }
+
+/// Where a question at the top is, UI px.
+const AT_TOP: f32 = 10.0;
 
 /// The banner: the puzzle's question while it runs, the verdict after.
 pub fn sync_puzzle_banner(
     mut commands: Commands,
     run: Res<PuzzleRun>,
     solved: Res<Solved>,
+    shelf: Res<endless::Shelf>,
     ui_fonts: Res<UiFonts>,
     banner: Query<(Entity, &PuzzleBanner)>,
 ) {
@@ -491,7 +579,8 @@ pub fn sync_puzzle_banner(
         }
         return;
     };
-    let phase = p.phase();
+    let waits = shelf.waits_for();
+    let phase = p.phase(waits.is_some());
     if banner.iter().any(|(_, drawn)| drawn.0 == phase) {
         return;
     }
@@ -499,15 +588,11 @@ pub fn sync_puzzle_banner(
         commands.entity(e).despawn();
     }
     let f = &*ui_fonts;
+    let node = Node { position_type: PositionType::Absolute, left: Val::Px(0.0), width: Val::Percent(100.0), justify_content: JustifyContent::Center, ..default() };
+    // A board set up is for two, with room over theirs: lower, it lay on our lands.
+    let on_top = !judged && matches!(p.which, Which::Endless(..) | Which::Board(_));
     let place = (
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: Val::Px(200.0),
-            left: Val::Px(0.0),
-            width: Val::Percent(100.0),
-            justify_content: JustifyContent::Center,
-            ..default()
-        },
+        if on_top { Node { top: Val::Px(AT_TOP), ..node } } else { Node { bottom: Val::Px(200.0), ..node } },
         PuzzleBanner(phase),
         crate::systems::game_ui::InGameRoot,
         Pickable::IGNORE,
@@ -516,6 +601,9 @@ pub fn sync_puzzle_banner(
     let mut banner = commands.spawn(place);
     if judged {
         banner.insert(PuzzleVerdict);
+    }
+    if on_top {
+        banner.insert(TopBanner { rank: Rank::Prompt, rest: AT_TOP });
     }
     banner.with_children(|row| {
         let panel = (
@@ -529,11 +617,18 @@ pub fn sync_puzzle_banner(
             BackgroundColor(if judged { theme::panel_bg() } else { theme::hud_bg() }),
         );
         row.spawn(panel).with_children(|b| {
-            let says = says(p, &solved);
+            let says = says(p, &solved, waits);
             let centered = TextLayout::justify(Justify::Center);
             b.spawn((text(f, says.line, if judged { 17.0 } else { 15.0 }, says.color), centered));
             if !says.under.is_empty() {
                 b.spawn((text(f, says.under, 13.0, theme::text_body()), centered));
+            }
+            if !says.steps.is_empty() {
+                b.spawn(column(4.0)).with_children(|c| {
+                    for (i, step) in says.steps.iter().enumerate() {
+                        c.spawn(text(f, format!("{}. {}", i + 1, upper(step)), 14.0, theme::TEXT_PRIMARY));
+                    }
+                });
             }
             if says.ways.is_empty() {
                 return;
@@ -556,7 +651,8 @@ pub fn press_verdict(
     mut open: ResMut<PuzzlesOpen>,
     mut pending: ResMut<PendingNetMode>,
     mut next_state: ResMut<NextState<AppState>>,
-    #[cfg_attr(target_arch = "wasm32", allow(unused))] mut run: ResMut<PuzzleRun>,
+    mut run: ResMut<PuzzleRun>,
+    mut shelf: ResMut<endless::Shelf>,
 ) {
     let Some((_, pressed)) = buttons.iter().find(|(i, _)| **i == Interaction::Pressed) else { return };
     match pressed {
@@ -573,6 +669,16 @@ pub fn press_verdict(
             open.0 = true;
             pending.0 = None;
             next_state.set(AppState::Menu);
+        }
+        VerdictButton::Endless(level, number) => shelf.want(*level, *number),
+        VerdictButton::Way => {
+            if let Some(p) = &mut run.active
+                && let Which::Endless(made, way) = &mut p.which
+            {
+                way.find(&made.board);
+                // That was giving up, unless it was solved before.
+                p.result.get_or_insert_default();
+            }
         }
         VerdictButton::Board => {
             pending.0 = None;
@@ -605,10 +711,13 @@ pub fn press_verdict(
 #[derive(Resource, Default)]
 pub struct PuzzlesOpen(pub bool);
 
-/// Which of the [`KINDS`] the list shows; none picked yet, the one the next
-/// puzzle to solve is of.
+/// Which of the [`KINDS`] the list shows, or [`MADE`]; none picked yet, the one the
+/// next puzzle to solve is of.
 #[derive(Resource, Default)]
 pub struct ShownKind(Option<usize>);
+
+/// Beside the [`KINDS`]: those that the computer makes ([`endless`]).
+const MADE: usize = KINDS.len();
 
 #[derive(Component)]
 pub struct OpenPuzzlesButton;
@@ -620,7 +729,7 @@ pub struct PuzzlesPanelRoot;
 #[derive(Component)]
 pub struct PuzzleRow(pub usize);
 
-/// A button for one of the [`KINDS`].
+/// A button for one of the [`KINDS`], or for [`MADE`].
 #[derive(Component)]
 pub struct KindRow(usize);
 
@@ -641,12 +750,13 @@ pub fn handle_puzzles_panel(
     closes: Query<&Interaction, (Changed<Interaction>, With<PuzzlesCloseButton>)>,
     kinds: Query<(&Interaction, &KindRow), Changed<Interaction>>,
     rows: Query<(&Interaction, &PuzzleRow), Changed<Interaction>>,
+    focus: Res<ui::FieldFocus>,
 ) {
     if buttons.iter().any(|i| *i == Interaction::Pressed) {
         open.0 = !open.0;
         shown.0 = None;
     }
-    if open.0 && (keyboard.just_pressed(KeyCode::Escape) || closes.iter().any(|i| *i == Interaction::Pressed)) {
+    if open.0 && (keyboard.just_pressed(KeyCode::Escape) && !focus.has_keys() || closes.iter().any(|i| *i == Interaction::Pressed)) {
         open.0 = false;
     }
     if let Some((_, kind)) = kinds.iter().find(|(i, _)| **i == Interaction::Pressed) {
@@ -668,12 +778,13 @@ pub fn sync_puzzles_panel(
     open: Res<PuzzlesOpen>,
     shown: Res<ShownKind>,
     solved: Res<Solved>,
+    shelf: Res<endless::Shelf>,
     ui_fonts: Res<UiFonts>,
     existing: Query<Entity, With<PuzzlesPanelRoot>>,
 ) {
     // The list is there still, to come back to from a puzzle.
     let missing = open.0 && existing.is_empty();
-    if !open.is_changed() && !shown.is_changed() && !missing {
+    if !open.is_changed() && !shown.is_changed() && !shelf.is_changed() && !missing {
         return;
     }
     for e in &existing {
@@ -717,19 +828,25 @@ pub fn sync_puzzles_panel(
                 outer.spawn(top).with_children(|r| {
                     r.spawn(Node { flex_shrink: 1.0, ..column(4.0) }).with_children(|c| {
                         c.spawn(ui::heading(f, "Puzzles", 20.0));
-                        c.spawn(note(f, "Boards where the bots once went wrong. Find the right play for this turn."));
+                        let about = match shown {
+                            MADE => "Win at once: as many boards as you like.",
+                            _ => "Boards where the bots once went wrong. Find the right play for this turn.",
+                        };
+                        c.spawn(note(f, about));
                     });
                     r.spawn(Node { flex_shrink: 0.0, ..ui::row(8.0) }).with_children(|r| {
                         #[cfg(not(target_arch = "wasm32"))]
                         button(r, f, "Your Mistakes", Look::Plain, crate::mistakes::MistakesButton);
                         button(r, f, "Set Up a Board", Look::Plain, crate::boards::BoardButton);
-                        if let Some(next) = next {
+                        if let Some(next) = next.filter(|_| shown != MADE) {
                             let label = if count == 0 { "Start" } else { "Next Puzzle" };
                             button(r, f, label, Look::Primary, PuzzleRow(next));
                         }
                     });
                 });
-                outer.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|c| {
+                // The computer's have no last one.
+                let solved_line = Node { flex_shrink: 0.0, display: if shown == MADE { Display::None } else { Display::Flex }, ..column(6.0) };
+                outer.spawn(solved_line).with_children(|c| {
                     let says = match next {
                         None => format!("You have solved all {}.", items.len()),
                         Some(_) => format!("{count} of {} solved", items.len()),
@@ -746,12 +863,18 @@ pub fn sync_puzzles_panel(
                 };
                 outer.spawn(lists).with_children(|lists| {
                     lists.spawn(Node { width: Val::Px(210.0), flex_shrink: 0.0, ..column(6.0) }).with_children(|c| {
+                        pick(c, f, "Win this turn", Some(&endless::about(&solved)), KindRow(MADE)).insert(Pick(shown == MADE));
                         for (k, (name, _)) in KINDS.iter().enumerate() {
                             let (done, all) = (solved.among(of(k)), of(k).count());
                             let about = if done == all { format!("All {all} ✓") } else { format!("{done} of {all}") };
                             pick(c, f, name, Some(&about), KindRow(k)).insert(Pick(k == shown));
                         }
                     });
+                    if shown == MADE {
+                        let page = Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_height: Val::ZERO, ..column(10.0) };
+                        lists.spawn(page).with_children(|page| endless::page(page, f, &shelf, &solved));
+                        return;
+                    }
                     let list = Node {
                         flex_grow: 1.0,
                         flex_basis: Val::Px(0.0),
@@ -916,6 +1039,7 @@ mod tests {
             app.insert_resource(UiFonts::default())
                 .init_resource::<LatestServerEvents>()
                 .init_resource::<Solved>()
+                .init_resource::<endless::Shelf>()
                 .add_systems(Update, (track_puzzle, sync_puzzle_banner).chain());
             let (run, mut state) = ActivePuzzle::new(&items[at]);
             let turns = run.horizon + 1;
@@ -946,6 +1070,40 @@ mod tests {
         }
     }
 
+    /// One of the computer's: solved, it offers the next; asked for, it tells how it is
+    /// won, and then it doesn't count.
+    #[test]
+    fn a_board_of_the_computers_is_judged() {
+        use crabomination::server::endless::Level;
+        let board = crabomination::server::endless::from_list(Level::Easy, 1).unwrap();
+        let made = std::sync::Arc::new(endless::Made { level: Level::Easy, number: 1, board });
+        let mut state = made.board.deal().unwrap();
+        let mut run = ActivePuzzle::endless(made, &state);
+        let solved = Solved(BTreeSet::from(["Easy 2".to_string()]));
+        let before = says(&run, &solved, None);
+        assert_eq!((before.line.as_str(), &before.ways[..]), ("Easy 1: win this turn.", &[(VerdictButton::Way, "Show a Way")][..]));
+        state.concede(1);
+        run.result = Some(run.missed(&crabomination::server::view::project(&state, 0)));
+        let after = says(&run, &solved, None);
+        assert_eq!((after.line.as_str(), &after.ways[0].0), ("Easy 1 solved.", &VerdictButton::Endless(Level::Easy, 3)));
+        let phase = run.phase(false);
+        run.result = Some(vec!["win this turn".into()]);
+        assert_eq!(says(&run, &solved, None).ways[0].0, VerdictButton::Again);
+
+        let Which::Endless(made, way) = &mut run.which else { unreachable!() };
+        way.find(&made.board.clone());
+        let began = std::time::Instant::now();
+        while way.steps().is_none() {
+            assert!(began.elapsed().as_secs() < 60, "it takes too long");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(run.phase(false) != phase && run.phase(true) != run.phase(false));
+        let told = says(&run, &solved, Some("Easy 301".into()));
+        assert_eq!(told.line, "Easy 1: a way to win.");
+        assert!(told.steps.len() >= 2 && told.under.starts_with("Making Easy 301"), "{:?}", told.steps);
+        assert!(told.ways.iter().all(|(way, _)| *way != VerdictButton::Way));
+    }
+
     /// A board is won in time or it isn't, and to survive is to be there after it.
     #[test]
     fn a_board_is_judged_by_its_goal() {
@@ -963,7 +1121,7 @@ mod tests {
             for out in [None, Some(0), Some(1)] {
                 let (run, mut state) = read(goal);
                 let run = run.unwrap();
-                assert_eq!(says(&run, &Solved::default()).line, asks);
+                assert_eq!(says(&run, &Solved::default(), None).line, asks);
                 if let Some(out) = out {
                     state.concede(out);
                 }

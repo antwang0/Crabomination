@@ -284,7 +284,7 @@ fn way_to(from: Rect, to: Vec2, rect: &Rect) -> Option<f32> {
 /// between those. Everything else there goes by the arrow keys.
 fn has_buttons(surface: EscSurface) -> bool {
     use EscSurface as S;
-    matches!(surface, S::PauseMenu | S::ShortcutHelp | S::GraveyardBrowser | S::ExileBrowser | S::UndoHistory | S::Deals)
+    matches!(surface, S::PauseMenu | S::ShortcutHelp | S::GraveyardBrowser | S::ExileBrowser | S::UndoHistory | S::Repeat | S::Deals)
 }
 
 /// Bevy system, before anything reads the window's messages: what the

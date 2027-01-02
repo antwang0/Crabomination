@@ -39,6 +39,9 @@ pub(crate) enum Bots {
     Local { fra: bool, limited: bool, strength: BotStrength },
     /// A lesson's.
     Practice(crate::lesson::Kind),
+    /// One who blocks so that the puzzle isn't solved, if that can be
+    /// (`crabomination::server::endless`).
+    Blocker,
 }
 
 impl LocalMatch {
@@ -87,6 +90,7 @@ impl Bots {
             Bots::Local { fra, limited, strength } => local_bot(seats, fra, limited, strength),
             #[cfg(not(target_arch = "wasm32"))]
             Bots::Practice(kind) => Box::new(PracticeBot::at_a_pace(kind)),
+            Bots::Blocker => Box::new(crabomination::server::endless::Defender::default()),
             // The worker sees to the pace, which can't sleep.
             #[cfg(target_arch = "wasm32")]
             Bots::Practice(kind) => Box::new(PracticeBot::new(kind, std::time::Duration::ZERO)),

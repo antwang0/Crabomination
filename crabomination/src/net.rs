@@ -99,7 +99,9 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// something goes on: not while someone at the
 /// table has an older client, which couldn't agree to it. Likewise for a game
 /// that moves to another player's computer when its host leaves ([`HandOver`]). The
-/// moves a player has beside each other ([`ClientMsg::CompareOptions`]).
+/// moves a player has beside each other ([`ClientMsg::CompareOptions`]), and what a bot
+/// weighed ([`ClientMsg::AskWhy`]). A loop is played once and then said how often
+/// ([`ClientMsg::RepeatLoop`]): not with someone at the table who can't be asked.
 pub const PROTOCOL: u32 = 13;
 
 /// The oldest protocol this build can still play with. Raise it to
@@ -283,6 +285,13 @@ pub enum ClientMsg {
     /// "What could I do?" — the best moves the seat has, answered with
     /// [`ServerMsg::Options`], under the same terms as a hint.
     CompareOptions,
+    /// "Why did it do that?" — about a bot's move ([`ServerMsg::BotMove`]), answered with
+    /// [`ServerMsg::Why`], under the same terms as a hint.
+    AskWhy { id: u64 },
+    /// Play the loop the seat has just been round as often again ([`LoopNews::Offer`]).
+    /// The other people at the table are asked first, as they are for a take-back, and
+    /// answer with [`ClientMsg::RespondUndo`]. While it goes on, `0` ends it.
+    RepeatLoop { times: u32 },
     /// In-match chat: relayed to every seat and spectator as
     /// [`ServerMsg::Chat`] stamped with the sender's seat + display name.
     /// The server sanitizes (trims, strips control characters, clamps
@@ -1230,6 +1239,57 @@ pub enum ServerMsg {
     /// first. They come a few times over as more is known, the last with `done`; none
     /// of them, and why in `note`, when there is nothing to compare.
     Options { options: Vec<OptionView>, done: bool, note: String },
+    /// What comes next in the stream is a bot's move, which can be asked about by this
+    /// number ([`ClientMsg::AskWhy`]). Some come to nothing that is seen: not to attack.
+    BotMove { id: u64, seat: usize },
+    /// The answer to [`ClientMsg::AskWhy`]. It may come a few times over, as more is
+    /// known.
+    Why(WhyView),
+    /// About a loop that could be repeated, or is ([`ClientMsg::RepeatLoop`]).
+    Loop(LoopNews),
+}
+
+/// Why a bot did what it did ([`ServerMsg::Why`]).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct WhyView {
+    pub id: u64,
+    pub seat: usize,
+    pub turn: u32,
+    /// "cast Shock on you": what "Why did Bob ..." goes on with.
+    pub did: String,
+    /// What it could do, the best first. [`OptionView::hint`] is the one it did. Empty
+    /// while nothing is known, or if there was nothing else.
+    pub options: Vec<OptionView>,
+    /// How that is known, or why there is nothing.
+    pub note: String,
+    pub done: bool,
+    /// The moves before and after this one that can be asked about.
+    pub earlier: Option<u64>,
+    pub later: Option<u64>,
+}
+
+/// A loop that somebody has just been round.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoopView {
+    /// What is done in a round of it: "activate Kiki-Jiki on Pestermite".
+    pub plays: Vec<String>,
+    /// What comes of a round: "1 more Pestermite", "Bob loses 1 life".
+    pub each: Vec<String>,
+    /// As often it can be repeated at once.
+    pub most: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LoopNews {
+    /// What the recipient could repeat now, if anything.
+    Offer(Option<LoopView>),
+    /// `by` wants to repeat this, and the match waits for the seats in `waiting` to allow
+    /// it.
+    Asked { by: usize, times: u32, what: LoopView, seconds: u32, waiting: Vec<usize> },
+    /// It goes on.
+    Going { by: usize, done: u32, times: u32 },
+    /// It is over, or wasn't allowed: what there is to say about it.
+    Over { by: usize, said: String },
 }
 
 /// One of the moves a player has ([`ServerMsg::Options`]).
@@ -1267,7 +1327,13 @@ impl ServerMsg {
             | ServerMsg::Deals { .. }
             | ServerMsg::Around { .. }
             | ServerMsg::Invited { .. } => 12,
-            ServerMsg::AsideAsked { .. } | ServerMsg::PutAside { .. } | ServerMsg::HandOver { .. } | ServerMsg::Options { .. } => 13,
+            ServerMsg::AsideAsked { .. }
+            | ServerMsg::PutAside { .. }
+            | ServerMsg::HandOver { .. }
+            | ServerMsg::Options { .. }
+            | ServerMsg::BotMove { .. }
+            | ServerMsg::Why(_)
+            | ServerMsg::Loop(_) => 13,
             _ => 0,
         }
     }

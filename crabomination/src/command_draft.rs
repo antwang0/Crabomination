@@ -366,7 +366,8 @@ mod tests {
             let deck = build_for(&all, &who);
             let mut led = names(&deck.commanders);
             let mut asked = names(&who);
-            (led.sort_unstable(), asked.sort_unstable());
+            led.sort_unstable();
+            asked.sort_unstable();
             assert_eq!(led, asked);
             assert_eq!(names(&deck.main).contains(&"Shock"), asked.contains(&"Krenko, Mob Boss"));
             assert!(!names(&deck.main).contains(&"Grizzly Bears"));

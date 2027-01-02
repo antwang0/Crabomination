@@ -13,7 +13,7 @@ use super::screen::{OPAQUE, spacer};
 use super::{Act, Bench, Over, Supply};
 use crate::menu::MatchFormat;
 use crate::theme::{self, UiFonts};
-use crate::ui_kit::{Look, all_of, body, button, card, column, count, note, panel, pick, row, text, with_node};
+use crate::ui_kit::{Look, body, button, card, column, count, note, panel, pick, row, text, with_node};
 
 /// How wide a card is in the list, and where a combo is explained.
 const CARD_W: f32 = 62.0;
@@ -341,7 +341,7 @@ mod asked {
                 None => whereabouts.push((place, vec![&piece.card.name])),
             }
         }
-        let mut needs: Vec<String> = whereabouts.iter().map(|(place, names)| format!("{} {place}.", all_of(names))).collect();
+        let mut needs: Vec<String> = whereabouts.iter().map(|(place, names)| format!("{} {place}.", crate::ui_kit::all_of(names))).collect();
         for more in [&page.easy_prerequisites, &page.notable_prerequisites].into_iter().flatten() {
             needs.extend(lines(more));
         }

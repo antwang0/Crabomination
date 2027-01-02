@@ -249,6 +249,10 @@ impl Bot for InCharacter {
         self.bot.push_seat_flags(player);
     }
 
+    fn plays_to_win(&self) -> bool {
+        self.bot.plays_to_win()
+    }
+
     fn rewound(&mut self) {
         // What is undone didn't hurt.
         (self.seen, self.angry) = (None, false);

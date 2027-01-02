@@ -151,6 +151,18 @@ use systems::decision_ui::{spawn_decision_ui, drag_order_cards, handle_order_mov
 #[derive(Component)]
 struct GroundPlane;
 
+/// What something that went wrong does to the game. Something asked of a
+/// panel that is gone already is a slip of ours that nobody at the table has
+/// to lose a game to: it is written down. Our own builds stop at it.
+fn went_wrong(error: BevyError, at: bevy::ecs::error::ErrorContext) {
+    use bevy::ecs::error::{ErrorContext, error as write_down, match_severity};
+    if !cfg!(debug_assertions) && matches!(at, ErrorContext::Command { .. }) {
+        write_down(error, at);
+    } else {
+        match_severity(error, at);
+    }
+}
+
 /// Marks the primary 3D camera so quality changes can update its SMAA setting.
 #[derive(Component)]
 pub struct MainCamera;
@@ -327,6 +339,7 @@ fn main() {
     let mut default_reader_factory = AssetSource::get_default_reader(asset_dir_str);
 
     App::new()
+        .set_error_handler(went_wrong)
         .register_asset_source(
             AssetSourceId::Default,
             AssetSourceBuilder::new(move || {
@@ -1220,11 +1233,21 @@ fn main() {
         .init_resource::<systems::puzzles::PickedPuzzle>()
         .init_resource::<systems::puzzles::ShownKind>()
         .init_resource::<systems::puzzles::Solved>()
+        .init_resource::<systems::puzzles::endless::Shelf>()
         .add_systems(
             Update,
-            (systems::puzzles::handle_puzzles_panel, systems::puzzles::sync_puzzles_panel)
+            (
+                systems::puzzles::handle_puzzles_panel,
+                systems::puzzles::endless::handle,
+                systems::puzzles::sync_puzzles_panel,
+                systems::puzzles::endless::say_making,
+            )
                 .chain()
                 .run_if(in_state(AppState::Menu)),
+        )
+        .add_systems(
+            Update,
+            systems::puzzles::endless::stock.run_if(|now: Res<State<AppState>>| matches!(now.get(), AppState::Menu | AppState::InGame)),
         )
         .add_systems(OnExit(AppState::Menu), systems::puzzles::close_puzzles_panel)
         .add_systems(
@@ -1267,7 +1290,15 @@ fn main() {
                 systems::hint_button::request_hint,
                 systems::hint_button::sync_hint_banner,
                 systems::compare::sync_moves,
+                systems::why::ask_why,
+                systems::why::sync_why,
             )
+                .chain()
+                .run_if(in_state(AppState::InGame)),
+        )
+        .add_systems(
+            Update,
+            (systems::loops::press, systems::loops::show_button, systems::loops::sync_panel, systems::loops::sync_going)
                 .chain()
                 .run_if(in_state(AppState::InGame)),
         )

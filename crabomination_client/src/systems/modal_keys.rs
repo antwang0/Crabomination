@@ -98,6 +98,7 @@ pub type MenuRoots = Or<(
     With<crate::systems::game_ui::AbilityMenu>,
     With<crate::systems::game_ui::hand_menu::HandMenu>,
     With<crate::systems::puzzles::PuzzleVerdict>,
+    With<crate::systems::loops::RepeatPanel>,
 )>;
 
 /// Whether a keyboard-walkable modal is up — `kb_cursor` yields then.

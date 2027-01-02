@@ -928,6 +928,8 @@ Each a small targeted feature; sweep batch by batch.
   (`crabomination::command_draft`), against bots or at an online table.
 - ✅ **Combos of a deck** — whole ones and those a card away, from Commander Spellbook (`crabomination::combos`).
 - ✅ **The Climb** — a deck of 24, nine opponents, a reward after each win, over with the first loss (`crabomination::climb`).
+- ✅ **Endless puzzles** — boards to win this turn, made and checked by the computer (`server::endless`).
+- ✅ **Repeat a loop** — play it once, say how often (`server::loops`); **why a bot did it** — what else it weighed (`server::why`).
 - ✅ **Famous decks** — 32 World Championship decks, 1997 to 2004 (`crabomination::famous_decks`), against each other or one
   against all eight champions (client `champions.rs`).
 - ✅ **Which art a card has** — any of its printings', from the deck builder

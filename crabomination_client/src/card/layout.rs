@@ -12,7 +12,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use bevy::prelude::*;
 use crabomination::card::CardId;
 
-use super::components::{CARD_HEIGHT, CARD_THICKNESS, CARD_WIDTH};
+use super::components::{CARD_HEIGHT, CARD_THICKNESS, CARD_WIDTH, pile_step};
 
 // ── Hand layout constants ────────────────────────────────────────────────────
 
@@ -148,14 +148,15 @@ pub const TOKEN_PILE_STEPS: usize = 3;
 /// The offset of the `index`th of a stack's `size` cards from its slot: each
 /// card a step to the right and down over the one before, whose name shows
 /// above it, and a card's thickness up, so a stack stands as tall as its
-/// cards. A seat across the table (`far`) has its last card in the slot and
+/// cards, up to the tallest a pile is ([`pile_step`]): 370 tokens stood like a
+/// tower before the other side of the table. A seat across the table (`far`) has its last card in the slot and
 /// the ones under it a step up and left each: its stacks run out to its own
 /// edge too, not into its creatures. A token pile (`token`) fans only
 /// [`TOKEN_PILE_STEPS`] steps and piles up from there.
 pub fn stack_stagger(index: usize, size: usize, token: bool, far: bool) -> Vec3 {
     let steps = |n: usize| if token { n.min(TOKEN_PILE_STEPS) } else { n } as f32;
     let fanned = if far { -steps(size.saturating_sub(index + 1)) } else { steps(index) };
-    Vec3::new(fanned * LAND_STACK_OFFSET_X, index as f32 * CARD_THICKNESS * 1.5, fanned * LAND_STACK_OFFSET_Z)
+    Vec3::new(fanned * LAND_STACK_OFFSET_X, index as f32 * pile_step(size), fanned * LAND_STACK_OFFSET_Z)
 }
 
 /// X spread per opponent slot when there are multiple opponents.
@@ -1512,6 +1513,14 @@ mod tests {
         assert_eq!(token.x, near(4, true).x);
         // ...and still stand in order, the top card highest.
         assert!(token.y > near(8, true).y && token.y == land.y);
+    }
+
+    /// A combo's thousand copies stand no taller than a library.
+    #[test]
+    fn a_pile_of_very_many_stays_low() {
+        let top = |size: usize| stack_stagger(size - 1, size, true, false).y;
+        assert!(top(20) > top(10) && top(1_000) <= super::super::components::MAX_PILE_HEIGHT, "{}", top(1_000));
+        assert!(stack_stagger(500, 1_000, true, false).y < stack_stagger(501, 1_000, true, false).y);
     }
 
     /// Across the table a stack runs the other way, out to that seat's edge,

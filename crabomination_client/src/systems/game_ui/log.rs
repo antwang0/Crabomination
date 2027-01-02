@@ -535,13 +535,17 @@ pub fn draw_log(
             node,
             LogRow(entry.seq()),
         ));
-        match &entry.card {
-            Some(card) => {
-                row.insert((Button, card.clone()));
-            }
-            None => {
-                row.insert(Pickable::IGNORE);
-            }
+        if let Some(card) = &entry.card {
+            row.insert(card.clone());
+        }
+        if let Some(why) = entry.why {
+            row.insert(crate::systems::why::AsksWhy(why));
+            row.with_child((TextSpan::new("  Why?"), ui_fonts.tf(12.0), TextColor(theme::ACCENT_GOLD)));
+        }
+        if entry.card.is_some() || entry.why.is_some() {
+            row.insert(Button);
+        } else {
+            row.insert(Pickable::IGNORE);
         }
         if newest.is_none_or(|n| entry.seq() > n) { &mut fresh } else { &mut old }.push(row.id());
     }

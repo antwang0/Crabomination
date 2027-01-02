@@ -231,7 +231,7 @@ pub(crate) fn play() {
     };
     let pace = match bots {
         Bots::Practice(_) => crate::lesson::table::PAUSE,
-        Bots::Local { .. } => Duration::ZERO,
+        Bots::Local { .. } | Bots::Blocker => Duration::ZERO,
     };
     let ahead = players.is_empty().then_some(AHEAD);
     let mut new = Table { game: Some(game), lines, ahead, held: false, pace, timer: None, moves: false, wake };

@@ -139,7 +139,7 @@ pub fn sync_moves(
                 .with_child((key_text(Action::Hint, "Close ({})"), fonts.tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
             });
         for (i, one) in moves.options.iter().enumerate() {
-            spawn_move(p, &fonts, &names, i, one, moves.done);
+            spawn_move(p, &fonts, &names, i, one, moves.done, "what Hint says");
         }
         let foot = match (moves.options.is_empty(), moves.done) {
             (true, true) if moves.note.is_empty() => "There is nothing to compare".to_string(),
@@ -156,7 +156,17 @@ pub fn sync_moves(
     });
 }
 
-fn spawn_move(p: &mut ChildSpawnerCommands, fonts: &UiFonts, names: &CardNames, i: usize, one: &OptionView, done: bool) {
+/// A move among others, the `i`th best of them. `hint`: what is said of the one that is
+/// [`OptionView::hint`].
+pub(crate) fn spawn_move(
+    p: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    names: &CardNames,
+    i: usize,
+    one: &OptionView,
+    done: bool,
+    hint: &str,
+) {
     let word = |text: String, size: f32, color: Color| (Text::new(text), fonts.tf(size), TextColor(color), Pickable::IGNORE);
     let bg = theme::BUTTON_NEUTRAL_BG;
     let mut row = p.spawn((
@@ -192,7 +202,7 @@ fn spawn_move(p: &mut ChildSpawnerCommands, fonts: &UiFonts, names: &CardNames, 
                     Pickable::IGNORE,
                 ));
             });
-        let about = [(one.hint, "what Hint says"), (done && one.close && i > 0, "as good as the first")];
+        let about = [(one.hint, hint), (done && one.close && i > 0, "as good as the first")];
         let about: Vec<&str> = about.into_iter().filter_map(|(is, said)| is.then_some(said)).collect();
         row.spawn((Node { align_items: AlignItems::Center, column_gap: Val::Px(8.0), ..default() }, Pickable::IGNORE)).with_children(|line| {
             let bar = Node { height: Val::Px(5.0), flex_grow: 1.0, border_radius: BorderRadius::all(Val::Px(2.0)), ..default() };

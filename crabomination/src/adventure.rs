@@ -1145,9 +1145,9 @@ mod tests {
         // Anywhere, in any order: it goes on where the last match was.
         journey.played((7, 3), true);
         assert_eq!((journey.next(), journey.packs.len()), ((7, 0), 7));
-        for road in 0..ROADS.len() {
+        for (road, its) in ROADS.iter().enumerate() {
             assert!(!journey.is_over(road));
-            for place in ROADS[road].places.clone() {
+            for place in its.places.clone() {
                 assert_eq!(road_of(place), road);
                 (0..4).for_each(|at| journey.played((place, at), true));
             }
