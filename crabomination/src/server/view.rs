@@ -750,7 +750,9 @@ fn project_player(
         .iter()
         .any(|s| s.target == PreventionTarget::Player(player_seat));
     let prevention = summarize_prevention(state, PreventionTarget::Player(player_seat));
-    let damage_fully_prevented = state.all_damage_to_player_prevented(player_seat);
+    // Energy Field's is from everyone else's sources: what the badge is for.
+    let damage_fully_prevented =
+        state.all_damage_to_player_prevented(player_seat) || state.others_damage_to_player_prevented(player_seat);
     // CR 614.9 — Palisade Giant / Turn the Tables: where this seat's incoming
     // damage lands instead.
     let damage_redirect_to = state

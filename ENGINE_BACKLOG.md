@@ -225,7 +225,10 @@ traced to a card in the catalog, checked against the code, fixed and tested.
 - Open, traced and not fixed: Zidane stolen with others makes one Treasure, and one for a
   teammate's taking (`LostControl`); a delayed trigger with a captured target is stacked before the APNAP sort (Flickerwisp); a suspect under an earlier strip keeps no menace (CR 613.7); Sheltering Prayers and Stature read printed lands and power;
   Sunglasses of Urza on hybrid pips; Hojo on reinforce; `decision_menu`'s `perms` lists no order when a source repeats, and its attacks name one opponent (bot-moving, needs the gate).
-- **Gates:** GATES_HERE
+- **Gates:** card programs and `core_rules` 37,093 / 0 strict, audit gates and goldens in them; the client 616 / 0 and clippy `-D warnings`; release-fast typecheck clean. `suite.sh engine` 1,816 / 2, both this run's (a saved flag
+  turned into a count, so an older build's games didn't load: `count_or_flag`; Energy Field's badge), fixed after. Pods with debug assertions and strict answers, seeds 38200-38299, 3-6 seats, four games a seed, plain, `teams`, `2hg`,
+  `planechase`, `vanguard`, `alternating`, `emperor`, half salted, a third with a person, half conceding: 400 games, 0 panics, all decided. Not run: `--bench`, the running client on a screen, clippy outside the client.
+  ⚠ Run `suite.sh engine` before the push: it is the only one that reads an old record.
 
 ## LANDED 2027-01-01 (`modern_decks` two-hundred-sixty-sixth, `01WRuXc4pD` routine) — what a teammate is, and whom a headless seat aims a player's spell at
 

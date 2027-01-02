@@ -20085,7 +20085,7 @@ impl GameState {
     }
 
     /// Energy Field — "prevent all damage that would be dealt to you by sources you don't control".
-    fn others_damage_to_player_prevented(&self, player: usize) -> bool {
+    pub(crate) fn others_damage_to_player_prevented(&self, player: usize) -> bool {
         use crate::effect::StaticEffect as S;
         !self.prevention_off()
             && self.battlefield.has_damage_shield(card_can_shield_damage)

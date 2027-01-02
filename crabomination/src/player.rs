@@ -542,6 +542,20 @@ pub struct PlayerCold {
 
 impl crate::cow::CowRelease for PlayerCold {}
 
+/// A count a build before 2027-01-02 saved as yes or no: its games still load.
+fn count_or_flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Saved {
+        Count(u8),
+        Flag(bool),
+    }
+    Ok(match serde::Deserialize::deserialize(d)? {
+        Saved::Count(n) => n,
+        Saved::Flag(yes) => yes.into(),
+    })
+}
+
 /// A seat's mutable state. Reached only through [`Player`], which owns it
 /// behind an `Arc` — see that type for why.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1072,7 +1086,7 @@ pub struct PlayerData {
     pub attacked_by_assassins_of: u64,
     /// CR 614.5 — "sources you control deal double damage this turn" (Quest
     /// for Pure Flame). Read in `scale_damage_to`, reset at the turn boundary.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "count_or_flag")]
     pub double_your_source_damage_this_turn: u8,
     /// The Flame of Keld's chapter III — this player's red sources deal this
     /// much extra damage to any permanent or player this turn (CR 614.1a).
@@ -1080,11 +1094,11 @@ pub struct PlayerData {
     pub red_source_damage_bonus_this_turn: u32,
     /// Isengard Unleashed — this player's sources deal triple damage to their
     /// opponents and opponents' permanents this turn. Cleared at cleanup.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "count_or_flag")]
     pub triple_your_source_damage_to_opponents_this_turn: u8,
     /// Goblin Goliath — this player's sources deal double damage to their
     /// opponents (players only) this turn. Cleared at cleanup.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "count_or_flag")]
     pub double_your_source_damage_to_opponents_this_turn: u8,
     /// Hallowed Moonlight — until end of turn a creature that wasn't cast is
     /// exiled instead of entering, for every player. Cleared at cleanup.
