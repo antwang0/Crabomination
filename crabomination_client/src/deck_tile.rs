@@ -16,7 +16,7 @@ use crate::mana_text::ManaText;
 use crate::scryfall::{CardArtDir, card_front_asset_path};
 use crate::theme::{self, HoverTint, RADIUS_BUTTON, UiFonts};
 use crate::ui_button::Button;
-use crate::ui_kit::{column, note, row, text};
+use crate::ui_kit::{column, row, text};
 
 /// What stands for a deck.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -257,7 +257,9 @@ pub(crate) fn deck_tile<'a>(
                 let symbols = ManaText::new(face.symbols(), 12.0, theme::text_body());
                 r.spawn((Node { flex_shrink: 0.0, ..default() }, symbols, Pickable::IGNORE));
             }
-            r.spawn((note(f, detail), TextLayout::no_wrap()));
+            // The longest names have to fit beside the colors on a narrow one.
+            let size = if width < 150.0 { 11.0 } else { 12.0 };
+            r.spawn((text(f, detail, size, theme::text_secondary()), TextLayout::no_wrap()));
         });
     });
     tile
