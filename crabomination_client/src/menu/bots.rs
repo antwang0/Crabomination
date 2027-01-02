@@ -230,7 +230,7 @@ fn pilot(fra: bool, fra_net: bool, limited: bool) -> crabomination::server::Mcts
     // (`CRAB_BOT_EVID=0` turns that off; the table-net `CRAB_HONEST` redeal,
     // when on, keeps its place).
     let evid = std::env::var_os("CRAB_BOT_EVID").is_none_or(|v| v != "0") && !(limited && HONEST.load(std::sync::atomic::Ordering::Relaxed));
-    if menu {
+    let cfg = if menu {
         let cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes();
         // 2026-12-23 (ML_NOTES x62): rollouts fill a cast's leftover target
         // slot as the bot does at the table.
@@ -246,13 +246,15 @@ fn pilot(fra: bool, fra_net: bool, limited: bool) -> crabomination::server::Mcts
         // best and the rules' at every decision, by two kinds of player.
         let cfg = if limited { cfg.with_two_bot_check() } else { cfg.with_overrule_check() };
         // 2026-12-25 (ML_NOTES x74b): searched replies and three more fixes,
-        // played in FRA only. 2027-01-02: nor does it put a free Equipment
-        // back on its wearer until the turn never ends.
-        let cfg = if fra { cfg.with_reply_fixes().with_repeat_guard() } else { cfg };
+        // played in FRA only.
+        let cfg = if fra { cfg.with_reply_fixes() } else { cfg };
         if evid { cfg.with_evidence_redeal() } else { cfg }
     } else {
         cfg
-    }
+    };
+    // 2027-01-02: in no format does it put a free Equipment back on its wearer
+    // until the turn never ends.
+    cfg.with_repeat_guard()
 }
 
 /// A [`hint_bot`] for many boards side by side (`crate::mistakes`): it looks half as
@@ -481,6 +483,17 @@ mod tests {
         g.step = crabomination::TurnStep::PreCombatMain;
         g.priority.player_with_priority = 0;
         assert_eq!(hint_bot(&g).next_action(&g, 0), Some(GameAction::PlayLand(land)));
+    }
+
+    /// The pilot has the repeat guard in every format, with the nets and
+    /// without: adding it again changes nothing.
+    #[test]
+    fn no_format_lets_the_pilot_repeat_itself() {
+        for (fra, fra_net, limited) in [(true, true, true), (true, false, true), (false, false, true), (false, false, false)] {
+            let cfg = pilot(fra, fra_net, limited);
+            assert_eq!(format!("{cfg:?}"), format!("{:?}", pilot(fra, fra_net, limited).with_repeat_guard()), "{fra} {limited}");
+            assert_ne!(cfg.weights.play_fixes, 0);
+        }
     }
 
     /// The setting is saved by name, and a config without it reads Hard.

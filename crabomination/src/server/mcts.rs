@@ -1028,9 +1028,10 @@ impl MctsConfig {
 
     /// The search doesn't repeat a move that does nothing, and stops at so
     /// many equips, casts and activations a turn (ladder `-nr`,
-    /// [`play_fixes::REPEATS`](super::bot::play_fixes::REPEATS)). FRA only,
-    /// adopted 2027-01-02 on top of [`Self::with_reply_fixes`]: a bug fix, no
-    /// match played. After [`Self::with_play_fixes`], which sets the mask anew.
+    /// [`play_fixes::REPEATS`](super::bot::play_fixes::REPEATS)). Adopted
+    /// 2027-01-02 for the client's and the lobby's duels, whatever the format:
+    /// a bug fix, no match played. After [`Self::with_play_fixes`], which sets
+    /// the mask anew.
     pub fn with_repeat_guard(self) -> Self {
         let play_fixes = self.weights.play_fixes | super::bot::play_fixes::REPEATS;
         Self { weights: EvalWeights { play_fixes, ..self.weights }, ..self }
@@ -5169,8 +5170,10 @@ mod tests {
             ("-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2", fra.with_small_margin().with_wide_check()),
             // x86's A, the client's FRA sealed pilot since 2026-12-27.
             ("-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16", fra.with_small_margin().with_two_bot_check()),
-            // x87's A, the client's SOS sealed and Cube pilot since 12-28.
+            // x87's A, the client's SOS sealed and Cube pilot since 12-28;
+            // without repeats, as FRA's below, since 2027-01-02.
             ("-pf-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16", sos.with_small_margin().with_two_bot_check()),
+            ("-nr-pf-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16", sos.with_small_margin().with_two_bot_check().with_repeat_guard()),
             // The client's FRA sealed pilot since the two met (2026-12-31).
             (
                 "-pf-rw5-rx-cr2-cr3-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16",

@@ -76,8 +76,9 @@ use super::{
 ///   ([`super::EvalWeights::with_fra_fixes`], round 85, +3.3 / +4.1).
 /// - Reality Fracture cards (`fra`, a Sealed game's) have a leaf net of their
 ///   own (`net_eval::SLOT_FRA`), where it is loaded, and the menu search
-///   has [`MctsConfig::with_reply_fixes`] (ML_NOTES x74b) and
-///   [`MctsConfig::with_repeat_guard`].
+///   has [`MctsConfig::with_reply_fixes`] (ML_NOTES x74b).
+/// - No duel's search repeats a move that does nothing
+///   ([`MctsConfig::with_repeat_guard`], 2027-01-02).
 /// - Cube, Modern, SOS and Sealed duels, when a policy-headed net is loaded into
 ///   the candidate slot (`nets/policy-champion.safetensors` /
 ///   `CRAB_POLICY_NET`), search main phases and combat over the complete
@@ -98,6 +99,13 @@ fn default_bot(seats: usize, fra: bool, format: LobbyFormat, budget: SearchBudge
     if seats > 2 || format == LobbyFormat::Commander {
         return rule_bot(format);
     }
+    let mut cfg = duel_search(fra, format);
+    budget.apply(&mut cfg);
+    Box::new(MctsBot::new(cfg))
+}
+
+/// [`default_bot`]'s search.
+fn duel_search(fra: bool, format: LobbyFormat) -> MctsConfig {
     let weights = super::EvalWeights::net_on_default();
     let mut cfg = MctsConfig { iterations: 256, horizon_turns: 3, weights, ..MctsConfig::default() };
     if fra && super::net_eval::slot_loaded(super::net_eval::SLOT_FRA) {
@@ -121,11 +129,10 @@ fn default_bot(seats: usize, fra: bool, format: LobbyFormat, budget: SearchBudge
         cfg = if limited { cfg.with_two_bot_check() } else { cfg.with_overrule_check() };
         cfg = cfg.with_evidence_redeal();
         if fra {
-            cfg = cfg.with_reply_fixes().with_repeat_guard();
+            cfg = cfg.with_reply_fixes();
         }
     }
-    budget.apply(&mut cfg);
-    Box::new(MctsBot::new(cfg))
+    cfg.with_repeat_guard()
 }
 
 /// The rule-based bot of a `format` table.
@@ -198,6 +205,9 @@ fn bot_for(kind: BotKind, seats: usize, fra: bool, format: LobbyFormat, budget: 
                 weights = weights.with_fra_fixes();
             }
             let mut cfg = MctsConfig { iterations: 256, horizon_turns: 3, weights, ..MctsConfig::default() };
+            if seats <= 2 {
+                cfg = cfg.with_repeat_guard();
+            }
             budget.apply(&mut cfg);
             Box::new(MctsBot::new(cfg))
         }
@@ -4591,6 +4601,18 @@ mod tests {
         assert_eq!(rule_weights(LobbyFormat::Commander), EvalWeights::default().with_fra_fixes());
         for format in [LobbyFormat::Constructed, LobbyFormat::Cube, LobbyFormat::Sos, LobbyFormat::Sealed] {
             assert_eq!(rule_weights(format), EvalWeights::default(), "{format:?}");
+        }
+    }
+
+    /// Every duel's search stops a repeated move (`docs/AI_IMPROVEMENTS.md`
+    /// row 55), with the nets and without.
+    #[test]
+    fn no_duels_search_repeats_itself() {
+        use crate::server::bot::play_fixes::REPEATS;
+        for format in [LobbyFormat::Constructed, LobbyFormat::Cube, LobbyFormat::Sos, LobbyFormat::Sealed] {
+            for fra in [false, true] {
+                assert!(duel_search(fra, format).weights.fixes(REPEATS), "{format:?} {fra}");
+            }
         }
     }
 

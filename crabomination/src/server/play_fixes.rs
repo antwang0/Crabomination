@@ -77,11 +77,12 @@ pub const KEEP_CYCLER: u32 = 1 << 18;
 /// boost waited for a moment that never came.
 pub const TEAM_TRICK: u32 = 1 << 19;
 /// `docs/AI_IMPROVEMENTS.md` row 55: the search doesn't equip a creature with
-/// what it already wears (CR 701.3b: nothing happens), and stops at
-/// [`MAX_EQUIPS`] equips a turn and at the Commander seats' forty casts and
-/// forty activations. It put a free Warrior's Blades back on its wearer more
-/// than 38,000 times in one turn (x69b, seed 7402 deck 5). Ladder `-nr`; FRA's
-/// pilot has it ([`MctsConfig::with_repeat_guard`](super::super::MctsConfig::with_repeat_guard)).
+/// what it already wears (CR 701.3b: nothing happens) unless a trigger of ours
+/// hears it ([`targeting_pays`]), and stops at [`MAX_EQUIPS`] equips a turn and
+/// at the Commander seats' forty casts and forty activations. It put a free
+/// Warrior's Blades back on its wearer more than 38,000 times in one turn
+/// (x69b, seed 7402 deck 5). Ladder `-nr`; the client's and the lobby's duels
+/// have it ([`MctsConfig::with_repeat_guard`](super::super::MctsConfig::with_repeat_guard)).
 pub const REPEATS: u32 = 1 << 20;
 
 pub const NAMES: &[(&str, u32)] = &[
@@ -157,11 +158,34 @@ pub(in crate::server) fn repeats_itself(g: &GameState, seat: usize, a: &GameActi
     match a {
         GameAction::Equip { equipment, target } => {
             g.players[seat].equips_activated_this_turn >= MAX_EQUIPS
-                || g.battlefield_find(*equipment).is_some_and(|e| e.attached_to == Some(*target))
                 || g.keyword_ability_pending(*equipment)
+                || (g.battlefield_find(*equipment).is_some_and(|e| e.attached_to == Some(*target))
+                    && !targeting_pays(g, seat, *equipment, *target))
         }
         _ => past_activation_cap(g, seat, a) || past_cast_cap(g, seat, a),
     }
+}
+
+/// Whether a permanent of `seat`'s triggers when `by`'s ability targets `id`:
+/// valiant not yet spent this turn, Nadu, Cephalid Illusionist. What the
+/// trigger is worth is the search's to say. Printed triggers only.
+fn targeting_pays(g: &GameState, seat: usize, by: CardId, id: CardId) -> bool {
+    use crate::card::EventKind;
+    use crate::game::effects::{EffectContext, EntityRef, events::event_matches_spec};
+    let ev = crate::game::types::GameEvent::BecameTarget { target: id, caster: seat, by: Some(by) };
+    g.battlefield.iter().filter(|c| c.controller == seat).any(|c| {
+        c.definition.triggered_abilities.iter().enumerate().any(|(i, t)| {
+            t.event.kind == EventKind::BecameTarget
+                && !(t.event.once_per_turn && g.triggered_once_per_turn_used.contains(&(c.id, i)))
+                // An equip is an activated ability, and isn't on the stack yet.
+                && event_matches_spec(g, &ev, &crate::effect::EventSpec { by_activated_ability: false, ..t.event.clone() }, c)
+                && t.event.filter.as_ref().is_none_or(|f| {
+                    let mut ctx = EffectContext::for_trigger(c.id, c.controller, None, 0);
+                    ctx.trigger_source = Some(EntityRef::Permanent(id));
+                    g.evaluate_predicate(f, &ctx)
+                })
+        })
+    })
 }
 
 // ── Boosts ─────────────────────────────────────────────────────────────
@@ -756,6 +780,56 @@ mod tests {
         }
         assert_eq!(moved, MAX_EQUIPS);
         assert!(settled(&g, ADOPTED, &on(mine[2])) && !settled(&g, REPEATS, &on(mine[2])), "nor from the rule bot");
+    }
+
+    /// Row 55, for cards outside FRA: an equip onto the wearer stays when a
+    /// trigger of ours hears it, until that is spent or the turn has had its
+    /// [`MAX_EQUIPS`]. Goldspan Dragon hears spells only.
+    #[test]
+    fn a_wearer_is_equipped_again_when_its_trigger_hears_it() {
+        for (wearer, helper, times) in [
+            (catalog::heartfire_hero(), None, 0),
+            (catalog::cephalid_illusionist(), None, MAX_EQUIPS - 1),
+            (catalog::grizzly_bears(), Some(catalog::nadu_winged_wisdom()), MAX_EQUIPS - 1),
+            (catalog::goldspan_dragon(), None, 0),
+            (catalog::grizzly_bears(), None, 0),
+        ] {
+            let name = wearer.name;
+            let (mut g, mine, _) = board(TurnStep::PreCombatMain, &[wearer], &[]);
+            for seat in 0..2 {
+                for _ in 0..30 {
+                    g.add_card_to_library(seat, catalog::forest());
+                }
+            }
+            helper.into_iter().for_each(|h| _ = g.add_card_to_battlefield(0, h));
+            let shuko = g.add_card_to_battlefield(0, catalog::shuko());
+            let on = GameAction::Equip { equipment: shuko, target: mine[0] };
+            let offered = |g: &GameState| {
+                let m = super::super::super::decision_menu::menu(g, 0, &with(REPEATS)).unwrap();
+                let listed = m.moves.contains(&on);
+                assert_eq!(listed, super::super::settle_search_action(g, 0, &on, &with(REPEATS)).is_some(), "{name}");
+                listed
+            };
+            let equip = |g: &mut GameState| {
+                g.perform_action(on.clone()).expect("free");
+                while !g.stack.is_empty() {
+                    g.perform_action(GameAction::PassPriority).expect("it resolves");
+                }
+            };
+            equip(&mut g);
+            let mut again = 0;
+            while offered(&g) {
+                equip(&mut g);
+                again += 1;
+                assert!(again < MAX_EQUIPS, "{name}: for ever");
+            }
+            assert_eq!(again, times, "{name}");
+            if name == "Heartfire Hero" {
+                // Valiant was spent on the first equip; next turn it isn't.
+                g.triggered_once_per_turn_used.clear();
+                assert!(offered(&g), "{name}");
+            }
+        }
     }
 
     /// Row 55: the Commander seats' limits on casts and activations hold for
