@@ -155,11 +155,12 @@ fn choose<'a>(offered: &mut Vec<(f32, &'a Known)>, spells: usize) -> Vec<&'a Kno
 }
 
 /// A deck of `size` cards, `lands` of them lands, that these lead, out of `pool`, in
-/// these `colors`.
+/// these `colors`. What it `has` already goes before the rest.
 pub(crate) fn out_of<R: Rng>(
     pool: &[CardFactory],
     commanders: Vec<CardFactory>,
     colors: ColorSet,
+    has: &[CardFactory],
     (size, lands): (usize, usize),
     rng: &mut R,
 ) -> CommanderList {
@@ -170,7 +171,12 @@ pub(crate) fn out_of<R: Rng>(
         leads.inspect(|at| _ = leaders.swap_remove(*at)).is_none() && known.colors.is_subset_of(colors)
     };
     let fits: Vec<&Known> = known.iter().filter(within).collect();
-    let mut offered: Vec<(f32, &Known)> = fits.iter().filter(|known| !known.land).map(|known| (known.worth, *known)).collect();
+    let mut has: Vec<&str> = has.iter().map(|make| crate::cube::card_def(*make).name).collect();
+    let mut worth = |known: &Known| {
+        let at = has.iter().position(|name| *name == known.name);
+        known.worth + if at.map(|at| has.swap_remove(at)).is_some() { 100.0 } else { 0.0 }
+    };
+    let mut offered: Vec<(f32, &Known)> = fits.iter().filter(|known| !known.land).map(|known| (worth(known), *known)).collect();
     let size = size - commanders.len();
     let picked = choose(&mut offered, size - lands);
     let mut main: Vec<CardFactory> = picked.iter().map(|known| known.make).collect();

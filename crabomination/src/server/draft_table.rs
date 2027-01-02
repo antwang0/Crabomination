@@ -2,7 +2,8 @@
 //! from the same packs at once, in a pod of eight that bots fill up, builds a
 //! deck of their picks, and plays it, as often as the table likes. Or a Sealed
 //! one ([`LobbyFormat::Sealed`]): everyone opens six packs of their own, and it
-//! goes on from there.
+//! goes on from there. Of a Commander draft ([`crate::command_draft`]) the decks have
+//! someone to lead them.
 //!
 //! This is the cards; the seats, who is in them and what they are told are the
 //! lobby's (`server::lobby`).
@@ -19,7 +20,9 @@ use crate::card::CardDefinition;
 use crate::cube::{CardFactory, card_def};
 use crate::deck_helper::finish_deck;
 use crate::turn_draft::{TurnDraft, SavedTurns};
-use crate::draft::{DraftPod, DraftPool, PACK_SIZE, POD_SIZE, PickAction, SavedPod, bot_pick, is_free_land};
+use crate::command_draft;
+use crate::draft::{DraftPod, DraftPool, POD_SIZE, PickAction, SavedPod, bot_pick, is_free_land};
+use crate::format::CommanderKind;
 use crate::fra_mode::SealedSet;
 use crate::net::{DraftView, LobbyFormat, TableSettings};
 use crate::own_cube::OwnCube;
@@ -39,27 +42,31 @@ const LATE_MAIL: Duration = Duration::from_secs(2);
 const LAST_CALL: Duration = Duration::from_secs(60);
 
 /// What a table of `format` drafts from, if it can: its own `cube` rather than
-/// the game's, or the packs of the `set` its settings name.
-fn pool(format: LobbyFormat, cube: Option<&OwnCube>, set: SealedSet) -> Option<DraftPool> {
+/// the game's, or the packs of the set its `settings` name.
+fn pool(format: LobbyFormat, cube: Option<&OwnCube>, settings: TableSettings) -> Option<DraftPool> {
+    let set = settings.set;
     match format {
         LobbyFormat::Cube if cube.is_some() => Some(DraftPool::Own),
         LobbyFormat::Cube => Some(DraftPool::Cube),
         LobbyFormat::Sos => Some(DraftPool::Sos),
         LobbyFormat::Sealed => Some(set.draft_pool()),
+        LobbyFormat::Commander if settings.kind == CommanderKind::Draft => {
+            Some(DraftPool::Command(command_draft::set(set.code())))
+        }
         LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Jumpstart | LobbyFormat::Momir => None,
     }
 }
 
-/// Whether a table of `format` can draft.
+/// Whether a table of `format` can draft, and doesn't have to.
 pub(super) fn drafts(format: LobbyFormat) -> bool {
-    pool(format, None, SealedSet::default()).is_some()
+    pool(format, None, TableSettings::default()).is_some()
 }
 
 /// The cards in the packs of `pool` at a table with these `settings`.
 fn cards(pool: DraftPool, cube: Option<&OwnCube>, settings: TableSettings) -> Vec<CardFactory> {
     let mut cards = cube.map_or_else(|| pool.factories(), |cube| cube.cards.clone());
     // The packs of a set are its own.
-    if settings.no_universes_beyond && !matches!(pool, DraftPool::Set(_)) {
+    if settings.no_universes_beyond && !matches!(pool, DraftPool::Set(_) | DraftPool::Command(_)) {
         cards.retain(|f| !crate::is_universes_beyond(card_def(*f).name));
     }
     cards
@@ -75,7 +82,12 @@ pub(super) enum TableDraft {
 /// A [`TableDraft`] as it is written down.
 #[derive(Serialize, Deserialize)]
 pub(super) enum Saved {
-    Picking { pod: SavedPod, taking: Vec<Option<usize>> },
+    Picking {
+        pod: SavedPod,
+        taking: Vec<Option<usize>>,
+        #[serde(default)]
+        also: Vec<Option<usize>>,
+    },
     /// Its players take turns.
     Turns(SavedTurns),
     /// Nobody has seen these packs, so others will do.
@@ -90,7 +102,9 @@ impl TableDraft {
     pub(super) fn save(&self, now: Instant, kept: bool) -> Option<Saved> {
         Some(match self {
             Self::Picking(draft) => match &draft.cards {
-                Cards::Pod(pod) => Saved::Picking { pod: pod.save(), taking: draft.taking.clone() },
+                Cards::Pod(pod) => {
+                    Saved::Picking { pod: pod.save(), taking: draft.taking.clone(), also: draft.also.clone() }
+                }
                 Cards::Turns(turns) => Saved::Turns(turns.save()),
             },
             Self::Opening(_) => Saved::Opening,
@@ -110,17 +124,22 @@ impl TableDraft {
         now: Instant,
     ) -> Option<Self> {
         Some(match saved {
-            Saved::Picking { pod, taking } => {
-                let pool = pool(format, cube, settings.set)?;
+            Saved::Picking { pod, taking, also } => {
+                let pool = pool(format, cube, settings)?;
                 let pod = DraftPod::restore(pool, cards(pool, cube, settings), pod).filter(|_| taking.len() == seats)?;
-                Self::Picking(Picking::of(Cards::Pod(pod), taking.clone(), now))
+                let mut also = also.clone();
+                also.resize(seats, None);
+                Self::Picking(Picking::of(Cards::Pod(pod), taking.clone(), also, now))
             }
             Saved::Turns(turns) => {
                 let turns = TurnDraft::restore(turns).filter(|draft| draft.picks.len() == seats)?;
-                Self::Picking(Picking::of(Cards::Turns(turns), vec![None; seats], now))
+                Self::Picking(Picking::of(Cards::Turns(turns), vec![None; seats], vec![None; seats], now))
             }
             Saved::Opening => Self::Opening(Opening::new(settings.set, seats)),
-            Saved::Built(built) => Self::Built(Built::restore(built, now).filter(|b| b.decks.len() == seats)?),
+            Saved::Built(built) => {
+                let led = is_led(format, settings);
+                Self::Built(Built::restore(built, led, now).filter(|b| b.decks.len() == seats)?)
+            }
         })
     }
 
@@ -192,7 +211,7 @@ impl Opening {
         let pool = |deck: &Deck| {
             let mut side: Vec<_> = deck.main.iter().chain(&deck.side).cloned().collect();
             side.retain(|card| !is_free_land(card.name));
-            Deck { main: Vec::new(), side }
+            Deck { side, ..Deck::default() }
         };
         Some(Built::new(bots.iter().map(pool).collect(), bots))
     }
@@ -212,6 +231,8 @@ pub(super) struct Picking {
     /// Which card of its pack each of the table's seats takes, or what the one
     /// whose turn it is does.
     taking: Vec<Option<usize>>,
+    /// And which other, where they take two at once.
+    also: Vec<Option<usize>>,
     /// When it got that pack, or the turn.
     since: Instant,
     /// After the last pick.
@@ -228,18 +249,18 @@ impl Picking {
         seats: usize,
         now: Instant,
     ) -> Option<Self> {
-        let pool = pool(format, cube, settings.set)?;
+        let pool = pool(format, cube, settings)?;
         let from = cards(pool, cube, settings);
         let style = settings.style;
         let cards = match style.takes_turns() && style.seats().contains(&seats) {
             true => Cards::Turns(TurnDraft::new(style, seats, pool, &from, &mut rand::rng())),
             false => Cards::Pod(DraftPod::with_pool(pool, from)),
         };
-        Some(Self::of(cards, vec![None; seats], now))
+        Some(Self::of(cards, vec![None; seats], vec![None; seats], now))
     }
 
-    fn of(cards: Cards, taking: Vec<Option<usize>>, now: Instant) -> Self {
-        let mut draft = Self { cards, taking, since: now, decks: None };
+    fn of(cards: Cards, taking: Vec<Option<usize>>, also: Vec<Option<usize>>, now: Instant) -> Self {
+        let mut draft = Self { cards, taking, also, since: now, decks: None };
         let over = match &draft.cards {
             Cards::Pod(pod) => pod.round_over(),
             Cards::Turns(turns) => turns.turn().is_none(),
@@ -250,14 +271,20 @@ impl Picking {
         draft
     }
 
+    /// Whether the decks it is for have someone to lead them.
+    fn is_led(&self) -> bool {
+        matches!(&self.cards, Cards::Pod(pod) if matches!(pod.pool_kind, DraftPool::Command(_)))
+    }
+
     /// There are no more cards to take: on to the decks.
     fn build(&mut self) {
+        let led = self.is_led();
         let picks = |seat| {
             let picks = match &self.cards {
                 Cards::Pod(pod) => pod.picks[self.place(seat)].clone(),
                 Cards::Turns(turns) => turns.picks[seat].clone(),
             };
-            move || suggested(&picks)
+            move || if led { suggested_led(&picks) } else { suggested(&picks) }
         };
         self.decks = Some(Making::of((0..self.taking.len()).map(picks)));
     }
@@ -271,20 +298,25 @@ impl Picking {
     /// Which pick of the draft it is, from 1.
     fn pick(&self) -> u32 {
         match &self.cards {
-            Cards::Pod(pod) => (pod.pack_round - 1) * PACK_SIZE as u32 + pod.pick_in_round,
+            Cards::Pod(pod) => (pod.pack_round - 1) * pod.pool_kind.picks_a_pack() + pod.pick_in_round,
             Cards::Turns(turns) => turns.step(),
         }
     }
 
-    /// `seat` takes the `card`th of its pack for `pick`. Not if that is over.
-    pub(super) fn take(&mut self, seat: usize, pick: u32, card: usize) -> bool {
+    /// `seat` takes the `card`th of its pack for `pick`, and the `also`th where it is
+    /// two at once. Not if that is over.
+    pub(super) fn take(&mut self, seat: usize, pick: u32, card: usize, also: Option<usize>) -> bool {
         let there = pick == self.pick()
             && match &self.cards {
-                Cards::Pod(pod) => card < pod.pack(self.place(seat)).len(),
-                Cards::Turns(turns) => turns.turn() == Some(seat) && turns.can(card),
+                Cards::Pod(pod) => {
+                    let size = pod.pack(self.place(seat)).len();
+                    let two = size > 1 && pod.pool_kind.pack().1 > 1;
+                    card < size && also.is_some() == two && also.is_none_or(|also| also < size && also != card)
+                }
+                Cards::Turns(turns) => also.is_none() && turns.turn() == Some(seat) && turns.can(card),
             };
         if there {
-            self.taking[seat] = Some(card);
+            (self.taking[seat], self.also[seat]) = (Some(card), also);
         }
         there
     }
@@ -311,13 +343,14 @@ impl Picking {
     /// The decks, once it is [over](Self::over) and they are all done.
     pub(super) fn built(&mut self) -> Option<Built> {
         let decks = self.decks.as_mut()?.done()?;
-        Some(Built::new(decks, Vec::new()))
+        Some(Built { led: self.is_led(), ..Built::new(decks, Vec::new()) })
     }
 
-    /// Everyone takes their card, bots for who hasn't said which, and the
+    /// Everyone takes their card, or two, bots for who hasn't said which, and the
     /// packs move on at `now`, until there are none left.
     pub(super) fn pass(&mut self, now: Instant) {
         let taking: Vec<_> = self.taking.iter_mut().map(Option::take).collect();
+        let also: Vec<_> = self.also.iter_mut().map(Option::take).collect();
         let places: Vec<usize> = (0..taking.len()).map(|seat| self.place(seat)).collect();
         self.since = now;
         let pod = match &mut self.cards {
@@ -333,19 +366,26 @@ impl Picking {
                 return;
             }
         };
-        let takes = taking.into_iter().zip(places).filter_map(|(card, place)| {
-            // Not `None`, which the pod would have a bot use its cards'
-            // abilities for.
-            let card = card.or_else(|| bot_pick(pod.pack(place), &pod.picks[place]))?;
-            Some((place, PickAction::Take(card)))
+        let at_once = pod.pool_kind.pack().1;
+        let takes = taking.into_iter().zip(also).zip(places).filter_map(|(cards, place)| {
+            let (pack, picks) = (pod.pack(place), &pod.picks[place]);
+            let action = match cards {
+                (Some(card), Some(also)) => PickAction::TakeTwo(card, also),
+                (Some(card), None) => PickAction::Take(card),
+                // Not `None`, which the pod would have a bot use its cards'
+                // abilities for.
+                (None, _) if at_once == 1 => PickAction::Take(bot_pick(pack, picks)?),
+                (None, _) => command_draft::bot_picks(pack, picks)?,
+            };
+            Some((place, action))
         });
         let takes: Vec<_> = takes.collect();
         let goes_on = pod.advance_all(takes);
-        let last = pod.pack(0).len() == 1;
+        let last = pod.pack(0).len() <= at_once;
         if !goes_on {
             self.build();
         } else if last {
-            // The last card of a pack is nobody's choice.
+            // What is left at the end of a pack is nobody's choice.
             self.pass(now);
         }
     }
@@ -361,6 +401,7 @@ impl Picking {
             pick: self.pick(),
             pack,
             taking: self.taking[seat],
+            also: self.also[seat],
             picks,
             turns,
             waiting,
@@ -376,11 +417,35 @@ fn suggested(cards: &[CardFactory]) -> Deck {
     Deck::new(&built.deck(), &built.sideboard)
 }
 
+/// The same of the picks of a Commander draft.
+fn suggested_led(picks: &[CardFactory]) -> Deck {
+    let pool = command_draft::pool(picks);
+    with_rest(&command_draft::build(&pool), pool)
+}
+
+/// That deck, and for a sideboard what it leaves of the `pool` it was made of.
+fn with_rest(made: &crate::decklist::CommanderList, mut pool: Vec<CardFactory>) -> Deck {
+    for card in made.commanders.iter().chain(&made.main) {
+        if let Some(at) = pool.iter().position(|left| card_def(*left).name == card_def(*card).name) {
+            pool.remove(at);
+        }
+    }
+    pool.retain(|card| !is_free_land(card_def(*card).name));
+    Deck::led(&made.commanders, &made.main, &pool)
+}
+
+/// Whether the decks that a table of `format` drafts have someone to lead them.
+fn is_led(format: LobbyFormat, settings: TableSettings) -> bool {
+    matches!(pool(format, None, settings), Some(DraftPool::Command(_)))
+}
+
 /// The draft is over, or the packs are open, and there is a deck for each of
 /// the table's seats.
 pub(super) struct Built {
     /// In Sealed one has no main deck until its player has built it.
     pub(super) decks: Vec<Deck>,
+    /// Whether they are Commander decks.
+    pub(super) led: bool,
     /// The players who are ready to play theirs.
     pub(super) ready: Vec<bool>,
     /// Sealed: what a bot plays of each seat's pool.
@@ -436,7 +501,8 @@ impl Built {
     fn new(decks: Vec<Deck>, bots: Vec<Deck>) -> Self {
         let seats = decks.len();
         let (ready, begun) = (vec![false; seats], vec![None; seats]);
-        Self { decks, ready, bots, begun, since: None, due: None, paused: None, finishing: None, over: false }
+        let (since, due, paused, finishing) = (None, None, None, None);
+        Self { decks, led: false, ready, bots, begun, since, due, paused, finishing, over: false }
     }
 
     /// The players begin on their decks at `now`, with this much time, if there
@@ -488,7 +554,7 @@ impl Built {
 
     /// `seat` plays this one from now on.
     pub(super) fn submit(&mut self, seat: usize, list: &str) -> Result<(), String> {
-        self.decks[seat] = rebuilt(&self.decks[seat], list)?;
+        self.decks[seat] = rebuilt(&self.decks[seat], list, self.led)?;
         self.begun[seat] = None;
         Ok(())
     }
@@ -498,9 +564,10 @@ impl Built {
     pub(super) fn begin(&mut self, seat: usize, list: &str) -> Result<(), String> {
         if !self.time_is_up() {
             let had = &self.decks[seat];
+            let deck = |deck: &Deck| [names(&deck.commanders), names(&deck.main)];
             self.begun[seat] = match list.trim() {
                 "" => None,
-                list => Some(divided(had, list)?).filter(|new| names(&new.main) != names(&had.main)),
+                list => Some(divided(had, list)?).filter(|new| deck(new) != deck(had)),
             };
         }
         Ok(())
@@ -536,9 +603,9 @@ impl Built {
 
     /// The decks as they were `saved`. `None` if this version of the game
     /// doesn't have all of their cards.
-    fn restore(saved: &SavedDecks, now: Instant) -> Option<Self> {
+    fn restore(saved: &SavedDecks, led: bool, now: Instant) -> Option<Self> {
         let read_all = |lists: &[String]| lists.iter().map(|list| Deck::read(list)).collect::<Option<Vec<_>>>();
-        let mut built = Self::new(read_all(&saved.decks)?, read_all(&saved.bots)?);
+        let mut built = Self { led, ..Self::new(read_all(&saved.decks)?, read_all(&saved.bots)?) };
         for (begun, list) in built.begun.iter_mut().zip(&saved.begun) {
             *begun = list.as_ref().and_then(|list| Deck::read(list));
         }
@@ -566,8 +633,12 @@ impl Built {
         let makes = self.decks.iter().enumerate().map(|(seat, had)| {
             let begun = self.begun[seat].take();
             let had = if had.main.is_empty() { self.bots.get(seat).unwrap_or(had) } else { had };
-            let had = had.clone();
-            move || begun.map_or(had, |begun| finished(&begun))
+            let (had, led) = (had.clone(), self.led);
+            move || match begun {
+                None => had,
+                Some(begun) if led => finished_led(&begun),
+                Some(begun) => finished(&begun),
+            }
         });
         self.finishing = Some(Making::of(makes));
         Limit::Up
@@ -593,17 +664,28 @@ impl Built {
 
 /// `was`, a player's deck and the rest of what they drafted or opened, divided
 /// as in the decklist `text`; or why it can't be, in brief. Basic lands come and
-/// go.
-pub(super) fn rebuilt(was: &Deck, text: &str) -> Result<Deck, String> {
+/// go. `led`: whether it is a Commander deck.
+pub(super) fn rebuilt(was: &Deck, text: &str, led: bool) -> Result<Deck, String> {
     let new = divided(was, text)?;
-    is_playable(&new)?;
+    is_playable(&new, led)?;
     Ok(new)
 }
 
-fn is_playable(deck: &Deck) -> Result<(), String> {
-    use crate::format::{Format, error_summary, validate_deck};
-    let main: Vec<_> = deck.main.iter().map(|card| (**card).clone()).collect();
-    validate_deck(&main, Format::Draft).map_err(|errs| error_summary(&errs, 3))
+fn is_playable(deck: &Deck, led: bool) -> Result<(), String> {
+    use crate::format::{self, Format, error_summary, validate_command_deck, validate_deck};
+    let defs = |cards: &[Arc<CardDefinition>]| cards.iter().map(|card| (**card).clone()).collect::<Vec<_>>();
+    if led {
+        let [main, commanders, sideboard] = [&deck.main, &deck.commanders, &deck.side].map(|cards| defs(cards));
+        let deck = format::Deck { main, commanders, sideboard };
+        return validate_command_deck(&deck, CommanderKind::Draft).map_err(|(generic, own)| {
+            let errs: Vec<_> = own.iter().map(ToString::to_string).chain(generic.iter().map(ToString::to_string)).collect();
+            error_summary(&errs, 3)
+        });
+    }
+    if let Some(who) = deck.commanders.first() {
+        return Err(format!("nobody leads a deck here, and {} leads yours", who.name));
+    }
+    validate_deck(&defs(&deck.main), Format::Draft).map_err(|errs| error_summary(&errs, 3))
 }
 
 /// The same, whether or not it can be played.
@@ -613,10 +695,10 @@ fn divided(was: &Deck, text: &str) -> Result<Deck, String> {
     if !read.unknown.is_empty() {
         return Err(format!("not cards of yours: {}", error_summary(&read.unknown, 4)));
     }
-    let mut new = Deck::new(&read.main, &read.sideboard);
+    let mut new = Deck::led(&read.commanders, &read.main, &read.sideboard);
     new.side.retain(|card| !is_free_land(card.name));
     let picks = |deck: &Deck| {
-        let mut picks = names(deck.main.iter().chain(&deck.side));
+        let mut picks = names(deck.cards());
         picks.retain(|name| !is_free_land(name));
         picks
     };
@@ -637,8 +719,7 @@ fn names<'a>(cards: impl IntoIterator<Item = &'a Arc<CardDefinition>>) -> Vec<&'
 /// be played and has lands to play it with: they may have been about to cut it
 /// down.
 fn finished(begun: &Deck) -> Deck {
-    let lands = begun.main.iter().filter(|card| card.is_land()).count();
-    if is_playable(begun).is_ok() && lands * 4 >= begun.main.len() {
+    if is_done(begun, false) {
         return begun.clone();
     }
     let read = crate::decklist::parse_decklist(&begun.list());
@@ -653,9 +734,31 @@ fn finished(begun: &Deck) -> Deck {
     Deck::new(&main, &rest)
 }
 
+/// The same of a Commander deck: with its commanders if they can be.
+fn finished_led(begun: &Deck) -> Deck {
+    if is_done(begun, true) {
+        return begun.clone();
+    }
+    let read = crate::decklist::parse_decklist(&begun.list());
+    let mut pool: Vec<_> = read.commanders.iter().chain(&read.main).chain(&read.sideboard).copied().collect();
+    pool.retain(|card| !is_free_land(card_def(*card).name));
+    let mut made = command_draft::finish(&pool, &read.commanders, &read.main);
+    if made.commanders.is_empty() {
+        made = command_draft::finish(&pool, &[], &read.main);
+    }
+    with_rest(&made, pool)
+}
+
+/// Whether it can be played, with lands to play it with.
+fn is_done(deck: &Deck, led: bool) -> bool {
+    let lands = deck.main.iter().filter(|card| card.is_land()).count();
+    is_playable(deck, led).is_ok() && lands * 4 >= deck.main.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::draft::PACK_SIZE;
     use crate::turn_draft::DraftStyle;
 
     fn names(cards: &[std::sync::Arc<crate::card::CardDefinition>]) -> Vec<&'static str> {
@@ -684,9 +787,9 @@ mod tests {
                 assert!((0..seats).all(|seat| draft.open(seat) == (seat == me)), "{style:?}");
                 assert_eq!(turns(&draft, other).turn, seats - 1, "they sit right before the other");
                 let choice = turns(&draft, me).open.iter().position(|card| !card.is_empty()).unwrap_or(0);
-                draft.take(other, n, choice);
+                draft.take(other, n, choice, None);
                 assert!(!draft.open(other) && draft.open(me), "it isn't their turn");
-                draft.take(me, n, choice);
+                draft.take(me, n, choice, None);
                 draft.pass(now);
                 assert_eq!(draft.pick(), n + 1);
             }
@@ -724,8 +827,8 @@ mod tests {
                 assert_eq!(view.picks.len() as u32, pick - 1);
                 *took = view.picks.clone();
             }
-            assert_eq!(views[0].round_and_pick(), ((pick - 1) / 15 + 1, (pick - 1) % 15 + 1));
-            assert_eq!(views[0].pack.len() as u32, 16 - views[0].round_and_pick().1);
+            assert_eq!(views[0].round_and_pick(DraftPool::Cube), ((pick - 1) / 15 + 1, (pick - 1) % 15 + 1));
+            assert_eq!(views[0].pack.len() as u32, 16 - views[0].round_and_pick(DraftPool::Cube).1);
             // The first round goes to the left: what seat 1 passes on now is
             // seat 0's in four.
             if pick == 1 {
@@ -735,8 +838,8 @@ mod tests {
             }
             for (seat, view) in views.iter().enumerate() {
                 assert!(draft.open(seat));
-                assert!(!draft.take(seat, pick + 1, 0) && !draft.take(seat, pick, view.pack.len()));
-                assert!(draft.take(seat, pick, view.pack.len() - 1) && draft.take(seat, pick, 0), "another instead");
+                assert!(!draft.take(seat, pick + 1, 0, None) && !draft.take(seat, pick, view.pack.len(), None));
+                assert!(draft.take(seat, pick, view.pack.len() - 1, None) && draft.take(seat, pick, 0, None), "another instead");
                 assert_eq!(draft.view(seat, vec![], None, start).taking, Some(0));
                 assert!(!draft.open(seat));
                 took[seat].push(view.pack[0].clone());
@@ -762,6 +865,83 @@ mod tests {
             took.retain(|name| !is_free_land(name));
             took.sort_unstable();
             assert_eq!(has, *took);
+        }
+    }
+
+    /// A Commander draft is by twos, and everyone gets a deck with a commander of what
+    /// they took. It can be written down at any time.
+    #[test]
+    fn a_commander_draft_goes_by_twos() {
+        let code = command_draft::newest();
+        let settings = TableSettings { kind: CommanderKind::Draft, draft: true, set: SealedSet::Printed(code), ..Default::default() };
+        let format = LobbyFormat::Commander;
+        let now = Instant::now();
+        let mut draft = Picking::new(format, None, settings, 4, now).unwrap();
+        assert!(Picking::new(format, None, TableSettings::default(), 4, now).is_none(), "no other kind is drafted");
+        let again = |draft: &TableDraft| {
+            let text = serde_json::to_string(&draft.save(now, false).unwrap()).unwrap();
+            TableDraft::restore(&serde_json::from_str(&text).unwrap(), format, None, settings, 4, now).unwrap()
+        };
+        for pick in 1..=3 * 9 {
+            let view = draft.view(0, vec![], None, now);
+            let (round, nth) = view.round_and_pick(DraftPool::Command(code));
+            // The last two of a pack are nobody's choice.
+            assert_eq!((round, nth), ((pick - 1) / 9 + 1, (pick - 1) % 9 + 1));
+            assert_eq!((view.pack.len() as u32, view.picks.len() as u32), (22 - 2 * nth, 20 * (round - 1) + 2 * (nth - 1)));
+            let size = view.pack.len();
+            for (card, also) in [(0, None), (1, Some(1)), (0, Some(size)), (size, Some(0))] {
+                assert!(!draft.take(0, view.pick, card, also), "{card} and {also:?}");
+            }
+            assert!(draft.open(0) && draft.take(0, view.pick, 3, Some(1)) && !draft.open(0));
+            let TableDraft::Picking(back) = again(&TableDraft::Picking(draft)) else { panic!("it isn't over") };
+            draft = back;
+            let seen = draft.view(0, vec![], None, now);
+            assert_eq!((seen.taking, seen.also), (Some(3), Some(1)));
+            draft.pass(now);
+            let mut took = draft.view(0, vec![], None, now).picks.split_off(view.picks.len());
+            took.truncate(2);
+            took.sort_unstable();
+            let mut asked = vec![view.pack[3].clone(), view.pack[1].clone()];
+            asked.sort_unstable();
+            assert_eq!(took, asked);
+        }
+        assert!(draft.over());
+        let mut built = loop {
+            match draft.built() {
+                Some(built) => break built,
+                None => std::thread::sleep(Duration::from_millis(1)),
+            }
+        };
+        assert!(built.led);
+        for deck in &built.decks {
+            assert!(!deck.commanders.is_empty() && deck.commanders.len() + deck.main.len() == 60);
+            assert_eq!(deck.cards().filter(|card| !is_free_land(card.name)).count(), 61, "all of their picks, and the spare one");
+            assert_eq!(rebuilt(deck, &deck.list(), true).map(|deck| deck.list()), Ok(deck.list()));
+            assert!(rebuilt(deck, &deck.list(), false).is_err());
+            let nobody = Deck { side: deck.cards().cloned().collect(), ..Deck::default() };
+            assert!(rebuilt(deck, &nobody.list(), true).is_err());
+        }
+        // Time is up for one who has a commander and ten cards, and one who has nobody.
+        let was = built.decks.clone();
+        let ten = Deck { commanders: was[0].commanders.clone(), main: was[0].main[..10].to_vec(), side: [&was[0].main[10..], &was[0].side].concat() };
+        let none = Deck { side: was[1].cards().cloned().collect(), ..Deck::default() };
+        built.begin(0, &ten.list()).unwrap();
+        built.begin(1, &none.list()).unwrap();
+        built.start_clock(Some(Duration::from_secs(60)), now);
+        let TableDraft::Built(mut built) = again(&TableDraft::Built(built)) else { panic!("they are built") };
+        assert!(built.led && built.begun(0).is_some() && built.begun(1).is_some());
+        on_time(&mut built, now + Duration::from_secs(120));
+        let sorted = |cards: &[Arc<CardDefinition>]| super::names(cards);
+        let finished = |seat: usize| (sorted(&built.decks[seat].commanders), sorted(&built.decks[seat].main));
+        let (led_by, main) = finished(0);
+        assert_eq!((led_by, main.len()), (sorted(&ten.commanders), 60 - ten.commanders.len()));
+        for card in ten.main.iter().filter(|card| !is_free_land(card.name) && !card.is_land()) {
+            assert!(main.contains(&card.name), "{} isn't there", card.name);
+        }
+        assert_eq!(built.decks[1].commanders.len() + built.decks[1].main.len(), 60);
+        assert_eq!(finished(2), (sorted(&was[2].commanders), sorted(&was[2].main)));
+        for (deck, was) in built.decks.iter().zip(&was) {
+            assert!(rebuilt(was, &deck.list(), true).is_ok());
         }
     }
 
@@ -803,7 +983,7 @@ mod tests {
             for _ in 0..PACK_SIZE + 3 {
                 draft.pass(now);
             }
-            assert!(draft.take(1, draft.pick(), 4));
+            assert!(draft.take(1, draft.pick(), 4, None));
             let TableDraft::Picking(mut back) = again(&TableDraft::Picking(draft), format, 3).unwrap() else {
                 panic!("it isn't over")
             };
@@ -822,7 +1002,7 @@ mod tests {
         pod.packs.iter_mut().for_each(Vec::clear);
         pod.picks = vec![pod.pool[..45].to_vec(); POD_SIZE];
         let TableDraft::Picking(mut last) =
-            again(&TableDraft::Picking(Picking::of(Cards::Pod(pod), vec![None; 2], Instant::now())), LobbyFormat::Cube, 2).unwrap()
+            again(&TableDraft::Picking(Picking::of(Cards::Pod(pod), vec![None; 2], vec![None; 2], Instant::now())), LobbyFormat::Cube, 2).unwrap()
         else {
             panic!("there are no decks yet")
         };
@@ -840,16 +1020,16 @@ mod tests {
         let read = crate::decklist::parse_decklist(deck);
         let was = Deck::new(&read.main, &read.sideboard);
         let new = "Deck\n2 Shock\n38 Mountain\n\nSideboard\n2 Duress\n1 Grizzly Bears\n5 Island\n";
-        let new = rebuilt(&was, new).unwrap();
+        let new = rebuilt(&was, new, false).unwrap();
         assert_eq!((new.main.len(), names(&new.side)), (40, vec!["Duress", "Duress", "Grizzly Bears"]));
-        let why = |list: &str| rebuilt(&was, list).err().unwrap();
+        let why = |list: &str| rebuilt(&was, list, false).err().unwrap();
         let side = "\nSideboard\n2 Duress\n1 Grizzly Bears";
         assert!(why(&format!("3 Shock\n37 Mountain{side}")).contains("aren't the cards you have"));
         assert!(why("2 Shock\n38 Mountain").contains("aren't the cards you have"), "none are lost");
         assert!(why(&format!("2 Shock\n37 Mountain{side}")).contains("40"));
         assert!(why(&format!("2 Shock\n1 Colossal Dreadnaut\n38 Mountain{side}")).contains("Colossal"));
         // As it goes back and forth.
-        assert!(rebuilt(&was, &was.list()).is_ok());
+        assert!(rebuilt(&was, &was.list(), false).is_ok());
     }
 
     /// Each seat opens six packs of the table's set. Nothing is built for its
@@ -876,13 +1056,13 @@ mod tests {
             let list = built.decks[0].list();
             let read = crate::decklist::parse_decklist(&list);
             assert_eq!((read.main.len(), read.sideboard.len()), (0, pools[0].len()), "{list}");
-            assert!(rebuilt(&built.decks[0], &list).is_err(), "no deck yet");
+            assert!(rebuilt(&built.decks[0], &list, false).is_err(), "no deck yet");
             let bots = built.bots[0].list();
-            assert!(rebuilt(&built.decks[0], &bots).is_ok_and(|deck| deck.main.len() == 40), "{bots}");
+            assert!(rebuilt(&built.decks[0], &bots, false).is_ok_and(|deck| deck.main.len() == 40), "{bots}");
 
             // One player has built theirs when the game starts.
             let mut built = built;
-            built.decks[1] = Deck { main: built.bots[1].main[..39].to_vec(), side: Vec::new() };
+            built.decks[1] = Deck { main: built.bots[1].main[..39].to_vec(), ..Deck::default() };
             built.ready[1] = true;
             let built = built.into_next_game();
             assert_eq!([0, 1].map(|seat| (built.decks[seat].main.len(), built.ready[seat])), [(40, false), (39, false)]);
@@ -908,7 +1088,7 @@ mod tests {
         let list = |built: &Built, seat: usize, spells: usize, swamps: usize| {
             let (main, side) = built.decks[seat].side.split_at(spells);
             let swamp = crate::cube::card_arc(crate::catalog::swamp);
-            Deck { main: [main.to_vec(), vec![swamp; swamps]].concat(), side: side.to_vec() }.list()
+            Deck { main: [main.to_vec(), vec![swamp; swamps]].concat(), side: side.to_vec(), ..Deck::default() }.list()
         };
         let start = Instant::now();
         let minute = Duration::from_secs(60);
@@ -932,13 +1112,13 @@ mod tests {
 
         // The server goes down for a moment, and the next one has it all.
         let saved = serde_json::to_string(&built.save(start + 4 * minute, false).unwrap()).unwrap();
-        let back = Built::restore(&serde_json::from_str(&saved).unwrap(), start).unwrap();
+        let back = Built::restore(&serde_json::from_str(&saved).unwrap(), false, start).unwrap();
         let lists = |built: &Built| [&built.decks, &built.bots].map(|decks| decks.iter().map(Deck::list).collect::<Vec<_>>());
         assert_eq!(lists(&back), lists(&built));
         assert!((0..4).all(|seat| back.begun(seat) == built.begun(seat)) && back.begun(2).is_some());
         assert!(back.seconds(start).is_some_and(|left| (350..=360).contains(&left)));
         let unknown = saved.replacen("Swamp", "Card Of Another Version", 1);
-        assert!(Built::restore(&serde_json::from_str(&unknown).unwrap(), start).is_none());
+        assert!(Built::restore(&serde_json::from_str(&unknown).unwrap(), false, start).is_none());
 
         assert_eq!(built.keep_time(start + 10 * minute + LATE_MAIL), Limit::Up);
         assert_eq!((built.time_is_up(), built.seconds(start)), (true, Some(0)));
@@ -960,7 +1140,7 @@ mod tests {
         assert_eq!(main(3), names(&built.bots[3].main));
         // And of nobody's cards but their own.
         for (seat, pool) in pools.iter().enumerate() {
-            assert!(rebuilt(&built.decks[seat], &built.decks[seat].list()).is_ok());
+            assert!(rebuilt(&built.decks[seat], &built.decks[seat].list(), false).is_ok());
             let read = crate::decklist::parse_decklist(pool);
             assert!(divided(&Deck::new(&read.main, &read.sideboard), &built.decks[seat].list()).is_ok(), "{seat}");
         }
@@ -980,7 +1160,7 @@ mod tests {
         built.pause(start + 5 * minute);
         assert_eq!((built.seconds(start + 90 * minute), built.keep_time(start + 90 * minute)), (Some(360), Limit::Open));
         let again = |saved: SavedDecks| {
-            Built::restore(&serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap(), start).unwrap()
+            Built::restore(&serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap(), false, start).unwrap()
         };
         let mut back = again(built.save(start + 50 * minute, true).unwrap());
         back.wait_for_player(start);

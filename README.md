@@ -116,7 +116,8 @@ joining games.
   others) and **Pauper Commander** (all commons, led by an uncommon creature).
 - A **Commander Draft** is the fifth: packs of twenty cards of Commander Masters, Battle for
   Baldur's Gate or Commander Legends, two cards at a time with seven bots. Build sixty cards
-  around a legend you picked, then play the others at tables of four.
+  around a legend you picked, then play the others at tables of four. Online, two to six of
+  you draft it with bots in the other places, and then play each other.
 - **House** sets rules of your own: how much life to begin with, a free mulligan, no
   Commander damage, and a chess clock for each player.
 - **Learn to Play** has four short games that say what to do next and why: a first
@@ -191,6 +192,10 @@ Nothing carries over to the next climb, and nothing is locked.
 **Famous Decks** has four decks of each World Championship from 1997 to 2004, card for card
 with their sideboards, from Jakub Šlemr's black deck to Julien Nuijten's. Pick any
 two: play one against the other, for one game or a best of three, or watch bots do it.
+
+**Beat the Champions**, on the same page, takes one of them against the winners of all
+eight years, in order. Each is one match, won or lost, and then comes the next. How many
+a deck of yours has beaten at best stays on it.
 
 ### Puzzles
 
@@ -406,6 +411,12 @@ swap in a better card and compare your deck with its own.
 For a Commander deck it says which **bracket** it is in, and **Why, and Win Odds**
 lists the cards behind that, with the deck's estimated chance to win against three
 of the game's own decks.
+
+**Combos** shows those the deck has all the cards for and those it is one card away from,
+what each of them does, and how it works step by step. One click adds the missing card.
+They are the ones that players have collected at
+[Commander Spellbook](https://commanderspellbook.com); in a browser, the steps are on
+its own pages.
 
 For Commander and 60-card decks **Improve** swaps in a better card, one at a time,
 by how bots do with it; **Undo** takes it back, and it tries another.

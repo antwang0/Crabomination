@@ -14,6 +14,7 @@
 mod around;
 mod art;
 mod cards;
+mod combos;
 mod deck;
 #[cfg(not(target_arch = "wasm32"))]
 mod keep;
@@ -63,10 +64,11 @@ impl Plugin for DeckBuilderPlugin {
         app.add_plugins(crate::deck_drop::DeckDropPlugin)
             .init_resource::<trial::Trial>()
             .init_resource::<keep::Practice>()
+            .init_resource::<combos::Asked>()
             .add_systems(OnExit(AppState::DeckBuilder), (trial::end, keep::end))
             .add_systems(
                 Update,
-                (trial::follow, trial::draw, keep::draw)
+                (trial::follow, trial::draw, keep::draw, combos::tell)
                     .chain()
                     .after(screen::draw_over)
                     .run_if(in_state(AppState::DeckBuilder)),
@@ -238,7 +240,8 @@ struct Bench {
     ruling: Ruling,
     /// In Commander.
     bracket: Option<Verdict>,
-    /// What that, and the net's advice, is of.
+    combos: std::sync::Arc<crabomination::combos::Found>,
+    /// What those, and the net's advice, are of.
     judged: Option<(Deck, MatchFormat, bool)>,
     /// The deck as our table last had it from us, done or not.
     shared: Deck,
@@ -327,6 +330,8 @@ enum Over {
     /// What makes the deck's bracket, and how likely it is to win a game with
     /// so many stock decks at the table, once it can be played.
     Strength { bracket: Verdict, wins: Option<f32> },
+    /// The combos there are in it, or nearly.
+    Combos(combos::Combos),
     /// How the deck does when bots play it ([`trial`]).
     #[cfg(not(target_arch = "wasm32"))]
     Trial,
@@ -523,6 +528,8 @@ enum Act {
     BuildForThem,
     /// Tell what makes the bracket, and the chance to win.
     Strength,
+    /// Tell of the deck's combos.
+    Combos(combos::Step),
     /// Have bots play it, show how that goes, and stop them ([`trial`]).
     #[cfg(not(target_arch = "wasm32"))]
     Test,
@@ -722,6 +729,9 @@ fn load(
         } else if pool {
             bench.said = format!("You opened {}.", count(bench.deck.side_size(), "card"));
         }
+        if fields.format.is_commander() && bench.deck.pile(Part::Commander).is_empty() {
+            bench.seek = Seek::Commander;
+        }
         bench.opening = None;
         return;
     }
@@ -871,6 +881,9 @@ fn keys(
         let act = match &key.logical_key {
             // The field's own way out comes first.
             Key::Escape if typing => continue,
+            Key::Escape if matches!(&bench.over, Some(Over::Combos(shown)) if shown.about.is_some()) => {
+                Act::Combos(combos::Step::Back)
+            }
             Key::Escape if bench.over.is_some() => Act::CloseOver,
             Key::Escape if bench.seek != Seek::Cards => Act::Seek(Seek::Cards),
             Key::Escape => Act::Leave,
@@ -1168,6 +1181,7 @@ fn do_one(
             }
         }
         Act::Strength => bench.over = bench.strength(cards),
+        Act::Combos(step) => combos::act(step, bench),
         #[cfg(not(target_arch = "wasm32"))]
         Act::ShowTest if bench.testing.is_some() => bench.over = Some(Over::Trial),
         #[cfg(not(target_arch = "wasm32"))]
@@ -1486,6 +1500,11 @@ fn judge(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
     if bench.net().is_none() && bench.filter.order == Order::Net {
         bench.filter.order = Order::Value;
     }
+    bench.combos = combos::find(&bench, format, cards);
+    let found = bench.combos.clone();
+    if let Some(Over::Combos(shown)) = &mut bench.over {
+        shown.found = found;
+    }
     bench.judged = Some((bench.deck.clone(), format, pooled));
 }
 
@@ -1801,6 +1820,35 @@ mod tests {
         b.act(Act::StopTest);
     }
 
+    /// The combos of a deck are found as it is built: whole ones, and those that a card it
+    /// may have would make.
+    #[test]
+    fn a_deck_has_combos_and_is_near_others() {
+        let _shelf = TestShelf::take();
+        let list = "Commander\n1 Talrand, Sky Summoner\n\nDeck\n1 Thassa's Oracle\n1 Dramatic Reversal\n60 Island\n";
+        saved_decks::save_as("Talrand", list, None).unwrap();
+        let mut b = Builder::open(MatchFormat::COMMANDER, ToBuild::Saved(saved_decks::find("Talrand").unwrap()));
+        let missing = |b: &Builder| b.bench().combos.missing.iter().map(|m| m.card).collect::<Vec<_>>();
+        assert!(b.bench().combos.whole.is_empty());
+        assert!(missing(&b).contains(&"Isochron Scepter"), "{:?}", missing(&b));
+        assert!(!missing(&b).contains(&"Demonic Consultation"), "it isn't blue");
+        b.act(Act::Combos(combos::Step::Show));
+        b.act(Act::More(Part::Main, "Isochron Scepter"));
+        let Some(Over::Combos(shown)) = &b.bench().over else { panic!("it stays open") };
+        let whole = shown.found.whole.iter().find(|c| c.cards.contains(&"Isochron Scepter")).copied();
+        let whole = whole.expect("the deck has both of them");
+        assert!(whole.cards.contains(&"Dramatic Reversal") && whole.results[0].starts_with("Infinite"), "{whole:?}");
+        b.act(Act::Combos(combos::Step::About(whole)));
+        b.act(Act::Combos(combos::Step::Back));
+        assert!(matches!(&b.bench().over, Some(Over::Combos(shown)) if shown.about.is_none()));
+        b.act(Act::CloseOver);
+
+        // With sixty cards any color goes.
+        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::Constructed(CardPool::Any);
+        b.app.update();
+        assert!(missing(&b).contains(&"Demonic Consultation"));
+    }
+
     /// A Commander deck has its bracket all along, and once it can be played a
     /// chance to win too.
     #[test]
@@ -2069,7 +2117,7 @@ mod tests {
         b.act(Act::Play);
         let next = &b.app.world().resource::<PendingNetMode>().0;
         assert!(matches!(next, Some((NetMode::NextGame, format)) if *format == MatchFormat::default()));
-        let crabomination::series::Deck { main, side } = b.app.world().resource::<Series>().yours();
+        let crabomination::series::Deck { main, side, .. } = b.app.world().resource::<Series>().yours();
         assert_eq!((main.len(), side.len()), (60, 3));
         assert_eq!(main.iter().filter(|c| matches!(c.name, "Swamp" | "Duress")).count(), 2);
     }

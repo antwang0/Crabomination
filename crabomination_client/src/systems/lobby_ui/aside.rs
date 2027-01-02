@@ -348,7 +348,7 @@ mod tests {
         info.draft = Some(DraftStage::Picking);
         assert!(can_rest(&info, &link(13)) && !can_rest(&info, &link(12)));
         let mut drafting = at(info.clone(), 0);
-        let view = DraftView { pick: 20, pack: vec![], taking: None, picks: vec![], waiting: vec![], seconds: None, turns: None };
+        let view = DraftView { pick: 20, pack: vec![], taking: None, also: None, picks: vec![], waiting: vec![], seconds: None, turns: None };
         drafting.draft = Some((view, std::time::Instant::now()));
         assert_eq!(stage_of(&drafting), "Drafting, pack 2, pick 5");
         let built = |seconds| DraftStage::Built { ready: vec![false; 2], your_deck: String::new(), begun: String::new(), seconds };

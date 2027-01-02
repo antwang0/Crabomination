@@ -369,7 +369,7 @@ impl MenuFields {
             PartOf::Nothing | PartOf::Run(..) => return,
             PartOf::Adventure(id, _) => self.best_of_three = adventure::find(id).is_some_and(adventure::is_boss),
             PartOf::Climb(..) => self.best_of_three = false,
-            PartOf::Famous => {}
+            PartOf::Famous | PartOf::Champion(..) => {}
         }
         (self.variant, self.house) = (Variant::None, HouseRules::default());
     }

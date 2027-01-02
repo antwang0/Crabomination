@@ -147,7 +147,7 @@ pub(super) fn press(
     match (session.table, outbox) {
         (Some(table), Some(outbox)) => {
             session.draft_status = None;
-            outbox.submit_msg(ClientMsg::DraftPick { pick: table.pick, card: *choice });
+            outbox.submit_msg(ClientMsg::DraftPick { pick: table.pick, card: *choice, also: None });
         }
         (Some(_), None) => {}
         (None, _) => session.turn_act(*choice),

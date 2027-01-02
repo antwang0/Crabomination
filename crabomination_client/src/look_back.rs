@@ -98,7 +98,7 @@ impl Shown {
 }
 
 /// The places in `pack` of the cards of `later`, if it has them all.
-fn places(pack: &[String], later: &[String]) -> Option<Vec<usize>> {
+pub(crate) fn places(pack: &[String], later: &[String]) -> Option<Vec<usize>> {
     let mut used = vec![false; pack.len()];
     let mut place = |name: &String| {
         let at = (0..pack.len()).find(|at| !used[*at] && pack[*at] == *name)?;

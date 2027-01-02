@@ -103,7 +103,7 @@ pub(super) fn show_view(
     }
     let view = visit.wants(&lobby);
     let plays = lobby.joined.as_ref().map(|(info, _)| MatchFormat::from(info));
-    let brings = brings_decks(lobby.joined.as_ref().map(|(info, _)| info.format), link.has_table_rules());
+    let brings = lobby.joined.as_ref().is_some_and(|(info, _)| brings_decks(info, link.has_table_rules()));
     // The host may change what cards they play with.
     if matches!(view, View::Table(_)) && brings && (visit.view.as_ref() != Some(&view) || visit.decks_for != plays)
         && let Some(format) = plays
@@ -138,13 +138,28 @@ pub(super) fn show_view(
 }
 
 /// Whether the players of a table can bring their own decks: the other formats
-/// deal them, and an older server takes them in Commander only.
-fn brings_decks(format: Option<LobbyFormat>, new_server: bool) -> bool {
-    match format {
-        Some(LobbyFormat::Commander) => true,
-        Some(LobbyFormat::Constructed) => new_server,
+/// deal them or have them drafted, and an older server takes them in Commander only.
+fn brings_decks(info: &LobbyInfo, new_server: bool) -> bool {
+    match info.format {
+        LobbyFormat::Commander => !is_pod_draft(info.format, info.settings),
+        LobbyFormat::Constructed => new_server,
         _ => false,
     }
+}
+
+/// What the server makes of these rules for a table of `format`: a Commander draft is
+/// always drafted, from sets of its own.
+pub(super) fn tidy(format: LobbyFormat, rules: TableSettings) -> TableSettings {
+    if !is_pod_draft(format, rules) {
+        return rules;
+    }
+    let set = SealedSet::Printed(crabomination::command_draft::set(rules.set.code()));
+    TableSettings { draft: true, set, style: DraftStyle::default(), ..rules }
+}
+
+/// Whether a table with these rules drafts Commander decks.
+fn is_pod_draft(format: LobbyFormat, rules: TableSettings) -> bool {
+    format == LobbyFormat::Commander && rules.kind == CommanderKind::Draft
 }
 
 fn games_on(server: &str, hosting: bool) -> String {
@@ -413,6 +428,9 @@ fn kind(info: &LobbyInfo) -> String {
 }
 
 fn game_of(format: LobbyFormat, settings: TableSettings) -> String {
+    if is_pod_draft(format, settings) {
+        return "Commander draft".into();
+    }
     let what = match settings {
         TableSettings { tournament: true, .. } => "tournament",
         TableSettings { draft: true, .. } => "draft",
@@ -426,6 +444,9 @@ fn what(format: LobbyFormat, settings: TableSettings) -> String {
     let title = MatchFormat::at_table(format, settings).title();
     let TableSettings { set, style, draft, .. } = settings;
     let game = match format {
+        LobbyFormat::Commander if is_pod_draft(format, settings) => {
+            format!("Commander draft, {}", crate::sets::short(set.code()))
+        }
         LobbyFormat::Sealed if draft => {
             let style = if style.takes_turns() { format!("{} ", style.label()) } else { String::new() };
             format!("{} {style}draft", set.title())
@@ -507,6 +528,8 @@ struct ToSet {
     /// Whose packs to open, and whether that can be any set.
     packs: bool,
     any_set: bool,
+    /// Or which of the sets that a Commander draft is made of.
+    pod_sets: bool,
     /// Whether to draft the decks, and how.
     draft: bool,
     styles: bool,
@@ -576,7 +599,7 @@ fn rule_switches(
     table: Option<(&LobbyInfo, usize)>,
 ) {
     if to_set.kinds {
-        let kinds = CommanderKind::BUILT.map(|kind| (kind.label().to_string(), kind == rules.kind, Act::SetKind(kind)));
+        let kinds = CommanderKind::ALL.map(|kind| (kind.label().to_string(), kind == rules.kind, Act::SetKind(kind)));
         ui::choice(p, f, "Kind", kinds);
         p.spawn(note(f, rules.kind.about()));
     }
@@ -649,6 +672,12 @@ fn rule_switches(
     } else if to_set.packs {
         let sets = [SealedSet::Sos, SealedSet::Fra];
         ui::choice(p, f, "Packs", sets.map(|set| (set.title().to_string(), set == rules.set, Act::SetPacks(set))));
+    }
+    if to_set.pod_sets {
+        let sets = crabomination::command_draft::sets().map(|set| {
+            (crate::sets::short(set), set == rules.set.code(), Act::SetPacks(SealedSet::Printed(set)))
+        });
+        ui::choice(p, f, "Packs", sets);
     }
     if to_set.matches {
         ui::switch(p, f, "Best of three", "A match: the first to win two games.", rules.best_of_three, Act::ToggleMatch);
@@ -898,7 +927,7 @@ fn seat_rows(
     // Whoever leaves a match of a tournament has lost it: the server sees to that.
     let hosting = hosts(info, me) && !cup::duel(info);
     let packs = info.format == LobbyFormat::Jumpstart;
-    let own_decks = brings_decks(Some(info.format), new_server) || packs;
+    let own_decks = brings_decks(info, new_server) || packs;
     let mut offered = false;
     for (slot, seat) in seats(info, me).into_iter().enumerate() {
         let ready = ready(info).get(slot).copied();
@@ -1088,10 +1117,9 @@ fn bot_seat(
     r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(2.0) }).with_children(|c| {
         match who {
             Some(who) => {
-                c.spawn((crate::ui_button::Button, HoverTip::new(format!("{} {}", who.about, who.style.about())))).with_child((
-                    text(f, format!("{}, {}", who.name, who.style.label().to_lowercase()), 15.0, theme::TEXT_PRIMARY),
-                    Pickable::IGNORE,
-                ));
+                let name = format!("{}, {}", who.name, who.style.label().to_lowercase());
+                c.spawn((crate::ui_button::Button, HoverTip::new(format!("{} {}", who.about, who.style.about()))))
+                    .with_child(text(f, name, 15.0, theme::TEXT_PRIMARY));
                 c.spawn(note(f, format!("{kind} · {skill} · {runs}")));
             }
             None => {
@@ -1220,7 +1248,9 @@ fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize,
     if rules.tournament {
         p.spawn(body(f, cup::rule(info.format, rules.draft)));
     }
-    if rules.draft && info.draft.is_none() {
+    if is_pod_draft(info.format, rules) {
+        p.spawn(body(f, format!("The packs are from {}.", rules.set.title())));
+    } else if rules.draft && info.draft.is_none() {
         let of = if info.format == LobbyFormat::Sealed { format!(" of {}", rules.set.title()) } else { String::new() };
         p.spawn(body(f, match rules.style {
             DraftStyle::Booster => format!("You draft your decks first: everyone picks cards from the same packs{of}."),
@@ -1288,11 +1318,12 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
     let newest = link.speaks(13);
     let draft = drafts(format) && link.has_drafts() && (newest || format != LobbyFormat::Sealed);
     let packs = format == LobbyFormat::Sealed;
+    let pod_draft = is_pod_draft(format, rules);
     // The packs of the others have no such cards.
-    let beyond = matches!(format, LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Cube | LobbyFormat::Momir);
+    let beyond = matches!(format, LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Cube | LobbyFormat::Momir) && !pod_draft;
     let momir = format == LobbyFormat::Momir;
     // Of decks that are made at the table.
-    let made = draft && rules.draft || packs;
+    let made = draft && rules.draft || packs || pod_draft;
     let new = open && link.has_variants();
     let cup = rules.tournament && !pod;
     let sizes = match pod {
@@ -1321,6 +1352,7 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
         tournament: open && !pod && !momir && newest,
         packs: open && packs,
         any_set: newest,
+        pod_sets: open && pod_draft,
         draft: open && draft,
         styles: open && draft && rules.draft && newest,
         house: open && newest,
@@ -1402,12 +1434,15 @@ pub(super) fn time_is_up(info: &LobbyInfo) -> bool {
 /// there is to build one of. `late`: it is too late to change it. `looks`: we
 /// know the picks it is of.
 fn drafted(p: &mut ChildSpawnerCommands, f: &UiFonts, yours: &str, host: bool, sealed: bool, [late, looks]: [bool; 2]) {
+    use crabomination::cube::card_def;
     let deck = crabomination::decklist::parse_decklist(yours);
     let built = !deck.main.is_empty();
     p.spawn(body(f, if built {
-        let lands = deck.main.iter().filter(|make| crabomination::cube::card_def(**make).is_land()).count();
-        let cards = ui::count(deck.main.len(), "card");
-        format!("{cards}, {lands} of them lands. You kept {} aside.", deck.sideboard.len())
+        let lands = deck.main.iter().filter(|make| card_def(**make).is_land()).count();
+        let cards = ui::count(deck.commanders.len() + deck.main.len(), "card");
+        let leads: Vec<_> = deck.commanders.iter().map(|make| card_def(*make).name).collect();
+        let led = if leads.is_empty() { String::new() } else { format!(" {} the deck.", ui::all_of(&leads) + if leads.len() == 1 { " leads" } else { " lead" }) };
+        format!("{cards}, {lands} of them lands.{led} You kept {} aside.", deck.sideboard.len())
     } else {
         let cards = ui::count(deck.sideboard.len(), "card");
         let what = "Build a deck of 40 from them, with as many basic lands as you like.";
@@ -1674,7 +1709,7 @@ pub(super) fn fill_parts(
                 fill(e, format!("{:?}", lobby.spectatable), &mut |p| matches(p, f, &lobby.spectatable));
             }
             (Part::NewRules, _) => {
-                let mut rules = visit.new_table;
+                let mut rules = tidy(fields.format.to_lobby_format(), visit.new_table);
                 if !has_variant(fields.format.to_lobby_format(), rules, rules.variant, link.speaks(13)) {
                     rules.variant = Variant::None;
                 }
@@ -1838,6 +1873,37 @@ pub(super) mod tests {
         assert_eq!(lines[2], None);
     }
 
+    /// Every kind of seat can be put up, of whatever table it is: a bot by its name too.
+    #[test]
+    fn a_table_shows_all_of_its_seats() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut info = lobby(&["Ann", "Bob"], &[1, 2], 5);
+        info.bot_seats[1].name = crabomination::characters::CHARACTERS[0].name.into();
+        info.held_seats = vec![HeldSeat { slot: 4, name: "Cleo".into() }];
+        info.capacity = 6;
+        let pods = tidy(LobbyFormat::Commander, TableSettings { kind: CommanderKind::Draft, ..Default::default() });
+        let built = DraftStage::Built { ready: vec![false; 6], your_deck: String::new(), begun: String::new(), seconds: None };
+        for (settings, draft) in [(info.settings, None), (pods, None), (pods, Some(built))] {
+            let info = LobbyInfo { settings, draft, ..info.clone() };
+            for me in [0, 3] {
+                let mut app = App::new();
+                let list = app.world_mut().spawn(Node::default()).id();
+                let info = info.clone();
+                let put_up = move |mut commands: Commands| {
+                    let (f, muted) = (UiFonts::default(), Muted::default());
+                    commands.entity(list).with_children(|p| seat_rows(p, &f, &info, me, true, &muted, &[], None));
+                };
+                app.world_mut().run_system_once(put_up).unwrap();
+                assert_eq!(app.world().get::<Children>(list).map(|rows| rows.len()), Some(6));
+                let said: Vec<_> = app.world_mut().query::<&Text>().iter(app.world()).map(|text| text.0.clone()).collect();
+                let name = crabomination::characters::CHARACTERS[0].name;
+                assert!(said.iter().any(|line| line.starts_with(name)), "{said:?}");
+                let to_choose = said.iter().any(|line| line == "Choose Deck");
+                assert_eq!(to_choose, settings.kind != CommanderKind::Draft);
+            }
+        }
+    }
+
     /// The rules and starting are the host's; everyone else reads along.
     #[test]
     fn only_the_host_starts_the_game() {
@@ -1899,6 +1965,18 @@ pub(super) mod tests {
         let brackets = |format, protocol| to_set(format, dealt, &link(protocol), Stage::Open).brackets;
         assert!(brackets(LobbyFormat::Commander, 9) && !brackets(LobbyFormat::Commander, 8));
         assert!(!brackets(LobbyFormat::Constructed, 9));
+        // One kind of Commander is always drafted, from sets of its own.
+        let pods = tidy(LobbyFormat::Commander, TableSettings { kind: CommanderKind::Draft, ..dealt });
+        assert!(pods.draft && pods.set.code() == crabomination::command_draft::newest());
+        assert!(!tidy(LobbyFormat::Cube, TableSettings { kind: CommanderKind::Draft, ..dealt }).draft);
+        let pod = to_set(LobbyFormat::Commander, pods, &link(13), Stage::Open);
+        assert!(pod.kinds && pod.pod_sets && pod.build && !(pod.draft || pod.packs || pod.beyond || pod.brackets));
+        assert_eq!(pod.seats, Some((4, vec![2, 3, 4, 5, 6])));
+        assert_eq!(what(LobbyFormat::Commander, pods), format!("Commander draft, {}", crate::sets::short(pods.set.code())));
+        let info = LobbyInfo { format: LobbyFormat::Commander, settings: pods, ..lobby(&["Ann"], &[], 4) };
+        assert!(!brings_decks(&info, true));
+        let brawl = LobbyInfo { settings: TableSettings { kind: CommanderKind::Brawl, ..dealt }, ..info };
+        assert!(brings_decks(&brawl, true));
     }
 
     /// On the table's page and in the deck builder.
@@ -1980,6 +2058,7 @@ pub(super) mod tests {
             pick: 1,
             pack: vec![],
             taking: None,
+            also: None,
             picks: vec![],
             waiting: vec![],
             seconds: None,

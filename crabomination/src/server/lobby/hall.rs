@@ -798,7 +798,7 @@ mod tests {
                     })
                 };
                 while let Some(pick) = view(&out) {
-                    out = m.handle(ConnId(1), ClientMsg::DraftPick { pick, card: 0 });
+                    out = m.handle(ConnId(1), ClientMsg::DraftPick { pick, card: 0, also: None });
                 }
                 assert!(m.lobbies[0].readies());
                 out = m.handle(ConnId(1), ClientMsg::NextGame { ready: true, go_first: true });

@@ -531,6 +531,32 @@ stand-in.
 - 🟡 No installer or menu entry; no ARM build for Windows or Linux; no Flatpak.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
 
+## Commander draft online, the champions, combos (2027-01-02) — shipped, with residuals
+
+"2, 4, 6", of twelve ideas. Still protocol 13, which no release speaks yet.
+
+1. **Commander draft at an online table** ✅ (`CommanderKind::Draft` in `LobbyFormat::Commander`, `server/draft_table.rs`,
+   `series::Deck::commanders`, `DraftPick::also`, `DraftView::also`): two to six people, and bots in the other places of the
+   pod of eight. Two cards are marked and taken together, and can be changed until everybody has picked
+   (`DraftSession::mark_for_two`, `AtTable::also`). A deck that somebody didn't finish is built around a legend they have
+   (`command_draft::finish`). Who was drafted leads the deck from the builder to the game, and for every game after it.
+2. **Beat the champions** ✅ (client `champions.rs`, `famous_decks::champions`, `PartOf::Champion`): one famous deck against the
+   winners of 1997 to 2004, a match each, won or lost. A draw is played again. The way through and the best of each deck
+   are kept under `champions`.
+3. **Combos** ✅ (`crabomination/src/combos.rs`, `combos/list.txt`, client `deck_builder/combos.rs`): what the deck has all of, and
+   the cards that would make another with it: none that its format, its commander's colors or its pool rule out. 35,201
+   of them, by `scripts/combos.py` (run it after a set, when `scripts/printings.py` has): those of two cards, and of three to
+   five that at least ten decks play, without the ones that need a card of some kind. How one works comes from Commander
+   Spellbook when a player asks (`deck_builder::combos::asked`), and isn't kept.
+
+Fixed on the way:
+- A bot with a name at a table's list crashed the game once the table was shown again (two `Pickable`s on one text).
+  `a_table_shows_all_of_its_seats` draws every kind of seat.
+
+Open:
+- A browser can't ask Commander Spellbook (no CORS header), so there the steps are a link to its page.
+- `bracket/combos.txt` is a list of its own: it has every two-card combo that counts for a bracket, however seldom it is played.
+
 ## The Climb, Commander draft, famous decks (2027-01-01) — shipped, with residuals
 
 "Do 1, 2, 4", of twelve ideas. Still protocol 13, which no release speaks yet.
@@ -561,7 +587,6 @@ Fixed on the way:
   picks" from disk again.
 
 Open:
-- A Commander draft is against bots only: an online table has no such kind.
 - The famous decks end in 2004, when those decks were printed for the last time.
 - What was drafted and isn't in the deck stays out of a Commander match: a wish finds nothing of it.
 

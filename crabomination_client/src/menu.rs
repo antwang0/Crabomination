@@ -177,6 +177,8 @@ pub enum PartOf {
     Climb(u64, u32),
     /// Two famous decks (`crate::famous`).
     Famous,
+    /// One against the World Champions (`crate::champions::Tour`), and which of them.
+    Champion(u64, usize),
 }
 
 /// A bot's deck of a match that brings its own.
@@ -1055,6 +1057,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
     crate::runs::sit_down(world);
     crate::adventure::sit_down(world);
     crate::climb::sit_down(world);
+    crate::champions::sit_down(world);
     let kind = match &mode {
         NetMode::SpectateBots => crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot,
         _ => crate::systems::game_over::ActiveMatchKind::HumanVsBot,
@@ -1078,7 +1081,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
                             foe.sit_down(&mut state, 1);
                         }
                     }
-                    PartOf::Climb(..) | PartOf::Famous => {}
+                    PartOf::Climb(..) | PartOf::Famous | PartOf::Champion(..) => {}
                     PartOf::Nothing | PartOf::Run(..) => {
                         if let Some(fields) = world.get_resource::<MenuFields>() {
                             fields.set_up(format, &mut state);
@@ -1231,7 +1234,7 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
             }
         }
         PartOf::Climb(..) => crate::climb::set_up(world, &mut dealt.state),
-        PartOf::Nothing | PartOf::Run(..) | PartOf::Famous => {}
+        PartOf::Nothing | PartOf::Run(..) | PartOf::Famous | PartOf::Champion(..) => {}
     }
     dealt.seat_sideboards(format);
     if second {

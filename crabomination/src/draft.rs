@@ -879,6 +879,12 @@ impl DraftPool {
             _ => (PACK_SIZE, 1),
         }
     }
+
+    /// How many times each player takes some before it is empty.
+    pub fn picks_a_pack(self) -> u32 {
+        let (size, at_once) = self.pack();
+        size.div_ceil(at_once) as u32
+    }
 }
 
 // ── CR 905.2 draft-matters shell ─────────────────────────────────────────────
@@ -1245,7 +1251,7 @@ impl DraftPod {
         let plains = basic_land_factory(crate::mana::Color::White);
         let known = |name: &String| crate::card_registry::factory_by_name(name).unwrap_or(plains);
         let mut pod = Self::empty(kind, Vec::new());
-        (pod.pack_round, pod.pick_in_round) = view.round_and_pick();
+        (pod.pack_round, pod.pick_in_round) = view.round_and_pick(kind);
         pod.packs[0].push(view.pack.iter().map(known).collect());
         pod.picks[0] = view.picks.iter().map(known).collect();
         pod

@@ -29,6 +29,7 @@ mod audit;
 mod boards;
 mod bot_runner;
 mod card;
+mod champions;
 mod colors;
 mod config;
 mod climb;
@@ -70,6 +71,8 @@ mod saved_decks;
 mod scryfall;
 mod series;
 mod sets;
+#[cfg(not(target_arch = "wasm32"))]
+mod site;
 mod shared_screen;
 mod storage;
 #[cfg(target_arch = "wasm32")]
@@ -1285,7 +1288,7 @@ fn main() {
                 systems::win_swings::record_win_swings,
                 systems::recap::follow_the_others,
                 game::clear_attack_plan_on_step_change,
-                (series::follow_game, runs::follow_match, adventure::follow_match, climb::follow_match, systems::game_over::sync_game_over_modal).chain(),
+                (series::follow_game, runs::follow_match, adventure::follow_match, climb::follow_match, champions::follow_match, systems::game_over::sync_game_over_modal).chain(),
                 systems::game_over::handle_auto_rematch_focus,
                 systems::game_over::handle_auto_rematch_keys,
                 systems::game_over::handle_auto_rematch_set,

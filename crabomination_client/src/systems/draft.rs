@@ -62,7 +62,7 @@ use crabomination::mana::Color as ManaColor;
 use serde::{Deserialize, Serialize};
 
 use crate::deck_builder::ToBuild;
-use crate::look_back::{LastDraft, Look};
+use crate::look_back::{LastDraft, Look, places};
 use crate::menu::{AppState, MatchFormat, PendingDraft};
 use crate::net_plugin::{LobbyState, NetOutbox};
 use crate::runs::{Opponent, Run, Runs, Source};
@@ -271,6 +271,14 @@ struct AtTable {
     pick: u32,
     /// The card of the pack we take, as far as the server knows.
     taking: Option<usize>,
+    /// And the other, where it is two at once.
+    also: Option<usize>,
+}
+
+impl AtTable {
+    fn of(view: &DraftView) -> Self {
+        Self { pick: view.pick, taking: view.taking, also: view.also }
+    }
 }
 
 impl DraftSession {
@@ -295,33 +303,73 @@ impl DraftSession {
 
     /// The draft at our table online.
     fn at_table(plan: Plan, view: &DraftView) -> Self {
-        let table = AtTable { pick: view.pick, taking: view.taking };
+        let table = AtTable::of(view);
         let turns = view.turns.clone().map(turns::Turns::seen);
         Self { table: Some(table), turns, ..Self::with(DraftPod::seen(plan.pool(), view), plan) }
     }
 
     /// Show it as it is now.
     fn see(&mut self, view: &DraftView) {
-        let Some(table) = &mut self.table else { return };
+        let Some(table) = self.table else { return };
         if view.pick != table.pick {
-            // The packs have moved on, and our pick is the newest.
+            // The packs have moved on, and our picks are the newest.
             let now = DraftPod::seen(self.plan.pool(), view);
-            let (pack, newest) = (self.pod.pack(0), now.picks[0].last());
-            if let Some(took) = newest.and_then(|card| pack.iter().position(|one| crabomination::cube::card_def(*one).name == crabomination::cube::card_def(*card).name))
-                && now.picks[0].len() == self.pod.picks[0].len() + 1
-            {
-                self.looks.push(Look::of(self.pod.pack_round, pack, vec![took]));
-            }
+            self.look_at(now.picks[0].get(self.pod.picks[0].len()..).unwrap_or_default());
             self.pod = now;
             match (&mut self.turns, view.turns.clone()) {
                 (Some(turns), Some(now)) => turns.see(now),
                 (turns, now) => *turns = now.map(turns::Turns::seen),
             }
         }
-        if view.pick != table.pick || view.taking == self.pending_pick {
-            self.pending_pick = None;
+        self.table = Some(AtTable::of(view));
+        if view.pick != table.pick || self.marks_are_taken() {
+            (self.pending_pick, self.also_pending) = (None, None);
         }
-        *table = AtTable { pick: view.pick, taking: view.taking };
+    }
+
+    /// Remember the pick at a table that got us the cards `new`. Of those, what comes
+    /// after our own were the last ones of a pack, which nobody had a choice of.
+    fn look_at(&mut self, new: &[CardFactory]) {
+        let at_once = self.at_once();
+        let (round, pack) = (self.pod.pack_round, self.pod.pack(0));
+        let last = if pack.len() == 2 * at_once { at_once } else { 0 };
+        if new.len() != at_once + last {
+            return;
+        }
+        let (ours, left) = new.split_at(at_once);
+        let Some(took) = places(&names(pack), &names(ours)) else { return };
+        let look = |pack, took| {
+            let mut look = Look::of(round, pack, took);
+            look.by_twos = at_once == 2;
+            look
+        };
+        let last = (!left.is_empty()).then(|| look(left, (0..left.len()).collect()));
+        let ours = look(pack, took);
+        self.looks.extend(std::iter::once(ours).chain(last));
+    }
+
+    /// Whether the table has it that we take that card.
+    fn has_taken(&self, card: usize) -> bool {
+        self.table.is_some_and(|table| table.taking == Some(card) || table.also == Some(card))
+    }
+
+    /// Whether the cards that are marked are those the table has.
+    fn marks_are_taken(&self) -> bool {
+        let Some(AtTable { taking, also, .. }) = self.table else { return false };
+        let marked = (self.pending_pick, self.also_pending);
+        marked == (taking, also) || marked == (also, taking)
+    }
+
+    /// The cards to take if there is no time left: those that are marked, and for one
+    /// that is missing what a bot would have with it.
+    fn in_a_hurry(&self) -> Option<(usize, Option<usize>)> {
+        let card = self.pending_pick?;
+        if self.at_once() == 1 {
+            return Some((card, None));
+        }
+        let ranks = self.ranks();
+        let other = || (0..ranks.len()).filter(|at| *at != card).min_by_key(|at| ranks[*at]);
+        Some((card, self.also_pending.or_else(other)))
     }
 
     fn with(pod: DraftPod, plan: Plan) -> Self {
@@ -462,16 +510,20 @@ impl DraftSession {
     }
 
     /// Where two are taken at once: mark this one too, in the place of the first
-    /// if there are two already. Of those, a second click takes both, and of one alone it
-    /// is none again.
-    fn mark_for_two(&mut self, card: usize) {
+    /// if there are two already. Of one alone, a second click has it that it is none
+    /// again, and of two it is to take both, which are returned.
+    fn mark_for_two(&mut self, card: usize) -> Option<(usize, usize)> {
         match (self.pending_pick, self.also_pending) {
-            (Some(one), Some(other)) if self.has_marked(card) => self.advance(PickAction::TakeTwo(one, other)),
+            (Some(one), Some(other)) if self.has_marked(card) => return Some((one, other)),
             (Some(_), Some(other)) => (self.pending_pick, self.also_pending) = (Some(other), Some(card)),
             (Some(one), None) if one == card => self.pending_pick = None,
             (Some(_), None) => self.also_pending = Some(card),
             (None, _) => self.pending_pick = Some(card),
         }
+        if self.marks_are_taken() {
+            (self.pending_pick, self.also_pending) = (None, None);
+        }
+        None
     }
 
     /// Each card's place in the order that a bot would take them, with our picks.
@@ -928,11 +980,6 @@ fn exit_drafting(
     mut last: ResMut<LastDraft>,
 ) {
     if let Some(mut session) = session {
-        // Of the last pack at a table there was one card left, and no other after it.
-        if session.table.is_some() && let [only] = session.pod.pack(0) {
-            let look = Look::of(session.pod.pack_round, &[*only], vec![0]);
-            session.looks.push(look);
-        }
         let table = lobby.as_ref().and_then(|lobby| lobby.joined.as_ref()).filter(|_| session.table.is_some());
         let code = table.map(|(info, _)| info.code.clone()).unwrap_or_default();
         *last = LastDraft { code, looks: std::mem::take(&mut session.looks) };
@@ -955,13 +1002,13 @@ fn follow_table(
     let Some(mut session) = session else { return };
     let Some(table) = session.table else { return };
     let Some((view, heard)) = &lobby.draft else { return };
-    if table != (AtTable { pick: view.pick, taking: view.taking }) {
+    if table != AtTable::of(view) {
         session.see(view);
     }
     // Rather the card that was clicked once than the one a bot would take.
     let late = view.seconds.is_some_and(|s| heard.elapsed().as_secs_f32() + 1.0 >= s as f32);
-    if let (true, Some(card), Some(outbox)) = (late && *hurried != view.pick, session.pending_pick, &outbox) {
-        outbox.submit_msg(ClientMsg::DraftPick { pick: view.pick, card });
+    if late && *hurried != view.pick && let (Some((card, also)), Some(outbox)) = (session.in_a_hurry(), &outbox) {
+        outbox.submit_msg(ClientMsg::DraftPick { pick: view.pick, card, also });
         *hurried = view.pick;
     }
     if lobby.last_error.is_some() {
@@ -1078,7 +1125,16 @@ fn handle_pack_clicks(
     for (interaction, btn) in &buttons {
         if *interaction == Interaction::Pressed {
             if session.at_once() == 2 {
-                return session.mark_for_two(btn.pack_index);
+                let Some((card, also)) = session.mark_for_two(btn.pack_index) else { return };
+                match (session.table, &outbox) {
+                    (Some(table), Some(outbox)) => {
+                        session.draft_status = None;
+                        outbox.submit_msg(ClientMsg::DraftPick { pick: table.pick, card, also: Some(also) });
+                    }
+                    (Some(_), None) => {}
+                    (None, _) => session.advance(PickAction::TakeTwo(card, also)),
+                }
+                return;
             }
             // Two-step confirm: first click selects (gold border + hint),
             // clicking the same card again commits the pick. A click on a
@@ -1088,13 +1144,13 @@ fn handle_pack_clicks(
                     // It stays highlighted until the server has it.
                     (Some(table), Some(outbox)) => {
                         session.draft_status = None;
-                        outbox.submit_msg(ClientMsg::DraftPick { pick: table.pick, card: btn.pack_index });
+                        outbox.submit_msg(ClientMsg::DraftPick { pick: table.pick, card: btn.pack_index, also: None });
                     }
                     (Some(_), None) => {}
                     (None, _) if session.turns.is_some() => session.turn_act(btn.pack_index),
                     (None, _) => session.process_user_pick(btn.pack_index),
                 }
-            } else if session.table.is_some_and(|table| table.taking == Some(btn.pack_index)) {
+            } else if session.has_taken(btn.pack_index) {
                 // It is that one already.
                 session.pending_pick = None;
             } else {
@@ -1365,7 +1421,7 @@ mod tests {
     #[test]
     fn leaving_a_table_takes_two_presses() {
         let pack = vec!["Shock".into()];
-        let view = DraftView { pick: 1, pack, taking: None, picks: vec![], waiting: vec![], seconds: None, turns: None };
+        let view = DraftView { pick: 1, pack, taking: None, also: None, picks: vec![], waiting: vec![], seconds: None, turns: None };
         for (session, first) in [
             (DraftSession::at_table(Plan::of(MatchFormat::Cube), &view), AppState::Drafting),
             (DraftSession::new(Plan::of(MatchFormat::Cube)), AppState::Menu),
@@ -1445,16 +1501,16 @@ mod tests {
         assert_eq!((session.user_pack().len(), session.at_once()), (20, 2));
         let marked = |session: &DraftSession| (session.pending_pick, session.also_pending);
         // One that is clicked again isn't marked any more, and a third takes the first one's place.
-        session.mark_for_two(5);
-        session.mark_for_two(5);
+        assert_eq!([5, 5].map(|card| session.mark_for_two(card)), [None; 2]);
         assert_eq!(marked(&session), (None, None));
-        (0..3).for_each(|card| session.mark_for_two(card));
+        assert_eq!([0, 1, 2].map(|card| session.mark_for_two(card)), [None; 3]);
         assert_eq!(marked(&session), (Some(1), Some(2)));
         let two: Vec<_> = session.user_pack()[1..3].to_vec();
-        session.mark_for_two(1);
+        assert_eq!(session.mark_for_two(1), Some((1, 2)));
+        session.advance(PickAction::TakeTwo(1, 2));
         assert_eq!((session.user_picks(), marked(&session)), (two.as_slice(), (None, None)));
         while session.phase == DraftPhase::Drafting {
-            [0, 1, 0].into_iter().for_each(|card| session.mark_for_two(card));
+            session.advance(PickAction::TakeTwo(0, 1));
         }
         assert_eq!(session.user_picks().len(), 60);
 
@@ -1496,6 +1552,7 @@ mod tests {
             pick: 17,
             pack: ["Shock", "Not A Card Yet", "Duress"].map(String::from).to_vec(),
             taking: None,
+            also: None,
             picks: vec!["Grizzly Bears".into()],
             waiting: vec![0, 1],
             seconds: None,
@@ -1519,5 +1576,47 @@ mod tests {
         session.see(&view);
         assert_eq!((session.pending_pick, names(session.user_pack())), (None, vec!["Duress"]));
         assert_eq!(session.looks.last().map(|look| (look.round, look.took.clone())), Some((2, vec![2])), "to look back at");
+    }
+
+    /// At a table too a Commander draft goes by twos: both are marked, both are sent, and
+    /// of who has no time left at least the one that they marked.
+    #[test]
+    fn two_are_taken_at_a_table() {
+        let plan = Plan { set: command_draft::newest(), ..Plan::of(MatchFormat::Commander(CommanderKind::Draft)) };
+        let mut view = DraftView {
+            pick: 9,
+            pack: ["Shock", "Duress", "Sol Ring", "Opt"].map(String::from).to_vec(),
+            taking: None,
+            also: None,
+            picks: vec!["Grizzly Bears".into(); 16],
+            waiting: vec![0, 1],
+            seconds: None,
+            turns: None,
+        };
+        let mut session = DraftSession::at_table(plan, &view);
+        assert_eq!((session.pod.pack_round, session.pod.pick_in_round, session.at_once()), (1, 9, 2));
+        assert_eq!(session.in_a_hurry(), None);
+        session.mark_for_two(0);
+        assert_eq!(session.in_a_hurry(), Some((0, Some(2))), "with what a bot would take");
+        session.mark_for_two(1);
+        assert_eq!(session.in_a_hurry(), Some((0, Some(1))));
+        assert_eq!(session.mark_for_two(1), Some((0, 1)));
+        (view.taking, view.also) = (Some(0), Some(1));
+        session.see(&view);
+        assert_eq!((session.pending_pick, session.also_pending), (None, None));
+        assert_eq!([0, 1, 2, 3].map(|card| session.has_taken(card)), [true, true, false, false]);
+        // Others instead, and then these again.
+        for card in [3, 1, 0] {
+            session.mark_for_two(card);
+        }
+        assert_eq!((session.pending_pick, session.also_pending), (None, None));
+        // Of the last four cards, two are left that nobody has a choice of.
+        (view.pick, view.taking, view.also) = (11, None, None);
+        view.picks.extend(["Shock", "Duress", "Plains", "Island"].map(String::from));
+        view.pack = vec!["Opt".into(); 20];
+        session.see(&view);
+        assert_eq!((session.pod.pack_round, session.pod.pick_in_round), (2, 1));
+        let looks: Vec<_> = session.looks.iter().map(|look| (look.round, look.took.clone(), look.by_twos)).collect();
+        assert_eq!(looks, [(1, vec![0, 1], true), (1, vec![0, 1], true)]);
     }
 }

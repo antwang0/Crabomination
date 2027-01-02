@@ -215,11 +215,16 @@ pub fn build(pool: &[CardFactory]) -> CommanderList {
 
 /// The same with `who` to lead it, if that is anyone. Of those who can't, it is empty.
 pub fn build_for(pool: &[CardFactory], who: &[CardFactory]) -> CommanderList {
+    finish(pool, who, &[])
+}
+
+/// And with as many of the cards that it `has` already as there is room for.
+pub fn finish(pool: &[CardFactory], who: &[CardFactory], has: &[CardFactory]) -> CommanderList {
     let seed = pool.iter().flat_map(|card| card_def(*card).name.bytes()).fold(7u64, |sum, byte| sum.wrapping_mul(31).wrapping_add(byte.into()));
     let Some(Lead { who, colors }) = best_lead(pool, who) else { return CommanderList { commanders: Vec::new(), main: Vec::new() } };
     // The spare one is there to lead, and no good for more.
     let rest: Vec<CardFactory> = pool.iter().copied().filter(|card| card_def(*card).name != SPARE).collect();
-    command_decks::out_of(&rest, who, colors, (60, LANDS), &mut StdRng::seed_from_u64(seed))
+    command_decks::out_of(&rest, who, colors, has, (60, LANDS), &mut StdRng::seed_from_u64(seed))
 }
 
 /// How much a bot with these `picks` wants each card of `pack`.
@@ -367,6 +372,14 @@ mod tests {
             assert!(!names(&deck.main).contains(&"Grizzly Bears"));
         }
         assert!(build_for(&all, &[bears]).commanders.is_empty());
+
+        // What it has stays, as far as its colors allow.
+        let has = vec![card("Shock"); 3];
+        let many = |deck: &CommanderList, name| names(&deck.main).iter().filter(|one| **one == name).count();
+        let of_two = [all.clone(), vec![card("Lava Spike"); 40]].concat();
+        let [without, with] = [&[][..], &has].map(|has| many(&finish(&of_two, &[krenko], has), "Shock"));
+        assert!(with >= 3 && without <= with, "{without} and {with}");
+        assert_eq!(many(&finish(&of_two, &[talrand], &has), "Shock"), 0);
     }
 
     /// `cargo test -p crabomination --lib command_draft -- --ignored --nocapture`: what

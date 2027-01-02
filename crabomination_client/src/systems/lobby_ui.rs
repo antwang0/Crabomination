@@ -428,12 +428,12 @@ fn only_game(lobbies: &[LobbyInfo]) -> Option<u64> {
 
 /// The rules of the games in the menu, as far as a table has the same.
 fn rules_of(fields: &MenuFields) -> TableSettings {
+    let drafts_pods = fields.format == MatchFormat::Commander(CommanderKind::Draft);
     TableSettings {
         cards: fields.pool,
         variant: fields.variant_in(fields.format),
-        // Nobody drafts a Commander deck at a table.
-        kind: if fields.kind == CommanderKind::Draft { CommanderKind::default() } else { fields.kind },
-        set: sets::sealed(fields.set),
+        kind: fields.kind,
+        set: if drafts_pods { SealedSet::Printed(fields.pod_set) } else { sets::sealed(fields.set) },
         style: fields.style,
         house: fields.house,
         ..Default::default()
@@ -447,6 +447,8 @@ fn readable(settings: TableSettings, link: &ServerLink) -> TableSettings {
     }
     TableSettings {
         kind: CommanderKind::default(),
+        // That one is always drafted, and no other kind is.
+        draft: settings.draft && settings.kind != CommanderKind::Draft,
         style: DraftStyle::default(),
         house: HouseRules::default(),
         tournament: false,
@@ -889,7 +891,10 @@ fn act(
             lobby.last_error = Some(format!("this server runs an older version of the game, which has no {what}"));
             return;
         }
-        Act::Create => new_game(fields.format, readable(visit.new_table, &link)),
+        Act::Create => {
+            let rules = screen::tidy(fields.format.to_lobby_format(), visit.new_table);
+            new_game(fields.format, readable(rules, &link))
+        }
         Act::JoinCode => match codes.single().ok().and_then(|(_, code)| invite::parse(&code.text)) {
             Some(JoinTarget::Code(code) | JoinTarget::Invite { code, .. }) => asides.join(code),
             _ => {
@@ -948,6 +953,10 @@ fn act(
                 Act::ToggleLatecomers => TableSettings { no_latecomers: !settings.no_latecomers, ..settings },
                 Act::SetBracket(max_bracket) => TableSettings { max_bracket, ..settings },
                 Act::SetCards(cards) => TableSettings { cards, ..settings },
+                // A draft has packs, and those of the last one were fine.
+                Act::SetKind(kind @ CommanderKind::Draft) => {
+                    TableSettings { kind, set: SealedSet::Printed(fields.pod_set), ..settings }
+                }
                 Act::SetKind(kind) => TableSettings { kind, ..settings },
                 Act::SetStyle(style) => TableSettings { style, ..settings },
                 Act::SetHouse(house) => TableSettings { house, ..settings },
@@ -1485,7 +1494,7 @@ mod tests {
             until(app, |w| at(AppState::Drafting)(w) && pick(w) == 1);
         }
         for app in [&ann, &bob] {
-            app.world().resource::<NetOutbox>().submit_msg(ClientMsg::DraftPick { pick: 1, card: 0 });
+            app.world().resource::<NetOutbox>().submit_msg(ClientMsg::DraftPick { pick: 1, card: 0, also: None });
         }
         for app in [&mut ann, &mut bob] {
             until(app, |w| pick(w) == 2);
@@ -1746,7 +1755,7 @@ mod tests {
                 until(&mut ann, |w| w.resource::<Visit>().talk.said == [("Bob".to_string(), "Back!".to_string())]);
             }
             for app in [&ann, &bob] {
-                app.world().resource::<NetOutbox>().submit_msg(ClientMsg::DraftPick { pick: now, card: 0 });
+                app.world().resource::<NetOutbox>().submit_msg(ClientMsg::DraftPick { pick: now, card: 0, also: None });
             }
             for app in [&mut ann, &mut bob] {
                 until(app, |w| pick(w) > now || at(AppState::DeckBuilder)(w));
@@ -1796,6 +1805,59 @@ mod tests {
         let said = ann.world().resource::<LobbyState>().last_error.clone();
         assert_eq!(said.as_deref(), Some("Bob left: a bot has their seat now"));
         assert!(at(AppState::Drafting)(ann.world()));
+    }
+
+    /// A Commander draft with friends and bots: two cards at a time, a deck with a commander
+    /// to change as one likes, and a game for the four of them.
+    #[test]
+    fn friends_draft_commander_decks() {
+        let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
+            .unwrap();
+        let format = MatchFormat::Commander(CommanderKind::Draft);
+        let mut ann = visitor(&host, "Ann", Arrival::Create(format));
+        let set = crabomination::command_draft::sets().last().unwrap();
+        *ann.world_mut().resource_mut::<MenuFields>() = MenuFields { format, kind: CommanderKind::Draft, pod_set: set, ..default() };
+        until(&mut ann, |w| players(w) == 1);
+        let (info, _) = table(&ann);
+        assert_eq!((MatchFormat::from(&info), info.capacity), (format, 4));
+        assert!(info.settings.draft && info.settings.set == SealedSet::Printed(set));
+        // Any other kind is for decks that players bring, and back again.
+        for kind in [CommanderKind::Brawl, CommanderKind::Draft] {
+            press(&mut ann, Act::SetKind(kind));
+            until(&mut ann, |w| w.resource::<LobbyState>().joined.as_ref().is_some_and(|(info, _)| info.settings.kind == kind));
+            assert_eq!(table(&ann).0.settings.draft, kind == CommanderKind::Draft);
+        }
+        assert_eq!(table(&ann).0.settings, info.settings);
+        let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
+        for app in [&mut bob, &mut ann] {
+            until(app, |w| players(w) == 2);
+        }
+        press(&mut ann, Act::Start);
+        for app in [&mut ann, &mut bob] {
+            until(app, at(AppState::Drafting));
+        }
+        while !at(AppState::DeckBuilder)(ann.world()) {
+            let now = pick(ann.world());
+            for app in [&ann, &bob] {
+                app.world().resource::<NetOutbox>().submit_msg(ClientMsg::DraftPick { pick: now, card: 2, also: Some(0) });
+            }
+            for app in [&mut ann, &mut bob] {
+                until(app, |w| pick(w) > now || at(AppState::DeckBuilder)(w));
+            }
+            // As in the test above.
+            std::thread::sleep(Duration::from_millis(120));
+        }
+        for app in [&mut ann, &mut bob] {
+            until(app, at(AppState::DeckBuilder));
+            let Some(DraftStage::Built { your_deck, .. }) = table(app).0.draft else { panic!("it is built") };
+            let deck = crate::deck_import::import_deck(&your_deck, format).unwrap_or_else(|e| panic!("{}", e.summary));
+            assert!(!deck.commanders.is_empty());
+            assert_eq!(deck.commanders.len() + deck.main.len(), 60);
+            app.world().resource::<NetOutbox>().submit_msg(ClientMsg::NextGame { ready: true, go_first: true });
+        }
+        for app in [&mut ann, &mut bob] {
+            until(app, started);
+        }
     }
 
     /// Friends open packs of their own, and each is taken to build a deck of

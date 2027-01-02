@@ -331,9 +331,14 @@ pub enum ClientMsg {
     /// takes that back, for the deck the table has.
     DeckSoFar { decklist: String },
     /// Lobby, in a draft: take the `card`th of the pack in front of the sender
-    /// for pick [`DraftView::pick`]. Until the packs move on they can take
-    /// another instead.
-    DraftPick { pick: u32, card: usize },
+    /// for pick [`DraftView::pick`], and the `also`th where players take two at
+    /// once. Until the packs move on they can take others instead.
+    DraftPick {
+        pick: u32,
+        card: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        also: Option<usize>,
+    },
     /// Lobby, after a draft: put its decks away, so that the table can draft
     /// again, or open new packs in Sealed. Host-only.
     NewDraft,
@@ -548,13 +553,14 @@ pub struct TableSettings {
     pub best_of_three: bool,
     /// Cube, Secrets of Strixhaven and Sealed: draft the decks first, everyone
     /// from the same packs, rather than be dealt them or open packs of their own
-    /// ([`LobbyInfo::draft`]).
+    /// ([`LobbyInfo::draft`]). Always so in a Commander draft, and in no other kind
+    /// of Commander.
     #[serde(default)]
     pub draft: bool,
     /// How they draft.
     #[serde(default)]
     pub style: crate::turn_draft::DraftStyle,
-    /// Sealed: the set whose packs everyone opens or drafts.
+    /// Sealed, or a Commander draft: the set whose packs everyone opens or drafts.
     #[serde(default)]
     pub set: crate::fra_mode::SealedSet,
     /// How many minutes there are to build the decks after a draft or from
@@ -824,6 +830,9 @@ pub struct DraftView {
     pub pack: Vec<String>,
     /// Which of its cards they take, so far.
     pub taking: Option<usize>,
+    /// And which other, where they take two at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub also: Option<usize>,
     /// What they took before.
     pub picks: Vec<String>,
     /// The seats whose players have yet to say what they take.
@@ -838,10 +847,10 @@ pub struct DraftView {
 }
 
 impl DraftView {
-    /// The round of packs this pick is in, and which pick of that it is: each
-    /// from 1.
-    pub fn round_and_pick(&self) -> (u32, u32) {
-        let (before, size) = (self.pick.saturating_sub(1), crate::draft::PACK_SIZE as u32);
+    /// The round of packs of that `pool` this pick is in, and which pick of that it
+    /// is: each from 1.
+    pub fn round_and_pick(&self, pool: crate::draft::DraftPool) -> (u32, u32) {
+        let (before, size) = (self.pick.saturating_sub(1), pool.picks_a_pack());
         (before / size + 1, before % size + 1)
     }
 }

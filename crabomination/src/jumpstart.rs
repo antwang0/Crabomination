@@ -223,7 +223,7 @@ pub fn packs_of(cards: &[CardFactory]) -> Option<[usize; 2]> {
 /// The same as a decklist.
 pub fn list(packs: [usize; 2]) -> String {
     let cards: Vec<_> = deck(packs).into_iter().map(card_arc).collect();
-    crate::series::Deck { main: cards, side: Vec::new() }.list()
+    crate::series::Deck { main: cards, ..Default::default() }.list()
 }
 
 /// Two different packs, whichever.

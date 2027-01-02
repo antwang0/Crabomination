@@ -80,6 +80,9 @@ struct Note {
     /// It is with famous decks (`crate::famous`).
     #[serde(default)]
     famous: bool,
+    /// One of those against the champions, and which of them (`crate::champions`).
+    #[serde(default)]
+    champion: Option<(u64, usize)>,
     #[serde(default)]
     table_size: usize,
     #[serde(default)]
@@ -172,6 +175,10 @@ impl Note {
                 _ => None,
             },
             famous: part_of == PartOf::Famous,
+            champion: match part_of {
+                PartOf::Champion(id, at) => Some((id, at)),
+                _ => None,
+            },
             series: world.get_resource::<Series>().map(Series::save),
         }
     }
@@ -182,10 +189,11 @@ impl Note {
 
     fn part_of(&self) -> PartOf {
         let foe = self.foe.as_deref().and_then(crate::adventure::foe_of);
-        match (self.run, foe, self.climb) {
+        match (self.run, foe, self.climb, self.champion) {
             (Some((id, at)), ..) => PartOf::Run(id, at),
-            (_, Some(foe), _) => PartOf::Adventure(foe.id, self.journey),
-            (.., Some((id, floor))) => PartOf::Climb(id, floor),
+            (_, Some(foe), ..) => PartOf::Adventure(foe.id, self.journey),
+            (_, _, Some((id, floor)), _) => PartOf::Climb(id, floor),
+            (.., Some((id, at))) => PartOf::Champion(id, at),
             _ if self.famous => PartOf::Famous,
             _ => PartOf::Nothing,
         }
@@ -488,7 +496,7 @@ fn offer(entry: &Entry) -> Option<Offer> {
         format => format.label(),
     };
     let run = note.run.map(|(id, _)| id);
-    let is_known = run.is_some() || note.foe.is_some() || note.climb.is_some() || note.famous;
+    let is_known = run.is_some() || note.foe.is_some() || note.climb.is_some() || note.champion.is_some() || note.famous;
     let with = match &note.drafted {
         // One of the opponents of a draft or a pool, or another whose deck is known.
         Some((_, theirs, _)) if is_known && note.more_drafted.is_empty() => format!(" against {}", theirs.name),
@@ -506,6 +514,7 @@ fn offer(entry: &Entry) -> Option<Offer> {
     let what = match (note.foe.is_some(), run) {
         (true, _) => "your adventure".into(),
         _ if note.climb.is_some() => "your climb".into(),
+        _ if note.champion.is_some() => "Beat the Champions".into(),
         // The deck's name says which draft or pool it is of.
         (_, Some(_)) if !with.is_empty() => "a game".into(),
         _ => format!("a {format} game"),

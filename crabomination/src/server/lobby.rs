@@ -361,10 +361,14 @@ impl From<crate::pod::PodDeck> for StockPod {
 impl StockPod {
     /// One nobody has published, which goes by who leads it.
     fn made(deck: crate::decklist::CommanderList) -> Self {
-        let name = crate::cube::card_def(deck.commanders[0]).name;
-        let name = name.split(',').next().unwrap_or(name).into();
+        let name = first_name(crate::cube::card_def(deck.commanders[0]).name).into();
         Self { name, commanders: deck.commanders.into(), main: deck.main.into() }
     }
+}
+
+/// What a legend goes by for short.
+fn first_name(name: &'static str) -> &'static str {
+    name.split(',').next().unwrap_or(name)
 }
 
 impl Stock {
@@ -394,7 +398,7 @@ fn build_lobby_state(format: LobbyFormat, cube: Option<&OwnCube>, settings: Tabl
     use rand::RngExt;
     let seats = seats_of(settings);
     match format {
-        LobbyFormat::Cube | LobbyFormat::Sos if settings.draft => (undealt(seats), Stock::None),
+        LobbyFormat::Cube | LobbyFormat::Sos | LobbyFormat::Commander if settings.draft => (undealt(seats), Stock::None),
         LobbyFormat::Sealed => (undealt(seats), Stock::None),
         LobbyFormat::Constructed => {
             let decks = stock_decks::deal(stock_decks::of_pool(settings.cards), seats);
@@ -516,6 +520,9 @@ struct LobbyDeck {
 impl LobbyDeck {
     /// Why a table with these `settings` doesn't take it, if it doesn't.
     fn banned(&self, settings: TableSettings) -> Option<String> {
+        if settings.draft {
+            return Some(DRAFTED_DECKS.into());
+        }
         if !self.commanders.is_empty() {
             let [commanders, main] = [&self.commanders, &self.main].map(|cards| cards.iter().map(|f| f()).collect());
             let deck = crate::format::Deck { main, commanders, ..Default::default() };
@@ -552,6 +559,9 @@ impl LobbyDeck {
     }
 }
 
+/// Why nobody brings a deck to a table that drafts them.
+const DRAFTED_DECKS: &str = "everyone drafts their deck at this table: there's no bringing your own";
+
 /// What a table for two calls a deck to the other player: its name would tell
 /// them what to expect.
 const THEIR_OWN_DECK: &str = "Their own deck";
@@ -562,6 +572,9 @@ const THEIR_OWN_DECK: &str = "Their own deck";
 fn read_deck(format: LobbyFormat, settings: TableSettings, text: &str, name: &str) -> Result<Option<LobbyDeck>, String> {
     if !matches!(format, LobbyFormat::Commander | LobbyFormat::Constructed | LobbyFormat::Jumpstart) {
         return Err(format!("a {} game deals everyone's decks: there's no bringing your own", format.label()));
+    }
+    if settings.draft && !text.trim().is_empty() {
+        return Err(DRAFTED_DECKS.into());
     }
     if text.len() > MAX_DECKLIST_BYTES {
         return Err("decklist is too long".into());
@@ -958,6 +971,10 @@ impl Lobby {
         let of = |cards: &series::Cards| (!cards.is_empty()).then(|| duel_score(cards.iter().map(|c| &**c)));
         let scores: Option<Vec<f32>> = match (&self.between, &self.draft) {
             (Some(between), _) => between.series.began_with.iter().map(of).collect(),
+            (None, Some(TableDraft::Built(built))) if built.led => {
+                let of = |d: &series::Deck| deck_odds::pod_score(d.commanders.iter().map(|c| &**c), d.main.iter().map(|c| &**c));
+                Some(built.decks.iter().map(of).collect())
+            }
             (None, Some(TableDraft::Built(built))) => built.decks.iter().map(|d| of(&d.main)).collect(),
             (None, Some(_)) => None,
             (None, None) => (0..self.capacity()).map(|seat| self.score(seat)).collect(),
@@ -1056,7 +1073,9 @@ impl Lobby {
     /// they drafted them.
     fn sides(&self, built: Option<&Built>) -> Vec<series::Cards> {
         if let Some(built) = built {
-            return built.decks.iter().map(|deck| deck.side.clone()).collect();
+            // A Commander game has no sideboards.
+            let side = |deck: &series::Deck| if built.led { Vec::new() } else { deck.side.clone() };
+            return built.decks.iter().map(side).collect();
         }
         let side = |(seat, own): (usize, Option<&LobbyDeck>)| match (own, self.stock.sixty(seat)) {
             (Some(deck), _) => series::Deck::new(&[], &deck.side).side,
@@ -1082,12 +1101,18 @@ impl Lobby {
             let dealt = TableSettings { tournament: false, ..self.settings };
             mains.extend(libraries(&build_lobby_state(self.format, None, dealt).0));
         }
-        (mains.into_iter().zip(sides).map(|(main, side)| series::Deck { main, side }).collect(), true)
+        (mains.into_iter().zip(sides).map(|(main, side)| series::Deck { main, side, ..Default::default() }).collect(), true)
     }
 
     /// The state the match starts from: every seat with the deck it brought or,
     /// failing one, its stock deck. After a draft it has the one it `built`.
     fn take_state(&mut self, built: Option<&Built>) -> GameState {
+        use rand::RngExt;
+        if let Some(built) = built.filter(|built| built.led) {
+            let decks: Vec<_> = built.decks.iter().map(|deck| [&deck.commanders, &deck.main].map(factories)).collect();
+            let seats: Vec<_> = decks.iter().map(|[commanders, main]| crate::pod::SeatDeck { commanders, main }).collect();
+            return crate::demo::build_commander_pod_seeded(&seats, self.settings.kind, rand::rng().random());
+        }
         if let Some(built) = built {
             return crate::draft::deal_limited(built.decks.iter().map(|deck| &deck.main[..]));
         }
@@ -1116,11 +1141,15 @@ impl Lobby {
                         None => crate::pod::SeatDeck { commanders: &stock.commanders, main: &stock.main },
                     })
                     .collect();
-                use rand::RngExt;
                 crate::demo::build_commander_pod_seeded(&seats, self.settings.kind, rand::rng().random())
             }
         }
     }
+}
+
+/// What makes each of these cards, which the catalog has.
+fn factories(cards: &series::Cards) -> Vec<crate::cube::CardFactory> {
+    cards.iter().filter_map(|card| crate::card_registry::factory_by_name(card.name)).collect()
 }
 
 /// What is in each player's library, in the order a list has it.
@@ -1136,8 +1165,12 @@ fn libraries(state: &GameState) -> Vec<series::Cards> {
 /// Each seat's in-game name: a human's display name, and a bot's
 /// ([`Lobby::bot_at`]) — with its deck in a Commander pod ("Marn: Sigarda (GW)", the
 /// local pod's labels), where a bot seat always plays the lobby's field deck for
-/// that seat (`Lobby::take_state`, `Lobby::stock`).
+/// that seat (`Lobby::take_state`, `Lobby::stock`), or the one it has drafted.
 fn seat_names(lobby: &Lobby) -> Vec<String> {
+    let drafted = |seat: usize| match &lobby.draft {
+        Some(TableDraft::Built(built)) => built.decks[seat].commanders.first().map(|card| first_name(card.name).into()),
+        _ => None,
+    };
     lobby
         .seats
         .iter()
@@ -1147,7 +1180,7 @@ fn seat_names(lobby: &Lobby) -> Vec<String> {
             // Starting gave the held ones to bots.
             Slot::Bot { .. } | Slot::Held { .. } => {
                 let name = lobby.bot_at(i).name;
-                lobby.stock.name(i).map_or_else(|| name.into(), |deck| format!("{name}: {deck}"))
+                lobby.stock.name(i).or_else(|| drafted(i)).map_or_else(|| name.into(), |deck| format!("{name}: {deck}"))
             }
         })
         .collect()
@@ -1507,7 +1540,7 @@ impl LobbyManager {
             ClientMsg::NextGame { ready, go_first } => self.next_game(conn, ready, Some(go_first)),
             ClientMsg::Sideboard { decklist } => self.sideboard(conn, &decklist),
             ClientMsg::DeckSoFar { decklist } => self.deck_so_far(conn, &decklist),
-            ClientMsg::DraftPick { pick, card } => self.draft_pick(conn, pick, card, Instant::now()),
+            ClientMsg::DraftPick { pick, card, also } => self.draft_pick(conn, pick, card, also, Instant::now()),
             ClientMsg::NewDraft => self.new_draft(conn),
             ClientMsg::WinOdds { show } => self.show_odds(conn, show),
             ClientMsg::SetCube { name, list } => self.set_cube(conn, &name, &list),
@@ -1646,12 +1679,13 @@ impl LobbyManager {
     /// The settings a table of `format` gets when its host asks for `asked`.
     /// `had`: the seats it had to choose before, or 0.
     fn tidy(&self, asked: TableSettings, format: LobbyFormat, had: u8) -> TableSettings {
-        let draft = asked.draft && draft_table::drafts(format);
         let sealed = format == LobbyFormat::Sealed;
         let commander = format == LobbyFormat::Commander;
-        // Nobody drafts a Commander deck here.
-        let kind = if commander && asked.kind != CommanderKind::Draft { asked.kind } else { CommanderKind::default() };
-        let style = if draft { asked.style } else { DraftStyle::default() };
+        let kind = if commander { asked.kind } else { CommanderKind::default() };
+        // There is no other way to a deck for it, and no other kind has one.
+        let drafts_pod = kind == CommanderKind::Draft;
+        let draft = drafts_pod || asked.draft && draft_table::drafts(format);
+        let style = if draft && !drafts_pod { asked.style } else { DraftStyle::default() };
         let momir = format == LobbyFormat::Momir;
         let tournament = asked.tournament && !commander && !momir;
         let fits = !tournament && (commander || asked.variant.for_limited());
@@ -1697,6 +1731,7 @@ impl LobbyManager {
         let duel = seats == 2 && !commander && !momir && variant != Variant::Horde;
         let best_of_three = asked.best_of_three && (tournament || duel);
         let set = match asked.set {
+            set if drafts_pod => SealedSet::Printed(crate::command_draft::set(set.code())),
             _ if !sealed => Default::default(),
             SealedSet::Printed(code) if crate::boosters::of(code).is_none() => Default::default(),
             // An older version can't tell that they draft it.
@@ -1707,6 +1742,7 @@ impl LobbyManager {
         let cards = if format == LobbyFormat::Constructed { asked.cards } else { Default::default() };
         // The other packs have none.
         let no_universes_beyond = asked.no_universes_beyond
+            && !drafts_pod
             && matches!(format, LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Cube | LobbyFormat::Momir);
         let max_bracket = match asked.max_bracket {
             _ if kind != CommanderKind::Commander || !commander => 0,
@@ -2244,7 +2280,7 @@ impl LobbyManager {
             // What was built stays as it is for the match after this one.
             (Some(between), draft) if draft.is_some() || drafted(&between.series) => {
                 let deck = &mut between.series.decks[seat];
-                draft_table::rebuilt(deck, text).map(|new| *deck = new)
+                draft_table::rebuilt(deck, text, false).map(|new| *deck = new)
             }
             (Some(between), _) => {
                 let deck = &mut between.series.decks[seat];
@@ -2426,14 +2462,14 @@ impl LobbyManager {
     }
 
     /// `DraftPick`: what `conn` takes from the pack in front of them.
-    fn draft_pick(&mut self, conn: ConnId, pick: u32, card: usize, now: Instant) -> LobbyOutcome {
+    fn draft_pick(&mut self, conn: ConnId, pick: u32, card: usize, also: Option<usize>, now: Instant) -> LobbyOutcome {
         let mut out = LobbyOutcome::default();
         let at = self.conn_lobby.get(&conn).copied();
         let Some(lobby) = self.lobbies.iter_mut().find(|l| Some(l.id) == at) else { return out };
         let seat = lobby.seats.iter().position(|s| matches!(s, Slot::Human { conn: c, .. } if *c == conn));
         let (Some(TableDraft::Picking(draft)), Some(seat)) = (&mut lobby.draft, seat) else { return out };
         // One that came as the packs moved on is answered with the new one.
-        draft.take(seat, pick, card);
+        draft.take(seat, pick, card, also);
         let id = lobby.id;
         if !self.move_draft(id, now, &mut out) {
             self.show_draft(id, now, &mut out);
@@ -5038,6 +5074,100 @@ mod tests {
         assert_eq!((settings.seats, state.kingdom.is_some()), (4, true));
     }
 
+    /// Two friends and two bots draft Commander decks, two cards at a time, and play them
+    /// at one table, as often as they like.
+    #[test]
+    fn friends_draft_commander_decks() {
+        use crate::fra_mode::SealedSet;
+        let mut m = LobbyManager::new();
+        for (c, name) in [(1, "Ann"), (2, "Bob")] {
+            m.register(ConnId(c));
+            m.handle(ConnId(c), ClientMsg::JoinMatch { name: name.into() });
+        }
+        let set = SealedSet::Printed(crate::boosters::SetCode::new("cmr").unwrap());
+        let asked = TableSettings { kind: CommanderKind::Draft, set, max_bracket: 2, no_universes_beyond: true, ..Default::default() };
+        let info = create(&mut m, 1, LobbyFormat::Commander, asked);
+        assert_eq!(info.settings, TableSettings { seats: 4, draft: true, kind: CommanderKind::Draft, set, ..Default::default() });
+        // One that has no such packs is as good as none, and another kind isn't drafted.
+        let ask = |m: &mut LobbyManager, settings| info_for(&m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings }), ConnId(1));
+        let other = ask(&mut m, TableSettings { set: SealedSet::Sos, ..info.settings }).settings.set;
+        assert_eq!(other, SealedSet::Printed(crate::command_draft::newest()));
+        let brawl = ask(&mut m, TableSettings { kind: CommanderKind::Brawl, ..info.settings });
+        assert_eq!((brawl.settings.draft, brawl.settings.set), (false, SealedSet::default()));
+        assert!(m.lobbies[0].all_have_decks());
+        assert_eq!(ask(&mut m, info.settings).settings, info.settings);
+
+        let burn = ClientMsg::SetLobbyDeck { decklist: "Commander\n1 Krenko, Mob Boss\n\nDeck\n59 Mountain".into(), name: String::new() };
+        assert!(lobby_error(&m.handle(ConnId(1), burn)).is_some_and(|why| why.contains("drafts their deck")));
+        m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id: info.id });
+        let out = m.handle(ConnId(1), ClientMsg::StartLobby);
+        let [ann, bob] = [1, 2].map(|c| draft_view(&out, c).expect("a pack"));
+        assert_eq!((ann.pick, ann.pack.len(), &ann.waiting[..]), (1, 20, &[0, 1][..]), "the bots are quick");
+        // One card alone isn't a pick.
+        let out = m.handle(ConnId(1), ClientMsg::DraftPick { pick: 1, card: 4, also: None });
+        assert_eq!((draft_view(&out, 1).unwrap().taking, draft_view(&out, 2).unwrap().waiting), (None, vec![0, 1]));
+        let out = m.handle(ConnId(1), ClientMsg::DraftPick { pick: 1, card: 4, also: Some(2) });
+        let seen = draft_view(&out, 1).unwrap();
+        assert_eq!((seen.taking, seen.also, &draft_view(&out, 2).unwrap().waiting[..]), (Some(4), Some(2), &[1][..]));
+        let out = m.handle(ConnId(2), ClientMsg::DraftPick { pick: 1, card: 0, also: Some(1) });
+        let [anns, bobs] = [1, 2].map(|c| draft_view(&out, c).unwrap());
+        assert_eq!((anns.pick, anns.pack.len(), anns.picks.len()), (2, 18, 2));
+        assert!([4, 2].iter().all(|at| anns.picks.contains(&ann.pack[*at])) && bobs.picks.contains(&bob.pack[1]));
+
+        let mut pick = 2;
+        let out = loop {
+            let mut out = LobbyOutcome::default();
+            for c in [1, 2] {
+                out = m.handle(ConnId(c), ClientMsg::DraftPick { pick, card: 0, also: Some(1) });
+            }
+            match draft_view(&out, 1) {
+                Some(view) if view.pick > pick => pick = view.pick,
+                _ => break out,
+            }
+        };
+        assert!(out.sends.is_empty() || draft_view(&out, 1).is_some(), "there is no more to pick");
+        let out = loop {
+            let out = m.tick(Instant::now());
+            if !out.sends.is_empty() {
+                break out;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let info = info_for(&out, ConnId(1));
+        let (_, deck) = built(&info);
+        assert!(!deck.commanders.is_empty() && deck.commanders.len() + deck.main.len() == 60, "{:?}", info.draft);
+        assert_eq!((info.odds, info.brackets.len()), (Odds::Ask, 0));
+        let Odds::Shown(odds) = m.lobbies[0].odds() else { panic!("there are four decks") };
+        assert!(odds.len() == 4 && odds.iter().all(|n| *n > 0));
+
+        // Nobody plays without a commander.
+        let Some(DraftStage::Built { your_deck, .. }) = &info.draft else { panic!("no decks") };
+        let (commander, rest) = your_deck.split_once("\n\n").unwrap();
+        let rest = rest.replace("Sideboard\n", &format!("Sideboard\n{}\n", commander.strip_prefix("Commander\n").unwrap()));
+        let why = lobby_error(&m.handle(ConnId(1), ClientMsg::Sideboard { decklist: rest.clone() })).unwrap();
+        assert!(why.contains("commander"), "{why}");
+        m.handle(ConnId(1), ClientMsg::DeckSoFar { decklist: rest.clone() });
+        let begun = m.lobbies[0].draft.as_ref().map(|draft| matches!(draft, TableDraft::Built(built) if built.begun(0).is_some()));
+        assert_eq!(begun, Some(true));
+        let fewer = your_deck.clone();
+        assert_eq!(lobby_error(&m.handle(ConnId(1), ClientMsg::Sideboard { decklist: fewer })), None);
+
+        m.handle(ConnId(1), ClientMsg::NextGame { ready: true, go_first: true });
+        let start = m.handle(ConnId(2), ClientMsg::NextGame { ready: true, go_first: true }).start;
+        let state = begin(&mut m, start, 5);
+        assert_eq!(state.players.len(), 4);
+        for player in &state.players {
+            assert_eq!((player.life, player.library.len() + player.command.len()), (40, 60), "{}", player.name);
+            assert!(!player.command.is_empty() && player.sideboard.is_empty());
+        }
+        assert_eq!((state.players[0].name.as_str(), state.players[1].name.as_str()), ("Ann", "Bob"));
+        assert!(state.players[2].name.contains(": "), "{} has a deck that is led", state.players[2].name);
+        // And again, with the same decks.
+        m.match_over(5, Some(Some(0)), Instant::now());
+        let [ann, _] = both_back(&mut m, [11, 12], Instant::now());
+        assert!(matches!(ann.draft, Some(DraftStage::Built { your_deck: now, .. }) if now == *your_deck));
+    }
+
     /// Packs of any set there is enough of: opened for a deck each, or drafted.
     #[test]
     fn a_host_picks_a_real_set() {
@@ -5484,7 +5614,7 @@ mod tests {
                 let lobby = m.lobbies.iter().find(|l| l.id == at).unwrap();
                 let Some(TableDraft::Picking(draft)) = &lobby.draft else { panic!("it is over for {c} only") };
                 let pick = draft.view(0, vec![], None, Instant::now()).pick;
-                out = m.handle(ConnId(c), ClientMsg::DraftPick { pick, card: 0 });
+                out = m.handle(ConnId(c), ClientMsg::DraftPick { pick, card: 0, also: None });
             }
             let at = m.conn_lobby[&ConnId(conns[0])];
             while m.lobbies.iter().any(|l| l.id == at && matches!(&l.draft, Some(TableDraft::Picking(d)) if d.over())) {
@@ -5513,16 +5643,16 @@ mod tests {
         assert!(seat_token(&out, 1).is_some() && seat_token(&out, 1) != seat_token(&out, 2));
 
         // Ann has picked, and thinks again: the packs wait for Bob.
-        m.handle(ConnId(1), ClientMsg::DraftPick { pick: 1, card: 3 });
-        let out = m.handle(ConnId(1), ClientMsg::DraftPick { pick: 1, card: 5 });
+        m.handle(ConnId(1), ClientMsg::DraftPick { pick: 1, card: 3, also: None });
+        let out = m.handle(ConnId(1), ClientMsg::DraftPick { pick: 1, card: 5, also: None });
         assert_eq!(draft_view(&out, 1).unwrap().taking, Some(5));
         assert_eq!(draft_view(&out, 2).unwrap().waiting, [1]);
-        let out = m.handle(ConnId(2), ClientMsg::DraftPick { pick: 1, card: 0 });
+        let out = m.handle(ConnId(2), ClientMsg::DraftPick { pick: 1, card: 0, also: None });
         let next = draft_view(&out, 1).unwrap();
         assert_eq!((next.pick, next.pack.len(), next.taking), (2, 14, None));
         assert_eq!((&next.picks[0], &draft_view(&out, 2).unwrap().picks[0]), (&ann.pack[5], &bob.pack[0]));
         // A click from before they moved on takes nothing.
-        let out = m.handle(ConnId(2), ClientMsg::DraftPick { pick: 1, card: 0 });
+        let out = m.handle(ConnId(2), ClientMsg::DraftPick { pick: 1, card: 0, also: None });
         assert_eq!(draft_view(&out, 2).unwrap().taking, None);
         for early in [ClientMsg::NextGame { ready: true, go_first: true }, ClientMsg::Sideboard { decklist: "".into() }] {
             assert!(lobby_error(&m.handle(ConnId(1), early)).is_some());
@@ -5602,13 +5732,13 @@ mod tests {
         // Without a limit they are waited for, but not for long.
         let settings = TableSettings { seats: 4, move_seconds: 0, ..Default::default() };
         m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings });
-        m.handle(ConnId(1), ClientMsg::DraftPick { pick: 2, card: 0 });
+        m.handle(ConnId(1), ClientMsg::DraftPick { pick: 2, card: 0, also: None });
         m.disconnect(ConnId(2));
         let dropped = Instant::now();
         assert!(draft_view(&m.tick(dropped + Duration::from_secs(20)), 1).is_none());
         assert_eq!(draft_view(&m.tick(dropped + DROPPED_PICK), 1).unwrap().pick, 3);
         // Nor for the picks after it.
-        let out = m.draft_pick(ConnId(1), 3, 0, dropped + DROPPED_PICK);
+        let out = m.draft_pick(ConnId(1), 3, 0, None, dropped + DROPPED_PICK);
         assert_eq!(draft_view(&out, 1).unwrap().pick, 4);
         // A bot sits there in the end.
         let out = m.tick(dropped + HOLD_SEAT_FOR + Duration::from_secs(1));
@@ -7596,10 +7726,10 @@ mod flood_tests {
         let tokens = [&a, &b].map(|c| wait_for(c, |m| if let ServerMsg::SeatToken { token } = m { Some(token) } else { None }));
         let first = pick_of(&a, 1);
         for (c, card) in [(&a, 2), (&b, 0)] {
-            c.tx.send(ClientMsg::DraftPick { pick: 1, card }).unwrap();
+            c.tx.send(ClientMsg::DraftPick { pick: 1, card, also: None }).unwrap();
         }
         let was = [&a, &b].map(|c| pick_of(c, 2));
-        a.tx.send(ClientMsg::DraftPick { pick: 2, card: 3 }).unwrap();
+        a.tx.send(ClientMsg::DraftPick { pick: 2, card: 3, also: None }).unwrap();
         until_saved(&dir, &table.code, r#""taking":[3,null]"#);
         drop((old, a, b));
         until_free(&dir);
@@ -7617,7 +7747,7 @@ mod flood_tests {
             c
         });
         assert_eq!(was[0].picks, [first.pack[2].clone()]);
-        b.tx.send(ClientMsg::DraftPick { pick: 2, card: 1 }).unwrap();
+        b.tx.send(ClientMsg::DraftPick { pick: 2, card: 1, also: None }).unwrap();
         for (seat, c, card) in [(0, &a, 3), (1, &b, 1)] {
             assert_eq!(pick_of(c, 3).picks.last(), Some(&was[seat].pack[card]));
         }

@@ -35,6 +35,7 @@ pub use crabomination_base::copyvec;
 pub use crabomination_base::oftenempty;
 pub use crabomination_base::universes_beyond::is_universes_beyond;
 pub mod climb;
+pub mod combos;
 pub mod command_decks;
 pub mod command_draft;
 pub mod cow;

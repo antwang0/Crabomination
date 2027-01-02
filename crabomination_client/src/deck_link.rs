@@ -125,9 +125,10 @@ fn link_in(text: &str) -> Option<Result<u64, String>> {
 mod archidekt {
     use std::collections::HashSet;
     use std::fmt::Write;
-    use std::time::Duration;
 
     use serde::Deserialize;
+
+    use crate::site;
 
     /// The most an answer takes. A deck of a hundred cards, with all there is to know
     /// of each, is about a tenth of it.
@@ -177,25 +178,12 @@ mod archidekt {
 
     /// Deck `id` of the site at `base`, as a decklist, or why there is none.
     pub(super) fn list(base: &str, id: u64) -> Result<String, String> {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .https_only(base.starts_with("https:"))
-            .timeout_global(Some(Duration::from_secs(20)))
-            .build()
-            .into();
-        let asked = agent
-            .get(format!("{base}/api/decks/{id}/"))
-            .header("User-Agent", concat!("Crabomination/", env!("CARGO_PKG_VERSION")))
-            .header("Accept", "application/json")
-            .call();
-        let answer = asked.map_err(|e| match e {
+        let json = site::ask(&format!("{base}/api/decks/{id}/"), MAX_BYTES).map_err(|e| match e {
             ureq::Error::StatusCode(401 | 403 | 404) => {
                 "Archidekt has no such deck, or it is private. Its owner can make it public there.".into()
             }
-            ureq::Error::StatusCode(429 | 500..) => "Archidekt is busy. Try again in a while.".into(),
-            e => format!("Archidekt can't be reached: {e}."),
+            e => site::why_not("Archidekt", e),
         })?;
-        let read = answer.into_body().into_with_config().limit(MAX_BYTES).read_to_vec();
-        let json = read.map_err(|e| format!("The deck didn't come through from Archidekt: {e}."))?;
         read_deck(&json).ok_or_else(|| {
             "Archidekt's answer isn't one this version of the game can read. Copy the deck as text there, and paste \
              that."

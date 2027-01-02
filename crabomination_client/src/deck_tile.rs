@@ -252,7 +252,7 @@ pub(crate) fn deck_tile<'a>(
         let line = Node { width: Val::Px(inner), overflow: Overflow::clip(), ..row(6.0) };
         tile.spawn((line.clone(), Pickable::IGNORE))
             .with_child((text(f, name, 13.0, theme::TEXT_PRIMARY), TextLayout::no_wrap()));
-        tile.spawn((Node { justify_content: JustifyContent::SpaceBetween, ..line }, Pickable::IGNORE)).with_children(|r| {
+        tile.spawn((Node { justify_content: JustifyContent::SpaceBetween, column_gap: Val::Px(3.0), ..line }, Pickable::IGNORE)).with_children(|r| {
             if face.colors.is_some() {
                 let symbols = ManaText::new(face.symbols(), 12.0, theme::text_body());
                 r.spawn((Node { flex_shrink: 0.0, ..default() }, symbols, Pickable::IGNORE));

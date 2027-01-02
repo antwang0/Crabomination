@@ -12,7 +12,7 @@ use crabomination::printings;
 
 use super::cards::{self, Card, Cards, Kind, Order, RARITIES, VALUES, rarity_bit};
 use super::deck::{self, Deck, Part, Ruling, Stats};
-use super::{art, net, versions};
+use super::{art, combos, net, versions};
 use super::query::{EXAMPLES, Search};
 use super::around::{self, Step};
 use super::{Act, Bench, Between, Do, Field, HAND, Over, Seek, Supply};
@@ -84,6 +84,7 @@ pub(super) enum Says {
     Help,
     /// The deck's Commander bracket.
     Bracket,
+    Combos,
     /// How far bots are with testing it.
     #[cfg(not(target_arch = "wasm32"))]
     Test,
@@ -112,6 +113,8 @@ pub(super) enum Sometimes {
     Picks,
     /// While the deck has a bracket.
     Bracket,
+    /// While it has combos, or nearly.
+    Combos,
     /// While the deck has a pool to be built from.
     Pool,
     /// While it could open one.
@@ -206,7 +209,7 @@ pub(super) fn despawn(
     ours.iter().for_each(|e| commands.entity(e).despawn());
 }
 
-fn spacer(p: &mut ChildSpawnerCommands) {
+pub(super) fn spacer(p: &mut ChildSpawnerCommands) {
     p.spawn(Node { flex_grow: 1.0, ..default() });
 }
 
@@ -463,6 +466,13 @@ fn side(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             spacer(r);
             let why = button(r, f, "Why, and Win Odds", Look::Plain, Act::Strength);
             with_node(why, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(3.0)));
+        });
+        p.spawn((Node { flex_shrink: 0.0, ..row(8.0) }, Sometimes::Combos)).with_children(|r| {
+            r.spawn((note(f, "Combos"), TextLayout::no_wrap()));
+            r.spawn((text(f, "", 13.0, theme::text_body()), TextLayout::no_wrap(), Says::Combos));
+            spacer(r);
+            let show = button(r, f, "Show", Look::Plain, Act::Combos(combos::Step::Show));
+            with_node(show, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(3.0)));
         });
         curve(p, f);
         // Two lines high, so that what is above it seldom moves.
@@ -799,6 +809,7 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
         Says::Advisor if format.is_commander() => "Win odds".into(),
         Says::Advisor => "Better cards, by how bots do with them".into(),
         Says::Bracket => bench.bracket.as_ref().map_or_else(String::new, |b| bracket_title(b.bracket)),
+        Says::Combos => combos::summary(&bench.combos),
         #[cfg(not(target_arch = "wasm32"))]
         Says::Test => match bench.testing {
             Some((played, of)) => format!("Test {played}/{of}"),
@@ -861,6 +872,7 @@ pub(super) fn draw_texts(
             Sometimes::Advice => bench.advisor.is_some(),
             Sometimes::Picks => bench.net().is_some(),
             Sometimes::Bracket => bench.bracket.is_some(),
+            Sometimes::Combos => !bench.combos.is_empty(),
             Sometimes::Pool => !between && bench.run.is_none() && bench.deck.has_pool(fields.format),
             Sometimes::NoPool => {
                 !between
@@ -1198,11 +1210,16 @@ pub(super) fn draw_over(
     fonts: Res<UiFonts>,
     assets: Res<AssetServer>,
     shown: Query<(Entity, &OverRoot)>,
+    listed: Query<&ScrollPosition, With<combos::List>>,
+    mut scrolled: Local<Vec2>,
     mut focus: ResMut<FieldFocus>,
 ) {
     let was = shown.single().ok();
     if was.map(|(_, over)| &over.0) == bench.over.as_ref() {
         return;
+    }
+    if let Ok(at) = listed.single() {
+        *scrolled = at.0;
     }
     if let Some((entity, over)) = was {
         commands.entity(entity).despawn();
@@ -1210,6 +1227,8 @@ pub(super) fn draw_over(
         if over.0 == Over::Sets {
             focus.0 = None;
         }
+    } else {
+        *scrolled = Vec2::ZERO;
     }
     let Some(over) = &bench.over else { return };
     commands
@@ -1242,6 +1261,7 @@ pub(super) fn draw_over(
             Over::Around(plan) => around::spawn(p, &fonts, &assets, plan),
             Over::Versions(shown) => versions::spawn(p, &fonts, &bench, fields.format, shown),
             Over::Strength { bracket, wins } => strength(p, &fonts, bracket, *wins),
+            Over::Combos(shown) => combos::spawn(p, &fonts, &assets, shown, *scrolled),
             #[cfg(not(target_arch = "wasm32"))]
             Over::Trial => super::trial::spawn(p, &fonts),
         });

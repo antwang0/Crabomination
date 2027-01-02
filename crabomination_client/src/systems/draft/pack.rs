@@ -77,6 +77,7 @@ pub(super) fn next(p: &mut ChildSpawnerCommands, f: &UiFonts, session: &DraftSes
         _ if session.also_pending.is_some() => "Click one of them again to take both",
         _ if session.at_once() == 2 && session.pending_pick.is_some() => "And another one: you take two at a time",
         _ if session.pending_pick.is_some() => "Click it again to pick it",
+        Some(_) if session.at_once() == 2 => "Until everyone has picked, you can still take two others",
         Some(_) => "Until everyone has picked, you can still take another card",
         None => "",
     };
@@ -150,7 +151,6 @@ fn spawn_pack_grid(
     window: Vec2,
 ) {
     let pack = session.user_pack();
-    let taking = session.table.and_then(|table| table.taking);
     let room = pack_room(window);
     let card_w = card_width(room, pack.len());
     // By their places in the pack, which is what a pick names.
@@ -174,12 +174,15 @@ fn spawn_pack_grid(
         for &i in &order {
             let name = pack[i]().name;
             let chip = match ranks.get(i) {
-                _ if taking == Some(i) => Some(("Your pick".to_string(), theme::chip_resource())),
+                _ if session.has_taken(i) => Some(("Your pick".to_string(), theme::chip_resource())),
                 Some(rank) if *rank < session.at_once() => Some(("Bot pick".to_string(), theme::chip_status())),
                 Some(rank) => Some((format!("#{}", rank + 1), theme::hud_bg())),
                 None => None,
             };
-            let selected = session.pending_pick.or(taking) == Some(i) || session.also_pending == Some(i);
+            let selected = match session.pending_pick {
+                Some(_) => session.has_marked(i),
+                None => session.has_taken(i),
+            };
             spawn_pack_card_tile(grid, assets, f, name, i, card_w, selected, chip);
         }
     });

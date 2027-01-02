@@ -56,20 +56,31 @@ impl Standing {
 /// A deck and the cards its player can trade for some of it.
 #[derive(Clone, Default)]
 pub struct Deck {
+    /// Who leads it, if it is one that is led.
+    pub commanders: Cards,
     pub main: Cards,
     pub side: Cards,
 }
 
 impl Deck {
     pub fn new(main: &[CardFactory], side: &[CardFactory]) -> Self {
-        let [main, side] = [main, side].map(|cards| cards.iter().map(|f| card_arc(*f)).collect());
-        Self { main, side }
+        Self::led(&[], main, side)
+    }
+
+    pub fn led(commanders: &[CardFactory], main: &[CardFactory], side: &[CardFactory]) -> Self {
+        let [commanders, main, side] = [commanders, main, side].map(|cards| cards.iter().map(|f| card_arc(*f)).collect());
+        Self { commanders, main, side }
+    }
+
+    /// All of its cards.
+    pub fn cards(&self) -> impl Iterator<Item = &Arc<CardDefinition>> {
+        self.commanders.iter().chain(&self.main).chain(&self.side)
     }
 
     /// Whether `other` is the same cards, however they are divided.
     pub fn same_cards(&self, other: &Deck) -> bool {
         let [a, b] = [self, other].map(|deck| {
-            let mut names: Vec<_> = deck.main.iter().chain(&deck.side).map(|c| c.name).collect();
+            let mut names: Vec<_> = deck.cards().map(|c| c.name).collect();
             names.sort_unstable();
             names
         });
@@ -79,7 +90,7 @@ impl Deck {
     /// As `decklist::parse_decklist` reads it.
     pub fn list(&self) -> String {
         let mut out = String::new();
-        for (section, cards) in [("Deck", &self.main), ("Sideboard", &self.side)] {
+        for (section, cards) in [("Commander", &self.commanders), ("Deck", &self.main), ("Sideboard", &self.side)] {
             let mut counts: Vec<(&str, u32)> = Vec::new();
             for card in cards {
                 match counts.iter_mut().find(|(name, n)| *name == card.name && *n < 99) {
@@ -100,7 +111,7 @@ impl Deck {
     /// doesn't have all of its cards.
     pub fn read(list: &str) -> Option<Self> {
         let read = crate::decklist::parse_decklist(list);
-        read.unknown.is_empty().then(|| Self::new(&read.main, &read.sideboard))
+        read.unknown.is_empty().then(|| Self::led(&read.commanders, &read.main, &read.sideboard))
     }
 }
 
@@ -139,7 +150,7 @@ impl Series {
             seats: Mutex::new(seats),
             seats_text: OnceLock::new(),
             constructed,
-            decks: [Deck { main: main[0].clone(), side: a }, Deck { main: main[1].clone(), side: b }],
+            decks: [(&main[0], a), (&main[1], b)].map(|(main, side)| Deck { main: main.clone(), side, ..Deck::default() }),
             began_with: main,
             standing: Standing::new(first.starting_player),
         }
@@ -171,7 +182,7 @@ impl Series {
         let seats = self.seats_text.get_or_init(|| {
             serde_json::to_string(&*self.seats.lock().unwrap_or_else(|p| p.into_inner())).expect("a game can be written down")
         });
-        let began_with = self.began_with.each_ref().map(|main| Deck { main: main.clone(), side: Cards::new() }.list());
+        let began_with = self.began_with.each_ref().map(|main| Deck { main: main.clone(), ..Deck::default() }.list());
         let decks = self.decks.each_ref().map(Deck::list);
         SavedSeries { seats: seats.clone(), constructed: self.constructed, began_with, decks, standing: self.standing }
     }
@@ -260,7 +271,7 @@ mod tests {
         assert_eq!(second.players[1].sideboard.len(), first.players[1].sideboard.len(), "as it was");
 
         let whole = m.decks[0].clone();
-        let Deck { main, side } = &mut m.decks[0];
+        let Deck { main, side, .. } = &mut m.decks[0];
         std::mem::swap(&mut main[0], &mut side[0]);
         let out = side[0].name;
         assert!(whole.same_cards(&m.decks[0]) && !whole.same_cards(&m.decks[1]));

@@ -305,9 +305,9 @@ mod tests {
         let begun = a_draft(&mut m, TableSettings { move_seconds: 60, ..Default::default() });
         let [anns, bobs] = [1, 2].map(|c| seat_token(&begun, c).unwrap());
         for conn in [1, 2] {
-            m.handle(ConnId(conn), ClientMsg::DraftPick { pick: 1, card: 0 });
+            m.handle(ConnId(conn), ClientMsg::DraftPick { pick: 1, card: 0, also: None });
         }
-        let out = m.handle(ConnId(1), ClientMsg::DraftPick { pick: 2, card: 3 });
+        let out = m.handle(ConnId(1), ClientMsg::DraftPick { pick: 2, card: 3, also: None });
         let was = draft_view(&out, 1).unwrap();
 
         let out = asks(&mut m, 1, true);

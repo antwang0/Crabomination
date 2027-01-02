@@ -50,6 +50,11 @@ fn read(text: &'static str) -> Vec<FamousDeck> {
     text.split("# ").filter_map(deck).collect()
 }
 
+/// The places in [`FAMOUS_DECKS`] of those that won, the earliest first.
+pub fn champions() -> impl Iterator<Item = usize> {
+    FAMOUS_DECKS.iter().enumerate().filter(|(_, deck)| deck.champion).map(|(at, _)| at)
+}
+
 /// The years there are decks of.
 pub fn years() -> Vec<u16> {
     let mut years: Vec<u16> = FAMOUS_DECKS.iter().map(|deck| deck.year).collect();

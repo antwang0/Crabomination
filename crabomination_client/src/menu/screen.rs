@@ -512,7 +512,7 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 list.spawn(Node { height: Val::Px(10.0), ..default() });
                 button(list, f, "Adventure", Look::Primary, crate::adventure::AdventureButton);
                 button(list, f, "The Climb", Look::Primary, crate::climb::ClimbButton);
-                button(list, f, "Famous Decks", Look::Plain, crate::famous::FamousButton);
+                button(list, f, "Famous Decks", Look::Plain, crate::famous::FamousButton { champions: false });
                 button(list, f, "Daily Draft", Look::Plain, crate::daily::DailyButton);
             });
             p.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(12.0) }).with_children(|d| {
@@ -1174,8 +1174,8 @@ fn describe_format(
 fn online_note(format: MatchFormat) -> &'static str {
     match format {
         MatchFormat::Commander(_) => {
-            "For 2 to 6 players. Bots can fill the empty seats, and you can bring your own deck. You choose at the table \
-             which kind of Commander it is."
+            "For 2 to 6 players. Bots can fill the empty seats. Bring your own deck, or draft one with the others: you \
+             choose at the table which kind of Commander it is."
         }
         MatchFormat::Constructed(_) => {
             "For 2 to 6 players, or a tournament of up to 8. Bring your own deck, or be dealt one. You choose at the table \
