@@ -66,7 +66,6 @@ The method: list what the engine has (`GameAction`, `ClientView`) and grep the c
 - ✅ The log speaks to you ("You added", "your graveyard", "You win") and is in the past tense throughout.
 - ✅ (2027-01-02, unseen on a screen) **A card's name is typed** (`decision_ui::search_card_names`): the prompt offered eight, some of them hidden. Casts by entwine, foretell, mutate, flashback-tap, crew and two dozen more
   are kept while their mana is found (`cast_action_card_id`); flash cards and a castable commander click outside a main phase; a flipped spell//land plays its land.
-- 💡 Two triggers of one source can't be ordered between themselves: `DecisionAnswer::TriggerOrder` is ids, and both tiles send the same one.
 - Seen on a screen: the Vehicle's crew row, the violet glow, the Greaves equipped by mouse. The rest is checked by unit tests over
   projected views.
 

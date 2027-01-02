@@ -639,6 +639,8 @@ pub enum DecisionAnswer {
     /// from a partial answer keep their original relative order at the end;
     /// an empty answer keeps the engine default.
     TriggerOrder(Vec<CardId>),
+    /// The same by place in the offered list: two abilities of one source apart (CR 603.3b).
+    TriggerOrderAt(Vec<u32>),
     /// CR 601.2d — per-target damage amounts, parallel to the matching
     /// `Decision::DivideDamage { targets }`. A malformed answer (wrong
     /// length / wrong sum) is renormalized to an even split by the engine.

@@ -220,8 +220,9 @@ traced to a card in the catalog, checked against the code, fixed and tested.
 - ✅ **CR 502.3: whose untap step.** "During your untap step", a Winter Orb and a Mist of Stagnation held what a Seedborn Muse untaps on another's. Stasis and Yosei skip an additional one; a Stonehorn Dignitary skips an additional combat.
 - ✅ **CR 704.5h:** deathtouch damage counts until the next check, not the turn. **702.16n, 702.103b, 608.3b:** a bestowed Aura under a Spectra Ward, an Authority of the Consuls, and with its host gone. **102.3:** Valentin's exile.
 - ✅ **CR 702.16b:** the many-slot picker asked no source of a protection, a Flagbearer or a graveyard already claimed (Elektra, Royal Assassin, Geth's Summons).
+- ✅ **CR 603.3b:** two triggers of one source can be put in either order (`DecisionAnswer::TriggerOrderAt`, by place).
 - 💡 **Method:** a reviewer told "name a card, trace it, or don't report it" was right nine times in ten.
-- Open, traced and not fixed: two triggers of one source can't be ordered between themselves (the answer is ids, `apply_trigger_order`); Zidane stolen with others makes one Treasure, and one for a
+- Open, traced and not fixed: Zidane stolen with others makes one Treasure, and one for a
   teammate's taking (`LostControl`); a delayed trigger with a captured target is stacked before the APNAP sort (Flickerwisp); a suspect under an earlier strip keeps no menace (CR 613.7); Sheltering Prayers and Stature read printed lands and power;
   Sunglasses of Urza on hybrid pips; Hojo on reinforce; `decision_menu`'s `perms` lists no order when a source repeats, and its attacks name one opponent (bot-moving, needs the gate).
 - **Gates:** GATES_HERE

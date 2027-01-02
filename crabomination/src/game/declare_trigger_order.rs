@@ -8,6 +8,7 @@
 
 use super::GameState;
 use crate::card::CardId;
+use crate::decision::DecisionAnswer;
 use crate::game::types::{PendingDecision, ResumeContext, StackItem};
 
 impl GameState {
@@ -96,28 +97,65 @@ impl GameState {
         }));
     }
 
-    /// Apply a `TriggerOrder(ids)` answer to the held block: the push order
+    /// Apply a trigger-order answer to the held block: the push order
     /// (LIFO, the last listed resolves first), unnamed entries after in their
     /// old order, other seats' items left where they are.
-    pub(crate) fn apply_stack_trigger_order(&mut self, player: usize, base: usize, order: Vec<CardId>) {
+    pub(crate) fn apply_stack_trigger_order(&mut self, player: usize, base: usize, answer: &DecisionAnswer) {
         let slots = self.own_trigger_slots_from(player, base);
         if slots.len() < 2 {
             return;
         }
         let mut items: Vec<Option<StackItem>> = slots.iter().map(|&i| Some(self.stack[i].clone())).collect();
         let source_of = |it: &StackItem| match it {
-            StackItem::Trigger { source, .. } => Some(*source),
-            _ => None,
+            StackItem::Trigger { source, .. } => *source,
+            _ => CardId(0),
         };
-        let mut ordered = Vec::with_capacity(items.len());
-        for id in order {
-            if let Some(pos) = items.iter().position(|it| it.as_ref().and_then(source_of) == Some(id)) {
-                ordered.extend(items[pos].take());
-            }
-        }
-        ordered.extend(items.into_iter().flatten());
+        let sources: Vec<CardId> = items.iter().flatten().map(source_of).collect();
+        let ordered: Vec<StackItem> =
+            answered_order(&sources, answer).into_iter().filter_map(|i| items[i].take()).collect();
         for (&i, item) in slots.iter().zip(ordered) {
             self.stack[i] = item;
         }
+    }
+}
+
+/// The places of `sources`' triggers in the order an answer gives them, each once: by id, a source named twice taking
+/// its triggers as they came, or by place. Those left out follow in their old order, so a partial answer is legal.
+pub(crate) fn answered_order(sources: &[CardId], answer: &DecisionAnswer) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::with_capacity(sources.len());
+    match answer {
+        DecisionAnswer::TriggerOrder(ids) => {
+            for id in ids {
+                if let Some(i) = (0..sources.len()).find(|i| sources[*i] == *id && !out.contains(i)) {
+                    out.push(i);
+                }
+            }
+        }
+        DecisionAnswer::TriggerOrderAt(at) => {
+            for i in at.iter().map(|&i| i as usize) {
+                if i < sources.len() && !out.contains(&i) {
+                    out.push(i);
+                }
+            }
+        }
+        _ => {}
+    }
+    let rest: Vec<usize> = (0..sources.len()).filter(|i| !out.contains(i)).collect();
+    out.extend(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// CR 603.3b — a controller puts two triggers of one source in either order; what an answer leaves out follows.
+    #[test]
+    fn cr_603_3b_two_triggers_of_one_source() {
+        let sources = [CardId(5), CardId(5), CardId(6)];
+        let at = |v: &[u32]| answered_order(&sources, &DecisionAnswer::TriggerOrderAt(v.to_vec()));
+        assert_eq!(at(&[1, 2, 0]), [1, 2, 0]);
+        assert_eq!(at(&[1, 1, 9]), [1, 0, 2]);
+        assert_eq!(answered_order(&sources, &DecisionAnswer::TriggerOrder(vec![CardId(6), CardId(5)])), [2, 0, 1]);
     }
 }

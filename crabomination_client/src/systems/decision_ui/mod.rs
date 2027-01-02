@@ -539,7 +539,7 @@ pub fn spawn_decision_ui(
         }
         DecisionWire::OrderTriggers { triggers, kinds, .. } => {
             let name_of = |id: CardId| {
-                triggers.iter().find(|(t, _)| *t == id).map_or_else(|| "Triggered ability".to_string(), |(_, n)| n.clone())
+                triggers.get(id.0 as usize).map_or_else(|| "Triggered ability".to_string(), |(_, n)| n.clone())
             };
             state.spawned_for = Some(key);
             let last = trigger_orders.recall(triggers, kinds);
@@ -547,7 +547,7 @@ pub fn spawn_decision_ui(
                 state.trigger_order.clear();
                 // As they resolve: the last put on the stack is the first.
                 let names: Vec<String> = order.iter().rev().map(|id| name_of(*id)).collect();
-                outbox.submit_auto(GameAction::SubmitDecision(DecisionAnswer::TriggerOrder(order.clone())));
+                outbox.submit_auto(GameAction::SubmitDecision(DecisionAnswer::TriggerOrderAt(order.iter().map(|id| id.0).collect())));
                 log.push_event(format!("Your triggers, in your order: {} (set via Always)", names.join(", ")), theme::text_secondary());
                 return;
             }
@@ -557,8 +557,8 @@ pub fn spawn_decision_ui(
                 ids.sort_unstable();
                 ids
             };
-            if sorted(&mut state.trigger_order.iter().copied()) != sorted(&mut triggers.iter().map(|(id, _)| *id)) {
-                let as_asked = || triggers.iter().map(|(id, _)| *id).collect();
+            if sorted(&mut state.trigger_order.iter().copied()) != sorted(&mut (0..triggers.len()).map(order::tile)) {
+                let as_asked = || (0..triggers.len()).map(order::tile).collect();
                 state.trigger_order = last.as_ref().map_or_else(as_asked, |(order, _)| order.clone());
             }
             let pile = resolution_pile(&state.trigger_order, name_of);
@@ -1312,7 +1312,7 @@ pub fn handle_confirm(
             }
             DecisionWire::OrderTriggers { triggers, kinds, .. } => {
                 trigger_orders.keep(triggers, kinds, &state.trigger_order, always);
-                DecisionAnswer::TriggerOrder(state.trigger_order.clone())
+                DecisionAnswer::TriggerOrderAt(state.trigger_order.iter().map(|id| id.0).collect())
             }
             DecisionWire::CombatDamageOrder { .. } => {
                 DecisionAnswer::DamageOrder(state.damage_order.clone())

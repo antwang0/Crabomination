@@ -30152,26 +30152,6 @@ impl GameState {
         Some(ordered)
     }
 
-    /// Apply a `TriggerOrder(ids)` answer to `run`: entries named in `ids`
-    /// first (in that order), unnamed ones after in original order — a
-    /// partial or empty answer is always legal.
-    pub(crate) fn apply_trigger_order(
-        ordered: &mut Vec<TriggerCandidate>,
-        run: Vec<TriggerCandidate>,
-        order: Vec<CardId>,
-    ) {
-        let mut remaining: Vec<Option<TriggerCandidate>> = run.into_iter().map(Some).collect();
-        for id in order {
-            if let Some(pos) =
-                remaining.iter().position(|c| c.as_ref().is_some_and(|c| c.source == id))
-            {
-                ordered.push(remaining[pos].take().unwrap());
-            }
-        }
-        for slot in remaining.into_iter().flatten() {
-            ordered.push(slot);
-        }
-    }
     /// Walk a queue of pending triggers, pushing each onto the stack. Suspends
     /// on the first whose controller has `wants_ui` and whose effect needs a
     /// target: emits `Decision::ChooseTarget` and parks the rest in
@@ -32353,10 +32333,14 @@ impl GameState {
                 // continue the ordering walk (which may suspend again on a
                 // later same-controller run) and finish the dispatch.
                 let order = match answer {
-                    DecisionAnswer::TriggerOrder(ids) => ids,
+                    answer @ (DecisionAnswer::TriggerOrder(_) | DecisionAnswer::TriggerOrderAt(_)) => {
+                        let sources: Vec<CardId> = run.iter().map(|c| c.source).collect();
+                        crate::game::declare_trigger_order::answered_order(&sources, &answer)
+                    }
                     _ => return Err(GameError::DecisionAnswerMismatch),
                 };
-                Self::apply_trigger_order(&mut ordered, run, order);
+                let mut run: Vec<Option<TriggerCandidate>> = run.into_iter().map(Some).collect();
+                ordered.extend(order.into_iter().filter_map(|i| run[i].take()));
                 if let Some(all) = self.continue_trigger_ordering(ordered, rest) {
                     self.push_ordered_trigger_candidates(all);
                 }
@@ -32383,10 +32367,10 @@ impl GameState {
                 vec![]
             }
             ResumeContext::StackTriggerOrder { player, base } => {
-                let DecisionAnswer::TriggerOrder(order) = answer else {
+                if !matches!(answer, DecisionAnswer::TriggerOrder(_) | DecisionAnswer::TriggerOrderAt(_)) {
                     return Err(GameError::DecisionAnswerMismatch);
-                };
-                self.apply_stack_trigger_order(player, base, order);
+                }
+                self.apply_stack_trigger_order(player, base, &answer);
                 vec![]
             }
             ResumeContext::TriggerModePick { mut pending, remaining } => {

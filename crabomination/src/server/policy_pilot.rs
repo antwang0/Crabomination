@@ -374,7 +374,7 @@ pub fn answer_index(a: &crate::decision::DecisionAnswer) -> u8 {
         D::DamageOrder(_) => 17,
         D::Modes(_) => 18,
         D::Learn(_) => 19,
-        D::TriggerOrder(_) => 20,
+        D::TriggerOrder(_) | D::TriggerOrderAt(_) => 20,
         D::DamageDivision(_) => 21,
         D::CombatDamageAssignment(_) => 22,
         D::KeptLegend(_) => 23,
