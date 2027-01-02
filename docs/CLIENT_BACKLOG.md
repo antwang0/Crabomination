@@ -64,6 +64,9 @@ The method: list what the engine has (`GameAction`, `ClientView`) and grep the c
   prompt says what its target is ("another target nonblack creature with power 2 or less"): `view::ability_row_text`,
   `SelectionRequirement::target_noun`. Costs, conditions and triggers too (`server/{cost_words,trigger_words}.rs`, `effect/words.rs`); `scripts/cost_rows.py` lists what still differs from the card. The rare ones too since 2026-12-27 (`effect/words_rare.rs`); `recent_b::spoken_words::few_abilities_have_no_words` counts the abilities that still go by their variant's name.
 - ✅ The log speaks to you ("You added", "your graveyard", "You win") and is in the past tense throughout.
+- ✅ (2027-01-02, unseen on a screen) **A card's name is typed** (`decision_ui::search_card_names`): the prompt offered eight, some of them hidden. Casts by entwine, foretell, mutate, flashback-tap, crew and two dozen more
+  are kept while their mana is found (`cast_action_card_id`); flash cards and a castable commander click outside a main phase; a flipped spell//land plays its land.
+- 💡 Two triggers of one source can't be ordered between themselves: `DecisionAnswer::TriggerOrder` is ids, and both tiles send the same one.
 - Seen on a screen: the Vehicle's crew row, the violet glow, the Greaves equipped by mouse. The rest is checked by unit tests over
   projected views.
 

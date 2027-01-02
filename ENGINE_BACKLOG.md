@@ -200,7 +200,7 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 
 ## LANDED 2027-01-02 (`modern_decks` two-hundred-sixty-seventh, `01WRuXc64X` routine) — code nobody had read, read
 
-Claimed: pod seeds 38200-38299; tests `recent_b::birch_{a..f}`. Three rounds of read-only reviewers over effect arms, the stack, the layers, cast and combat paths, the server and the client; each finding was
+Claimed: pod seeds 38200-38299; tests `recent_b::birch_{a..g}`. Four rounds of read-only reviewers over effect arms, the stack, the layers, cast and combat paths, the server and the client; each finding was
 traced to a card in the catalog, checked against the code, fixed and tested.
 
 - ✅ **CR 603.6e:** Oblivion Ring's return, and its kin's, is a trigger (`Effect::ReturnExiledAs`), hushed by Hushbringer; "until this leaves" stays immediate.
@@ -215,9 +215,14 @@ traced to a card in the catalog, checked against the code, fixed and tested.
 - ✅ **What a person was never asked:** a defeated Siege's spell, Trade Secrets' "up to four", a sector, cost picks in some twenty arms. "Choose two" answered with one is made up to two, and asks for no third target.
 - ✅ **A person naming a card was shown hidden ones** (the hand a Cabal Therapy was about to open, the library's top): `names_to_offer`. The prompt takes any name typed.
 - ✅ **Server:** restoring a journal doubled its work with every take-back; a reconnecting player hears what is left of their rope; a cut last line no longer loses the record.
+- ✅ **CR 603.2c: one trigger for several at once.** `event_kind_fans_out` lacked twelve kinds: a Psychogenic Probe under Timetwister, Karmic Justice under Armageddon, King T'Challa, Archivist of Oghma, Lullmage Mentor.
+- ✅ **Taii Wakeen never drew in a real game** (the creature had died by the time its toughness was asked), and "any other target" refused every player to `OtherThanTriggerSubject`, so Toralf shot himself.
+- ✅ **CR 502.3: whose untap step.** "During your untap step", a Winter Orb and a Mist of Stagnation held what a Seedborn Muse untaps on another's. Stasis and Yosei skip an additional one; a Stonehorn Dignitary skips an additional combat.
+- ✅ **CR 704.5h:** deathtouch damage counts until the next check, not the turn. **702.16n, 702.103b, 608.3b:** a bestowed Aura under a Spectra Ward, an Authority of the Consuls, and with its host gone. **102.3:** Valentin's exile.
+- ✅ **CR 702.16b:** the many-slot picker asked no source of a protection, a Flagbearer or a graveyard already claimed (Elektra, Royal Assassin, Geth's Summons).
 - 💡 **Method:** a reviewer told "name a card, trace it, or don't report it" was right nine times in ten.
-- Open, traced and not fixed: two triggers of one source can't be ordered between themselves (the answer is ids, `apply_trigger_order`); Coat of Arms and Sliver Legion miss type changes gathered after them
-  (Gideon Blackblade, Undercover Skrull); a suspect under an earlier strip keeps no menace (CR 613.7); Mirror Box reads printed names (Spy Kit); Sheltering Prayers and Stature read printed lands and power;
+- Open, traced and not fixed: two triggers of one source can't be ordered between themselves (the answer is ids, `apply_trigger_order`); Zidane stolen with others makes one Treasure, and one for a
+  teammate's taking (`LostControl`); a delayed trigger with a captured target is stacked before the APNAP sort (Flickerwisp); a suspect under an earlier strip keeps no menace (CR 613.7); Sheltering Prayers and Stature read printed lands and power;
   Sunglasses of Urza on hybrid pips; Hojo on reinforce; `decision_menu`'s `perms` lists no order when a source repeats, and its attacks name one opponent (bot-moving, needs the gate).
 - **Gates:** GATES_HERE
 

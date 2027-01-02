@@ -421,3 +421,42 @@ fn cr_301_5_a_brawlers_ring() {
     assert_eq!(count(&g, gaveleer, PLUS), 0);
     assert_eq!(g.step, TurnStep::PreCombatMain);
 }
+
+/// CR 613.8 — Gideon Blackblade is a Human on your turn, and a Coat of Arms counts him.
+#[test]
+fn cr_613_8_gideons_coat() {
+    let mut g = pod(2);
+    let gideon = ready(&mut g, 0, catalog::gideon_blackblade());
+    let knight = ready(&mut g, 0, catalog::white_knight());
+    ready(&mut g, 0, catalog::coat_of_arms());
+    settle(&mut g);
+    assert_eq!((pt(&g, gideon), pt(&g, knight)), ((5, 5), (3, 3)));
+}
+
+/// CR 201.4 — a creature with a Spy Kit has each name a Mirror Box counts.
+#[test]
+fn cr_201_4_a_spy_in_the_mirror() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::mirror_box());
+    let (bear, elf) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::llanowar_elves()));
+    let kit = ready(&mut g, 0, catalog::spy_kit());
+    assert!(equip(&mut g, kit, bear));
+    assert_eq!((pt(&g, bear), pt(&g, elf)), ((4, 4), (2, 2)));
+}
+
+/// CR 702.16b, 601.2c — a Royal Assassin passes over a pro-black Knight, and is held to a Flagbearer.
+#[test]
+fn cr_702_16b_an_assassins_mark() {
+    for (shield, kept) in [(catalog::white_knight(), false), (catalog::standard_bearer(), true)] {
+        let name = shield.name;
+        let mut g = pod(2);
+        let assassin = ready(&mut g, 0, catalog::royal_assassin());
+        let (shield, other) = (ready(&mut g, 1, shield), ready(&mut g, 1, catalog::craw_wurm()));
+        for id in [shield, other] {
+            g.battlefield_find_mut(id).unwrap().tapped = true;
+        }
+        let def = g.battlefield_find(assassin).unwrap().definition.activated_abilities[0].effect.clone();
+        let (pick, _) = g.auto_targets_for_effect_all_slots_sourced(&def, 0, None, Some(assassin));
+        assert_eq!(pick, Some(perm(if kept { shield } else { other })), "{name}");
+    }
+}

@@ -4929,6 +4929,19 @@ pub(crate) mod gather_partial {
         PARTIAL.with(|p| *p.borrow_mut() = Some(v));
     }
 
+    /// `gathered` with the installed set's layers 1-5 for its own: a second gather knows the type changes that come
+    /// after the one asking (Gideon Blackblade's own turn, beside a Coat of Arms).
+    pub(crate) fn types_and(gathered: &[ContinuousEffect]) -> std::borrow::Cow<'_, [ContinuousEffect]> {
+        use crate::game::layers::Layer;
+        PARTIAL.with(|p| match p.borrow().as_ref() {
+            Some((fx, _)) => {
+                let below = fx.iter().filter(|e| e.layer <= Layer::L5Color);
+                below.chain(gathered.iter().filter(|e| e.layer > Layer::L5Color)).cloned().collect::<Vec<_>>().into()
+            }
+            None => gathered.into(),
+        })
+    }
+
     /// Whether the installed set strips abilities; an empty slot reads as printed.
     pub(crate) fn strips() -> bool {
         PARTIAL.with(|p| p.borrow().as_ref().is_some_and(|(_, gates)| gates.strips()))
@@ -16887,7 +16900,7 @@ impl GameState {
                     };
                     // CR 613.8 — the types as layer 4 leaves them (an animated Mutavault, a
                     // frogged Sliver), like Coat of Arms' below.
-                    let matching: Vec<CardId> = crate::game::layers::apply_layers(&self.battlefield, &all_effects)
+                    let matching: Vec<CardId> = crate::game::layers::apply_layers(&self.battlefield, &gather_partial::types_and(&all_effects))
                         .iter()
                         .filter(|cp| {
                             cp.subtypes().creature_types.contains(creature_type)
@@ -16945,7 +16958,7 @@ impl GameState {
                     for c in yours.iter().filter(|c| !c.is_token) {
                         let same = yours
                             .iter()
-                            .filter(|o| o.id != c.id && o.definition.name == c.definition.name)
+                            .filter(|o| o.id != c.id && self.permanents_share_a_name(o, c))
                             .count() as i32;
                         if same == 0 {
                             continue;
@@ -16978,7 +16991,7 @@ impl GameState {
             // CR 613.8 — Coat of Arms' count depends on the layer-4 creature
             // types (a changeling grant, Arcane Adaptation, Conspiracy), so it
             // reads them as computed by the effects gathered so far.
-            let computed = crate::game::layers::apply_layers(&self.battlefield, &all_effects);
+            let computed = crate::game::layers::apply_layers(&self.battlefield, &gather_partial::types_and(&all_effects));
             let creatures: Vec<(CardId, &Vec<crate::card::CreatureType>, bool)> = computed
                 .iter()
                 .filter(|cp| cp.card_types().contains(&CardType::Creature))

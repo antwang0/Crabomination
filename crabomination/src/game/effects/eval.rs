@@ -8700,7 +8700,7 @@ impl GameState {
             // "Any other target": a player is never the source (Matoc,
             // Lavamancer; the three earlier `any_target().and(OtherThanSource)`
             // pingers couldn't aim at a player).
-            R::OtherThanSource if matches!(target, Target::Player(_)) => true,
+            R::OtherThanSource | R::OtherThanTriggerSubject if matches!(target, Target::Player(_)) => true,
             // CR 122.1 — a player's counters (Mutated Cultist's "or opponent").
             R::WithAnyCounter if matches!(target, Target::Player(_)) => {
                 matches!(target, Target::Player(p) if self.players[*p].counter_total() > 0)

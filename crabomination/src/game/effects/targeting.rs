@@ -1448,10 +1448,13 @@ impl GameState {
             } else {
                 Vec::new()
             };
+            // CR 702.16b — the source's colour and kind count, not its controller alone.
+            let aims = source.filter(|s| *s != CardId(0));
             let is_legal = |t: &Target| -> bool {
                 self.evaluate_requirement_static(req, t, controller, source)
                     && (!cross || self.cross_slot_targets_ok(req, t, &filled))
                     && self.check_target_legality(t, controller).is_ok()
+                    && aims.is_none_or(|s| !self.ability_target_has_protection(t, s))
             };
             // The battlefield candidate walk below already holds each
             // permanent; hand it over instead of re-finding it by id.
@@ -1480,6 +1483,13 @@ impl GameState {
                     && (!cross
                         || self.cross_slot_targets_ok(req, &Target::Permanent(c.id), &filled))
                     && self.check_target_legality(&Target::Permanent(c.id), controller).is_ok()
+                    && aims.is_none_or(|s| !self.ability_protection_on(c, s))
+            };
+            // "Up to one target card from each player's graveyard" (Geth's Summons): a seat is claimed by its card.
+            let claimed: smallvec::SmallVec<[usize; 4]> = if per_opponent {
+                slot_0.iter().chain(&additional).filter_map(|t| self.target_controller_key(t)).collect()
+            } else {
+                smallvec::SmallVec::new()
             };
             // CR 115.3 — one "up to N target cards" names N different
             // cards: a card an earlier slot already took is not a candidate
@@ -1488,6 +1498,7 @@ impl GameState {
             let is_legal_gy = |c: &CardInstance| -> bool {
                 slot_0 != Some(Target::Permanent(c.id))
                     && !additional.contains(&Target::Permanent(c.id))
+                    && !claimed.contains(&c.owner)
                     && self.requirement_on_graveyard_card(req, c, controller, source)
                     && (!cross
                         || self.cross_slot_targets_ok(req, &Target::Permanent(c.id), &filled))
@@ -1579,6 +1590,13 @@ impl GameState {
                         .filter(|c| is_legal_gy(c))
                         .max_by_key(|c| (c.printed_cmc(), std::cmp::Reverse(c.id.0)))
                         .map(|c| Target::Permanent(c.id));
+                }
+                // CR 601.2c — an opponent's Flagbearer is chosen if it can be, by the first slot that can.
+                if found.is_none()
+                    && let bearers = self.flagbearer_candidates(controller)
+                    && !bearers.iter().any(|t| slot_0.as_ref() == Some(t) || additional.contains(t))
+                {
+                    found = bearers.into_iter().find(|t| is_legal(t));
                 }
                 // Battlefield: prefer one not already picked by an earlier slot, to
                 // avoid double-targeting when the filter is permissive.

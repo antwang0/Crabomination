@@ -80,13 +80,13 @@ fn cr_704_5n_equipment_falls_off_living_metal_as_the_turn_passes() {
     assert_eq!(g.battlefield_find(boots).unwrap().attached_to, None, "unattached once it isn't a creature");
 }
 
-/// CR 704.3 / 704.5h — Ozai, the Phoenix King is indestructible while its
+/// CR 704.3 / 704.5g — Ozai, the Phoenix King is indestructible while its
 /// controller has six or more unspent mana; spending the mana on a spell ends
-/// that silently, and the deathtouch damage it carries must kill it before its
-/// controller acts again. Bug fix (audit pod seed 3140754): the cast's events
+/// that silently, and the lethal damage it carries must kill it before its
+/// controller acts again (deathtouch's counts only until the next check, 704.5h). Bug fix (audit pod seed 3140754): the cast's events
 /// are all inert, so the post-action sweep was skipped and Ozai lived.
 #[test]
-fn cr_704_5h_a_lapsed_indestructible_grant_is_swept_after_a_cast() {
+fn cr_704_5g_a_lapsed_indestructible_grant_is_swept_after_a_cast() {
     let mut g = two_player_game();
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
@@ -95,8 +95,7 @@ fn cr_704_5h_a_lapsed_indestructible_grant_is_swept_after_a_cast() {
     g.players[0].mana_pool.add(Color::Red, 6);
     {
         let c = g.battlefield_find_mut(ozai).unwrap();
-        c.damage = 1;
-        c.dealt_deathtouch_damage = true;
+        c.damage = c.toughness() as u32;
     }
     g.check_state_based_actions();
     assert!(g.battlefield_find(ozai).is_some(), "indestructible at six unspent mana");
@@ -109,7 +108,7 @@ fn cr_704_5h_a_lapsed_indestructible_grant_is_swept_after_a_cast() {
         x_value: None,
     })
     .expect("bolt");
-    assert!(g.battlefield_find(ozai).is_none(), "five unspent mana: the deathtouch damage destroys it");
+    assert!(g.battlefield_find(ozai).is_none(), "five unspent mana: the damage destroys it");
 }
 
 /// CR 400.7 / 603.7 — "exile it at the beginning of the next end step" names

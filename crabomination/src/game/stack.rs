@@ -155,7 +155,9 @@ const SBA_BESTOWED: u32 = 32;
 const SBA_SOULBOND: u32 = 33;
 const SBA_SECTOR_SET: u32 = 34;
 const SBA_PM_BOTH: u32 = 35;
-const SBA_LEGENDARY_COUNT: u32 = 36;
+/// A permanent dealt deathtouch damage since the last check.
+const SBA_DEATHTOUCHED: u32 = 36;
+const SBA_LEGENDARY_COUNT: u32 = 37;
 
 /// How a CR 514 cleanup round ended, telling the caller how to continue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -611,6 +613,20 @@ impl GameState {
         self.advance_step(events)
     }
 
+    /// Spend a "skip your next combat phase" on the one about to begin (Stonehorn Dignitary).
+    fn skips_this_combat(&mut self) -> bool {
+        let turn = self.turn_number;
+        if let Some(q) = self.active_member_where(|pl| pl.skip_combat_in_turn != 0 && pl.skip_combat_in_turn == turn) {
+            self.players[q].skip_combat_in_turn = 0;
+            return true;
+        }
+        let charged = self.active_member_where(|pl| pl.skip_next_combat > 0);
+        if let Some(q) = charged {
+            self.players[q].skip_next_combat -= 1;
+        }
+        charged.is_some()
+    }
+
     /// CR 502.3 — `seat`'s permanents a cap ("no more than one land") leaves
     /// tapped, once the person untapping has said which it lets up.
     fn untaps_kept_down(
@@ -742,23 +758,15 @@ impl GameState {
         // CR 506 — skip the active player's combat phase (Stonehorn
         // Dignitary). When we'd enter Begin Combat with a banked skip charge,
         // consume it and jump straight to the postcombat main — no
-        // begin-combat triggers, declares, or damage. (The post-main extra
-        // combat below is unaffected; only the scheduled combat is skipped.)
+        // begin-combat triggers, declares, or damage. CR 500.11 — an additional
+        // combat this turn is "the next combat phase" as much (`skips_this_combat`).
         // A shared turn skips it when either member would (CR 805.8).
         let turn = self.turn_number;
         let skips_all = self
             .active_member_where(|pl| pl.skips_all_combats_turn != 0 && pl.skips_all_combats_turn == turn)
             .is_some();
         if next == TurnStep::BeginCombat && self.step == TurnStep::PreCombatMain {
-            if skips_all {
-                next = TurnStep::PostCombatMain;
-            } else if let Some(q) =
-                self.active_member_where(|pl| pl.skip_combat_in_turn != 0 && pl.skip_combat_in_turn == turn)
-            {
-                self.players[q].skip_combat_in_turn = 0;
-                next = TurnStep::PostCombatMain;
-            } else if let Some(q) = self.active_member_where(|pl| pl.skip_next_combat > 0) {
-                self.players[q].skip_next_combat -= 1;
+            if skips_all || self.skips_this_combat() {
                 next = TurnStep::PostCombatMain;
             }
         }
@@ -770,9 +778,11 @@ impl GameState {
         // CR 500.8 — additional combat phase. When the active player leaves
         // End of Combat with a banked extra phase, loop back to Begin Combat
         // (a fresh combat) instead of advancing to the postcombat main.
-        if self.step == TurnStep::EndCombat && self.additional_combat_phases > 0 {
+        while next != TurnStep::BeginCombat && self.step == TurnStep::EndCombat && self.additional_combat_phases > 0 {
             self.additional_combat_phases -= 1;
-            next = TurnStep::BeginCombat;
+            if !self.skips_this_combat() {
+                next = TurnStep::BeginCombat;
+            }
         }
 
         // CR 500.8 — "after this main phase, an additional combat phase
@@ -783,7 +793,8 @@ impl GameState {
         // the turn's scheduled combat rather than inserting it before.)
         if self.step == TurnStep::PostCombatMain && self.additional_post_main_combats > 0 {
             self.additional_post_main_combats -= 1;
-            next = TurnStep::BeginCombat;
+            // Skipped, its main phase still comes.
+            next = if self.skips_this_combat() { TurnStep::PostCombatMain } else { TurnStep::BeginCombat };
         }
 
         // CR 500.8 — "after this main phase, there is an additional combat
@@ -796,8 +807,10 @@ impl GameState {
             && matches!(self.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         {
             self.additional_bare_combats -= 1;
-            self.after_bare_combat = Some(next);
-            next = TurnStep::BeginCombat;
+            if !self.skips_this_combat() {
+                self.after_bare_combat = Some(next);
+                next = TurnStep::BeginCombat;
+            }
         } else if self.step == TurnStep::EndCombat
             && next == TurnStep::PostCombatMain
             && let Some(then) = self.after_bare_combat
@@ -964,7 +977,14 @@ impl GameState {
                 let sick: Vec<CardId> =
                     self.battlefield.iter().filter(|c| c.summoning_sick).map(|c| c.id).collect();
                 let mut untapped = Vec::new();
-                self.for_each_active_member(|g| untapped.extend(g.untap_permanents(false)));
+                // CR 614.10 — Stasis and a Yosei's charge skip this one as they would the turn's own.
+                let charge = self.active_member_where(|pl| pl.skip_next_untap_step > 0);
+                let barred = self.turn_step_skipped(TurnStep::Untap);
+                if let Some(q) = charge.filter(|_| !barred) {
+                    self.players[q].skip_next_untap_step -= 1;
+                }
+                let skip = barred || charge.is_some();
+                self.for_each_active_member(|g| untapped.extend(g.untap_permanents(skip)));
                 for id in sick {
                     if let Some(c) = self.battlefield_find_mut(id) {
                         c.summoning_sick = true;
@@ -3091,8 +3111,10 @@ impl GameState {
                 // creature any more) stops being bestowed and enters as the creature it is.
                 if card.bestowed
                     && let Some(t @ Target::Permanent(tid)) = &target
-                    && self.battlefield_find(*tid).is_some()
-                    && (!self.permanent_is_creature(*tid) || self.spell_target_legal(&card, caster, t).is_err())
+                    && !self.follows_its_commander(&card, *tid)
+                    && (self.battlefield_find(*tid).is_none()
+                        || !self.permanent_is_creature(*tid)
+                        || self.spell_target_legal(&card, caster, t).is_err())
                 {
                     card.bestowed = false;
                     target = None;
@@ -4926,12 +4948,13 @@ impl GameState {
                 }),
             "card_has_untap_static missed a static do_untap reads: a lane that reads clear would skip it",
         );
-        // CR 502.4 — Mist of Stagnation: nothing untaps during any untap step.
-        if any_static && self.battlefield.iter().chain(self.command_zone_sources()).any(|c| {
-            self.live_statics(c)
-                .iter()
-                .any(|sa| matches!(sa.effect, StaticEffect::PermanentsDontUntap))
-        }) {
+        // CR 502.4 — The Eon Fog: nothing untaps in a step that is skipped. Mist of Stagnation, on the battlefield,
+        // holds only what would untap in its controller's.
+        let stays_down = |c: &crate::card::CardInstance| {
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::PermanentsDontUntap))
+        };
+        let mist = any_static && self.battlefield.iter().any(stays_down);
+        if any_static && self.command_zone_sources().any(stays_down) {
             for c in self.battlefield.iter_mut().filter(|c| c.controller == p) {
                 c.clear_summoning_sickness();
             }
@@ -5155,6 +5178,16 @@ impl GameState {
                     }
                 }
             }
+            // CR 502.3 — all of these say "its controller's untap step": a Seedborn Muse's is another's. Only "can't
+            // become untapped" holds there too.
+            if !blocked.is_empty() && (untappers.len() > 1 || !filtered_untap.is_empty()) {
+                blocked.retain(|&id| {
+                    self.battlefield.find_by_id(id).is_some_and(|c| c.controller == p) || self.cant_become_untapped(id)
+                });
+            }
+            if mist {
+                blocked.extend(self.battlefield.iter().filter(|c| c.controller == p).map(|c| c.id));
+            }
             // Bontu's Last Reckoning — block the active player's lands.
             if active_lands_skip_untap {
                 for c in &self.battlefield {
@@ -5313,9 +5346,8 @@ impl GameState {
             }
             // CR 502.3 — under a Winter Orb a person says which ones untap.
             if !untap_caps.is_empty() && self.poses_to_anyone() {
-                for &seat in &untappers {
-                    self.untaps_kept_down(seat, &untap_caps, &prevented, &mut set);
-                }
+                // "During their untap steps": the active player's own.
+                self.untaps_kept_down(p, &untap_caps, &prevented, &mut set);
             }
             set
         };
@@ -5423,18 +5455,14 @@ impl GameState {
                 // attacked during your last turn". `attacked_own_turn` still
                 // holds the previous own-turn attack; the roll-over into
                 // `attacked_last_turn` happens after this loop.
-                if card.attacked_own_turn && attack_locked.contains(&card.id) {
-                    if active {
-                        card.clear_summoning_sickness();
-                    }
+                if active && card.attacked_own_turn && attack_locked.contains(&card.id) {
+                    card.clear_summoning_sickness();
                     continue;
                 }
                 // Steel Dromedary / Temporal Distortion — "doesn't untap …
                 // if it has a [kind] counter on it" (printed or granted).
-                if counter_locked.contains(&card.id) {
-                    if active {
-                        card.clear_summoning_sickness();
-                    }
+                if active && counter_locked.contains(&card.id) {
+                    card.clear_summoning_sickness();
                     continue;
                 }
                 // CR 502.1 — "you may choose not to untap this" (Hisoka's
@@ -5498,14 +5526,13 @@ impl GameState {
                 }
                 // CR 502.3 — a tapped permanent beyond the first this player
                 // untaps under any active cap stays tapped.
-                if card.tapped
+                if active
+                    && card.tapped
                     && let Some(i) = untap_caps.iter().position(|(s, _)| s.contains(&card.id))
                 {
                     let n = capped_untaps.entry((i, card.controller)).or_insert(0);
                     if *n >= untap_caps[i].1 {
-                        if active {
-                            card.clear_summoning_sickness();
-                        }
+                        card.clear_summoning_sickness();
                         continue;
                     }
                     *n += 1;
@@ -8041,6 +8068,7 @@ impl GameState {
                 flags |= 1 << SBA_OTHER_ATTACHED;
             }
             flags |= (c.bestowed as u64) << SBA_BESTOWED;
+            flags |= (c.dealt_deathtouch_damage as u64) << SBA_DEATHTOUCHED;
             flags |= (c.soulbond_partner.is_some() as u64) << SBA_SOULBOND;
             flags |= (c.sector.is_some() as u64) << SBA_SECTOR_SET;
             // One walk per vector rather than one per flag.
@@ -8325,6 +8353,7 @@ impl GameState {
             self.settle_day_and_night(events);
         }
         self.check_state_based_actions_inner(events, false);
+        self.forget_deathtouch();
         // Mystic Reflection copies one simultaneous batch: the sweep after it
         // closes it, and a turn's end drops an unused one.
         if self.next_entries_copy.as_ref().is_some_and(|n| n.applied || n.turn != self.turn_number) {
@@ -8346,6 +8375,36 @@ impl GameState {
         }
         if self.scratch.held_trigger_order.is_some() {
             self.pose_held_trigger_order();
+        }
+    }
+
+    /// CR 702.16n — `aura` stays on `host` whatever `host` is protected from: a Spectra Ward there says so, or it does
+    /// itself.
+    fn spared_by_its_ward(&self, aura: &crate::card::CardInstance, host: CardId) -> bool {
+        aura.definition.equipped_bonus.as_ref().is_some_and(|b| b.protection_keeps_self)
+            || self.battlefield.iter().any(|a| {
+                a.attached_to == Some(host)
+                    && a.definition.equipped_bonus.as_ref().is_some_and(|b| {
+                        b.protection_keeps_auras || (b.protection_keeps_yours && a.controller == aura.controller)
+                    })
+            })
+    }
+
+    /// CR 704.5h — deathtouch damage counts "since the last time state-based actions were checked": what lived through
+    /// this check, indestructible, lives when its Darksteel Plate moves on.
+    fn forget_deathtouch(&mut self) {
+        let dealt = match self.battlefield.sba_fold() {
+            Some(packed) => packed & (1 << SBA_DEATHTOUCHED) != 0,
+            None => self.battlefield.iter().any(|c| c.dealt_deathtouch_damage),
+        };
+        if !dealt || self.pending_decision.is_some() {
+            return;
+        }
+        let ids: Vec<CardId> = self.battlefield.iter().filter(|c| c.dealt_deathtouch_damage).map(|c| c.id).collect();
+        for id in ids {
+            if let Some(c) = self.battlefield_find_mut(id) {
+                c.dealt_deathtouch_damage = false;
+            }
         }
     }
 
@@ -9652,7 +9711,7 @@ impl GameState {
                     // The host must still be legal to enchant: a creature, not
                     // protected from the bestowed Aura, and matching the
                     // printed "enchant ___" filter.
-                    self.is_protected_from(c.id, host)
+                    !self.spared_by_its_ward(c, host) && self.is_protected_from(c.id, host)
                         || !self
                             .computed_permanent(host)
                             .map(|cp| cp.card_types().contains(&crate::card::CardType::Creature))
@@ -9803,20 +9862,7 @@ impl GameState {
                 // `protection_keeps_auras` Aura (Spectra Ward) makes the host
                 // immune to the shed; Benevolent Blessing's narrower form
                 // spares only its own controller's Auras.
-                let keeps_auras = self.battlefield.iter().any(|a| {
-                    a.attached_to == Some(host)
-                        && a.definition.equipped_bonus.as_ref().is_some_and(|b| {
-                            b.protection_keeps_auras || (b.protection_keeps_yours && a.controller == c.controller)
-                        })
-                });
-                // CR 702.16k (narrow) — "this effect doesn't remove this
-                // Aura": the granting Aura exempts only itself.
-                let keeps_self = c
-                    .definition
-                    .equipped_bonus
-                    .as_ref()
-                    .is_some_and(|b| b.protection_keeps_self);
-                if !keeps_auras && !keeps_self && self.is_protected_from(c.id, host) {
+                if !self.spared_by_its_ward(c, host) && self.is_protected_from(c.id, host) {
                     return Some(c.id);
                 }
                 // "Can't be enchanted by other Auras" — a lock Aura on the host
@@ -10357,7 +10403,7 @@ impl GameState {
                     self.live_statics(src).iter().find_map(|sa| {
                         if let crate::effect::StaticEffect::ExileDyingOpponentCreatures { when_you_do, tokens_too } =
                             &sa.effect
-                            && src.controller != card.controller
+                            && self.reaches_foe(src.controller, card.controller)
                             && (*tokens_too || !card.is_token)
                         {
                             Some((src.id, src.controller, when_you_do.as_deref().cloned()))

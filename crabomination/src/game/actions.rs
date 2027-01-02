@@ -6355,7 +6355,9 @@ impl GameState {
                     continue;
                 };
                 self.spare_teammates(&mut affected);
-                if affected_includes(&affected, src.id, &self.battlefield[idx]) {
+                // CR 702.103b — bestowed, it enters as an Aura and no creature.
+                let aura = self.battlefield[idx].bestowed.then(|| self.face_view_of(&self.battlefield[idx])).flatten();
+                if affected_includes(&affected, src.id, aura.as_ref().unwrap_or(&self.battlefield[idx])) {
                     should_tap = true;
                     break;
                 }

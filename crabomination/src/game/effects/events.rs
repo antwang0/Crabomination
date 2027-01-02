@@ -637,9 +637,12 @@ fn lethal_noncombat_from_your_source(
     };
     source.is_none_or(|src| {
         *dealer == src.controller
+            // Exactly lethal, it has died by the time this is asked: as it last was (CR 608.2h).
             && state
                 .computed_permanent(*victim)
-                .is_some_and(|cp| cp.toughness > 0 && cp.toughness as u32 == *amount)
+                .map(|cp| cp.toughness)
+                .or_else(|| state.departed_snapshot(*victim).map(|c| c.toughness()))
+                .is_some_and(|t| t > 0 && t as u32 == *amount)
     })
 }
 
@@ -750,6 +753,20 @@ pub(crate) fn event_kind_fans_out(kind: &EventKind) -> bool {
             // fires once per discarding player (Tinybones, Pocket Nuisance —
             // "each opponent discards" read as one trigger).
             | EventKind::DiscardedOneOrMore
+            // CR 603.2c — the rest of the singular wordings, a shuffle a seat (Psychogenic Probe under Timetwister), a
+            // permanent destroyed (Karmic Justice under Armageddon), a spell countered (Lullmage Mentor, Swift Silence).
+            | EventKind::LibraryShuffled
+            | EventKind::PermanentDestroyedByEffect
+            | EventKind::NthCardDrawnThisTurn(_)
+            | EventKind::FirstCardDrawnThisTurn
+            | EventKind::PlayerSearchedLibrary
+            | EventKind::DealtExcessDamage { .. }
+            | EventKind::YourSourceDealtNoncombatDamageEqualToToughness
+            | EventKind::Transformed
+            | EventKind::TurnedFaceUp
+            | EventKind::SpellCountered
+            | EventKind::PhasesIn
+            | EventKind::LostControl { .. }
     )
 }
 

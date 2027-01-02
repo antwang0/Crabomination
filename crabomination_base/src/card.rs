@@ -6662,7 +6662,8 @@ impl SelectionRequirement {
             Self::Any | Self::Player => true,
             Self::And(a, b) => a.can_match_player() && b.can_match_player(),
             Self::Or(a, b) => a.can_match_player() || b.can_match_player(),
-            Self::Not(_) => true,
+            // "Any other target": a player is other than any permanent.
+            Self::Not(_) | Self::OtherThanSource | Self::OtherThanTriggerSubject => true,
             _ => self.is_player_only(),
         }
     }
