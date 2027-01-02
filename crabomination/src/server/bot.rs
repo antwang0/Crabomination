@@ -4792,6 +4792,7 @@ fn candidate_filter_rejects(state: &GameState, seat: usize, a: &GameAction, w: &
     if (w.rating_fixes & RF_HELD_BODY != 0 && answers_a_held_body(state, seat, a))
         || (w.fixes(play_fixes::PUMP_HOLD) && play_fixes::boost_misses_its_moment(state, seat, a, w))
         || (w.fixes(play_fixes::FLASH) && play_fixes::flash_creature_too_early(state, seat, a))
+        || (w.fixes(play_fixes::REPEATS) && play_fixes::repeats_itself(state, seat, a))
     {
         return true;
     }

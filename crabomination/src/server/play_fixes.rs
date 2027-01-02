@@ -76,6 +76,13 @@ pub const KEEP_CYCLER: u32 = 1 << 18;
 /// for tricks knows only the ones with a target, so with [`PUMP_HOLD`] a team
 /// boost waited for a moment that never came.
 pub const TEAM_TRICK: u32 = 1 << 19;
+/// `docs/AI_IMPROVEMENTS.md` row 55: the search doesn't equip a creature with
+/// what it already wears (CR 701.3b: nothing happens), and stops at
+/// [`MAX_EQUIPS`] equips a turn and at the Commander seats' forty casts and
+/// forty activations. It put a free Warrior's Blades back on its wearer more
+/// than 38,000 times in one turn (x69b, seed 7402 deck 5). Ladder `-nr`; FRA's
+/// pilot has it ([`MctsConfig::with_repeat_guard`](super::super::MctsConfig::with_repeat_guard)).
+pub const REPEATS: u32 = 1 << 20;
 
 pub const NAMES: &[(&str, u32)] = &[
     ("loyalty", LOYALTY_X),
@@ -98,8 +105,9 @@ pub const NAMES: &[(&str, u32)] = &[
     ("rider", RIDER_WAITS),
     ("cycler", KEEP_CYCLER),
     ("team", TEAM_TRICK),
+    ("repeats", REPEATS),
 ];
-pub const ALL: u32 = (1 << 20) - 1;
+pub const ALL: u32 = (1 << 21) - 1;
 /// What the client and the lobby play (ladder `-pf`): the first sixteen by
 /// ML_NOTES "x63 gate", the two boost leaks by "x67", the landcycler by
 /// "x73b".
@@ -133,6 +141,26 @@ impl HeuristicBot {
     pub(in crate::server) fn rollout_player(w: &EvalWeights, more: u64) -> Self {
         let aim = if w.fixes(ROLLOUT_AIM) { RF_AIM | RF_POLARITY } else { 0 };
         Self::unscored_with(aim | more)
+    }
+}
+
+// ── Repeats ────────────────────────────────────────────────────────────
+
+/// Equips in one turn past which [`REPEATS`] stops them. In 1,200 recorded FRA
+/// games no turn had more than four, repeats included (2027-01-02).
+pub(in crate::server) const MAX_EQUIPS: u32 = 6;
+
+/// [`REPEATS`]: whether `a` changes nothing, or is one more of something this
+/// turn has had enough of.
+pub(in crate::server) fn repeats_itself(g: &GameState, seat: usize, a: &GameAction) -> bool {
+    use super::super::activation_cap::{past_activation_cap, past_cast_cap};
+    match a {
+        GameAction::Equip { equipment, target } => {
+            g.players[seat].equips_activated_this_turn >= MAX_EQUIPS
+                || g.battlefield_find(*equipment).is_some_and(|e| e.attached_to == Some(*target))
+                || g.keyword_ability_pending(*equipment)
+        }
+        _ => past_activation_cap(g, seat, a) || past_cast_cap(g, seat, a),
     }
 }
 
@@ -686,6 +714,76 @@ mod tests {
             let m = super::super::super::decision_menu::menu(&(b.build)().state, 0, &with(ADOPTED)).unwrap();
             assert!(m.moves.iter().any(|a| matches!(a, GameAction::Landcycle { .. })), "{}", b.id);
         }
+    }
+
+    /// Row 55: with three counters on its wearer, Warrior's Blades equips for
+    /// nothing, and the list had that move for ever. Another creature may
+    /// still take it, until the turn has had its [`MAX_EQUIPS`]; nobody may
+    /// while an equip waits on the stack.
+    #[test]
+    fn a_creature_is_not_equipped_with_what_it_wears() {
+        use crate::card::CounterType;
+        let (mut g, mine, _) = board(TurnStep::PreCombatMain, &[catalog::grizzly_bears(), catalog::grizzly_bears(), catalog::hill_giant()], &[]);
+        let blades = g.add_card_to_battlefield(0, catalog::warriors_blades());
+        for &c in &mine {
+            g.battlefield_find_mut(c).unwrap().add_counters(CounterType::PlusOnePlusOne, 3);
+        }
+        let on = |target| GameAction::Equip { equipment: blades, target };
+        let equips = |g: &GameState, mask: u32| {
+            let m = super::super::super::decision_menu::menu(g, 0, &with(mask)).unwrap();
+            m.moves.into_iter().filter(|a| matches!(a, GameAction::Equip { .. })).collect::<Vec<_>>()
+        };
+        let settled = |g: &GameState, mask: u32, a: &GameAction| super::super::settle_search_action(g, 0, a, &with(mask)).is_some();
+        g.perform_action(on(mine[0])).expect("free with three counters");
+        assert!(settled(&g, ADOPTED, &on(mine[1])) && !settled(&g, REPEATS, &on(mine[1])), "one is on its way");
+        while !g.stack.is_empty() {
+            g.perform_action(GameAction::PassPriority).expect("it resolves");
+        }
+        assert_eq!(g.battlefield_find(blades).unwrap().attached_to, Some(mine[0]));
+        // Two Bears make one line of the list, and it must not be the wearer's.
+        assert_eq!(equips(&g, ADOPTED), [on(mine[0]), on(mine[2])], "the bug: the wearer's line");
+        assert_eq!(equips(&g, REPEATS), [on(mine[1]), on(mine[2])]);
+        assert!(settled(&g, ADOPTED, &on(mine[0])) && !settled(&g, REPEATS, &on(mine[0])));
+        // Passed back and forth, it stops too.
+        let mut moved = 1;
+        while let Some(a) = equips(&g, REPEATS).first().cloned() {
+            g.perform_action(a).expect("offered");
+            while !g.stack.is_empty() {
+                g.perform_action(GameAction::PassPriority).expect("it resolves");
+            }
+            moved += 1;
+            assert!(moved <= MAX_EQUIPS, "a free Equipment passed around for ever");
+        }
+        assert_eq!(moved, MAX_EQUIPS);
+        assert!(settled(&g, ADOPTED, &on(mine[2])) && !settled(&g, REPEATS, &on(mine[2])), "nor from the rule bot");
+    }
+
+    /// Row 55: the Commander seats' limits on casts and activations hold for
+    /// a duel's search too. Mana stays free, and so does everything without
+    /// the fix.
+    #[test]
+    fn a_turn_has_had_enough_of_a_move_in_a_duel_too() {
+        use super::super::super::activation_cap::{MAX_VOLUNTARY_ACTIVATIONS_PER_TURN as ACTIVATIONS, MAX_VOLUNTARY_CASTS_PER_TURN as CASTS};
+        let (mut g, mine, _) = board(TurnStep::PreCombatMain, &[catalog::llanowar_elves(), catalog::shivan_dragon()], &[]);
+        let bears = g.add_card_to_hand(0, catalog::grizzly_bears());
+        let act = |card_id| GameAction::ActivateAbility {
+            card_id,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        let (mana, breath, spell) = (act(mine[0]), act(mine[1]), cast(bears, None, None));
+        let stopped = |g: &GameState, a: &GameAction| repeats_itself(g, 0, a);
+        g.players[0].nonmana_activations_this_turn = ACTIVATIONS - 1;
+        g.players[0].spells_cast_this_turn = CASTS - 1;
+        assert!(![&mana, &breath, &spell].into_iter().any(|a| stopped(&g, a)));
+        g.players[0].nonmana_activations_this_turn = ACTIVATIONS;
+        g.players[0].spells_cast_this_turn = CASTS;
+        assert!(!stopped(&g, &mana) && stopped(&g, &breath) && stopped(&g, &spell) && !stopped(&g, &GameAction::PassPriority));
+        let settled = |mask: u32| super::super::settle_search_action(&g, 0, &spell, &with(mask)).is_some();
+        assert!(settled(ADOPTED) && !settled(REPEATS));
     }
 
     #[test]

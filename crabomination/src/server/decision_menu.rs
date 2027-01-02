@@ -385,6 +385,11 @@ fn other_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
             cands.push(GameAction::TurnFaceUp { card_id: c.id });
         }
     }
+    // Before the list is cut to one move a name: the wearer must not stand in
+    // for its namesakes.
+    if w.fixes(play_fixes::REPEATS) {
+        cands.retain(|a| !play_fixes::repeats_itself(g, seat, a));
+    }
     cands.into_iter().filter(|a| accepts(g, seat, a)).collect()
 }
 

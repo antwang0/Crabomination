@@ -1026,6 +1026,16 @@ impl MctsConfig {
         Self { reply_margin: 0.05, rollout_tricks: true, weights, ..self }
     }
 
+    /// The search doesn't repeat a move that does nothing, and stops at so
+    /// many equips, casts and activations a turn (ladder `-nr`,
+    /// [`play_fixes::REPEATS`](super::bot::play_fixes::REPEATS)). FRA only,
+    /// adopted 2027-01-02 on top of [`Self::with_reply_fixes`]: a bug fix, no
+    /// match played. After [`Self::with_play_fixes`], which sets the mask anew.
+    pub fn with_repeat_guard(self) -> Self {
+        let play_fixes = self.weights.play_fixes | super::bot::play_fixes::REPEATS;
+        Self { weights: EvalWeights { play_fixes, ..self.weights }, ..self }
+    }
+
     /// The search checks a move against the rule bot's in sixteen played-out
     /// worlds before it overrules it, close combat picks too (ladder
     /// `-vf16-vp`, [`Self::verify`]), adopted 2026-12-25 for the client's and
@@ -1137,7 +1147,8 @@ impl MctsConfig {
 /// [`RF_NAMED_ONLY`](super::bot::RF_NAMED_ONLY) and `-cr3`
 /// [`RF_DIG_LAND`](super::bot::RF_DIG_LAND); `-pf` puts the play fixes of
 /// 2026-12-23 on the pilot's weights and `-pf<mask>` some of them
-/// ([`play_fixes`](super::bot::play_fixes)); `-ar` is
+/// ([`play_fixes`](super::bot::play_fixes)), `-nr` adds the repeat guard to
+/// them ([`MctsConfig::with_repeat_guard`]); `-ar` is
 /// [`MctsConfig::menu_anchor_rules`], `-vf<N>` [`MctsConfig::verify`] and
 /// `-vp` `verify_close`, `-vq` `verify_quick`; `-v1` / `-v0` are
 /// [`MctsConfig::rollout_reader`]; `-vt<N>`, `-vh<N>` and `-vm` are
@@ -1183,9 +1194,12 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let (mut verify_top, mut verify_turns, mut verify_material, mut rollout_material) = (0u32, 0u32, false, false);
     let mut verify_margin = 0.0f64;
     let mut verify_net = 0u32;
+    let mut repeat_guard = false;
     for p in parts {
         if p == "crn" {
             crn = true;
+        } else if p == "nr" {
+            repeat_guard = true;
         } else if p == "ng" {
             search_guards = false;
         } else if p == "nd" {
@@ -1373,6 +1387,9 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             'p' => MENU_PROMPT,
             _ => return None,
         };
+    }
+    if repeat_guard {
+        weights.play_fixes |= super::bot::play_fixes::REPEATS;
     }
     Some(MctsConfig {
         iterations: pol.unwrap_or(iters),
@@ -5158,6 +5175,11 @@ mod tests {
             (
                 "-pf-rw5-rx-cr2-cr3-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16",
                 fra.with_small_margin().with_two_bot_check().with_reply_fixes(),
+            ),
+            // And without repeats since 2027-01-02 (a bug fix, no match).
+            (
+                "-nr-pf-rw5-rx-cr2-cr3-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16",
+                fra.with_small_margin().with_two_bot_check().with_reply_fixes().with_repeat_guard(),
             ),
         ];
         for (suffix, built) in built {

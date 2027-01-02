@@ -6,7 +6,8 @@
 //! (seats 2006-2009 seed 41). The same brake for casts: Inspired
 //! Skypainter's prepared copies doubled by Twinning Staff cast until each
 //! action took seconds (six-seat pod seed 1073858). Mana abilities stay
-//! free; two-player play is unchanged.
+//! free. In two-player play only the search's picks have the limits, under
+//! `play_fixes::REPEATS`.
 
 use crate::game::GameState;
 use crate::game::types::GameAction;
@@ -22,15 +23,22 @@ pub(super) const MAX_VOLUNTARY_CASTS_PER_TURN: u32 = 40;
 /// True when `action` is a cast `seat` (a Commander seat that has already
 /// cast `MAX_VOLUNTARY_CASTS_PER_TURN` spells this turn) should not take.
 pub(super) fn over_cast_cap(state: &GameState, seat: usize, action: &GameAction) -> bool {
-    let player = &state.players[seat];
-    action.is_cast()
-        && !player.commanders.is_empty()
-        && player.spells_cast_this_turn >= MAX_VOLUNTARY_CASTS_PER_TURN
+    !state.players[seat].commanders.is_empty() && past_cast_cap(state, seat, action)
+}
+
+/// [`over_cast_cap`] at any table.
+pub(super) fn past_cast_cap(state: &GameState, seat: usize, action: &GameAction) -> bool {
+    action.is_cast() && state.players[seat].spells_cast_this_turn >= MAX_VOLUNTARY_CASTS_PER_TURN
 }
 
 /// True when `action` is a non-mana activation `seat` (a Commander seat that
 /// has already spent its per-turn budget) should not take.
 pub(super) fn over_activation_cap(state: &GameState, seat: usize, action: &GameAction) -> bool {
+    !state.players[seat].commanders.is_empty() && past_activation_cap(state, seat, action)
+}
+
+/// [`over_activation_cap`] at any table.
+pub(super) fn past_activation_cap(state: &GameState, seat: usize, action: &GameAction) -> bool {
     let GameAction::ActivateAbility {
         card_id,
         ability_index,
@@ -39,10 +47,7 @@ pub(super) fn over_activation_cap(state: &GameState, seat: usize, action: &GameA
     else {
         return false;
     };
-    let player = &state.players[seat];
-    if player.commanders.is_empty()
-        || player.nonmana_activations_this_turn < MAX_VOLUNTARY_ACTIVATIONS_PER_TURN
-    {
+    if state.players[seat].nonmana_activations_this_turn < MAX_VOLUNTARY_ACTIVATIONS_PER_TURN {
         return false;
     }
     let printed = state.battlefield_find(*card_id).and_then(|c| {

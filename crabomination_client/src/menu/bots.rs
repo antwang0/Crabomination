@@ -246,8 +246,9 @@ fn pilot(fra: bool, fra_net: bool, limited: bool) -> crabomination::server::Mcts
         // best and the rules' at every decision, by two kinds of player.
         let cfg = if limited { cfg.with_two_bot_check() } else { cfg.with_overrule_check() };
         // 2026-12-25 (ML_NOTES x74b): searched replies and three more fixes,
-        // played in FRA only.
-        let cfg = if fra { cfg.with_reply_fixes() } else { cfg };
+        // played in FRA only. 2027-01-02: nor does it put a free Equipment
+        // back on its wearer until the turn never ends.
+        let cfg = if fra { cfg.with_reply_fixes().with_repeat_guard() } else { cfg };
         if evid { cfg.with_evidence_redeal() } else { cfg }
     } else {
         cfg

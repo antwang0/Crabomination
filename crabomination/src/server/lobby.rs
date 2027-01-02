@@ -76,7 +76,8 @@ use super::{
 ///   ([`super::EvalWeights::with_fra_fixes`], round 85, +3.3 / +4.1).
 /// - Reality Fracture cards (`fra`, a Sealed game's) have a leaf net of their
 ///   own (`net_eval::SLOT_FRA`), where it is loaded, and the menu search
-///   has [`MctsConfig::with_reply_fixes`] (ML_NOTES x74b).
+///   has [`MctsConfig::with_reply_fixes`] (ML_NOTES x74b) and
+///   [`MctsConfig::with_repeat_guard`].
 /// - Cube, Modern, SOS and Sealed duels, when a policy-headed net is loaded into
 ///   the candidate slot (`nets/policy-champion.safetensors` /
 ///   `CRAB_POLICY_NET`), search main phases and combat over the complete
@@ -120,7 +121,7 @@ fn default_bot(seats: usize, fra: bool, format: LobbyFormat, budget: SearchBudge
         cfg = if limited { cfg.with_two_bot_check() } else { cfg.with_overrule_check() };
         cfg = cfg.with_evidence_redeal();
         if fra {
-            cfg = cfg.with_reply_fixes();
+            cfg = cfg.with_reply_fixes().with_repeat_guard();
         }
     }
     budget.apply(&mut cfg);
