@@ -12450,6 +12450,10 @@ match incomplete), and while 7402-5, over 4 h long, held up the first six cells,
 ahead. The rule is unchanged: if the match stops at six cells, those decks are not read.
 *Six cells, 2027-01-02:* 358 pairs, 49 sweeps to 54, **49.30 +- 2.78** (47.5 46.7 50.8 | 50.8 50.8 49.2). Above the 49.0 stop, so the second six
 are played. To be proposed it now needs about 54.7 there.
+**x69b FAILED, 2027-01-02:** twelve cells, 718 pairs, 95 sweeps to 106, **49.23 +- 1.94**; the second six 49.17 (48.3 51.7 47.5 | 46.7 46.7 54.2),
+groups 48.3 50.3 49.2 49.2. The interval rules out a gain above 1.2 points, for a third more search time, so `-rk-rt` stays off. Two pairs
+are left out: 7214-9 (a draw) and 7402-5 (one side equipped for ever; `-nr` fixes that since, AI_IMPROVEMENTS row 55; neither bot here had it).
+Playing the two apart, `-rh` and `-lh8` were not tried.
 
 *Tried and taken out the same day*: a rule keeping combat pumps out of a searched reply before the fight, made after the first three such
 replies averaged -20 points. Over the 13 replies it would have dropped by then, they gained 6.1 on average.

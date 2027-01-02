@@ -123,7 +123,7 @@ Rules the bot falls back on:
 28. Search what to hold up: compare "cast now" with "keep the mana" through the opponent's turn. One-ply's `--reserve-main` does this
     for one instant at a time; it won one game more in 400 (x70b), which
     says nothing either way. **Built, off** another way (`-rk-rt`): the playouts hold such cards themselves.
-    **Playing since 2027-01-01** against today's app pilot (x69b).
+    **Failed 2027-01-02, stays off:** 49.23 +- 1.94 over 1,440 games against the app's pilot (x69b).
 29. Merge creatures into one option only if the pending spell doesn't touch them (seen in `fra_a_body_and_the_trick`). Moot with `-do`:
     no spell of the client's own is pending when it declares.
 30. Mulligans: never bottom a spell with five lands (6 of 16). The wider rule failed at 49.2. 02.4
@@ -133,7 +133,8 @@ Rules the bot falls back on:
 31. Rollouts by the scored bot instead of the random one (`-rh`). Never gated with today's menu search and FRA nets. It costs more per
     rollout, so compare at equal time and at equal rollouts.
 32. A middle way: the random rollout bot with the attack, block and aim guards only. **Built, off** (`-rk`): it casts its best-ranked card
-    instead of a random one. With `-rt` a move costs a third more, so an even result is a loss. Playing with 28 (x69b).
+    instead of a random one. With `-rt` a move costs a third more, so an even result is a loss. **Failed with 28,
+    2027-01-02** (49.23 +- 1.94, x69b). `-rk` was not played alone.
 33. More rollouts, simply because there is time: moves take 0.07 s at the median. Expect little. 256 beat 64 by about 2.4 points, but
     512 beat 256 by only 0.6 (within noise).
 34. Longer rollouts late in the game: 14 turns fixed a hold that 3 turns got wrong (01.3), and late games are cheap to finish. **Built,
@@ -279,4 +280,4 @@ Modern and the college decks keep `-vf16-vp`, not measured.
 
 | # | Habit | How often | State |
 |---|---|---|---|
-| 55 | **The search equips a creature with what it already wears.** `decision_menu.rs` offers every artifact to every own creature, the wearer included; the scored bot's own picker (`pick_equip`) skips it. CR 701.3b: nothing happens, the mana is gone. When the equip is free the search can pick it forever: Warrior's Blades ({3}, {1} less per +1/+1 counter) on a creature with three counters took one turn to 38,000 moves and counting (x69b, seed 7402 deck 5, pair 1). The looping seat was the app's own pilot, winning 25 life to 3 | 9 of 44 equips in the 600 games of 2026-12-22 were such a repeat with nothing in between (4 games); one endless game in about 780 of x69b | **Fixed 2027-01-02, on for FRA in the client and the lobby** (the user's call; a bug fix, no match played): `play_fixes::REPEATS`, ladder `-nr`, `MctsConfig::with_repeat_guard`. No equip onto the wearer or while one waits on the stack, at most six a turn (no turn of 1,200 recorded FRA games had more than four), and the Commander seats' limits of 40 casts and 40 activations. Deck 5 of seed 7402 replayed with the guard on one side only (10 games): that side equipped 12 times and never the same wearer twice; the side without it repeated 678 of its 686 equips and hung game 9 until the cut at 2,500 moves. SOS sealed, Cube and Modern play without it |
+| 55 | **The search equips a creature with what it already wears.** `decision_menu.rs` offers every artifact to every own creature, the wearer included; the scored bot's own picker (`pick_equip`) skips it. CR 701.3b: nothing happens, the mana is gone. When the equip is free the search can pick it forever: Warrior's Blades ({3}, {1} less per +1/+1 counter) on a creature with three counters took one turn to 38,000 moves and counting (x69b, seed 7402 deck 5, pair 1). The looping seat was the app's own pilot, winning 25 life to 3 | 9 of 44 equips in the 600 games of 2026-12-22 were such a repeat with nothing in between (4 games); one endless game in x69b's 1,440 | **Fixed 2027-01-02, on for FRA in the client and the lobby** (the user's call; a bug fix, no match played): `play_fixes::REPEATS`, ladder `-nr`, `MctsConfig::with_repeat_guard`. No equip onto the wearer or while one waits on the stack, at most six a turn (no turn of 1,200 recorded FRA games had more than four), and the Commander seats' limits of 40 casts and 40 activations. Deck 5 of seed 7402 replayed with the guard on one side only (10 games): that side equipped 12 times and never the same wearer twice; the side without it repeated 678 of its 686 equips and hung game 9 until the cut at 2,500 moves. SOS sealed, Cube and Modern play without it |
